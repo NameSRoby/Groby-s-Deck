@@ -2,6 +2,8 @@
  * REST fixtures share eight writes/second; Entertainment uses the requested ceiling.
  * Transport readiness is server supplied after preheat, never an artistic setting.
  */
+const { enabled: stripEnabled } = require("./wiz-strip.cjs");
+
 module.exports = function createCadence(fixtures = []) {
   const hueCount = () => fixtures.filter((f) => f.brand === "hue" && !f.entertainmentActive).length;
   let lastActive = -Infinity,
@@ -52,6 +54,12 @@ module.exports = function createCadence(fixtures = []) {
     fixtureRate(fixture, rate) {
       rate = Math.min(12, rate);
       if (fixture.brand === "hue" && fixture.entertainmentActive) return rate;
+      if (
+        fixture.brand === "wiz" &&
+        fixture.stripCapabilities?.segments > 1 &&
+        (fixture.wizResponse === "impact" || stripEnabled(fixture.stripEffects))
+      )
+        return rate;
       // Direct LAN lights apply whole-device commands. Allow each target 125 ms
       // at full rate before it can be replaced, while retaining measured peaks.
       if (fixture.brand === "wiz" || fixture.brand === "govee") return Math.min(rate, 8);

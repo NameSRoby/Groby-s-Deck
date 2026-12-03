@@ -3,6 +3,11 @@
  * changes cannot silently change the accepted chat language.
  */
 const { hsvToRgb255 } = require("../colors/color-space");
+const stripCommands = new Map(
+  require("./animated-effect-catalog")
+    .filter((effect) => effect.strip)
+    .map((effect) => [effect.strip, effect.id]),
+);
 const EFFECTS = new Set([
   "cycle",
   "fade",
@@ -39,14 +44,16 @@ module.exports = function createLightEffectCommand(directiveService) {
         type: "rave-" + library[1].toLowerCase(),
         value: library[2] || "",
       };
+    const strip = /^strip\s+([a-z]+)(?:\s+|$)/i.exec(source);
+    const stripType = stripCommands.get(strip?.[1]?.toLowerCase());
     const requested = /^([a-z]+)(?:\s+|$)/i.exec(source)?.[1]?.toLowerCase() || "";
     const first = requested === "alternate" ? "cycle" : requested;
     if (/^rave\s+stop$/i.test(source))
       return { matched: true, ok: true, type: "stop", raveOnly: true };
     if (first === "stop" && /^(?:stop|stop\s+(?:effects?|lights?))$/i.test(source))
       return { matched: true, ok: true, type: "stop" };
-    if (!EFFECTS.has(first)) return { matched: false };
-    let remainder = source.slice(requested.length).trim(),
+    if (!EFFECTS.has(first) && !stripType) return { matched: false };
+    let remainder = source.slice(stripType ? strip[0].length : requested.length).trim(),
       speed = "normal";
     const speedMatch = /(?:^|\s)(fast|slow|normal|aggressive)$/i.exec(remainder);
     if (speedMatch) {
@@ -56,7 +63,13 @@ module.exports = function createLightEffectCommand(directiveService) {
     if (speed === "aggressive" && first !== "rave")
       return { matched: true, ok: false, error: "effect_speed_invalid" };
     let colors = [];
-    if (first === "rainbow") {
+    if (stripType && !remainder) {
+      colors = [
+        { r: 0, g: 96, b: 255 },
+        { r: 0, g: 239, b: 190 },
+        { r: 181, g: 26, b: 255 },
+      ];
+    } else if (first === "rainbow") {
       if (remainder)
         return {
           matched: true,
@@ -114,7 +127,8 @@ module.exports = function createLightEffectCommand(directiveService) {
     return {
       matched: true,
       ok: true,
-      type: first,
+      type: stripType || first,
+      ...(stripType && { strip: strip[1].toLowerCase() }),
       speed,
       durationMs: SPEEDS[speed],
       colors,
@@ -124,4 +138,8 @@ module.exports = function createLightEffectCommand(directiveService) {
 
   return parse;
 };
-module.exports.supportedCommands = Object.freeze([...EFFECTS, "stop"]);
+module.exports.supportedCommands = Object.freeze([
+  ...EFFECTS,
+  ...[...stripCommands.keys()].map((key) => "strip " + key),
+  "stop",
+]);

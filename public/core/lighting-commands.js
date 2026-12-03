@@ -91,7 +91,6 @@
     ripple: "Expands a bright pulse from the saved room origin.",
     chase: "Uses hard color steps with a configurable gap between fixtures.",
     rave: "Starts audio-reactive lighting using the selected music source, Rave settings and allowed fixtures. Requires Rave to be enabled in Music.",
-    stop: "Stops the effect on the selected dynamic route.",
   });
 
   function buildGuides(routing, effects, colorResult) {
@@ -103,6 +102,8 @@
     const prefixedRules = staticRules.filter((row) => row.prefix);
     const allStaticIds = unique(staticRules.flatMap((row) => row.fixtureIds));
     const dynamicEnabled = effects.ok && effects.enabled && effects.fixtureIds?.length;
+    const enabledEffects = new Set(effects.enabledEffects);
+    const activeEffects = (effects.effects || []).filter(({ id }) => enabledEffects.has(id));
     const dynamicPrefixes = Object.entries(effects.prefixes || {}).reduce(
       (groups, [id, prefix]) => {
         (groups[prefix] ||= []).push(id);
@@ -132,18 +133,15 @@
     if (dynamicEnabled) {
       compact.push(
         "",
-        "EFFECTS (unprefixed = every dynamic-routed fixture)",
-        "cycle <colors> | fade <colors> | breathe <color>",
-        "rainbow | wave [colors] | sweep <colors> | ripple <colors> | chase <colors>",
-        "rave [colors] [slow|normal|fast|aggressive] | rave stop",
+        "TWITCH CHAT EFFECTS",
+        "Use these when Change lights is enabled for chat and no Channel Points reward is assigned.",
+        ...activeEffects.map(({ command }) => "!" + command),
+        "!rave [colors] [slow|normal|fast|aggressive] | !rave stop",
         "Rave requires the broadcaster to enable it and select an audio source in Music.",
-        "Add fast, normal, or slow at the end. Separate colors with commas. Use stop to end effects.",
+        "Use !lights <prefix> <effect> to select a route, or !stop to end viewer effects.",
       );
       for (const prefix of Object.keys(dynamicPrefixes))
         compact.push(`Dynamic subset: ${prefix} <effect>`);
-      compact.push(
-        "Examples: cycle red, green, blue | fade purple, cyan slow | rave | rave red, blue aggressive | rave stop",
-      );
     } else compact.push("", "Dynamic viewer effects are currently off or have no routed fixtures.");
 
     const detailed = [
@@ -205,26 +203,24 @@
       for (const [prefix, ids] of Object.entries(dynamicPrefixes))
         detailed.push(describeRoute(`Dynamic prefix “${prefix}”`, ids));
       detailed.push("");
-      for (const name of effects.supportedCommands || Object.keys(effectDescriptions))
-        if (effectDescriptions[name])
-          detailed.push(`${name.toUpperCase()}: ${effectDescriptions[name]}`);
+      detailed.push(
+        "TWITCH CHAT EFFECTS",
+        "Chat runs when Change lights is enabled and no Channel Points reward is assigned.",
+        ...activeEffects.map(
+          ({ command, description, id, name }) =>
+            `!${command} — ${effectDescriptions[id] || description || name}`,
+        ),
+        "",
+        "Room effects accept their command without colors to use the default palette. Animations also accept their name directly with !.",
+        "Put a fixture prefix before the effect, for example !lights wall animate celebration.",
+        `RAVE: ${effectDescriptions.rave}`,
+      );
       detailed.push(
         "",
-        "DYNAMIC SYNTAX",
-        "cycle red, green, blue [fast|normal|slow]",
-        "fade purple, cyan [fast|normal|slow]",
-        "breathe deep blue [fast|normal|slow]",
-        "rainbow [fast|normal|slow]",
-        "wave [red, green, blue] [fast|normal|slow]",
-        "sweep cyan, purple [fast|normal|slow]",
-        "ripple white, blue [fast|normal|slow]",
-        "chase red, green, blue [fast|normal|slow]",
-        "rave [slow|normal|fast|aggressive]",
-        "rave red, green, blue [slow|normal|fast|aggressive]",
-        "rave stop                       End Rave; restore the previous lighting.",
-        "Rave uses the configured Music source, fixture roles, brightness limit and duration. Enable Allow rave in Music first. Other viewer light commands are refused while Rave is active; use rave stop or stop to end it.",
-        "stop",
-        "all <effect>                    Explicitly select the entire dynamic route.",
+        "!rave [colors] [slow|normal|fast|aggressive]",
+        "!rave stop                     End viewer-started Rave and restore the previous lighting.",
+        "!stop                          End viewer effects on the default route.",
+        "!lights all <effect>           Select the entire dynamic route.",
         "",
       );
     } else

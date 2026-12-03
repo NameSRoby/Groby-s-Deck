@@ -165,6 +165,24 @@ module.exports = function createLightingCore(options = {}) {
     adapters: { hue: rawHueBridge, wiz: rawWizBridge, govee: rawGoveeBridge },
   });
   const { hue: hueBridge, wiz: wizBridge, govee: goveeBridge } = fixtureOutput.adapters;
+  const roomAnimations = require("../../domains/fixtures/room-animation.service")({
+    storePath: path.join(path.dirname(paths.fixturesStorePath), "room-animations.json"),
+    registry: fixtureRegistry,
+    ownership: fixtureOutput.ownership,
+    wiz: wizBridge,
+    layout: lightingLayout,
+    lab: lightingLab,
+  });
+  const ledEffects = require("../../domains/fixtures/led-effects.service")({
+    storePath: path.join(path.dirname(paths.fixturesStorePath), "led-effects.json"),
+    registry: fixtureRegistry,
+    roomAnimations,
+    lab: lightingLab,
+  });
+  const ledGroups = require("../../domains/fixtures/led-groups.service")(
+    path.join(path.dirname(paths.fixturesStorePath), "led-groups.json"),
+    fixtureRegistry,
+  );
   const twitchLightEffects = createTwitchLightEffectsService({
     storePath: path.join(path.dirname(paths.twitchConfigPath), "twitch-light-effects.json"),
     fixtureRegistry,
@@ -173,6 +191,10 @@ module.exports = function createLightingCore(options = {}) {
     lightingLayout,
     lightingLab,
     outputOwnership: fixtureOutput.ownership,
+    viewerAnimations: require("../../domains/twitch/viewer-room-animations")({
+      ledEffects,
+      playback: roomAnimations.viewerPlayback(),
+    }),
   });
   const lightingProfiles = createLightingProfileService({
     storePath: path.join(path.dirname(paths.fixturesStorePath), "lighting-profiles.json"),
@@ -200,6 +222,7 @@ module.exports = function createLightingCore(options = {}) {
   async function shutdown() {
     fixtureOutput.closeAdmission();
     unsubscribeFixtures();
+    await roomAnimations.shutdown();
     await twitchLightEffects.shutdown();
     await fixtureOutput.shutdown();
     await reconcilePromise;
@@ -235,6 +258,9 @@ module.exports = function createLightingCore(options = {}) {
     goveeBridge,
     lightingProfiles,
     lightingLayout,
+    roomAnimations,
+    ledEffects,
+    ledGroups,
     lightingLab,
     fixtureOutput,
     shutdown,

@@ -1,4 +1,6 @@
 /** Fixture browser DTOs never expose bridge credentials or streaming keys. */
+const { isStrip } = require("../../../integrations/music-to-light/wiz-strip.cjs");
+
 function publicFixture(fixture = {}) {
   const storedRange = fixture.extras?.colorTemperatureMired;
   const brand = String(fixture.brand || "");
@@ -18,6 +20,7 @@ function publicFixture(fixture = {}) {
     id: String(fixture.id || ""),
     name: String(fixture.name || fixture.id || ""),
     brand,
+    ...(isStrip(fixture) && { strip: true }),
     zone: String(fixture.zone || ""),
     enabled: fixture.enabled !== false,
     engineEnabled: fixture.engineEnabled === true,

@@ -145,6 +145,9 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
             "/api/control-deck/style-profiles",
             "/api/control-deck",
             "/api/control-deck/catalog",
+            "/api/led-effects",
+            "/api/led-effects/status",
+            "/api/led-groups",
           ].includes(url),
       ),
       ["/system/status", "/lighting-profiles", "/system/update/status"],
@@ -160,22 +163,19 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
     assert.match(await page.locator("#lightWorkspaceHelp").textContent(), /Channel Points/);
     await page.keyboard.press("Home");
     assert.equal(await page.locator('[data-light-panel="control"]').isVisible(), true);
-    assert.equal(await page.locator("#controlRoutingTestInput").isVisible(), true);
+    assert.equal(await page.locator("#ledPowerOff").isVisible(), true);
     await page.keyboard.press("End");
     const fixtures = page.getByRole("tab", { name: "FIXTURES", exact: true });
     assert.equal(await fixtures.getAttribute("aria-selected"), "true");
     assert.equal(
       await fixtures.locator("xpath=preceding-sibling::button[1]").textContent(),
-      "ROOM LAYOUT",
+      "LIGHT COMMANDS",
     );
     assert.equal(await page.locator('[data-tab="lights"]').getAttribute("aria-selected"), "true");
     assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
     await page.keyboard.press("Home");
-    const swatch = await page.locator('.swatchRow [data-color="red"]').boundingBox();
-    assert(
-      swatch && Math.abs(swatch.width - swatch.height) <= 1,
-      "original color presets stay square",
-    );
+    assert.equal(await page.locator("#ledColorPlane").isVisible(), true);
+    assert.equal(await page.locator("#ledSavedColors [data-saved-color-list]").isVisible(), false);
     assert.deepEqual(errors, []);
     await page.close();
   }
@@ -296,5 +296,17 @@ test("Viewer controls exposes and saves Rave permission without granting audio o
   await page.locator("#viewerRaveSetup").click();
   assert.equal(await page.locator('[data-light-panel="music"]').isVisible(), true);
   assert.equal(await page.locator('[data-music-view="setup"]').isVisible(), true);
+  const ceiling = Math.max(before.design.minimumBrightness, 42);
+  await page.waitForFunction(() => !document.getElementById("music-outputCeiling").disabled);
+  await page.locator("#music-outputCeiling").evaluate((slider, value) => {
+    slider.value = value;
+    slider.dispatchEvent(new Event("input", { bubbles: true }));
+  }, ceiling);
+  await page.waitForFunction(async (value) => {
+    const data = await fetch("/api/music-to-light/operator").then((response) => response.json());
+    return data.value.design.maximumBrightness === value;
+  }, ceiling);
+  assert.equal(services.musicToLight.view().design.intensity, before.design.intensity);
+  assert.equal(services.musicToLight.view().status.session, null);
   assert.deepEqual(errors, []);
 });

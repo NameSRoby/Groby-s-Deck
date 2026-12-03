@@ -36,6 +36,12 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
       "The fixture store could not be updated or restored. Restart Groby’s Deck and review the saved fixtures.",
     fixture_limit_reached:
       "The saved fixture list is full. Replace an existing fixture or remove one before adding more.",
+    fixture_identify_unavailable:
+      "The light could not be identified. Check its power and connection.",
+    fixture_identify_busy: "This light is already being tested or is busy playing an effect.",
+    fixture_identify_baseline_unavailable:
+      "The light did not report its current state, so it was left alone.",
+    fixture_identify_restore_failed: "The light could not restore its previous state.",
   };
   const message = (error) => errors[error.message] || redact(error.message.replaceAll("_", " "));
   const el = (tag, text) => {
@@ -58,8 +64,35 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
 
   let replacement;
   const cancel = byId("fixtureReplacementCancel");
+  const confirmReplacement = byId("fixtureReplacementConfirm");
+  const identifyIncoming = byId("fixtureIdentifyIncoming");
   const heading = byId("fixtureReplacementTitle");
   const summary = byId("fixtureReplacementDescription");
+  let identifying = false;
+  async function identify(control, body, status, color) {
+    if (identifying) return;
+    identifying = true;
+    control.disabled = true;
+    status.textContent = `Look for the ${color} light…`;
+    try {
+      const result = await request("/hardware/identify", {
+        method: "POST",
+        body: JSON.stringify(body),
+      });
+      status.textContent = result.dryRun
+        ? "Test mode. The light received no command."
+        : `${color} test finished. The light was restored.`;
+    } catch (error) {
+      status.textContent = message(error);
+    } finally {
+      control.disabled = false;
+      identifying = false;
+    }
+  }
+  function identifyButton(label, body, status, color = "Cyan") {
+    const node = button(label, () => identify(node, body, status, color));
+    return node;
+  }
   function canReplace(row) {
     return (
       replacement &&
@@ -73,9 +106,12 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
     const saved = replacement ? new Map(fixtures().map((row) => [row.id, row])) : null;
     if (replacement) {
       const brand = brands[replacement.kind] || "Hue";
-      summary.textContent = fixtures().some(canReplace)
-        ? `Choose which saved ${brand} fixture should use ${redact(replacement.label)}. Its name, zone, and routing settings carry over.`
-        : `There are no eligible ${brand} fixtures in the saved list.`;
+      const selected = fixtures().find(({ id }) => id === replacement.selectedId);
+      summary.textContent = selected
+        ? `Replace ${redact(selected.name)} with ${redact(replacement.label)}? The saved name, groups and routing stay with ${redact(selected.name)}.`
+        : fixtures().some(canReplace)
+          ? `Choose which saved ${brand} fixture should use ${redact(replacement.label)}. Its name, zone, and routing settings carry over.`
+          : `There are no eligible ${brand} fixtures in the saved list.`;
     }
     for (const row of fixtureRows.querySelectorAll("[data-fixture-row]")) {
       const current = saved?.get(row.dataset.fixtureRow);
@@ -83,39 +119,72 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
       actions.hidden = !!replacement;
       row.querySelector("[data-replacement-action]")?.remove();
       if (!current || !canReplace(current)) continue;
-      const option = button(replacement.busy ? "Replacing..." : "Replace this fixture", () =>
-        selectFixture(current),
+      const tools = el("div");
+      tools.dataset.replacementAction = "";
+      tools.className = "actions compact";
+      const status = el("span");
+      status.setAttribute("role", "status");
+      const option = button(
+        replacement.selectedId === current.id ? "Selected" : "Choose fixture",
+        () => {
+          replacement.selectedId = current.id;
+          errorOutput.textContent = "";
+          refreshReplacement();
+          confirmReplacement.focus();
+        },
       );
-      option.dataset.replacementAction = "";
-      option.disabled = replacement.busy;
-      actions.after(option);
+      option.setAttribute("aria-pressed", String(replacement.selectedId === current.id));
+      const find = identifyButton("Identify saved", { fixtureId: current.id }, status, "Violet");
+      option.disabled = find.disabled = replacement.busy;
+      tools.append(find, option, status);
+      actions.after(tools);
     }
     cancel.disabled = replacement?.busy === true;
+    confirmReplacement.disabled = !replacement?.selectedId || replacement.busy;
+    identifyIncoming.hidden = !replacement?.incoming;
+    identifyIncoming.disabled = replacement?.busy === true;
   }
-  function chooseReplacement({ kind, label, ownerId, save }) {
+  function chooseReplacement({ kind, label, ownerId, save, incoming, resume }) {
     if (replacement?.busy) return;
-    replacement = { kind, label, ownerId, save, busy: false, invoker: document.activeElement };
+    replacement = {
+      kind,
+      label,
+      ownerId,
+      save,
+      incoming,
+      resume,
+      busy: false,
+      invoker: document.activeElement,
+    };
     errorOutput.textContent = "";
     refreshReplacement();
     banner.scrollIntoView({ block: "start" });
     heading.focus({ preventScroll: true });
   }
-  async function selectFixture(row) {
-    if (!canReplace(row) || replacement.busy) return;
+  identifyIncoming.onclick = () => {
+    if (replacement?.incoming)
+      void identify(identifyIncoming, replacement.incoming, errorOutput, "Cyan");
+  };
+  confirmReplacement.onclick = async () => {
+    const row = fixtures().find(({ id }) => id === replacement?.selectedId);
+    if (!row || !canReplace(row) || replacement.busy || identifying) return;
     replacement.busy = true;
     errorOutput.textContent = "";
     refreshReplacement();
     try {
       await replacement.save(row.id);
+      const resume = replacement.resume || (() => replacement?.invoker?.focus());
+      const invoker = replacement.invoker;
       replacement = null;
       refreshReplacement();
-      reveal(row.id);
+      if (invoker?.isConnected) invoker.focus({ preventScroll: true });
+      resume();
     } catch (error) {
       replacement.busy = false;
       errorOutput.textContent = message(error);
       refreshReplacement();
     }
-  }
+  };
   cancel.onclick = () => {
     const invoker = replacement?.invoker;
     replacement = null;
@@ -239,6 +308,21 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
       );
       const controls = el("div");
       controls.className = "actions compact";
+      const identifyStatus = el("div");
+      identifyStatus.setAttribute("role", "status");
+      description.append(identifyStatus);
+      const incoming =
+        target.status === "saved" && target.fixtureId
+          ? { fixtureId: target.fixtureId }
+          : { selectionToken: target.selectionToken };
+      controls.append(
+        identifyButton(
+          "Identify light",
+          incoming,
+          identifyStatus,
+          target.status === "saved" ? "Violet" : "Cyan",
+        ),
+      );
       if (target.fixtureId && target.status === "saved")
         controls.append(button("View fixture", () => reveal(target.fixtureId)));
       if (action) controls.append(button(action, () => commit(kind, state, [target])));
@@ -250,6 +334,9 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
               label,
               ownerId: target.addressOwnerId || target.fixtureId,
               save: (id) => commit(kind, state, [target], id),
+              incoming,
+              resume: () =>
+                results.querySelector(".fixturePairStatus")?.scrollIntoView({ block: "nearest" }),
             }),
           ),
         );
@@ -302,6 +389,7 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
     activate: render,
     scan,
     chooseReplacement,
+    identifyButton,
     refreshReplacement,
     message,
   };

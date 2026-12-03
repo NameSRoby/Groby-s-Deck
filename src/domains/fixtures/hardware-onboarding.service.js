@@ -400,6 +400,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
       });
     }
     const saved = core.fixtureRegistry.upsertFixtures(fixtures);
+    if (saved.ok) setup.expiresAt = Number(now() || Date.now()) + HUE_SETUP_TTL_MS;
     return saved.ok
       ? {
           ok: true,
@@ -587,6 +588,32 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     return { ok: false, reachable: false, error: "fixture_probe_unsupported" };
   }
 
+  async function identify(input = {}) {
+    if (input.fixtureId) {
+      const row = core.fixtureRegistry.getFixtures().find(({ id }) => id === input.fixtureId);
+      return row ? core.fixtureOutput.identify(row) : { ok: false, error: "fixture_not_found" };
+    }
+    if (input.setupToken) {
+      const setup = hueSetups.get(validToken(input.setupToken));
+      const light = setup?.lights.find(({ lightId }) => lightId === input.lightId);
+      if (!light || setup.expiresAt <= Number(now() || Date.now()))
+        return { ok: false, error: "hue_setup_expired" };
+      return core.fixtureOutput.identify(
+        {
+          brand: "hue",
+          bridgeIp: setup.bridge.ip,
+          username: setup.credentials.username,
+          lightId: light.lightId,
+        },
+        { discovered: true },
+      );
+    }
+    const row = readDiscovery(input.selectionToken);
+    return row && ["wiz", "govee"].includes(row.kind)
+      ? core.fixtureOutput.identify({ ...row, brand: row.kind }, { discovered: true })
+      : { ok: false, error: "discovery_selection_expired" };
+  }
+
   return Object.freeze({
     discover,
     recordDiscovery,
@@ -598,6 +625,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     commitGovee: (input) => commitDirect("govee", input),
     replaceManual,
     testFixture,
+    identify,
     getDiagnostics,
   });
 };

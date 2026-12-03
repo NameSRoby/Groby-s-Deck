@@ -1,0 +1,681 @@
+﻿.ledDashboardGrid {
+  --led-card: color-mix(in srgb, var(--surface) 72%, var(--panel));
+  display: grid;
+  grid-template-columns: minmax(185px, 220px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.ledLightBrowser,
+.ledManual {
+  min-width: 0;
+  background: var(--led-card);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+}
+.ledLightBrowser {
+  padding: 12px;
+}
+.ledManual {
+  padding: clamp(12px, 1.4vw, 21px);
+}
+.ledBrowserHead,
+.ledTargetRow,
+.ledTargetUtilities,
+.ledPower,
+.ledWorkTabs,
+.ledManualCardHead,
+.ledWhiteModes,
+.ledManualColorRow,
+.ledEffectToolbar,
+.ledEffectFilters,
+.ledInspectorHead,
+.ledInspectorFooter,
+.ledPlaybackBar,
+.ledStudioHeader,
+.ledStudioNav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ledTargetRow,
+.ledStudioHeader,
+.ledManualCardHead,
+.ledPlaybackBar {
+  justify-content: space-between;
+}
+.ledBrowserHead {
+  gap: 7px;
+  margin-bottom: 12px;
+}
+.ledBrowserHead h2 {
+  width: 100%;
+  margin: 0 0 3px;
+  font-size: 19px;
+  letter-spacing: -0.025em;
+}
+.ledBrowserHead .actions,
+.ledTargetUtilities .actions,
+.ledWhiteModes {
+  margin: 0;
+}
+.ledBrowserHead button,
+#ledRoomTabs button,
+.ledSelectionTools button,
+.ledPower button,
+.ledWorkTabs button,
+.ledWhiteModes button,
+.ledEffectFilters button,
+.ledInspectorFooter button {
+  min-height: 34px;
+  padding: 5px 10px;
+}
+#ledRoomTabs {
+  margin: 0;
+  gap: 5px;
+}
+#ledRoomTabs button.current-scope {
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--edge));
+}
+.ledSelectionTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+}
+.ledSelectionTools button {
+  min-height: 31px;
+  font-size: 12px;
+}
+.ledLightBrowser:has(#ledSelectMultiple[aria-pressed="true"])
+  .ledFixtureCard[aria-pressed="true"]
+  .ledDeviceIcon::before {
+  inset: 7px 10px 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  background: none;
+  transform: rotate(45deg);
+}
+.ledLightBrowser:has(#ledSelectMultiple[aria-pressed="true"])
+  .ledFixtureCard[aria-pressed="true"]
+  .ledDeviceIcon::after {
+  display: none;
+}
+.ledScopeCount {
+  margin: 13px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.ledFixtureCards,
+.ledGroupFields {
+  display: grid;
+  gap: 6px;
+}
+.ledGroupFields {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.ledGroupEditor {
+  margin-top: 10px;
+}
+.ledGroupEditor[open] {
+  border: 1px solid var(--edge);
+  padding: 8px;
+  border-radius: 8px;
+}
+.ledGroupEditor form {
+  margin-top: 8px;
+}
+.ledFixtureCard {
+  display: grid;
+  grid-template-columns: 29px minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+  min-height: 48px;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+}
+.ledFixtureCard strong {
+  overflow-wrap: anywhere;
+}
+.ledFixtureCard span {
+  color: var(--muted);
+  font-size: 0.79em;
+}
+.ledDeviceIcon {
+  box-sizing: border-box;
+  position: relative;
+  width: 28px;
+  height: 28px;
+  grid-row: span 2;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
+  color: color-mix(in srgb, var(--accent) 33%, var(--text));
+}
+.ledDeviceIcon::before,
+.ledDeviceIcon::after {
+  content: "";
+  position: absolute;
+  inset: 6px 8px 9px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+.ledDeviceIcon::after {
+  inset: 21px 11px 5px;
+  border: 0;
+  background: currentColor;
+}
+[data-light-shape="strip"] .ledDeviceIcon::before {
+  border: 0;
+  border-radius: 2px;
+  inset: 9px 6px;
+  background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 4px);
+  transform: rotate(-37deg) scale(1.13, 0.55);
+}
+[data-light-shape="strip"] .ledDeviceIcon::after {
+  display: none;
+}
+.ledLightBrowser button[aria-pressed="true"],
+.ledWorkTabs button[aria-pressed="true"],
+.ledEffectFilters button[aria-pressed="true"],
+.ledWhiteModes button[aria-pressed="true"],
+.ledStudioNav button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+.ledTargetRow h3 {
+  flex: 1 1 140px;
+  margin: 0;
+  font-size: clamp(20px, 2vw, 27px);
+  overflow-wrap: anywhere;
+  letter-spacing: -0.03em;
+}
+.ledTargetMenu {
+  position: relative;
+}
+.ledTargetMenu summary,
+.ledManualCard summary,
+.ledEffectDefaults summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.ledTargetMenu label {
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 10px);
+  left: 0;
+  width: min(230px, calc(100vw - 72px));
+  padding: 12px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 8px 20px #0006;
+}
+.ledTargetMenu select {
+  width: 100%;
+}
+.ledWorkTabs {
+  margin: 12px 0 14px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--edge);
+}
+.ledWorkTabs button {
+  background: transparent;
+  border-color: transparent;
+}
+.ledWorkTabs .statusLine {
+  margin-left: auto;
+  font-size: 11px;
+}
+.ledPlaybackBar {
+  margin-top: 10px;
+  padding: 6px 9px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+.ledPlaybackBar button {
+  min-height: 32px;
+  padding: 4px 8px;
+}
+.ledManualGrid {
+  min-width: 0;
+}
+.ledManualCard {
+  min-width: 0;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+}
+.ledManualCard h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.ledManualCard details label {
+  margin: 7px 0;
+}
+.ledManualCard details input {
+  width: 100%;
+}
+#ledRgbControls,
+.ledColorPalette {
+  display: grid;
+  gap: 8px;
+}
+#ledRgbControls {
+  grid-template-columns: minmax(0, 2fr) minmax(150px, 1fr);
+  gap: 13px;
+}
+.ledColorDetails {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 8px 0 0 12px;
+  border-inline-start: 1px solid var(--edge);
+}
+#ledColorPlane {
+  position: relative;
+  height: clamp(134px, 22vh, 214px);
+  border-radius: 7px;
+  border: 1px solid var(--edge);
+  background:
+    linear-gradient(0deg, #000, transparent),
+    linear-gradient(90deg, #fff, hsl(var(--hue, 216) 100% 50%));
+  cursor: crosshair;
+  touch-action: none;
+}
+#ledColorPlane i {
+  position: absolute;
+  left: var(--color-x, 100%);
+  top: var(--color-y, 0%);
+  translate: -50% -50%;
+  width: 14px;
+  height: 14px;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #000a;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.ledHueRail,
+#ledWhiteControls label {
+  display: grid;
+  gap: 4px;
+}
+#ledHue,
+#ledKelvin {
+  width: 100%;
+  appearance: none;
+  border: 0;
+  height: 10px;
+  border-radius: 6px;
+  margin: 8px 0;
+}
+#ledHue {
+  background: linear-gradient(90deg, red, yellow, lime, cyan, blue, magenta, red);
+}
+#ledKelvin {
+  background: linear-gradient(90deg, #ffad52, #ffe2bd, #f8f6f0, #bddeff);
+}
+#ledHue::-webkit-slider-runnable-track,
+#ledKelvin::-webkit-slider-runnable-track {
+  background: transparent;
+}
+#ledHue::-moz-range-track,
+#ledKelvin::-moz-range-track {
+  background: transparent;
+}
+.ledManualColorRow {
+  gap: 7px;
+}
+#colorPicker {
+  width: 46px;
+  height: 32px;
+  padding: 2px;
+  border-radius: 6px;
+}
+.lightColorValue {
+  color: var(--muted);
+  font-size: 12px;
+  font-family: var(--mono, monospace);
+}
+.lightSavedColors,
+.lightSavedColors [data-saved-color-list] {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.lightSavedColors span {
+  display: inline-flex;
+}
+.lightSavedColors button {
+  min-height: 30px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.lightSavedColors [data-saved-color] {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+  font-family: var(--mono, monospace);
+}
+.lightSavedColors [data-saved-color]::before {
+  content: "";
+  width: 15px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid #fff4;
+  background: var(--saved-color);
+}
+.lightSavedColors [data-saved-color] + button {
+  border-inline-start: 0;
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+.ledBrightnessCard {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 7px 0 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.ledBrightnessRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4ch;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.ledBrightnessRow output {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ledBrightnessRow input {
+  grid-column: 1;
+  grid-row: 1;
+  width: 100%;
+  margin: 0;
+}
+.ledEffectToolbar label {
+  flex: 1 1 140px;
+}
+.ledEffectToolbar input,
+.ledEffectOptions input,
+.ledEffectOptions select {
+  width: 100%;
+  min-width: 0;
+}
+.ledEffectFilters {
+  margin: 8px 0 13px;
+  gap: 5px;
+}
+.ledEffectWorkspace:has(#ledEffectEditor:not([hidden])) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(245px, 1fr);
+  align-items: start;
+  gap: 12px;
+}
+.ledUnifiedLibrary {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(135px, 100%), 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.ledLook {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  display: flex;
+  align-items: end;
+  border-radius: 8px;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+}
+.ledLook.selected {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+.ledLook::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0 0 auto;
+  height: 25px;
+  border-radius: 7px 7px 0 0;
+  background: var(--look-color);
+  mask-image: linear-gradient(black, #000b 65%, transparent);
+}
+.ledLookName {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  min-height: 68px;
+  padding: 25px 3px 7px 8px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  align-content: end;
+}
+.ledLookName:hover {
+  background: color-mix(in srgb, var(--surface) 35%, transparent);
+}
+.ledLookName strong {
+  overflow-wrap: anywhere;
+}
+.ledLookName small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.ledLookPlay {
+  width: 28px;
+  min-height: 28px;
+  border-radius: 6px;
+  flex: 0 0 28px;
+  padding: 0;
+  margin: 0 5px 6px 0;
+  font-size: 11px;
+}
+.ledSelectedEffect {
+  min-width: 0;
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  padding: 12px;
+  background: var(--panel);
+}
+.ledInspectorHead {
+  align-items: start;
+  justify-content: space-between;
+}
+.ledInspectorHead h3,
+.ledInspectorHead p {
+  margin: 0;
+}
+.ledInspectorHead h3 {
+  font-size: 18px;
+  line-height: 1.2;
+}
+.ledInspectorHead p:not(:empty) {
+  margin-top: 4px;
+}
+#ledEffectFavorite {
+  min-height: 30px;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+.ledInspectorFooter {
+  margin-top: 9px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--edge);
+}
+.ledSelectedEffect form fieldset {
+  margin: 10px 0;
+  padding: 7px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+.ledPalette,
+.ledPalette > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ledPalette input[type="color"] {
+  width: 38px;
+  height: 32px;
+  padding: 2px;
+}
+.ledPalette span button {
+  min-height: 30px;
+  padding: 3px 5px;
+}
+.ledEffectOptions,
+.ledAnimationTuning,
+.roomPlaybackTuning {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px 10px;
+}
+.ledAnimationTuning {
+  padding-top: 9px;
+}
+.ledAnimationTuning label,
+.roomPlaybackTuning label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+.ledAnimationTuning label span,
+.roomPlaybackTuning label span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+.ledAnimationTuning output,
+.roomPlaybackTuning output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.ledAnimationTuning input,
+.roomPlaybackTuning input {
+  width: 100%;
+  margin: 0;
+}
+.ledEffectDefaults {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid var(--edge);
+}
+.ledEffectDefaults label {
+  margin: 8px 0;
+}
+.ledSaveDefaults {
+  margin-top: 8px;
+}
+#ledEffectNotice:empty {
+  display: none;
+}
+.ledEffectDefaults select {
+  width: 100%;
+}
+[data-led-pane="profiles"] .profileQuickAccess {
+  margin-block: 0 12px;
+  padding: 0 0 11px;
+}
+#lightingProfileQuickBar button {
+  min-width: 100px;
+  min-height: 42px;
+}
+.ledConnectionDetails {
+  margin-top: 10px;
+}
+.ledStudioHeader {
+  margin: 5px 0 12px;
+}
+.ledStudioHeader h2 {
+  margin: 0;
+  font-size: clamp(21px, 2vw, 26px);
+  letter-spacing: -0.03em;
+}
+.ledStudioNav {
+  gap: 5px;
+}
+.ledEffectToolbar .visuallyHidden {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.viewerAnimationGroup .animatedEffectCard button span {
+  font-family: var(--mono, monospace);
+  overflow-wrap: anywhere;
+}
+@media (min-width: 1051px) {
+  .ledSelectedEffect {
+    position: sticky;
+    top: 10px;
+  }
+}
+@media (max-width: 1050px) {
+  .ledEffectWorkspace:has(#ledEffectEditor:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ledSelectedEffect {
+    order: -1;
+  }
+}
+@media (max-width: 760px) {
+  .ledDashboardGrid,
+  #ledRgbControls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+  .ledColorDetails {
+    border: 0;
+    padding: 0;
+  }
+  .ledBrowserHead {
+    justify-content: space-between;
+    margin-bottom: 7px;
+  }
+  .ledBrowserHead h2 {
+    width: auto;
+    margin: 0;
+  }
+  .ledFixtureCards {
+    display: flex;
+    overflow: auto;
+    padding: 2px;
+  }
+  .ledFixtureCard {
+    flex: 0 0 auto;
+    max-width: 160px;
+  }
+  .ledTargetMenu label {
+    left: auto;
+    right: 0;
+  }
+  .lightSubtabs.actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding: 2px 2px 7px;
+  }
+  .lightSubtabs button {
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 5px 9px;
+  }
+}

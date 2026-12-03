@@ -1,5 +1,7 @@
 import { renderViewerGroups } from "./viewer-fixture-groups.js";
 import { initViewerRave } from "./viewer-rave.js";
+import { initAnimatedEffectCards } from "./animated-effect-cards.js";
+import { liveLightSettings } from "./live-light-settings.js";
 import "./browser-random-id.js";
 /**
  * Twitch light program.
@@ -19,20 +21,23 @@ export function initTwitchLightProgram({
   for (const button of document.querySelectorAll("[data-viewer-section]")) {
     button.onclick = () => {
       section = button.dataset.viewerSection;
-      $("saveTwitchProgram").hidden = ["rave", "preview"].includes(section);
-      $("saveTwitchProgram").textContent = section === "effects" ? "Save effects" : "Save changes";
-      $("saveTwitchProgram").disabled = section === "effects" ? !effectState?.ok : !state?.ok;
+      $("saveTwitchProgram").hidden = section !== "groups";
+      $("saveTwitchProgram").disabled = !state?.ok;
       document
         .querySelectorAll("[data-viewer-section]")
         .forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
       document.querySelectorAll("[data-viewer-pane]").forEach((pane) => {
         pane.hidden = pane.dataset.viewerPane !== button.dataset.viewerSection;
       });
+      if (section === "effects") void loadEffects();
     };
   }
+  document.querySelector('[data-light-tab="viewer"]')?.addEventListener("click", () => {
+    if (section === "effects") void loadEffects();
+  });
   $("viewerColorsEnabled").onchange = () => {
     $("twitchRoutingMode").value = $("viewerColorsEnabled").checked ? "assignments" : "off";
-    $("twitchRoutingMode").dispatchEvent(new Event("change", { bubbles: true }));
+    saveSetting("twitchRoutingMode");
   };
   $("parserDefaultBrightness").oninput = () => {
     $("viewerBrightnessValue").value = $("parserDefaultBrightness").value + "%";
@@ -46,6 +51,81 @@ export function initTwitchLightProgram({
     $("twitchProgramNotice").textContent = text;
   };
   const markDirty = () => notice("Unsaved changes");
+  const routing = liveLightSettings({
+    request,
+    path: "/twitch/lights",
+    read: () => state,
+    accept: (result) => {
+      state = result;
+      changed(structuredClone(state.rules));
+    },
+    report: notice,
+    project: ({ revision, mode, parser, teaching, rules }) =>
+      structuredClone({ revision, mode, parser, teaching, rules }),
+    settled(value, error) {
+      if (error && value?.ok) reflectSettings(value);
+      notice(error ? `Could not save setting. ${error}` : "Setting saved.");
+    },
+  });
+  const preferences = {
+    twitchRoutingMode: [null, "mode"],
+    parserFuzzy: ["parser", "allowFuzzy"],
+    parserDescriptors: ["parser", "allowDescriptors"],
+    parserDefaultBrightness: ["parser", "defaultBrightness"],
+    teachColorPreview: ["teaching", "preview"],
+    teachColorChatSuccess: ["teaching", "chatSuccess"],
+    teachColorChatFailure: ["teaching", "chatFailure"],
+  };
+  function saveSetting(id) {
+    const node = $(id);
+    const [section, key] = preferences[id];
+    const value =
+      node.type === "checkbox"
+        ? node.checked
+        : id === "parserDefaultBrightness"
+          ? Number(node.value)
+          : node.value;
+    void routing.update((draft) => {
+      (section ? draft[section] : draft)[key] = value;
+    });
+  }
+  const effectNotice = (message) => {
+    $("twitchEffectsNotice").textContent = message;
+  };
+  const effects = liveLightSettings({
+    request,
+    path: "/twitch/light-effects",
+    read: () => effectState,
+    accept: (result) => {
+      effectState = result;
+      renderCommandSuggestions(result);
+    },
+    report: effectNotice,
+    project: ({ revision, enabled, returnEffect, fixtureIds, prefixes, enabledEffects }) =>
+      structuredClone({ revision, enabled, returnEffect, fixtureIds, prefixes, enabledEffects }),
+    settled(value, error) {
+      if (error) renderEffects(value);
+      renderEffectRouteSummary();
+      void viewerRave.refresh();
+      effectNotice(error ? `Could not save setting. ${error}` : "Effect permissions saved.");
+    },
+  });
+  const membership = (list, id, enabled) =>
+    enabled ? [...new Set([...list, id])] : list.filter((value) => value !== id);
+  const selectedEffectsFixtures = () =>
+    [...$("twitchEffectFixtures").querySelectorAll("[data-effect-fixture-id]:checked")].map(
+      (item) => item.dataset.effectFixtureId,
+    );
+  const effectCards = initAnimatedEffectCards({
+    request,
+    getFixtures,
+    fixtureIds: selectedEffectsFixtures,
+    flushPermissions: effects.idle,
+    markDirty: (id, enabled) =>
+      effects.update((draft) => {
+        draft.enabledEffects = membership(draft.enabledEffects, id, enabled);
+      }),
+  });
 
   function normalizedRules(rules = []) {
     const claimed = new Set(),
@@ -137,9 +217,6 @@ export function initTwitchLightProgram({
         prefixInput.dataset.effectPrefixInput = row.id;
         prefixInput.setAttribute("aria-label", `${row.name || row.id} dynamic prefix`);
         prefixField.append(prefixInput);
-        const dirtyEffect = () => {
-          $("twitchEffectsNotice").textContent = "UNSAVED DYNAMIC COMMAND CHANGES";
-        };
         const sync = () => {
           prefixToggle.disabled = !input.checked;
           prefixField.hidden = !input.checked || !prefixToggle.checked;
@@ -148,14 +225,45 @@ export function initTwitchLightProgram({
         input.onchange = () => {
           if (!input.checked) prefixToggle.checked = false;
           sync();
-          dirtyEffect();
+          const enabled = input.checked;
+          void effects.update((draft) => {
+            draft.fixtureIds = membership(draft.fixtureIds, row.id, enabled);
+            if (!enabled) delete draft.prefixes[row.id];
+          });
+          effectCards.refreshTargets?.();
         };
         prefixToggle.onchange = () => {
           sync();
-          if (prefixToggle.checked) prefixInput.focus();
-          dirtyEffect();
+          if (prefixToggle.checked) {
+            const name = (row.name || row.id)
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "");
+            prefixInput.value = (
+              /^[a-z]/.test(name) && name !== "all" ? name : "light-" + name
+            ).slice(0, 32);
+            prefixInput.focus();
+            prefixInput.select();
+          }
+          persistPrefix();
         };
-        prefixInput.oninput = dirtyEffect;
+        function persistPrefix() {
+          const value = prefixToggle.checked ? prefixInput.value.trim().toLowerCase() : "";
+          if (prefixToggle.checked && (value === "all" || !/^[a-z][a-z0-9_-]{0,31}$/.test(value))) {
+            effectNotice(
+              "Use a prefix starting with a letter. Letters, digits, underscores and hyphens are allowed.",
+            );
+            return;
+          }
+          void effects.update((draft) => {
+            if (value && draft.fixtureIds.includes(row.id)) draft.prefixes[row.id] = value;
+            else delete draft.prefixes[row.id];
+          });
+        }
+        prefixInput.onchange = persistPrefix;
+        prefixInput.onkeydown = (event) => {
+          if (event.key === "Enter") prefixInput.blur();
+        };
         sync();
         card.append(label, prefixLabel, prefixField);
         return card;
@@ -168,61 +276,33 @@ export function initTwitchLightProgram({
       container.append(empty);
     }
     renderEffectRouteSummary();
+    effectCards.refreshTargets?.();
+  }
+  function renderCommandSuggestions(value) {
+    const enabled = new Set(value.enabledEffects);
+    $("viewerAnimationCommands").replaceChildren(
+      ...(value.effects || [])
+        .filter((entry) => value.enabled && entry.animation && enabled.has(entry.id))
+        .map((entry) => new Option(entry.name, "!" + entry.command)),
+    );
+  }
+  function renderEffects(value) {
+    if (!value?.ok) return;
+    effectState = value;
+    $("twitchEffectsEnabled").checked = value.enabled === true;
+    $("twitchEffectsReturn").checked = value.returnEffect === true;
+    renderEffectFixtures();
+    effectCards.render(value);
+    renderCommandSuggestions(value);
   }
   async function loadEffects() {
     try {
-      effectState = await request("/twitch/light-effects");
-      $("twitchEffectsEnabled").checked = effectState.enabled === true;
-      $("twitchEffectsReturn").checked = effectState.returnEffect === true;
-      renderEffectFixtures();
+      await effects.idle();
+      const value = await request("/twitch/light-effects");
+      if (!effects.pending() && value.revision >= (effectState?.revision ?? 0))
+        renderEffects(value);
     } catch (error) {
       $("twitchEffectsNotice").textContent = error.message;
-    }
-  }
-  async function saveEffects() {
-    if (!effectState) return;
-    const fixtureIds = [
-      ...$("twitchEffectFixtures").querySelectorAll("[data-effect-fixture-id]:checked"),
-    ].map((item) => item.dataset.effectFixtureId);
-    const prefixes = {};
-    for (const id of fixtureIds) {
-      const toggle = $("twitchEffectFixtures").querySelector(
-        `[data-effect-prefix-toggle="${CSS.escape(id)}"]`,
-      );
-      if (!toggle?.checked) continue;
-      const value =
-        $("twitchEffectFixtures")
-          .querySelector(`[data-effect-prefix-input="${CSS.escape(id)}"]`)
-          ?.value.trim()
-          .toLowerCase() || "";
-      if (value === "all" || !/^[a-z][a-z0-9_-]{0,31}$/.test(value)) {
-        $("twitchEffectsNotice").textContent =
-          "Every enabled dynamic prefix must begin with a letter and use only letters, numbers, underscores, or hyphens. ALL is reserved for every fixture.";
-        return;
-      }
-      prefixes[id] = value;
-    }
-    try {
-      effectState = await request("/twitch/light-effects", {
-        method: "POST",
-        body: JSON.stringify({
-          revision: effectState.revision,
-          enabled: $("twitchEffectsEnabled").checked,
-          returnEffect: $("twitchEffectsReturn").checked,
-          fixtureIds,
-          prefixes,
-        }),
-      });
-      renderEffectFixtures();
-      void viewerRave.refresh();
-      $("twitchEffectsNotice").textContent = effectState.enabled
-        ? `DYNAMIC COMMANDS ENABLED FOR ${effectState.fixtureIds.length} FIXTURE${effectState.fixtureIds.length === 1 ? "" : "S"}.`
-        : "DYNAMIC COMMANDS ARE OFF.";
-    } catch (error) {
-      $("twitchEffectsNotice").textContent =
-        error.message === "twitch_effects_conflict"
-          ? "Dynamic command settings changed in another window. Refresh the page."
-          : error.message;
     }
   }
   function moveFixture(id, destination) {
@@ -246,8 +326,23 @@ export function initTwitchLightProgram({
     check.type = "checkbox";
     check.checked = rule.enabled;
     check.onchange = () => {
-      rule.enabled = check.checked;
-      markDirty();
+      const checked = check.checked;
+      const matches = (row) => row.id === rule.id || (active && !row.prefix);
+      rule.enabled = checked;
+      if (!state?.rules.some(matches)) {
+        markDirty();
+        return;
+      }
+      void routing
+        .update((draft) => {
+          for (const row of draft.rules.filter(matches)) row.enabled = checked;
+        })
+        .then((error) => {
+          if (error && rule.enabled === checked) {
+            rule.enabled = state.rules.some((row) => matches(row) && row.enabled);
+            check.checked = rule.enabled;
+          }
+        });
     };
     enabled.append(check, document.createTextNode(" Enabled"));
     controls.append(enabled);
@@ -311,11 +406,7 @@ export function initTwitchLightProgram({
       move: moveFixture,
     });
   }
-  function accept(value) {
-    state = value;
-    $("twitchProgramControls").disabled = false;
-    if (!busy && section !== "effects") $("saveTwitchProgram").disabled = false;
-    draftRules = normalizedRules(state.rules);
+  function reflectSettings(state) {
     $("twitchRoutingMode").value = state.mode === "off" ? "off" : "assignments";
     $("viewerColorsEnabled").checked = state.mode !== "off";
     $("parserFuzzy").checked = state.parser.allowFuzzy;
@@ -325,6 +416,13 @@ export function initTwitchLightProgram({
     $("teachColorPreview").checked = state.teaching?.preview !== false;
     $("teachColorChatSuccess").checked = state.teaching?.chatSuccess === true;
     $("teachColorChatFailure").checked = state.teaching?.chatFailure === true;
+  }
+  function accept(value) {
+    state = value;
+    $("twitchProgramControls").disabled = false;
+    $("saveTwitchProgram").disabled = busy;
+    draftRules = normalizedRules(state.rules);
+    reflectSettings(state);
     selectedGroup ||= "active-fixtures";
     renderBoard();
     changed(structuredClone(state.rules));
@@ -356,6 +454,7 @@ export function initTwitchLightProgram({
     );
   }
   async function save() {
+    await routing.idle();
     if (!state?.ok) return;
     if (busy) return;
     const rules = payloadRules();
@@ -425,28 +524,31 @@ export function initTwitchLightProgram({
     "teachColorChatSuccess",
     "teachColorChatFailure",
   ])
-    $(id).addEventListener("change", markDirty);
-  $("saveTwitchProgram").onclick = () => (section === "effects" ? saveEffects() : save());
-  for (const id of ["twitchEffectsEnabled", "twitchEffectsReturn"])
-    $(id).onchange = () => {
-      $("twitchEffectsNotice").textContent = "UNSAVED DYNAMIC COMMAND CHANGES";
+    $(id).addEventListener("change", () => saveSetting(id));
+  $("saveTwitchProgram").onclick = save;
+  for (const [id, key] of [
+    ["twitchEffectsEnabled", "enabled"],
+    ["twitchEffectsReturn", "returnEffect"],
+  ]) {
+    $(id).onchange = ({ target }) => {
+      const checked = target.checked;
+      void effects.update((draft) => {
+        draft[key] = checked;
+      });
     };
+  }
   $("refreshTwitchProgram").onclick = async () => {
     if (section === "rave") {
       await viewerRave.refresh();
       return;
     }
     if (section === "effects") {
-      if (
-        $("twitchEffectsNotice").textContent.startsWith("UNSAVED") &&
-        !confirm("Discard unsaved effect changes?")
-      )
-        return;
       await loadEffects();
       return;
     }
     if (dirty() && !confirm("Discard unsaved Twitch fixture layout edits?")) return;
     try {
+      await routing.idle();
       accept(await request("/twitch/lights"));
       notice("Program refreshed.");
     } catch (error) {
@@ -459,15 +561,17 @@ export function initTwitchLightProgram({
         method: "POST",
         body: JSON.stringify({ text: $("twitchColorExample").value }),
       });
-      $("twitchPreviewSwatch").style.backgroundColor = /^#[0-9a-f]{6}$/i.test(result.hex)
-        ? result.hex
-        : "transparent";
+      const swatch = $("twitchPreviewSwatch");
+      swatch.hidden = !/^#[0-9a-f]{6}$/i.test(result.hex);
+      swatch.style.backgroundColor = swatch.hidden ? "" : result.hex;
       $("twitchPreviewResult").textContent = result.effect
-        ? `${String(result.effect).toUpperCase()}${result.speed ? ` // ${String(result.speed).toUpperCase()}` : ""} // ${result.targets.length} effect targets\n${result.targets.join(", ")}`
+        ? `${result.animationName || String(result.effect).toUpperCase()}${result.speed && !result.animationName ? ` // ${String(result.speed).toUpperCase()}` : ""} // ${result.targets.length} effect targets\n${result.targets.join(", ")}`
         : `${result.hex || "Brightness only"} // ${result.brightnessPercent}% // ${result.targets.length} targets, ${result.skippedTargets} skipped\n${result.targets.join(", ")}${dirty() ? "\nSaved program preview; unsaved edits are not applied." : ""}`;
     } catch (error) {
-      $("twitchPreviewSwatch").style.backgroundColor = "transparent";
-      $("twitchPreviewResult").textContent = error.message;
+      $("twitchPreviewSwatch").hidden = true;
+      $("twitchPreviewResult").textContent = window.RaveLinkCoreUi.viewerCommandError(
+        error.message,
+      );
     }
   };
   if (state?.ok) accept(state);
@@ -476,15 +580,12 @@ export function initTwitchLightProgram({
     $("twitchProgramControls").disabled = true;
     $("saveTwitchProgram").disabled = true;
   }
-  if (effectState?.ok) {
-    $("twitchEffectsEnabled").checked = effectState.enabled === true;
-    $("twitchEffectsReturn").checked = effectState.returnEffect === true;
-    renderEffectFixtures();
-  } else void loadEffects();
+  if (effectState?.ok) renderEffects(effectState);
+  else void loadEffects();
   return {
     refreshFixtures: () => {
       renderBoard();
-      renderEffectFixtures();
+      if (!effects.pending()) renderEffectFixtures();
     },
   };
 }

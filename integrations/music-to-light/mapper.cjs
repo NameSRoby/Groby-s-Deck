@@ -43,6 +43,9 @@ module.exports = function createMusicMapper(
     steps = 0,
     colorSteps = 0,
     lastOnsetMs = -Infinity,
+    beatDirection = 0,
+    wizRise = null,
+    lastWizSignal = null,
     origin = null,
     quietSince = null,
     audioTravel = 0,
@@ -126,7 +129,7 @@ module.exports = function createMusicMapper(
     const t = clamp((at - sideChangedAt) / behavior().handoffMs);
     return sideFrom + (sideTarget - sideFrom) * t * t * (3 - 2 * t);
   }
-  function onsetColor(at, slot, channel = null) {
+  function onsetColor(at, slot, channel = null, cut = false) {
     const palette = channel?.palette || config.palette.map(rgb),
       b = behavior();
     const step =
@@ -136,7 +139,7 @@ module.exports = function createMusicMapper(
     const target = palette[(step + slot) % palette.length];
     const from = (channel ? channel.from : onsetFrom)?.[slot] || palette[slot % palette.length];
     const blendMs = activeColorBlendMs ?? b.colorBlendMs;
-    const t = blendMs ? clamp((at - lastColorOnsetMs) / blendMs) : 1;
+    const t = blendMs && !cut ? clamp((at - lastColorOnsetMs) / blendMs) : 1;
     const elapsed = at - (Number.isFinite(lastColorOnsetMs) ? lastColorOnsetMs : origin);
     const drift = Math.max(0, elapsed - config.colorSeconds * 1000) / (config.colorSeconds * 1000);
     if (drift > 0 && config.interpretation !== "literal") {
@@ -227,6 +230,7 @@ module.exports = function createMusicMapper(
       beds = [0, 0, 0, 0];
       rises = [0, 0, 0, 0];
       lastOnsetMs = lastColorOnsetMs = -Infinity;
+      wizRise = lastWizSignal = null;
       colorReactivity.reset();
       activeColorBlendMs = null;
       attacks.reset();
@@ -263,6 +267,21 @@ module.exports = function createMusicMapper(
       : config.interpretation === "literal"
         ? calibratedEnergy(event.rms, floorDb, ceilingDb)
         : clamp((overallDb - floorDb) / (ceilingDb - floorDb));
+    const wizBass = spectrum ? calibratedEnergy(spectrum.bandRms[0], floorDb, ceilingDb) : 0;
+    if (!muted && event.signal === "signal" && lastWizSignal && delta <= 65) {
+      const rise = Math.max(
+        overallTarget - lastWizSignal.overall,
+        (wizBass - lastWizSignal.bass) * 0.9,
+      );
+      if (
+        rise >= 0.23 &&
+        Math.max(overallTarget, wizBass) >= 0.43 &&
+        sampledAt - (wizRise?.at ?? -Infinity) >= 240
+      )
+        wizRise = { at: sampledAt, strength: clamp(0.35 + rise) };
+    }
+    lastWizSignal =
+      muted || event.signal === "silent" ? null : { overall: overallTarget, bass: wizBass };
     const detector =
       (config.interpretation === "literal" ||
         (config.behaviors.expressiveEnabled && config.behaviors.logAttacksEnabled)) &&
@@ -295,6 +314,7 @@ module.exports = function createMusicMapper(
       );
       onsetIds[detector] = onset.id;
       lastOnsetMs = sampledAt;
+      beatDirection = 1 - beatDirection;
       // The native detector has already qualified this event. Do not discard
       // regular musical attacks with a second threshold on excess novelty.
       {
@@ -460,6 +480,9 @@ module.exports = function createMusicMapper(
       contrastSlot = 0.5,
       assignedPalette,
       profileColorOffset = 0,
+      directWiz = false,
+      wizTiming = directWiz,
+      wizPaletteOffset = 0,
     } = {},
   ) {
     if (
@@ -697,18 +720,31 @@ module.exports = function createMusicMapper(
           );
     }
     if (!colorQuiet && b.colorEnabled && config.colorMode === "onsets") {
+      const slot = (roleColor + wizPaletteOffset) % palette.length;
+      const onsetOffset = directWiz ? Math.round(colorOffset) : colorOffset;
       color =
+        !directWiz &&
         b.expressiveEnabled &&
         b.perceptualColorsEnabled &&
         config.interpretation === "musical" &&
         b.colorBlendMs > 0
           ? musicalColor.color(palette, roleColor + colorOffset)
-          : colorOffset === 0
-            ? onsetColor(at, roleColor, channel)
+          : onsetOffset === 0
+            ? onsetColor(at, slot, channel, directWiz)
             : blend(
-                onsetColor(at, (roleColor + Math.floor(colorOffset)) % palette.length, channel),
-                onsetColor(at, (roleColor + Math.floor(colorOffset) + 1) % palette.length, channel),
-                colorOffset % 1,
+                onsetColor(
+                  at,
+                  (slot + Math.floor(onsetOffset)) % palette.length,
+                  channel,
+                  directWiz,
+                ),
+                onsetColor(
+                  at,
+                  (slot + Math.floor(onsetOffset) + 1) % palette.length,
+                  channel,
+                  directWiz,
+                ),
+                onsetOffset % 1,
                 b.colorVibrance,
                 b.expressiveEnabled && b.perceptualColorsEnabled,
               );
@@ -781,6 +817,12 @@ module.exports = function createMusicMapper(
       quiet,
       role,
       measuredSignal: latest.signal,
+      ...(wizTiming && latest.bandsReady && { wizBands: levels.slice(1) }),
+      ...(wizTiming && wizRise && { wizRise }),
+      ...(wizTiming &&
+        Number.isFinite(lastOnsetMs) && {
+          wizBeat: { at: lastOnsetMs, strength: attacks.latest(), direction: beatDirection },
+        }),
     };
   }
   return Object.freeze({

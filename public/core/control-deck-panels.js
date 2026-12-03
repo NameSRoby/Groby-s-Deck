@@ -1,6 +1,7 @@
 import { deckId } from "./control-deck-id.js";
 import { createWindowsPanel } from "./control-deck-windows-panel.js";
 import { sliderIncrement } from "./control-deck-slider.js";
+import "./live-input.js";
 /** Compact live controls reuse the same owners as the overview and direct lights. */
 export function createDeckPanels({ request, save, getConfig, getPageId, refresh, explain }) {
   const dialog = document.createElement("dialog");
@@ -139,7 +140,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
     content.replaceChildren(
       node(
         "p",
-        "Set one light or the whole room. Apply sends a manual command and takes over the selected lights from any active effect.",
+        "Color and brightness update the selected lights as you adjust them.",
         "deckEditorHint",
       ),
     );
@@ -160,10 +161,9 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
     color.value = "#a90036";
     level.id = "deckLightLevel";
     level.type = "range";
-    level.min = 0;
+    level.min = 10;
     level.max = 100;
     level.value = 100;
-    level.oninput = () => (output.textContent = level.value + "%");
     for (const [title, input] of [
       ["Control", scope],
       ["Light color", color],
@@ -180,21 +180,43 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       color: color.value,
       brightness,
     });
-    const apply = (brightness) =>
-      work(async () => {
-        const result = await request("/color", "POST", {
-          text: `${color.value} ${brightness}%`,
-          target: "both",
-          ...(scope.value === "all" ? {} : { fixtureId: scope.value }),
-        });
-        if (result.ok === false || result.failed > 0 || result.result?.failed > 0)
-          throw Error("Some lights could not update. Check their connection.");
+    const live = globalThis.GrobyLiveInput(
+      async (changes) => {
+        for (const { id, channel, body } of changes) {
+          if (!dialog.open || !scope.isConnected || scope.value !== id) return;
+          const route = channel === "power" ? "/api/led-power" : "/api/led-color";
+          const result = await request(route, "POST", {
+            ...body,
+            target: "both",
+            ...(id === "all" ? {} : { fixtureId: id }),
+          });
+          if (result.ok === false || result.failed > 0)
+            throw Error("Some lights could not update. Check their connection.");
+        }
         notice.textContent = "Manual light command sent.";
-      });
+      },
+      {
+        interval: 125,
+        merge: (previous, [next]) =>
+          next.channel === "power"
+            ? [next]
+            : [...previous.filter(({ channel }) => channel !== next.channel), next],
+        onError: (error) => {
+          notice.textContent = explain(error);
+        },
+      },
+    );
+    const send = (channel, body) => live.push([{ id: scope.value, channel, body }]);
+    scope.onchange = live.cancel;
+    color.oninput = () => send("color", { text: color.value, preserveBrightness: true });
+    level.oninput = () => {
+      output.textContent = `${level.value}%`;
+      send("brightness", { text: output.textContent });
+    };
     const actions = node("div", undefined, "deckPanelActions");
     actions.append(
-      button("Apply", () => void apply(Number(level.value))),
-      button("Turn off", () => void apply(0)),
+      button("Turn on", () => send("power", { on: true })),
+      button("Turn off", () => send("power", { on: false })),
       button(
         "+ Add this setting to deck",
         () =>

@@ -8,36 +8,25 @@
 // [TITLE] Module: domains/twitch/twitch-light-effects.service.js
 // [TITLE] Purpose: bounded, fixture-scoped channel-point lighting effects
 
-const fs = require("node:fs");
+const { loadConfig, validConfig } = require("./animated-effect-settings");
 const createLightEffectCommand = require("./light-effect-command");
+const resolveEffectRoute = require("./resolve-effect-route");
 const { writeJsonFile } = require("../../shared/fs/json-file-store");
 const { createHueStateFromRgb, createWizStateFromRgb } = require("../colors/color-space");
+const effects = require("./animated-effect-catalog");
+const { isStrip } = require("../../../integrations/music-to-light/wiz-strip.cjs");
+const renderEffectFrame = require("./effect-frame");
+const roomEffects = effects.filter((effect) => !effect.strip).map((effect) => effect.id);
+const effectIds = new Set(effects.map((effect) => effect.id));
 
-const DEFAULT = Object.freeze({
-  version: 1,
-  revision: 0,
-  enabled: false,
-  returnEffect: false,
-  fixtureIds: [],
-  prefixes: {},
-});
 const ENGINE_TICK_MS = 50;
 const STREAM_CADENCE_MS = 250;
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, Number(value)));
 }
-function mix(a, b, amount) {
-  const t = clamp(amount, 0, 1);
-  return {
-    r: Math.round(a.r + (b.r - a.r) * t),
-    g: Math.round(a.g + (b.g - a.g) * t),
-    b: Math.round(a.b + (b.b - a.b) * t),
-  };
-}
-
 module.exports = function createTwitchLightEffectsService(options = {}) {
-  const { storePath, fixtureRegistry, directiveService, adapters = {} } = options;
+  const { storePath, fixtureRegistry, directiveService, adapters = {}, viewerAnimations } = options;
   const lightingLayout = options.lightingLayout;
   const lightingLab = options.lightingLab;
   const outputOwnership = options.outputOwnership;
@@ -49,9 +38,8 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
   const schedule = typeof options.setInterval === "function" ? options.setInterval : setInterval;
   const unschedule =
     typeof options.clearInterval === "function" ? options.clearInterval : clearInterval;
-  let config = structuredClone(DEFAULT),
-    invalid = false,
-    timer = null,
+  let { config, invalid } = loadConfig(storePath);
+  let timer = null,
     ticking = false,
     sessionSequence = 0,
     shuttingDown = false;
@@ -60,7 +48,8 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
   let musicHandler = null,
     effectRevision = 0,
     ravePending = false;
-  const isRaveActive = () => ravePending || (musicHandler?.ids() || []).length > 0;
+  const isRaveActive = () =>
+    ravePending || musicHandler?.isActive?.() === true || (musicHandler?.ids() || []).length > 0;
   function isRaveStop(rawText) {
     const route = resolve(rawText);
     return parse(route.matched ? route.text : rawText).type === "stop";
@@ -103,58 +92,21 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     typeof options.clearTimeout === "function" ? options.clearTimeout : clearTimeout;
   const shutdownWaitMs = clamp(options.shutdownWaitMs || 2000, 1, 10000);
 
-  for (const file of [storePath, `${storePath}.bak`]) {
-    if (!fs.existsSync(file)) continue;
-    try {
-      if (fs.statSync(file).size > 65536) throw new Error();
-      const value = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (!validConfig(value)) throw new Error();
-      config = value;
-      invalid = false;
-      break;
-    } catch {
-      invalid = true;
-    }
-  }
-
-  function validConfig(value) {
-    return Boolean(
-      value &&
-      value.version === 1 &&
-      Number.isSafeInteger(value.revision) &&
-      value.revision >= 0 &&
-      typeof value.enabled === "boolean" &&
-      (value.returnEffect === undefined || typeof value.returnEffect === "boolean") &&
-      Array.isArray(value.fixtureIds) &&
-      value.fixtureIds.length <= 64 &&
-      new Set(value.fixtureIds).size === value.fixtureIds.length &&
-      value.fixtureIds.every(
-        (id) =>
-          typeof id === "string" && id.trim() && id.length <= 256 && !/[\x00-\x1f\x7f]/.test(id),
-      ) &&
-      (value.prefixes === undefined ||
-        (value.prefixes &&
-          typeof value.prefixes === "object" &&
-          !Array.isArray(value.prefixes) &&
-          Object.entries(value.prefixes).length <= 64 &&
-          Object.entries(value.prefixes).every(
-            ([id, prefix]) =>
-              value.fixtureIds.includes(id) &&
-              prefix !== "all" &&
-              /^[a-z][a-z0-9_-]{0,31}$/.test(prefix),
-          ))) &&
-      Object.keys(value).every((key) =>
-        ["version", "revision", "enabled", "returnEffect", "fixtureIds", "prefixes"].includes(key),
-      ),
-    );
-  }
   function snapshot() {
     return {
       ok: !invalid,
       ...structuredClone(config),
       returnEffect: config.returnEffect === true,
+      enabledEffects: [...(config.enabledEffects ?? roomEffects)],
+      effects: [...effects, ...(viewerAnimations?.catalog() || [])],
       prefixes: structuredClone(config.prefixes || {}),
-      activeFixtureIds: [...new Set([...active.keys(), ...(musicHandler?.ids() || [])])].sort(),
+      activeFixtureIds: [
+        ...new Set([
+          ...active.keys(),
+          ...(musicHandler?.ids() || []),
+          ...(viewerAnimations?.active()?.ids || []),
+        ]),
+      ].sort(),
       supportedCommands: [...createLightEffectCommand.supportedCommands],
       diagnostics: { faultCount, lastFault },
       ...(invalid ? { error: "twitch_effects_storage_invalid" } : {}),
@@ -167,6 +119,10 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       version: 1,
       revision: config.revision + 1,
       enabled: input.enabled,
+      enabledEffects:
+        input.enabledEffects === undefined
+          ? (config.enabledEffects ?? roomEffects)
+          : input.enabledEffects,
       returnEffect: input.returnEffect === true,
       fixtureIds: input.fixtureIds,
       prefixes:
@@ -175,7 +131,6 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
           : {},
     };
     if (!validConfig(next)) return { ok: false, error: "invalid_twitch_effects_config" };
-    if (!next.enabled) stopAll();
     try {
       writeJsonFile(storePath, next, { backup: true });
     } catch {
@@ -183,76 +138,53 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     }
     config = structuredClone(next);
     effectRevision++;
+    viewerAnimations &&
+      supervise(() => viewerAnimations.reconcile(next), "viewer_animation_permissions");
+    if (!next.enabled) stopAll();
+    else
+      stopFixtures(
+        [...active.values()]
+          .filter(
+            (entry) =>
+              !entry.test &&
+              (!next.enabledEffects.includes(entry.command.type) ||
+                !next.fixtureIds.includes(entry.fixture.id)),
+          )
+          .map((entry) => entry.fixture.id),
+        { force: true, animate: false },
+      );
     require("./music-light-effect-command").cancelRemoved(musicHandler, next, supervise);
     return snapshot();
   }
 
-  const parse = createLightEffectCommand(directiveService);
+  const parseEffect = createLightEffectCommand(directiveService);
+  const parse = (text) => viewerAnimations?.parse(String(text || "").trim()) || parseEffect(text);
 
-  function resolve(rawText) {
-    const source = String(rawText || "")
-      .replace(/\s+/g, " ")
-      .trim();
-    const lower = source.toLowerCase(),
-      prefixes = config.prefixes || {};
-    if (
-      lower === "all" ||
-      lower.startsWith("all ") ||
-      lower.startsWith("all:") ||
-      lower.startsWith("all=")
-    ) {
-      const text = source
-        .slice(3)
-        .replace(/^[ :=-]+/, "")
-        .trim();
-      if (parse(text).matched)
-        return {
-          matched: true,
-          prefix: "all",
-          text,
-          fixtureIds: [...config.fixtureIds],
-        };
-    }
-    const candidates = [...new Set(Object.values(prefixes))].sort((a, b) => b.length - a.length);
-    for (const prefix of candidates) {
-      if (!(
-        lower === prefix ||
-        (lower.startsWith(prefix) && /^[ :=-]/.test(source.slice(prefix.length)))
-      ))
-        continue;
-      const text = source
-        .slice(prefix.length)
-        .replace(/^[ :=-]+/, "")
-        .trim();
-      if (!parse(text).matched) continue;
-      return {
-        matched: true,
-        prefix,
-        text,
-        fixtureIds: config.fixtureIds.filter((id) => prefixes[id] === prefix),
-      };
-    }
-    if (!parse(source).matched) return { matched: false };
-    return {
-      matched: true,
-      prefix: "",
-      text: source,
-      fixtureIds: [...config.fixtureIds],
-    };
-  }
+  const resolve = (text) => resolveEffectRoute(text, config, parse);
+  const resolveAnimationAlias = (text) =>
+    viewerAnimations && resolveEffectRoute(text, config, viewerAnimations.parseAlias);
+  const resolveChat = (text, standalone) =>
+    require("./resolve-chat-light-effect")(
+      text,
+      config,
+      parse,
+      standalone,
+      viewerAnimations?.parseAlias,
+    );
 
   function selectedFixtures(fixtureIds) {
     const routed = new Set(Array.isArray(fixtureIds) ? fixtureIds : []);
     const allowed = new Set(config.fixtureIds);
-    return fixtureRegistry
-      .listTwitchBy()
-      .filter(
-        (row) =>
-          routed.has(row.id) &&
-          allowed.has(row.id) &&
-          !lightingLab?.isExcluded?.(row.id) &&
-          ["hue", "wiz", "govee"].includes(String(row.brand).toLowerCase()),
-      );
+    const fixtures = fixtureRegistry.listTwitchBy();
+    return fixtures.filter(
+      (row) =>
+        row.enabled !== false &&
+        row.twitchEnabled !== false &&
+        routed.has(row.id) &&
+        allowed.has(row.id) &&
+        !lightingLab?.isExcluded?.(row.id) &&
+        ["hue", "wiz", "govee"].includes(String(row.brand).toLowerCase()),
+    );
   }
   function invalidateRestore(id) {
     restoring.delete(String(id));
@@ -348,7 +280,15 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       if (entry.settings.cooldownSeconds > 0)
         cooldownUntil.set(key, now() + entry.settings.cooldownSeconds * 1000);
       if (outputOwnership || (options.restore !== false && !shuttingDown))
-        supervise(() => restore(entry, options), "restore", key);
+        supervise(
+          () =>
+            restore(
+              entry,
+              entry.test || entry.command.strip ? { force: true, animate: false } : options,
+            ),
+          "restore",
+          key,
+        );
       else invalidateRestore(key);
     }
     if (!active.size && timer) {
@@ -362,6 +302,11 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
   }
   function cancelForStaticTargets(fixtureIds) {
     const targets = new Set((Array.isArray(fixtureIds) ? fixtureIds : []).map(String));
+    viewerAnimations &&
+      supervise(
+        () => viewerAnimations.stopRouted([...targets]),
+        "viewer_animation_static_override",
+      );
     // The effect may already have expired while its animated return is pending.
     // Static writes own their targets even when no active entry remains.
     for (const id of targets) invalidateRestore(id);
@@ -410,67 +355,6 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
   }
   const nextAbsoluteDeadline = require("./fixture-effect-dispatch").nextDeadline;
 
-  function render(entry, at) {
-    const { command, fixtureIndex, fixtureCount } = entry;
-    const duration = command.durationMs;
-    let elapsed = Math.max(0, at - entry.startedAt);
-    const spatialOffset =
-      lightingLayout?.spatialOffset?.(
-        entry.fixture.id,
-        command.type,
-        fixtureIndex,
-        fixtureCount,
-        entry.settings,
-      ) ?? fixtureIndex / Math.max(1, fixtureCount - 1);
-    if (["wave", "rainbow"].includes(command.type))
-      elapsed += duration * clamp(spatialOffset, 0, 1);
-    if (command.type === "chase") {
-      elapsed = Math.max(
-        0,
-        elapsed -
-          entry.settings.chaseGapMs * clamp(spatialOffset, 0, 1) * Math.max(1, fixtureCount - 1),
-      );
-    }
-    if (["sweep", "ripple"].includes(command.type)) {
-      const travel = (elapsed % duration) / duration,
-        offset = clamp(spatialOffset, 0, 1);
-      const rawDistance = Math.abs(travel - offset);
-      const distance =
-        command.type === "sweep" ? Math.min(rawDistance, 1 - rawDistance) : rawDistance;
-      const width = command.type === "sweep" ? 0.3 : 0.22;
-      const strength = Math.max(0, 1 - distance / width);
-      const colorIndex = Math.floor(elapsed / duration) % command.colors.length;
-      return {
-        rgb: command.colors[colorIndex],
-        brightness: Math.round(
-          Math.min(entry.settings.brightnessLimit, 8 + 92 * strength * strength),
-        ),
-        phase: Math.floor(elapsed / 125),
-      };
-    }
-    if (command.type === "breathe") {
-      const phase = (elapsed % duration) / duration;
-      return {
-        rgb: command.colors[0],
-        brightness: Math.min(
-          entry.settings.brightnessLimit,
-          Math.round(30 + 70 * ((1 - Math.cos(phase * Math.PI * 2)) / 2)),
-        ),
-        phase: Math.floor(elapsed / (duration / 2)),
-      };
-    }
-    const position = elapsed / duration,
-      index = Math.floor(position) % command.colors.length;
-    const next = (index + 1) % command.colors.length;
-    const smooth = ["fade", "rainbow", "wave"].includes(command.type);
-    return {
-      rgb: smooth
-        ? mix(command.colors[index], command.colors[next], position - Math.floor(position))
-        : command.colors[index],
-      brightness: entry.settings.brightnessLimit,
-      phase: smooth ? Math.floor(elapsed / 333) : Math.floor(position),
-    };
-  }
   function dispatch(fixture, frame, transitionMs, entry) {
     const brand = String(fixture.brand).toLowerCase();
     if (brand === "hue") {
@@ -491,12 +375,17 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         );
       });
     }
-    const state = createWizStateFromRgb(frame.rgb, {
-      dimming: frame.brightness,
-    });
+    const state =
+      frame.state ||
+      createWizStateFromRgb(frame.rgb, {
+        dimming: frame.brightness,
+      });
     return outputOwnership
-      ? outputOwnership.write(entry?.leaseToken, state)
-      : adapters[brand]?.sendState?.([fixture], state);
+      ? outputOwnership.write(entry?.leaseToken, state, {
+          realtime: !!frame.state,
+          holdUnchanged: !!frame.state,
+        })
+      : adapters[brand]?.sendState?.([fixture], state, { realtime: !!frame.state });
   }
   async function tick() {
     if (ticking) return;
@@ -513,7 +402,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
           }
           if (
             outputOwnership &&
-            (!config.fixtureIds.includes(id) || lightingLab?.isExcluded?.(id))
+            ((!entry.test && !config.fixtureIds.includes(id)) || lightingLab?.isExcluded?.(id))
           ) {
             stopFixtures([id], { force: true, animate: false });
             continue;
@@ -529,15 +418,17 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
             stopFixtures([id]);
             continue;
           }
-          const cadence = isSmooth(entry.command)
-            ? entry.entertainmentActive
-              ? ENGINE_TICK_MS
-              : STREAM_CADENCE_MS
-            : entry.command.durationMs;
+          const cadence = entry.stripCapabilities
+            ? 84
+            : isSmooth(entry.command)
+              ? entry.entertainmentActive
+                ? ENGINE_TICK_MS
+                : STREAM_CADENCE_MS
+              : entry.command.durationMs;
           if (at < entry.nextSentAt) continue;
           // Every transport receives the current frame immediately. Do not
           // predict a future Hue target or delay another brand to compensate.
-          const frame = render(entry, at);
+          const frame = renderEffectFrame(entry, at, lightingLayout);
           entry.lastSentAt = at;
           entry.lastPhase = frame.phase;
           entry.lastFrame = frame;
@@ -580,6 +471,9 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     const routedIds = Array.isArray(context.fixtureIds) ? context.fixtureIds : [];
     if (command.type === "stop") {
       const relevant = command.raveOnly ? [] : routedIds.filter((id) => active.has(id));
+      const animationIds = command.raveOnly
+        ? []
+        : (await viewerAnimations?.stopRouted(routedIds, context.preview)) || [];
       const musicIds = await require("./music-light-effect-command").stopRouted(
         musicHandler,
         command.raveOnly ? musicHandler?.ids() || [] : routedIds,
@@ -589,17 +483,26 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         matched: true,
         ok: true,
         effect: "stop",
-        stopped: (context.preview ? relevant.length : stopFixtures(relevant)) + musicIds.length,
-        targets: [...new Set([...relevant, ...musicIds])],
+        stopped:
+          (context.preview ? relevant.length : stopFixtures(relevant)) +
+          musicIds.length +
+          animationIds.length,
+        targets: [...new Set([...relevant, ...musicIds, ...animationIds])],
       };
     }
-    if (!config.enabled)
+    if (!config.enabled && !context.test)
       return {
         matched: true,
         ok: false,
         error: "dynamic_light_effects_disabled",
       };
-    const settings = lightingLab?.settings?.() || {
+    if (
+      !context.test &&
+      (effectIds.has(command.type) || command.animation) &&
+      !(config.enabledEffects ?? roomEffects).includes(command.type)
+    )
+      return { matched: true, ok: false, error: "dynamic_effect_type_disabled" };
+    const defaults = lightingLab?.settings?.() || {
       brightnessLimit: 100,
       durationSeconds: 0,
       repeatCount: 0,
@@ -609,8 +512,20 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       spatialOriginFixtureId: "",
       chaseGapMs: 250,
     };
-    const fixtures = selectedFixtures(routedIds)
-      .filter((row) => Number(cooldownUntil.get(row.id) || 0) <= now())
+    const settings = context.test
+      ? { ...defaults, durationSeconds: 6, repeatCount: 0, cooldownSeconds: 0 }
+      : defaults;
+    const viewerIds = viewerAnimations?.active()?.ids || [];
+    let fixtures = selectedFixtures(routedIds)
+      .filter((row) =>
+        context.test
+          ? !active.has(row.id) && !viewerIds.includes(row.id)
+          : Number(cooldownUntil.get(row.id) || 0) <= now(),
+      )
+      .filter(
+        (row) => !command.animation?.fixtureIds || command.animation.fixtureIds.includes(row.id),
+      )
+      .filter((row) => !command.strip || isStrip(row))
       .sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (!fixtures.length)
       return {
@@ -623,12 +538,62 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         matched: true,
         ok: true,
         preview: true,
-        effect: command.type,
+        effect: command.animation ? "animate" : command.type,
+        ...(command.animation ? { animationName: command.animation.name } : {}),
         speed: command.speed,
         targets: fixtures.map((row) => row.id),
         sent: 0,
         failed: 0,
       };
+    const stripCapabilities = new Map();
+    if (command.animation)
+      return viewerAnimations.play(
+        command,
+        fixtures.map(({ id }) => id),
+        {
+          test: context.test === true,
+          settings,
+          isCurrent: () => !shuttingDown && requestRevision === effectRevision,
+          releaseEffects: async (ids) => {
+            stopFixtures(ids, { force: true, animate: false });
+            await Promise.allSettled([...pendingTasks]);
+          },
+          finished: (ids) => {
+            if (settings.cooldownSeconds > 0) {
+              const until = now() + settings.cooldownSeconds * 1000;
+              for (const id of ids) cooldownUntil.set(id, until);
+            }
+          },
+        },
+      );
+    const strips = fixtures.filter(
+      (fixture) =>
+        isStrip(fixture) ||
+        (fixture.brand === "wiz" && lightingLayout?.placement?.(fixture.id)?.kind === "strip"),
+    );
+    if (command.type !== "rave" && strips.length) {
+      await Promise.all(
+        strips.map(async (fixture) => {
+          const result = await Promise.resolve()
+            .then(() => adapters.wiz?.probeSegments?.(fixture))
+            .catch(() => null);
+          if (result?.segments > 1) stripCapabilities.set(fixture.id, result);
+        }),
+      );
+      if (requestRevision !== effectRevision)
+        return { matched: true, ok: false, error: "effect_superseded" };
+      fixtures = command.strip
+        ? fixtures.filter((fixture) => stripCapabilities.has(fixture.id))
+        : fixtures;
+      if (!fixtures.length)
+        return { matched: true, ok: false, error: "wiz_strip_segments_unavailable" };
+    }
+    const released =
+      !context.test && viewerIds.length
+        ? await viewerAnimations.stopRouted(fixtures.map(({ id }) => id))
+        : [];
+    if (released.length && requestRevision !== effectRevision)
+      return { matched: true, ok: false, error: "effect_superseded" };
     if (command.type === "rave") {
       ravePending = true;
       try {
@@ -653,6 +618,14 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       const entry = {
         fixture,
         command,
+        test: context.test === true,
+        stripCapabilities: stripCapabilities.get(fixture.id),
+        stripGeometry: stripCapabilities.has(fixture.id)
+          ? {
+              ...musicHandler?.stripGeometry?.(fixture.id),
+              visibleSegments: lightingLayout?.placement?.(fixture.id)?.visibleSegments,
+            }
+          : undefined,
         fixtureIndex,
         fixtureCount: fixtures.length,
         settings,
@@ -703,7 +676,11 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
           entry.captureError = error;
         }
         if (
-          (outputOwnership || config.returnEffect || settings.restorePrevious) &&
+          (outputOwnership ||
+            entry.test ||
+            command.strip ||
+            config.returnEffect ||
+            settings.restorePrevious) &&
           !entry.previousState?.value &&
           active.get(entry.fixture.id) === entry
         ) {
@@ -719,12 +696,24 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         }
       }),
     );
-    const owned = entries.filter((entry) => active.get(entry.fixture.id) === entry);
+    const candidates = entries.filter((entry) => active.get(entry.fixture.id) === entry);
+    const conflicts = candidates.filter(
+      (entry) =>
+        command.strip &&
+        entry.previousState?.value.sceneId === (entry.stripGeometry?.sceneId ?? 258),
+    );
+    stopFixtures(
+      conflicts.map((entry) => entry.fixture.id),
+      { force: true, animate: false },
+    );
+    const owned = candidates.filter((entry) => active.get(entry.fixture.id) === entry);
     if (!owned.length)
       return {
         matched: true,
         ok: false,
-        error: "effect_baseline_unavailable_or_superseded",
+        error: conflicts.length
+          ? "music_strip_scene_in_use"
+          : "effect_baseline_unavailable_or_superseded",
         targets: [],
         sent: 0,
         failed: fixtures.length,
@@ -794,7 +783,36 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     return result;
   }
   function cancelFixtureIds(ids) {
-    return stopFixtures(Array.isArray(ids) ? ids : []);
+    const fixtures = Array.isArray(ids) ? ids : [];
+    viewerAnimations &&
+      supervise(() => viewerAnimations.stopRouted(fixtures), "viewer_animation_cancelled");
+    return stopFixtures(fixtures);
+  }
+  async function testEffect(input = {}) {
+    if (input?.stop === true) {
+      const stopped = (await viewerAnimations?.stopTest())?.length || 0;
+      return {
+        ok: true,
+        stopped:
+          stopped +
+          stopFixtures(
+            [...active.values()].filter((entry) => entry.test).map((entry) => entry.fixture.id),
+          ),
+      };
+    }
+    const effect = [...effects, ...(viewerAnimations?.catalog() || [])].find(
+      ({ id }) => id === input?.effectId,
+    );
+    const fixtureIds = input?.fixtureIds;
+    if (
+      !effect ||
+      !Array.isArray(fixtureIds) ||
+      !fixtureIds.length ||
+      fixtureIds.length > 64 ||
+      fixtureIds.some((id) => typeof id !== "string" || !id || id.length > 256)
+    )
+      return { ok: false, error: "invalid_animated_effect_test" };
+    return handle(effect.command, { fixtureIds, test: true });
   }
   async function shutdown() {
     shuttingDown = true;
@@ -808,6 +826,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       [...active.keys()],
       outputOwnership ? { force: true, animate: false } : { restore: false },
     );
+    await viewerAnimations?.shutdown();
     if (pendingTasks.size) {
       let deadline;
       await Promise.race([
@@ -834,7 +853,10 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     save,
     parse,
     resolve,
+    resolveAnimationAlias,
+    resolveChat,
     handle,
+    testEffect,
     cancelFixtureIds,
     cancelForStaticTargets,
     waitForFixtureWrites: (ids) => Promise.all((ids || []).map((id) => dispatchLatest.settled(id))),

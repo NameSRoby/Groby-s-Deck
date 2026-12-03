@@ -10,6 +10,8 @@ const createOutputMotion = require("./output-motion.cjs");
 const { opening, choose: chooseTransitions } = require("./lifecycle-motion.cjs");
 const recipe = require("./recipe.cjs");
 const { validate: validateBehavior, sceneFrame } = require("./fixture-behavior.cjs");
+const { enabled: stripEnabled, displayZones, stripState } = require("./wiz-strip.cjs");
+const { createResponse: createLanResponse } = require("./wiz-response.cjs");
 const { fault, settings: validateSettings } = require("./mapping-settings.cjs");
 const {
   createHueStateFromRgb,
@@ -17,6 +19,12 @@ const {
 } = require("../../src/domains/colors/color-space");
 const CADENCE_MS = 250,
   WATCHDOG_MS = 25;
+const reactive = (fixture) => !fixture.raveBehavior || fixture.raveBehavior === "reactive";
+function lanMode(fixture) {
+  if (!reactive(fixture)) return "balanced";
+  if (fixture.brand === "wiz") return fixture.wizResponse || "punch";
+  return fixture.brand === "govee" ? "govee" : "balanced";
+}
 function targets(output, previewFixtures) {
   if (!output)
     return (
@@ -97,6 +105,13 @@ module.exports = function createMusicSession({
     ),
     cadence = createCadence(selected),
     motion = createOutputMotion(),
+    lanResponse = createLanResponse(),
+    wizSlots = new Map(
+      selected
+        .filter((f) => f.brand === "wiz" && (!f.raveBehavior || f.raveBehavior === "reactive"))
+        .sort((a, b) => a.position - b.position)
+        .map((f, index) => [f.id, index]),
+    ),
     deliveries = new Map(
       selected.map((f) => [
         f.id,
@@ -117,6 +132,7 @@ module.exports = function createMusicSession({
     ),
     lastSentAt = new Map(),
     lastEnergyAt = new Map(),
+    stripFrames = new Map(),
     leases = new Map(),
     baselines = new Map(),
     admittedAt = new Map(),
@@ -148,6 +164,8 @@ module.exports = function createMusicSession({
     stopPromise = null,
     frames = 0,
     targetHz = mapper.settings().outputHz,
+    requestedHz = targetHz,
+    fastLanUntil = -Infinity,
     busySkipped = 0,
     lastPreview = null,
     failed = 0,
@@ -158,6 +176,14 @@ module.exports = function createMusicSession({
   const done = new Promise((resolve) => {
     resolveDone = resolve;
   });
+  function fixtureRate(fixture) {
+    const mode = lanMode(fixture);
+    const at = now();
+    const fast =
+      (fixture.brand === "wiz" && reactive(fixture) && stripEnabled(fixture.stripEffects)) ||
+      (mode !== "balanced" && (at <= fastLanUntil || lanResponse.isActive(fixture.id, at, mode)));
+    return cadence.fixtureRate(fixture, fast ? requestedHz : targetHz);
+  }
   function arm() {
     if (closed) return;
     // Wake at the next render deadline, with a 25 ms freshness/rate watchdog.
@@ -167,10 +193,7 @@ module.exports = function createMusicSession({
     if (output)
       for (const fixture of selected) {
         if (!leases.has(fixture.id) || writing.has(fixture.id)) continue;
-        const due =
-          (lastSentAt.get(fixture.id) ?? -Infinity) +
-          1000 / cadence.fixtureRate(fixture, targetHz) -
-          at;
+        const due = (lastSentAt.get(fixture.id) ?? -Infinity) + 1000 / fixtureRate(fixture) - at;
         if (due > 0) remaining = Math.min(remaining, due);
       }
     timer = schedule(
@@ -266,11 +289,15 @@ module.exports = function createMusicSession({
           throw fault(prepared.error || "music_transport_preheat_failed");
         if (
           output.planFixtures &&
+          !prepared?.hueRestFallback &&
           selected.some((f) => f.entertainmentActive && !prepared?.activeIds?.includes(f.id))
         )
           throw fault("music_transport_changed");
-        for (const f of selected)
+        for (const f of selected) {
           f.entertainmentActive = prepared?.activeIds?.includes(f.id) === true;
+          f.hueRestFallback = f.brand === "hue" && prepared?.hueRestFallback === true;
+          f.stripCapabilities = prepared?.stripCapabilities?.get(f.id);
+        }
         state = "acquiring";
         return Promise.allSettled(
           selected.map((f) =>
@@ -285,13 +312,29 @@ module.exports = function createMusicSession({
       })
       .then((results) => {
         if (closed) return;
-        if (results.some((r) => r.status === "rejected"))
+        if (
+          results.every((r) => r.status === "rejected") ||
+          results.some(
+            (r, i) =>
+              r.status === "rejected" &&
+              selected[i].brand !== "wiz" &&
+              !selected[i].hueRestFallback,
+          )
+        )
           throw fault("music_fixture_admission_failed");
         results.forEach((r, i) => {
-          leases.set(selected[i].id, r.value.token);
-          baselines.set(selected[i].id, r.value.startingState || r.value.baseline);
-          admittedAt.set(selected[i].id, now());
+          const { id } = selected[i];
+          if (r.status === "rejected") {
+            paused++;
+            deliveries.get(id).failed++;
+            return;
+          }
+          leases.set(id, r.value.token);
+          baselines.set(id, r.value.startingState || r.value.baseline);
+          admittedAt.set(id, now());
         });
+        if (selected.some((f) => f.hueRestFallback && leases.has(f.id)))
+          reason = "music_hue_rest_fallback";
         state = "running";
       })
       .catch((error) => {
@@ -335,11 +378,7 @@ module.exports = function createMusicSession({
     if (closed || !leases.has(fixture.id)) return;
     const delivery = deliveries.get(fixture.id);
     const at = now();
-    if (
-      at - (lastSentAt.get(fixture.id) ?? -Infinity) <
-      1000 / cadence.fixtureRate(fixture, targetHz)
-    )
-      return;
+    if (at - (lastSentAt.get(fixture.id) ?? -Infinity) < 1000 / fixtureRate(fixture)) return;
     if (writing.has(fixture.id)) {
       busySkipped++;
       delivery.busySkipped++;
@@ -366,8 +405,28 @@ module.exports = function createMusicSession({
     const config = mapper.settings();
     const targetBrightness = frame.entranceTargetBrightness ?? frame.brightness;
     const falling = delivery.lastBrightness !== null && frame.brightness < delivery.lastBrightness;
+    const baseline = baselines.get(fixture.id);
+    const directSegments =
+      fixture.wizResponse === "impact" && fixture.stripCapabilities?.segments > 1;
+    const strip =
+      fixture.brand === "wiz" &&
+      fixture.raveBehavior === "reactive" &&
+      (fixture.stripEffects || directSegments) &&
+      (frame.entranceMix === undefined || frame.entranceMix >= 1)
+        ? stripState({
+            frame,
+            config,
+            options: { ...fixture.stripEffects, visibleSegments: fixture.visibleSegments },
+            directSegments,
+            capabilities: fixture.stripCapabilities,
+            baseline,
+            elapsed: at - admittedAt.get(fixture.id),
+            at,
+          })
+        : null;
     let native =
       frame.sceneNative ||
+      strip ||
       (fixture.brand === "hue"
         ? createHueStateFromRgb(frame.rgb, {
             brightness: Math.round((targetBrightness * 254) / 100),
@@ -403,7 +462,7 @@ module.exports = function createMusicSession({
       // lightness and can alter the same color sent directly to WiZ.
       if (!frame.sceneNative && (frame.entranceMix === undefined || frame.entranceMix >= 1))
         native.__rgb = { ...frame.rgb };
-    }
+    } else if (fixture.hueRestFallback) native.__forceRest = true;
     const task = Promise.resolve()
       .then(() => {
         if (closed) return;
@@ -414,7 +473,7 @@ module.exports = function createMusicSession({
           frame.brightness >= Math.floor(config.maximumBrightness * scale) / scale;
         return output.ownership.write(token, native, {
           sampledAt: frame.sampledAt,
-          realtime: fixture.brand === "wiz" && fixture.raveBehavior === "reactive",
+          realtime: reactive(fixture) && (fixture.brand === "wiz" || fixture.brand === "govee"),
           // Always reach an exact configured endpoint, even if the final step
           // is smaller than the normal hold threshold.
           holdUnchanged: !atLimit || frame.brightness === delivery.lastBrightness,
@@ -422,7 +481,12 @@ module.exports = function createMusicSession({
       })
       .then((result) => {
         if (!result) return;
-        if (result.sent === 1 || result.held) lastEnergyAt.set(fixture.id, frame.sampledAt);
+        if (result.sent === 1 || result.held) {
+          lastEnergyAt.set(fixture.id, frame.sampledAt);
+          if (lanMode(fixture) !== "balanced") lanResponse.delivered(fixture.id, frame, now());
+          if (strip) stripFrames.set(fixture.id, displayZones(native));
+          else stripFrames.delete(fixture.id);
+        }
         if (result.sent === 1) {
           lastSentAt.set(fixture.id, now());
           delivery.lastCommand = {
@@ -479,6 +543,9 @@ module.exports = function createMusicSession({
       if (output && state === "preheating") return;
       const config = mapper.settings();
       const inspection = mapper.inspect(at);
+      requestedHz = config.outputHz;
+      if (Number.isFinite(inspection.metrics?.attackAt))
+        fastLanUntil = inspection.metrics.attackAt + 420;
       targetHz = cadence.rate(config, inspection, at);
       const openingStart = output ? Math.min(...admittedAt.values()) : startedAt;
       if (
@@ -495,8 +562,7 @@ module.exports = function createMusicSession({
           (fixture) =>
             leases.has(fixture.id) &&
             !writing.has(fixture.id) &&
-            at - (lastSentAt.get(fixture.id) ?? -Infinity) >=
-              1000 / cadence.fixtureRate(fixture, targetHz),
+            at - (lastSentAt.get(fixture.id) ?? -Infinity) >= 1000 / fixtureRate(fixture),
         );
       if (!previewDue && !writeDue) return;
       const rendered = selected.map((f) => {
@@ -512,11 +578,26 @@ module.exports = function createMusicSession({
               at - Math.min(250, cadence.retentionMs(f, targetHz)),
             )
           : (lastOutputAt ?? startedAt - 1);
-        let frame = mapper.render(at, { ...f, onsetSince: retainedSince, energySince });
+        const mode = lanMode(f);
+        const directLan = mode !== "balanced";
+        let frame = mapper.render(at, {
+          ...f,
+          onsetSince: retainedSince,
+          energySince,
+          directWiz: directLan,
+          wizTiming: directLan || (f.brand === "wiz" && reactive(f)),
+          wizPaletteOffset: f.wizResponse === "impact" ? (wizSlots.get(f.id) ?? 0) : 0,
+        });
         if (!frame) return frame;
+        if (directLan)
+          frame = lanResponse.render(f.id, frame, config, {
+            at,
+            mode,
+            maximumBeatAgeMs: Math.min(450, Math.max(220, 1000 / fixtureRate(f) + 65)),
+          });
         if (!output)
           return opening(
-            motion.render(f.id || f.position, frame, at, config),
+            motion.render(f.id || f.position, frame, at, config, directLan),
             f,
             config,
             at - startedAt,
@@ -528,7 +609,8 @@ module.exports = function createMusicSession({
           frame = sceneFrame(f, frame, config, baselines.get(f.id), at - admittedAt.get(f.id));
           if (frame.sceneNative) return frame;
         }
-        if (f.raveBehavior === "reactive") frame = motion.render(f.id, frame, at, config);
+        if (f.raveBehavior === "reactive")
+          frame = motion.render(f.id, frame, at, config, directLan);
         frame = opening(
           frame,
           f,
@@ -560,6 +642,10 @@ module.exports = function createMusicSession({
       if (previewDue) {
         frames++;
         lastOutputAt = at;
+        if (!output)
+          selected.forEach((f, i) => {
+            if (lanMode(f) !== "balanced") lanResponse.delivered(f.id, rendered[i], at);
+          });
         lastPreview = {
           sequence: frames,
           preset: mapper.preset(),
@@ -634,7 +720,7 @@ module.exports = function createMusicSession({
         fixtureHz: selected.map((f) => ({
           role: f.role,
           brand: f.brand || "preview",
-          hz: cadence.fixtureRate(f, targetHz),
+          hz: fixtureRate(f),
           delivery: (() => {
             const d = deliveries.get(f.id),
               at = closed ? (d.times.at(-1) ?? now()) : now();
@@ -703,6 +789,18 @@ module.exports = function createMusicSession({
         )
           f.outOfSync = percent;
     },
+    setWizOptions(id, options) {
+      if (closed) return;
+      const fixture = selected.find((f) => f.brand === "wiz" && f.id === id);
+      if (!fixture) return;
+      if (options.wizResponse !== undefined && options.wizResponse !== fixture.wizResponse)
+        lanResponse.reset(id);
+      Object.assign(fixture, options);
+    },
+    wizFrames: () =>
+      !closed
+        ? [...stripFrames].filter(([id]) => leases.has(id)).map(([id, zones]) => ({ id, zones }))
+        : [],
     stop,
     done,
     snapshot,

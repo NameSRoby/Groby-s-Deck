@@ -282,12 +282,16 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
     );
     res.status(result.ok === false ? 400 : 200).json(result);
   });
-  app.post("/color", async (req, res, next) => {
+  async function sendDirectLights(req, res, next) {
     try {
-      const group = req.body?.groupId
-        ? core.twitchLightRouting.resolveGroup(req.body.groupId)
-        : null;
-      if (req.body?.groupId && !group)
+      const ledRequest = req.path === "/api/led-color" || req.path === "/api/led-power";
+      const group =
+        ledRequest && req.body?.ledGroupId
+          ? core.ledGroups.resolve(req.body.ledGroupId)
+          : req.body?.groupId
+            ? core.twitchLightRouting.resolveGroup(req.body.groupId)
+            : null;
+      if ((req.body?.groupId || (ledRequest && req.body?.ledGroupId)) && !group)
         return res.status(400).json({ ok: false, error: "fixture_group_not_found" });
       if (
         group &&
@@ -302,6 +306,10 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
         fixtureId: req.body?.fixtureId,
         fixtureIds: group ? group.fixtureIds : req.body?.fixtureIds,
         mode: "direct",
+        operatorControls: ledRequest,
+        preserveBrightness: ledRequest && req.body?.preserveBrightness === true,
+        kelvin: req.path === "/api/led-color" ? req.body?.kelvin : undefined,
+        power: req.path === "/api/led-power" ? req.body.on : undefined,
         zone: req.body?.zone,
         hueZone: req.body?.hueZone,
         wizZone: req.body?.wizZone,
@@ -311,11 +319,21 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
     } catch (error) {
       next(error);
     }
+  }
+  app.post("/color", sendDirectLights);
+  app.post("/api/led-color", sendDirectLights);
+  app.post("/api/led-power", (req, res, next) => {
+    if (typeof req.body?.on !== "boolean")
+      return res.status(400).json({ ok: false, error: "invalid_led_power" });
+    return sendDirectLights(req, res, next);
   });
   app.get("/lighting-profiles", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json(core.lightingProfiles.snapshot());
   });
+  require("./register-room-animation.routes")(app, core.roomAnimations);
+  require("./register-led-effect.routes")(app, core.ledEffects);
+  require("./register-led-group.routes")(app, core.ledGroups);
   app.get("/lighting-layout", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.json(core.lightingLayout.snapshot());
@@ -431,12 +449,17 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       .status(result.ok ? 200 : result.error === "twitch_routing_conflict" ? 409 : 400)
       .json(result);
   });
+  function viewerTestText(text) {
+    const match = /^!(?:(lights|color|colour)\s+)?(.+)$/i.exec(String(text || "").trim());
+    if (!match) return text;
+    return core.twitchLightEffects.resolveChat(match[2], !match[1]) || (match[1] ? match[2] : text);
+  }
   app.post("/twitch/lights/preview", async (req, res, next) => {
     if (!isLocalOrSameHostRequest(req))
       return res.status(403).json({ ok: false, error: "local_request_required" });
     try {
       res.setHeader("Cache-Control", "no-store");
-      const result = await core.colorCommandService.applyColorText(req.body?.text, {
+      const result = await core.colorCommandService.applyColorText(viewerTestText(req.body?.text), {
         preview: true,
       });
       res.status(result.ok ? 200 : 400).json(result);
@@ -451,7 +474,7 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       return res.status(403).json({ ok: false, error: "same_origin_required" });
     try {
       res.setHeader("Cache-Control", "no-store");
-      const result = await core.colorCommandService.applyColorText(req.body?.text);
+      const result = await core.colorCommandService.applyColorText(viewerTestText(req.body?.text));
       res.status(result.ok ? 200 : 400).json(result);
     } catch (error) {
       next(error);
@@ -461,6 +484,19 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
     res.setHeader("Cache-Control", "no-store");
     const result = core.twitchLightEffects.snapshot();
     res.status(result.ok ? 200 : 503).json(result);
+  });
+  app.post("/twitch/light-effects/test", async (req, res, next) => {
+    if (!isLocalOrSameHostRequest(req))
+      return res.status(403).json({ ok: false, error: "local_request_required" });
+    if (hasForeignOrigin(req))
+      return res.status(403).json({ ok: false, error: "same_origin_required" });
+    try {
+      res.setHeader("Cache-Control", "no-store");
+      const result = await core.twitchLightEffects.testEffect(req.body);
+      res.status(result.ok ? 200 : 400).json(result);
+    } catch (error) {
+      next(error);
+    }
   });
   app.post("/twitch/light-effects", (req, res) => {
     if (!isLocalOrSameHostRequest(req))

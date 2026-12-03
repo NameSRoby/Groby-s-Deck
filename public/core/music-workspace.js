@@ -362,6 +362,16 @@
         "These limits leave no compatible composition. Allow another color style or pace, or widen the ranges in Color & assignment rules.",
       music_transport_changed:
         "The planned Hue stream was unavailable at start. Start again to choose a composition for the current transport.",
+      music_strip_segments_unavailable:
+        "The strip did not report addressable segments. Check the WiZ connection and try the end marker again.",
+      music_strip_scene_in_use:
+        "The strip is already using that WiZ scene slot. Choose a different unused slot.",
+      music_strip_not_available: "Select the WiZ strip and allow light output first.",
+      music_strip_effect_required: "Turn on at least one strip effect to preview it.",
+      music_strip_already_playing: "Stop the current strip effect before starting another.",
+      music_strip_output_failed: "The WiZ strip did not start. Test its connection in Fixtures.",
+      fixture_baseline_unavailable:
+        "The fixture did not report its current state. Test its connection in Fixtures.",
       music_calibration_superseded:
         "Calibration stopped or settings changed; the previous reference was kept.",
       music_calibration_insufficient_audio:

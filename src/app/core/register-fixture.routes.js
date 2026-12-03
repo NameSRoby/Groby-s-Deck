@@ -7,6 +7,18 @@ module.exports = function registerFixtureRoutes(
   { core, hardwareOnboarding, hasForeignOrigin },
 ) {
   require("./register-hue-entertainment.routes")(app, core);
+  app.post(
+    "/hardware/identify",
+    require("../runtime/local-operator.middleware").requireLocalOperator,
+    async (req, res, next) => {
+      try {
+        const result = await hardwareOnboarding.identify(req.body || {});
+        return res.status(result.ok ? 200 : 400).json(result);
+      } catch (error) {
+        return next(error);
+      }
+    },
+  );
   app.get("/fixtures", (req, res) => {
     res.json({
       ok: true,

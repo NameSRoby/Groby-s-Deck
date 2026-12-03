@@ -9,7 +9,6 @@
   const element = (id) => document.getElementById(id);
   let profiles = [];
   let selectedId = "";
-  let layoutLoader = null;
   let labLoader = null;
   let editorDirty = false;
   let selectedFixture = "";
@@ -301,7 +300,7 @@
     populateSelect();
     render();
   };
-  const profilePanel = element("lightingProfileName").closest('[data-light-panel="profiles"]');
+  const profilePanel = element("lightingProfileName").closest('[data-studio-panel="profiles"]');
   window.addEventListener("ravelink:fixtures-changed", () => {
     renderQuickBar();
     if (!editorDirty) render();
@@ -379,16 +378,13 @@
 
   const lightTabs = [...document.querySelectorAll("[data-light-tab]")];
   const workspaceHelp = {
-    control:
-      "Direct control: set lights yourself or test a saved viewer route. Tests send real light commands.",
+    control: "Choose a light or room, then set its power, color or brightness.",
     viewer:
       "Viewer controls: enable Rave, choose which lights viewers can use, and set command permissions. Connect the Channel Points reward through Twitch Integration.",
     music:
       "Choose a look in Play. Song triggers live in Automation; calibration and room setup are in Audio & lights.",
-    profiles: "Light profiles: save and recall a room's colors, brightness and power states.",
     commands:
       "Light commands: copy instructions for viewers based on your saved routes and permissions.",
-    layout: "Place fixtures in your room to direct spatial effects.",
   };
   lightTabs.forEach((button, index) => {
     const key = button.dataset.lightTab;
@@ -414,28 +410,31 @@
       lightTabs[next].click();
     });
     button.addEventListener("click", () => {
+      const rail = button.parentElement;
+      const railBounds = rail.getBoundingClientRect();
+      const buttonBounds = button.getBoundingClientRect();
+      if (buttonBounds.right > railBounds.right)
+        rail.scrollLeft += buttonBounds.right - railBounds.right + 4;
+      else if (buttonBounds.left < railBounds.left)
+        rail.scrollLeft += buttonBounds.left - railBounds.left - 4;
       document.querySelectorAll("[data-light-tab]").forEach((row) => {
         row.classList.toggle("active", row === button);
         row.setAttribute("aria-selected", String(row === button));
         row.tabIndex = row === button ? 0 : -1;
       });
       element("lightWorkspaceHelp").textContent = workspaceHelp[key] || "";
-      element("lightWorkspaceHelp").hidden = ["music", "viewer", "layout", "fixtures"].includes(
-        key,
-      );
+      element("lightWorkspaceHelp").hidden = [
+        "control",
+        "music",
+        "viewer",
+        "profiles",
+        "fixtures",
+      ].includes(key);
       document.querySelectorAll("[data-light-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.lightPanel !== button.dataset.lightTab;
       });
       if (button.dataset.lightTab === "profiles")
         load().catch((error) => ui.showResult("lightingProfileResult", error.message, true));
-      if (button.dataset.lightTab === "layout") {
-        layoutLoader ||= import("/lighting-layout.js").then((module) =>
-          module.initLightingLayout(),
-        );
-        layoutLoader.catch((error) => {
-          element("lightingLayoutResult").textContent = error.message;
-        });
-      }
       if (["viewer", "commands"].includes(button.dataset.lightTab)) {
         labLoader ||= import("/lighting-lab.js").then((module) => module.initLightingLab());
         labLoader.catch((error) => {

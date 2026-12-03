@@ -159,13 +159,35 @@ module.exports = function createWizBridgeAdapter(options = {}) {
     };
     if (Number.isFinite(Number(source.dimming))) {
       params.dimming = toRoundedInt(source.dimming, restoringNative ? 1 : 10, 100, 100);
-    } else {
-      params.dimming = on ? 100 : 10;
     }
     if (includeMode && Number.isFinite(Number(source.speed))) {
       params.speed = toRoundedInt(source.speed, 20, 200, 80);
     }
-    if (includeMode && Number.isInteger(source.sceneId) && source.sceneId > 0) {
+    if (on && source.__wizSegments) {
+      const { sceneId, zones } = source.__wizSegments;
+      params.sceneId = sceneId;
+      // WiZ custom modes encode each run as RGB, step dimming and physical width.
+      // Modifier 100 sends literal segment colors through an unused scene slot.
+      params.elm = {
+        modifier: 100,
+        support: 17,
+        steps: zones.map(({ r, g, b, dimming, width }) => [
+          0,
+          r,
+          g,
+          b,
+          0,
+          0,
+          0,
+          dimming,
+          0,
+          0,
+          0,
+          0,
+          width,
+        ]),
+      };
+    } else if (includeMode && Number.isInteger(source.sceneId) && source.sceneId > 0) {
       params.sceneId = source.sceneId;
     } else if (includeMode && Number.isFinite(Number(source.temp))) {
       params.temp = toRoundedInt(source.temp, 2200, 6500, 3500);
@@ -489,7 +511,7 @@ module.exports = function createWizBridgeAdapter(options = {}) {
     });
   }
 
-  async function probeDevice(target = {}, input = {}) {
+  async function requestDevice(target, method, input = {}) {
     const ip = normalizeFixtureIp(target);
     if (!ip) return { ok: false, reachable: false, error: "invalid_wiz_target_ip" };
     if (!dgramRef || typeof dgramRef.createSocket !== "function")
@@ -503,10 +525,13 @@ module.exports = function createWizBridgeAdapter(options = {}) {
     let settled = false;
     return await new Promise((resolve) => {
       let timer = null;
+      let retry = null;
+      const payload = Buffer.from(JSON.stringify({ method, params: {} }));
       const finish = (result) => {
         if (settled) return;
         settled = true;
         if (timer) clearTimeoutFn(timer);
+        if (retry) clearTimeoutFn(retry);
         try {
           socket.close();
         } catch {}
@@ -517,38 +542,65 @@ module.exports = function createWizBridgeAdapter(options = {}) {
         if (String(remote?.address || "") !== ip) return;
         try {
           const message = JSON.parse(String(buffer || "").trim() || "{}");
-          if (message?.method !== "getPilot" && !message?.result) return;
+          if (message?.method && message.method !== method) return;
+          if (message?.method === method && message.error)
+            return finish({ ok: false, reachable: true, error: "wiz_probe_rejected" });
+          if (!message?.result || typeof message.result !== "object") return;
           finish({
             ok: true,
             reachable: true,
-            state: input.forRestore
-              ? require("./wiz-light-state")(message.result)
-              : normalizeTelemetryWizState({ ...message.result, on: message.result?.state }),
+            data: message.result,
           });
         } catch {}
       });
-      socket.bind(0, () => {
+      function send() {
+        if (settled) return;
         try {
-          socket.send(
-            Buffer.from(JSON.stringify({ method: "getPilot", params: {} })),
-            defaultPort,
-            ip,
-          );
+          socket.send(payload, defaultPort, ip);
         } catch {
-          return finish({
+          finish({
             ok: false,
             reachable: false,
             error: "wiz_probe_failed",
           });
         }
+      }
+      socket.bind(0, () => {
+        send();
         if (settled) return;
         timer = setTimeoutFn(
           () => finish({ ok: false, reachable: false, error: "wiz_probe_timeout" }),
           timeoutMs,
         );
         timer?.unref?.();
+        if (!settled) {
+          retry = setTimeoutFn(send, Math.min(250, timeoutMs / 2));
+          retry?.unref?.();
+        }
       });
     });
+  }
+
+  async function probeDevice(target = {}, input = {}) {
+    const reply = await requestDevice(target, "getPilot", input);
+    if (!reply.ok) return reply;
+    return {
+      ok: true,
+      reachable: true,
+      state: input.forRestore
+        ? require("./wiz-light-state")(reply.data)
+        : normalizeTelemetryWizState({ ...reply.data, on: reply.data.state }),
+    };
+  }
+
+  async function probeSegments(fixture) {
+    const reply = await requestDevice(fixture, "getModelConfig", { timeoutMs: 850 });
+    const count = reply.data?.swHead;
+    return {
+      segments: Number.isInteger(count) && count >= 2 && count <= 128 ? count : 1,
+      reachable: reply.reachable === true,
+      modelReadable: reply.ok,
+    };
   }
 
   return {
@@ -556,6 +608,7 @@ module.exports = function createWizBridgeAdapter(options = {}) {
     restoreState: (fixtures, state) => sendState(fixtures, { ...state, __restoreNative: true }),
     discoverDevices,
     probeDevice,
+    probeSegments,
     readState: (fixture) => probeDevice(fixture, { timeoutMs: 1500, forRestore: true }),
     getTelemetry() {
       return {

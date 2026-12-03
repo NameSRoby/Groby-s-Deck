@@ -88,7 +88,13 @@ const presets = [
 ];
 module.exports = (actions) => {
   const available = new Map(actions.map((action) => [action.id, action]));
-  return presets.map((preset) => ({
+  const led = actions
+    .filter(({ group }) => group === "LED effects")
+    .map(({ id, label, symbol }) => single(id, label, "LED effects", id, symbol));
+  const musicLooks = actions
+    .filter(({ id }) => id.startsWith("music.effect:") || id.startsWith("music.strip:"))
+    .map(({ id, label, symbol }) => single(id, label, "Music-to-Light effects", id, symbol));
+  return [...presets, ...led, ...musicLooks].map((preset) => ({
     ...structuredClone(preset),
     public: true,
     configurable: preset.steps.every((step) => available.has(step.actionId)),

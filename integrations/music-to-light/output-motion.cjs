@@ -7,14 +7,15 @@ const { perceptual } = require("./palette-math.cjs");
 module.exports = function createOutputMotion() {
   const previous = new Map();
   return {
-    render(key, frame, at, config) {
+    render(key, frame, at, config, directLan = false) {
       if (!frame || frame.sceneNative) return frame;
       const last = previous.get(key),
         target = frame.brightness;
       const duration =
-        config.interpretation === "musical" &&
-        config.behaviors.loudnessBrightness &&
-        !config.behaviors.steadyBrightness
+        directLan ||
+        (config.interpretation === "musical" &&
+          config.behaviors.loudnessBrightness &&
+          !config.behaviors.steadyBrightness)
           ? 0
           : target > (last?.brightness ?? target)
             ? config.behaviors.outputAttackMs
@@ -30,7 +31,9 @@ module.exports = function createOutputMotion() {
       );
       const color = [frame.rgb.r, frame.rgb.g, frame.rgb.b];
       const rgb =
-        last && config.behaviors.outputColorMs > 0
+        last &&
+        config.behaviors.outputColorMs > 0 &&
+        !(directLan && (config.colorMode === "onsets" || frame.wizAccent))
           ? perceptual(
               last.rgb,
               color,

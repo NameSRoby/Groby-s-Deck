@@ -1,6 +1,6 @@
 # Release archive
 
-Use [0.8.26](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.26) for current fixes and new installations.
+Use [0.8.3](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.3) for current fixes and new installations. [0.8.26](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.26) is the previous release.
 
 ## Archived 0.8 builds
 

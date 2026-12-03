@@ -262,13 +262,17 @@ module.exports = function createTwitchChatCommandRouter(options = {}) {
   async function handle(event = {}, config = {}) {
     const profile = observeProfile(event);
     const message = boundedText(event?.message?.text, 560);
-    const match = /^!([a-z][a-z0-9]*)(?:\s+(.+))?$/i.exec(message);
+    const match = /^!([a-z][a-z0-9_-]*)(?:\s+(.+))?$/i.exec(message);
     if (!match) return { handled: false, reason: "not_allowlisted" };
-    const command =
+    const builtin =
       COMMAND_ALIASES.get(match[1].toLowerCase()) || BUILTIN_ALIASES.get(match[1].toLowerCase());
+    const argument = boundedText(match[2], 500);
+    const lightEffect =
+      (!builtin || builtin === "lights") &&
+      options.resolveLightEffect?.(builtin === "lights" ? argument : message.slice(1), !builtin);
+    const command = lightEffect ? "lights" : builtin;
     if (!command || (["playlist", "lights", "teach"].includes(command) && !options.builtinPolicy))
       return { handled: false, reason: "not_allowlisted" };
-    const argument = boundedText(match[2], 500);
     if (!profile.userId) return { handled: false, reason: "invalid_command" };
     const messageId = boundedText(event.message_id, 160);
     if (command !== "request" && messageId) {
@@ -315,14 +319,14 @@ module.exports = function createTwitchChatCommandRouter(options = {}) {
       const ranks = { viewer: 0, subscriber: 1, vip: 2, moderator: 3, broadcaster: 4 };
       if (ranks[role] < ranks[policy.role])
         return { handled: true, accepted: false, code: "command_not_allowed" };
-      if (!argument || !messageId)
+      if (!(lightEffect || argument) || !messageId)
         return { handled: true, accepted: false, code: "invalid_command" };
       if (!takeCooldown(profile.userId))
         return { handled: true, accepted: false, code: "cooldown" };
       const result = resultValue(
         await options.builtinCommand?.({
           purpose,
-          input: argument,
+          input: lightEffect || argument,
           messageId,
           requesterId: profile.userId,
           requesterName: profile.displayName,

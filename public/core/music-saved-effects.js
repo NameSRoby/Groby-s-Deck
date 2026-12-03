@@ -6,7 +6,13 @@ window.RaveLinkSavedEffects = {
     hue_entertainment_socket_error:
       "The Hue stream could not connect. Check the network and the bridge streaming key in Fixtures.",
     hue_entertainment_area_busy:
-      "This Hue area is in use. Stop the other Hue Sync app, then start lights again.",
+      "The bridge still reports this Hue area as active. Check the area in the Hue app and try again.",
+    hue_entertainment_bridge_busy:
+      "This bridge already has a stream assigned. Check whether another lighting effect is running.",
+    music_hue_rest_fallback: "Hue is using standard bridge control because Entertainment is busy.",
+    invalid_music_fixture_behavior:
+      "Check the light’s brightness, motion speed, and fade time, then try the change again.",
+    music_rave_route_required: "Choose Rave lights under Viewer Controls → Animated effects.",
     hue_entertainment_bridge_identity_missing:
       "Could not identify the Hue bridge. Check its connection or re-pair it in Fixtures.",
     hue_entertainment_bridge_identity_mismatch:

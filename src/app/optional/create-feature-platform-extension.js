@@ -47,6 +47,7 @@ function createFeaturePlatformExtension(options = {}) {
     const chatCommands = createTwitchChatCommandRouter({
       builtinPolicy: (purpose) => automations.builtinPolicy(purpose),
       builtinCommand: (payload) => context.widgetController.handleChatAction(payload),
+      resolveLightEffect: context.lightingCore?.twitchLightEffects?.resolveChat,
       reply: (payload) => twitchProvider().sendChat(payload),
       querySongRequest: (payload) =>
         registry.request("song-request", "song.chat.commands.v1", "query", payload, {

@@ -58,15 +58,23 @@ module.exports = function createColorCommandService(options = {}) {
       failed: 0,
     });
     if (raveBlocked()) return refused();
-    if (!direct && twitchLightEffects?.resolve && twitchLightEffects?.handle) {
-      const effectRoute = twitchLightEffects.resolve(rawText);
-      if (effectRoute.matched)
-        return twitchLightEffects.handle(effectRoute.text, {
-          fixtureIds: effectRoute.fixtureIds,
-          prefix: effectRoute.prefix,
-          preview: requestOptions.preview === true,
-        });
-    }
+    const runEffect = (route) =>
+      route?.matched
+        ? twitchLightEffects.handle(route.text, {
+            fixtureIds: route.fixtureIds,
+            prefix: route.prefix,
+            preview: requestOptions.preview === true,
+          })
+        : null;
+    const effect = !direct && runEffect(twitchLightEffects?.resolve?.(rawText));
+    if (effect) return effect;
+    const animationAlias = () =>
+      direct ? null : runEffect(twitchLightEffects?.resolveAnimationAlias?.(rawText));
+    const power = direct && typeof requestOptions.power === "boolean" ? requestOptions.power : null;
+    const operator = direct && requestOptions.operatorControls === true;
+    const kelvin = operator ? requestOptions.kelvin : undefined;
+    if (kelvin !== undefined && (!Number.isInteger(kelvin) || kelvin < 2200 || kelvin > 6500))
+      return { ok: false, error: "invalid_color_temperature" };
     const source = String(rawText || "")
       .replace(/\s+/g, " ")
       .trim();
@@ -83,7 +91,7 @@ module.exports = function createColorCommandService(options = {}) {
           }
         : lightingLab?.resolveChaseRoute?.(rawText) || options.twitchLightRouting?.resolve(rawText)
       : null;
-    if (route?.error) return { ok: false, error: route.error };
+    if (route?.error) return animationAlias() || { ok: false, error: route.error };
     const selection = route?.managed ? route.fixtureIds : requestOptions.fixtureIds;
     if (
       selection !== undefined &&
@@ -91,7 +99,7 @@ module.exports = function createColorCommandService(options = {}) {
       (!direct ||
         !Array.isArray(selection) ||
         !selection.length ||
-        selection.length > 64 ||
+        selection.length > (operator ? 256 : 64) ||
         selection.some((id) => typeof id !== "string" || !id || id.length > 256))
     )
       return { ok: false, error: "invalid_fixture_selection" };
@@ -109,14 +117,23 @@ module.exports = function createColorCommandService(options = {}) {
     const activeFixtureById = (id) =>
       activeFixtures().find((row) => String(row.id) === String(id)) || null;
     const config = twitchColorConfig.getSnapshot();
-    const prefixed = route?.managed
-      ? {
-          text: route.text,
-          prefix: route.prefix,
-          target: "both",
-          fixtureId: "",
-        }
-      : twitchColorConfig.splitPrefixedColorText(rawText, config.prefixes, config.fixturePrefixes);
+    const prefixed =
+      power !== null
+        ? { text: power ? "on" : "off" }
+        : operator
+          ? { text: kelvin === undefined ? source : "white" }
+          : route?.managed
+            ? {
+                text: route.text,
+                prefix: route.prefix,
+                target: "both",
+                fixtureId: "",
+              }
+            : twitchColorConfig.splitPrefixedColorText(
+                rawText,
+                config.prefixes,
+                config.fixturePrefixes,
+              );
     const requestedFixtureId = String(
       requestOptions.fixtureId || (!requestOptions.targetExplicit ? prefixed.fixtureId : "") || "",
     ).trim();
@@ -144,14 +161,41 @@ module.exports = function createColorCommandService(options = {}) {
       });
       if (effect.matched) return effect;
     }
-    const directive = directiveService.parseTwitchColorDirective(text);
+    const directive =
+      kelvin !== undefined
+        ? {
+            ok: true,
+            type: "white",
+            hueState: { on: true, ct: Math.round(1000000 / kelvin), transitiontime: 2 },
+            wizState: { on: true, temp: kelvin },
+          }
+        : power === null
+          ? directiveService.parseTwitchColorDirective(
+              text,
+              operator
+                ? { allowFuzzy: true, allowDescriptors: true, defaultBrightness: 100 }
+                : undefined,
+            )
+          : { ok: true, type: "power", hueState: { on: power }, wizState: { on: power } };
     if (!directive.ok)
-      return {
-        ok: false,
-        target,
-        error: directive.error || "invalid color text",
-        ...(directive.refundRecommended === true ? { refundRecommended: true } : {}),
-      };
+      return (
+        animationAlias() || {
+          ok: false,
+          target,
+          error: directive.error || "invalid color text",
+          ...(directive.refundRecommended === true ? { refundRecommended: true } : {}),
+        }
+      );
+    if (
+      operator &&
+      requestOptions.preserveBrightness &&
+      directive.type === "color" &&
+      !directive.brightness
+    ) {
+      delete directive.hueState.bri;
+      delete directive.wizState.dimming;
+      delete directive.brightnessPercent;
+    }
     const result = {
       ok: true,
       target,
