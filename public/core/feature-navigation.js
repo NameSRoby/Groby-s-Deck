@@ -128,7 +128,7 @@ export function openFeaturePage(featureId, pageId, setupTarget = "") {
 export function openSetupDestination(destination) {
   if (destination === "fixtures") {
     selectMainTab("fixtures");
-    document.querySelector('[data-panel="fixtures"]')?.scrollIntoView({ block: "start" });
+    document.getElementById("light-tab-fixtures")?.focus();
     return;
   }
   if (destination === "deck") {
@@ -152,6 +152,8 @@ export function openSetupDestination(destination) {
 }
 
 export function selectMainTab(key) {
+  const fixtures = key === "fixtures";
+  if (fixtures) key = "lights";
   const mods = key === "mods";
   if (mods) key = "features";
   const updates = key === "updates";
@@ -164,6 +166,7 @@ export function selectMainTab(key) {
   document.querySelectorAll("main > [data-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.panel !== key;
   });
+  if (fixtures) document.querySelector('[data-light-tab="fixtures"]')?.click();
   if (mods) document.querySelector('[data-maintenance="mods"]')?.click();
   if (updates) {
     document.querySelector('[data-maintenance="packages"]')?.click();

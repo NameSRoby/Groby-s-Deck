@@ -197,7 +197,6 @@
     <nav id="tabs" class="tabs" aria-label="Groby’s Deck controls">
       <button class="tabButton active" data-tab="dashboard" type="button">DASHBOARD</button>
       <button class="tabButton" data-tab="lights" type="button">LIGHTS</button
-      ><button class="tabButton" data-tab="fixtures" type="button">FIXTURES</button
       ><button class="tabButton" data-tab="widget" type="button">WIDGET</button>
       <details id="moreNav" class="moreNav">
         <summary class="tabButton">MORE</summary>
@@ -430,13 +429,13 @@
       </section>
       <section class="panel" data-panel="lights" hidden="">
         <div class="actions lightSubtabs" role="tablist" aria-label="Lights workspaces">
-          <button data-light-setup type="button">PAIR &amp; ASSIGN</button>
           <button class="active" data-light-tab="control" type="button">DIRECT CONTROL</button>
           <button data-light-tab="viewer" type="button">VIEWER CONTROLS</button>
           <button data-light-tab="music" type="button">MUSIC-TO-LIGHT</button>
           <button data-light-tab="profiles" type="button">LIGHT PROFILES</button>
           <button data-light-tab="commands" type="button">LIGHT COMMANDS</button>
           <button data-light-tab="layout" type="button">ROOM LAYOUT</button>
+          <button data-light-tab="fixtures" type="button">FIXTURES</button>
         </div>
         <p id="lightWorkspaceHelp" class="effectHelp">
           Direct control: set lights yourself or test a saved viewer route. Tests send real light
@@ -1815,11 +1814,10 @@
                 <fieldset>
                   <legend>Music lights</legend>
                   <p class="muted">
-                    Choose each light’s job below. Dim &amp; hold preserves its color and never
-                    turns on an off light. Stop restores the previous state.
+                    Light selections and roles save automatically. Dim &amp; hold preserves its
+                    color and never turns on an off light. Stop restores the previous state.
                   </p>
                   <div id="music-fixtureChoices"></div>
-                  <button id="music-saveFixtures" type="button">Apply light selection</button>
                 </fieldset>
               </details>
               <details class="musicSurface" id="music-tuning" open="">
@@ -2156,189 +2154,205 @@
             </p>
           </div>
         </div>
-      </section>
-      <section class="panel" data-panel="fixtures" hidden="">
-        <div class="panelTitle">
-          <div>
-            <span>HARDWARE</span>
-            <h2>PAIR &amp; ASSIGN LIGHTS</h2>
-          </div>
-          <button id="refreshFixtures" type="button">REFRESH</button>
-        </div>
-        <div class="cluster">
-          <h3>DISCOVER AND CONNECT</h3>
-          <div class="fixtureBrandChooser">
-            <span>BRAND</span
-            ><select id="fixtureBrand" class="choiceSelectHidden" aria-label="Fixture brand">
-              <option value="hue">PHILIPS HUE</option>
-              <option value="wiz">WIZ</option>
-              <option value="govee">GOVEE</option>
-            </select>
-            <div class="choiceCardGrid">
-              <button type="button" data-fixture-brand="hue">
-                <strong>PHILIPS HUE</strong
-                ><span
-                  >Bridge-connected lights with native transitions and white control.</span
-                ></button
-              ><button type="button" data-fixture-brand="wiz">
-                <strong>WIZ</strong
-                ><span>Direct local-network control using the light's device address.</span></button
-              ><button type="button" data-fixture-brand="govee">
-                <strong>GOVEE</strong
-                ><span>Direct LAN control for compatible models with LAN Control enabled.</span>
-              </button>
+        <div data-light-panel="fixtures" hidden="">
+          <div class="panelTitle">
+            <div>
+              <span>HARDWARE</span>
+              <h2>PAIR &amp; ASSIGN LIGHTS</h2>
             </div>
+            <button id="refreshFixtures" type="button">REFRESH</button>
           </div>
-          <div class="actions" data-fixture-brands="hue">
-            <button id="discoverHue" type="button">1 // DISCOVER HUE</button
-            ><button id="pairHueManual" type="button" disabled="">2 // PAIR SELECTED BRIDGE</button>
-          </div>
-          <div class="actions" data-fixture-brands="wiz">
-            <button id="discoverWiz" type="button">FIND WIZ LIGHTS</button>
-          </div>
-          <details class="providerSetupCard goveeSetup" data-fixture-brands="govee" open="">
-            <summary class="providerSetupHead">
-              <div>
-                <span>OPTIONAL LOCAL DEVICE SUPPORT</span>
-                <h4>GOVEE LAN</h4>
+          <div class="cluster">
+            <h3>DISCOVER AND CONNECT</h3>
+            <div class="fixtureBrandChooser">
+              <span>BRAND</span
+              ><select id="fixtureBrand" class="choiceSelectHidden" aria-label="Fixture brand">
+                <option value="hue">PHILIPS HUE</option>
+                <option value="wiz">WIZ</option>
+                <option value="govee">GOVEE</option>
+              </select>
+              <div class="choiceCardGrid">
+                <button type="button" data-fixture-brand="hue">
+                  <strong>PHILIPS HUE</strong
+                  ><span
+                    >Bridge-connected lights with native transitions and white control.</span
+                  ></button
+                ><button type="button" data-fixture-brand="wiz">
+                  <strong>WIZ</strong
+                  ><span
+                    >Direct local-network control using the light's device address.</span
+                  ></button
+                ><button type="button" data-fixture-brand="govee">
+                  <strong>GOVEE</strong
+                  ><span>Direct LAN control for compatible models with LAN Control enabled.</span>
+                </button>
               </div>
-              <span class="alphaBadge">COMPATIBLE LAN MODELS</span>
-            </summary>
-            <p>
-              Groby’s Deck controls compatible Govee lights directly over your home network. No
-              Govee cloud password or API key is needed.
-            </p>
-            <p class="sub">
-              Features depend on your fixture and firmware. LAN Control must be available and
-              enabled. Music, Rave, chat effects and profiles control the whole light; segments,
-              DreamView and Govee app scenes are not exposed by this LAN connection. White color
-              temperature only works on fixtures that support it. Stop restores the reported power,
-              brightness and RGB or white state; an app animation cannot be recreated because LAN
-              status does not report its scene. Music output is limited to eight updates per second,
-              so very short pulses may look softer than Hue Entertainment.
-            </p>
-            <ol>
-              <li>Open the <strong>Govee Home</strong> app and select a light.</li>
-              <li>
-                Open that light's settings and turn on
-                <strong>LAN Control</strong>. Repeat this for every light you want to use.
-              </li>
-              <li>
-                Keep this computer and the lights on the same network, then select
-                <strong>Find Govee Lights</strong>.
-              </li>
-            </ol>
-            <div class="actions">
-              <button id="discoverGovee" type="button">FIND GOVEE LIGHTS</button>
             </div>
-            <details>
-              <summary>Compatibility and troubleshooting</summary>
-              <p>
-                Only Govee models that expose LAN Control can be discovered. If nothing appears,
-                confirm the light is powered on, LAN Control is enabled, and your router does not
-                isolate wireless devices from this computer.
-              </p>
-            </details>
-          </details>
-          <div id="fixtureActionResult" class="result" hidden=""></div>
-        </div>
-        <div class="cluster">
-          <h3>ADD OR UPDATE FIXTURE</h3>
-          <div class="fixtureForm">
-            <label>FIXTURE ID<input id="fixtureId" placeholder="desk-left" /></label
-            ><label>NAME<input id="fixtureName" placeholder="Desk left" /></label
-            ><label>ZONE<input id="fixtureZone" placeholder="desk" /></label
-            ><label id="fixtureLightIdField" data-fixture-brands="hue"
-              >LIGHT ID<input id="fixtureLightId" type="number" min="1" value="1" /></label
-            ><label id="fixtureIpField" data-fixture-brands="wiz govee"
-              >DEVICE IP<input
-                id="fixtureIp"
-                type="password"
-                placeholder="192.168.x.x"
-                autocomplete="new-password" /></label
-            ><label id="fixtureBridgeIpField" data-fixture-brands="hue"
-              >BRIDGE IP<input
-                id="fixtureBridgeIp"
-                type="password"
-                placeholder="192.168.x.x"
-                autocomplete="new-password" /></label
-            ><label
-              class="checkLabel"
-              title="Include this fixture when Groby’s Deck sends lighting commands."
-              ><input id="fixtureEnabled" type="checkbox" checked="" /> ENABLED</label
-            ><label
-              class="checkLabel"
-              title="Allow Twitch color commands to control this fixture. Turn it off for operator-only lights."
-              ><input id="fixtureTwitch" type="checkbox" checked="" /> TWITCH CONTROL</label
-            ><label
-              class="checkLabel"
-              title="Temporarily reveal saved network addresses in the fixture form."
-              ><input id="showFixtureAddresses" type="checkbox" /> SHOW ADDRESSES</label
-            >
-          </div>
-          <div class="cluster" data-fixture-brands="hue" id="hueEntertainmentConfig">
-            <h3>HUE ENTERTAINMENT</h3>
-            <p>
-              Use a Hue Entertainment area for responsive music lighting. Edit a saved Hue fixture
-              to find areas automatically. Create areas in the Hue app first.
-            </p>
-            <div class="fixtureForm">
-              <label
-                >ENTERTAINMENT AREA ID
-                <input
-                  id="hueEntertainmentArea"
-                  list="hueEntertainmentAreas"
-                  maxlength="64"
-                  placeholder="Choose a discovered area, or enter a group ID / UUID"
-                  autocomplete="off"
-                />
-                <datalist id="hueEntertainmentAreas"></datalist>
-              </label>
-              <label
-                >STREAMING CLIENT KEY
-                <input
-                  id="hueEntertainmentKey"
-                  type="password"
-                  maxlength="32"
-                  autocomplete="new-password"
-                  placeholder="Stored during link-button pairing"
-                />
-              </label>
-            </div>
-            <p id="hueEntertainmentAreaNames" class="sub"></p>
-            <label class="checkLabel"
-              ><input id="hueEntertainmentApply" type="checkbox" disabled="" /> APPLY TO MATCHING
-              SAVED LIGHTS ON THIS BRIDGE</label
-            >
-            <div class="actions">
-              <button id="findHueAreas" type="button" disabled="">FIND AREAS</button>
-              <button id="saveHueEntertainment" type="button" disabled="">
-                SAVE ENTERTAINMENT
+            <div class="actions" data-fixture-brands="hue">
+              <button id="discoverHue" type="button">1 // DISCOVER HUE</button
+              ><button id="pairHueManual" type="button" disabled="">
+                2 // PAIR SELECTED BRIDGE
               </button>
             </div>
-            <p id="hueEntertainmentStatus" role="status" aria-live="polite"></p>
+            <div class="actions" data-fixture-brands="wiz">
+              <button id="discoverWiz" type="button">FIND WIZ LIGHTS</button>
+            </div>
+            <details class="providerSetupCard goveeSetup" data-fixture-brands="govee" open="">
+              <summary class="providerSetupHead">
+                <div>
+                  <span>OPTIONAL LOCAL DEVICE SUPPORT</span>
+                  <h4>GOVEE LAN</h4>
+                </div>
+                <span class="alphaBadge">COMPATIBLE LAN MODELS</span>
+              </summary>
+              <p>
+                Groby’s Deck controls compatible Govee lights directly over your home network. No
+                Govee cloud password or API key is needed.
+              </p>
+              <p class="sub">
+                Features depend on your fixture and firmware. LAN Control must be available and
+                enabled. Music, Rave, chat effects and profiles control the whole light; segments,
+                DreamView and Govee app scenes are not exposed by this LAN connection. White color
+                temperature only works on fixtures that support it. Stop restores the reported
+                power, brightness and RGB or white state; an app animation cannot be recreated
+                because LAN status does not report its scene. Music output is limited to eight
+                updates per second, so very short pulses may look softer than Hue Entertainment.
+              </p>
+              <ol>
+                <li>Open the <strong>Govee Home</strong> app and select a light.</li>
+                <li>
+                  Open that light's settings and turn on
+                  <strong>LAN Control</strong>. Repeat this for every light you want to use.
+                </li>
+                <li>
+                  Keep this computer and the lights on the same network, then select
+                  <strong>Find Govee Lights</strong>.
+                </li>
+              </ol>
+              <div class="actions">
+                <button id="discoverGovee" type="button">FIND GOVEE LIGHTS</button>
+              </div>
+              <details>
+                <summary>Compatibility and troubleshooting</summary>
+                <p>
+                  Only Govee models that expose LAN Control can be discovered. If nothing appears,
+                  confirm the light is powered on, LAN Control is enabled, and your router does not
+                  isolate wireless devices from this computer.
+                </p>
+              </details>
+            </details>
+            <div id="fixtureLanDiscovery" class="result" hidden=""></div>
+            <div id="fixtureActionResult" class="result" role="status" hidden=""></div>
           </div>
-          <div class="actions">
-            <button id="saveFixture" type="button">SAVE FIXTURE</button
-            ><button id="clearFixture" type="button">CLEAR</button>
+          <div class="cluster" id="fixtureEditor">
+            <h3 id="fixtureEditorTitle">Manual fixture setup</h3>
+            <div class="fixtureForm">
+              <label>FIXTURE ID<input id="fixtureId" placeholder="desk-left" /></label
+              ><label>NAME<input id="fixtureName" placeholder="Desk left" /></label
+              ><label>ZONE<input id="fixtureZone" placeholder="desk" /></label
+              ><label id="fixtureLightIdField" data-fixture-brands="hue"
+                >LIGHT ID<input id="fixtureLightId" type="number" min="1" value="1" /></label
+              ><label id="fixtureIpField" data-fixture-brands="wiz govee"
+                >DEVICE IP<input
+                  id="fixtureIp"
+                  type="password"
+                  placeholder="192.168.x.x"
+                  autocomplete="new-password" /></label
+              ><label id="fixtureBridgeIpField" data-fixture-brands="hue"
+                >BRIDGE IP<input
+                  id="fixtureBridgeIp"
+                  type="password"
+                  placeholder="192.168.x.x"
+                  autocomplete="new-password" /></label
+              ><label
+                class="checkLabel"
+                title="Include this fixture when Groby’s Deck sends lighting commands."
+                ><input id="fixtureEnabled" type="checkbox" checked="" /> ENABLED</label
+              ><label
+                class="checkLabel"
+                title="Allow Twitch color commands to control this fixture. Turn it off for operator-only lights."
+                ><input id="fixtureTwitch" type="checkbox" checked="" /> TWITCH CONTROL</label
+              ><label
+                class="checkLabel"
+                title="Temporarily reveal saved network addresses in the fixture form."
+                ><input id="showFixtureAddresses" type="checkbox" /> SHOW ADDRESSES</label
+              >
+            </div>
+            <div class="cluster" data-fixture-brands="hue" id="hueEntertainmentConfig">
+              <h3>HUE ENTERTAINMENT</h3>
+              <p>
+                Use a Hue Entertainment area for responsive music lighting. Edit a saved Hue fixture
+                to find areas automatically. Create areas in the Hue app first.
+              </p>
+              <div class="fixtureForm">
+                <label
+                  >ENTERTAINMENT AREA ID
+                  <input
+                    id="hueEntertainmentArea"
+                    list="hueEntertainmentAreas"
+                    maxlength="64"
+                    placeholder="Choose a discovered area, or enter a group ID / UUID"
+                    autocomplete="off"
+                  />
+                  <datalist id="hueEntertainmentAreas"></datalist>
+                </label>
+                <label
+                  >STREAMING CLIENT KEY
+                  <input
+                    id="hueEntertainmentKey"
+                    type="password"
+                    maxlength="32"
+                    autocomplete="new-password"
+                    placeholder="Stored during link-button pairing"
+                  />
+                </label>
+              </div>
+              <p id="hueEntertainmentAreaNames" class="sub"></p>
+              <label class="checkLabel"
+                ><input id="hueEntertainmentApply" type="checkbox" disabled="" /> APPLY TO MATCHING
+                SAVED LIGHTS ON THIS BRIDGE</label
+              >
+              <div class="actions">
+                <button id="findHueAreas" type="button" disabled="">FIND AREAS</button>
+                <button id="saveHueEntertainment" type="button" disabled="">
+                  SAVE ENTERTAINMENT
+                </button>
+              </div>
+              <p id="hueEntertainmentStatus" role="status" aria-live="polite"></p>
+            </div>
+            <div class="actions">
+              <button id="saveFixture" type="button">SAVE FIXTURE</button
+              ><button id="replaceFixtureFromForm" type="button">Replace saved fixture</button
+              ><button id="clearFixture" type="button">CLEAR</button>
+            </div>
+            <div id="fixtureEditResult" class="result" role="status" hidden=""></div>
           </div>
-        </div>
-        <div class="cluster">
-          <h3>FIXTURES</h3>
-          <div class="tableWrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>NAME</th>
-                  <th>BRAND</th>
-                  <th>ZONE</th>
-                  <th>ROUTE</th>
-                  <th>STATE</th>
-                  <th>ACTIONS</th>
-                </tr>
-              </thead>
-              <tbody id="fixtureRows"></tbody>
-            </table>
+          <div class="cluster">
+            <h3>Saved fixtures</h3>
+            <div id="fixtureReplacement" class="fixtureReplacement" hidden="">
+              <h4 id="fixtureReplacementTitle" tabindex="-1">
+                Choose the saved fixture to replace
+              </h4>
+              <p id="fixtureReplacementDescription"></p>
+              <p id="fixtureReplacementError" class="fixturePairError" role="alert"></p>
+              <button id="fixtureReplacementCancel" type="button">Cancel replacement</button>
+            </div>
+            <div id="fixtureListResult" class="result" role="status" hidden=""></div>
+            <div class="tableWrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>NAME</th>
+                    <th>BRAND</th>
+                    <th>ZONE</th>
+                    <th>ROUTE</th>
+                    <th>STATE</th>
+                    <th>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody id="fixtureRows"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
@@ -2805,6 +2819,8 @@
     <script src="/overlay-board-tint.js"></script>
     <script src="/core-updates.js"></script>
     <script src="/core-results.js"></script>
+    <script src="/fixture-pairing.js"></script>
+    <script src="/fixture-hue-pairing.js"></script>
     <script src="/presentation-colors.js"></script>
     <script src="/presentation-profiles.js"></script>
     <script src="/dismissible-surfaces.js"></script>

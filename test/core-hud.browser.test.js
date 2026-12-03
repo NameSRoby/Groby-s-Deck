@@ -97,7 +97,8 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
       .locator("#widgetNotice")
       .filter({ hasText: "PAIR OR ADD A USABLE FIXTURE" })
       .waitFor();
-    await page.locator('[data-tab="fixtures"]').click();
+    await page.locator('[data-tab="lights"]').click();
+    await page.getByRole("tab", { name: "FIXTURES", exact: true }).click();
     assert.equal(await page.locator("[data-fixture-brand]").count(), 3);
     assert.equal(await page.locator(".goveeSetup").isVisible(), false);
     assert.equal(await page.locator("#discoverHue").isVisible(), true);
@@ -160,6 +161,16 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
     await page.keyboard.press("Home");
     assert.equal(await page.locator('[data-light-panel="control"]').isVisible(), true);
     assert.equal(await page.locator("#controlRoutingTestInput").isVisible(), true);
+    await page.keyboard.press("End");
+    const fixtures = page.getByRole("tab", { name: "FIXTURES", exact: true });
+    assert.equal(await fixtures.getAttribute("aria-selected"), "true");
+    assert.equal(
+      await fixtures.locator("xpath=preceding-sibling::button[1]").textContent(),
+      "ROOM LAYOUT",
+    );
+    assert.equal(await page.locator('[data-tab="lights"]').getAttribute("aria-selected"), "true");
+    assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
+    await page.keyboard.press("Home");
     const swatch = await page.locator('.swatchRow [data-color="red"]').boundingBox();
     assert(
       swatch && Math.abs(swatch.width - swatch.height) <= 1,
@@ -196,7 +207,8 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
   });
   await page.goto(url);
   await page.locator("#health").filter({ hasText: "Online" }).waitFor();
-  await page.locator('[data-tab="fixtures"]').click();
+  await page.locator('[data-tab="lights"]').click();
+  await page.getByRole("tab", { name: "FIXTURES", exact: true }).click();
   await page.locator("#fixtureRows").filter({ hasText: "NOT CONFIGURED" }).waitFor();
   await page.locator("#moreNav > summary").click();
   await page.locator('[data-tab="features"]').click();

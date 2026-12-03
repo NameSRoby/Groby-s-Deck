@@ -8,7 +8,60 @@ const createEffects = require("../src/domains/twitch/twitch-light-effects.servic
 const createProfiles = require("../src/domains/fixtures/lighting-profile.service");
 const createPreview = require("../src/domains/colors/taught-color-preview.service");
 const createHue = require("../src/adapters/brands/hue-bridge.adapter");
+const createWiz = require("../src/adapters/brands/wiz-bridge.adapter");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test("WiZ music sends one datagram and cancels retries when resuming after an effect", async (t) => {
+  const fixture = { id: "wiz", brand: "wiz", ip: "192.0.2.19" };
+  const baseline = { on: false, temp: 2700, dimming: 25 };
+  const packets = [];
+  const timers = new Set();
+  const wiz = createWiz({
+    dryRun: false,
+    dgramRef: { createSocket: () => ({ send: (bytes) => packets.push(JSON.parse(bytes).params) }) },
+    setTimeout: (callback) => {
+      timers.add(callback);
+      return callback;
+    },
+    clearTimeout: (callback) => timers.delete(callback),
+  });
+  const runtime = createOutput({
+    now: () => 1000,
+    fixtureRegistry: { listConfigured: () => [fixture], subscribe: () => () => {} },
+    adapters: { wiz: { ...wiz, readState: async () => ({ ok: true, state: baseline }) } },
+  });
+  t.after(async () => {
+    await runtime.shutdown();
+    wiz.shutdown();
+  });
+  const music = await runtime.ownership.acquire({
+    fixtureId: fixture.id,
+    kind: "music",
+    owner: "music",
+  });
+  const accent = { on: true, r: 255, g: 0, b: 90, dimming: 80 };
+  await runtime.ownership.write(music.token, accent, { sampledAt: 1000, realtime: true });
+  assert.equal(packets.length, 1);
+  assert.equal(timers.size, 0);
+
+  const effect = await runtime.ownership.acquire({
+    fixtureId: fixture.id,
+    kind: "effect",
+    owner: "effect",
+  });
+  await runtime.ownership.write(effect.token, { on: true, dimming: 40 });
+  assert.equal(packets.length, 2);
+  assert.equal(timers.size, 1);
+  await runtime.ownership.release(effect.token);
+  assert.deepEqual(packets.at(-1), packets[0]);
+  assert.equal(packets.length, 3);
+  assert.equal(timers.size, 0, "an older repeat must not overwrite live music output");
+
+  await runtime.ownership.release(music.token);
+  assert.deepEqual(packets.at(-1), { state: false, temp: 2700, dimming: 25 });
+  assert.equal(timers.size, 1, "native restoration still receives its retry");
+});
+
 test("already-correct off Hue state is verified without an unnecessary restore write", async (t) => {
   const baseline = { on: false, bri: 120, ct: 350, transitiontime: 0 };
   let state = { ...baseline },

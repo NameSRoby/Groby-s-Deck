@@ -82,9 +82,7 @@ test("tab placement saves locally, survives reload and supports moving tabs back
   await page
     .locator('label:has(select[data-tab-id="widget"]) [data-choice-value="hidden"]')
     .click();
-  await page
-    .locator('label:has(select[data-tab-id="fixtures"]) [data-choice-value="more"]')
-    .click();
+  assert.equal(await page.locator('select[data-tab-id="fixtures"]').count(), 0);
   await page
     .locator('label:has(select[data-tab-id="features"]) [data-choice-value="main"]')
     .click();
@@ -103,9 +101,12 @@ test("tab placement saves locally, survives reload and supports moving tabs back
   );
   assert.equal(await page.locator('[data-tab="widget"]').isVisible(), false);
   assert.equal(await page.locator('#tabs > [data-tab="features"]').isVisible(), true);
-  await page.locator("#moreNav > summary").click();
-  await page.locator('#moreNav [data-tab="fixtures"]').click();
-  assert.equal(await page.locator('[data-panel="fixtures"]').isVisible(), true);
+  // Saved deck buttons can still use the original Fixtures destination.
+  await page.evaluate(async () =>
+    (await import("/feature-navigation.js")).selectMainTab("fixtures"),
+  );
+  assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
+  assert.equal(await page.locator('[data-tab="lights"]').getAttribute("aria-selected"), "true");
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await page.locator("html").getAttribute("data-workspace-profile"), "sidebar");
   await page.setViewportSize({ width: 390, height: 844 });

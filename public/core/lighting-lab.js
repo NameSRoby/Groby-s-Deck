@@ -36,15 +36,16 @@ export function initLightingLab() {
     element("lightingLabNotice").textContent = text;
     element("lightingLabNotice").className = `notice${bad ? " bad" : ""}`;
   }
-  function renderFixtures() {
+  function renderFixtures(draft = new Map()) {
     const host = element("lightingLabFixtures");
     host.replaceChildren();
     for (const row of state.capabilities || []) {
       const card = document.createElement("article");
-      card.className = `labFixtureCard${row.excluded ? " excluded" : ""}`;
+      const excluded = draft.get(row.id) ?? row.excluded;
+      card.className = `labFixtureCard${excluded ? " excluded" : ""}`;
       card.innerHTML = `<div class="labFixtureHead"><div><strong></strong><span></span></div><button type="button" data-health-test>TEST</button></div>
         <div class="labCapabilityRow"><span>RGB ${row.rgb ? "YES" : "NO"}</span><span>WHITE ${row.tunableWhite ? "YES" : "NO"}</span><span>POSITION ${row.spatial ? "SET" : "MISSING"}</span><span>SEGMENTS ${row.segments ? "YES" : "NO"}</span></div>
-        <label class="switchLabel"><input type="checkbox" data-lab-excluded="${row.id}" ${row.excluded ? "checked" : ""}><span class="toggleSwitch" aria-hidden="true"></span><span>TEMPORARILY EXCLUDE</span></label>
+        <label class="switchLabel"><input type="checkbox" data-lab-excluded="${row.id}" ${excluded ? "checked" : ""}><span class="toggleSwitch" aria-hidden="true"></span><span>TEMPORARILY EXCLUDE</span></label>
         <p class="effectHelp"></p>`;
       card.querySelector("strong").textContent = row.name;
       card.querySelector(".labFixtureHead span").textContent =
@@ -159,17 +160,19 @@ export function initLightingLab() {
     element("labChaseGap").value = state.chaseGapMs;
     element("labRestorePrevious").checked = state.restorePrevious;
     element("labSpatialDirection").value = state.spatialDirection;
-    const origin = element("labSpatialOrigin"),
-      previous = state.spatialOriginFixtureId;
-    origin.replaceChildren(
-      new Option("ROOM CENTER", ""),
-      ...ui.fixtures().map((row) => new Option(row.name || row.id, row.id)),
-    );
-    origin.value = previous;
+    renderOrigin(state.spatialOriginFixtureId);
     renderFixtures();
     renderPresets();
     renderHistory();
     renderMap();
+  }
+  function renderOrigin(previous) {
+    const origin = element("labSpatialOrigin");
+    origin.replaceChildren(
+      new Option("ROOM CENTER", ""),
+      ...ui.fixtures().map((row) => new Option(row.name || row.id, row.id)),
+    );
+    origin.value = [...origin.options].some((option) => option.value === previous) ? previous : "";
   }
   async function load(force = false) {
     if (loaded && !force) return;
@@ -276,6 +279,27 @@ export function initLightingLab() {
     state = await ui.request("/lighting-lab/history", { method: "DELETE" });
     renderHistory();
   };
+  let fixtureRefresh = 0;
+  window.addEventListener("ravelink:fixtures-changed", async () => {
+    if (!loaded) return;
+    const sequence = ++fixtureRefresh;
+    try {
+      const latest = await ui.request("/lighting-lab");
+      if (sequence !== fixtureRefresh) return;
+      state.capabilities = latest.capabilities;
+      const current = new Map(
+        [...document.querySelectorAll("[data-lab-excluded]")].map((row) => [
+          row.dataset.labExcluded,
+          row.checked,
+        ]),
+      );
+      renderFixtures(current);
+      renderOrigin(element("labSpatialOrigin").value);
+      renderMap();
+    } catch (error) {
+      notice(error.message, true);
+    }
+  });
   void load(true).catch((error) => notice(error.message, true));
   return { refresh: () => load(true) };
 }

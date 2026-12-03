@@ -1,6 +1,7 @@
 /** A composition has one leading movement. Random axes are filtered together,
  * before audio or fixture ownership exists. Manual designs retain their intent.
  */
+const createCadence = require("./output-cadence.cjs");
 const combinations = Object.freeze({
   unison: {
     colors: ["fixed", "onsets", "energy", "roles", "travel"],
@@ -59,14 +60,9 @@ function parameterActive(id, shapes, color, b) {
 }
 function interval(config, fixtures) {
   const rows = fixtures?.filter((f) => !f.raveBehavior || f.raveBehavior === "reactive") || [];
-  const hueCount = rows.filter((f) => f.brand === "hue" && !f.entertainmentActive).length;
+  const cadence = createCadence(rows);
   return (
-    1000 /
-    Math.min(
-      config.outputHz,
-      hueCount ? 8 / hueCount : config.outputHz,
-      rows.some((f) => f.brand === "govee") ? 8 : config.outputHz,
-    )
+    1000 / Math.min(config.outputHz, ...rows.map((f) => cadence.fixtureRate(f, config.outputHz)))
   );
 }
 function timingValid(shape, config, fixtures) {

@@ -302,6 +302,10 @@
     render();
   };
   const profilePanel = element("lightingProfileName").closest('[data-light-panel="profiles"]');
+  window.addEventListener("ravelink:fixtures-changed", () => {
+    renderQuickBar();
+    if (!editorDirty) render();
+  });
   profilePanel.addEventListener("input", () => {
     editorDirty = true;
   });
@@ -373,11 +377,6 @@
     }
   };
 
-  document.querySelector("[data-light-setup]").onclick = () => {
-    void import("./feature-navigation.js").then(({ openSetupDestination }) =>
-      openSetupDestination("fixtures"),
-    );
-  };
   const lightTabs = [...document.querySelectorAll("[data-light-tab]")];
   const workspaceHelp = {
     control:
@@ -420,8 +419,10 @@
         row.setAttribute("aria-selected", String(row === button));
         row.tabIndex = row === button ? 0 : -1;
       });
-      element("lightWorkspaceHelp").textContent = workspaceHelp[key];
-      element("lightWorkspaceHelp").hidden = ["music", "viewer", "layout"].includes(key);
+      element("lightWorkspaceHelp").textContent = workspaceHelp[key] || "";
+      element("lightWorkspaceHelp").hidden = ["music", "viewer", "layout", "fixtures"].includes(
+        key,
+      );
       document.querySelectorAll("[data-light-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.lightPanel !== button.dataset.lightTab;
       });

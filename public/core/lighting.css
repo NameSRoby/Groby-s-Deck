@@ -1155,3 +1155,51 @@
     0 0,
     12px 12px;
 }
+.discoveryRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--edge);
+}
+.discoveryRow > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.discoveryRow > div:first-child > div {
+  color: var(--muted);
+}
+.fixtureDiscoveryOptions {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin: 10px 0;
+}
+.fixturePairError {
+  color: var(--bad);
+}
+.fixturePairStatus {
+  margin: 0 0 8px;
+}
+.fixtureReplacement {
+  margin-bottom: 12px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  scroll-margin-top: 80px;
+}
+.fixtureReplacement h4 {
+  margin: 0;
+}
+#fixtureReplacementError:empty,
+[data-fixture-actions][hidden] {
+  display: none;
+}
+#fixtureRows tr:focus {
+  background: var(--control-active, var(--panel2));
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}

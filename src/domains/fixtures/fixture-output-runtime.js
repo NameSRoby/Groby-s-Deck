@@ -29,9 +29,12 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
       if (!adapter?.readState) return { ok: false, error: "fixture_native_state_unavailable" };
       return adapter.readState(fixture);
     },
-    writeState: (id, state) => {
+    writeState: (id, state, delivery) => {
       const fixture = target(id);
-      return adapters[fixture.brand].sendState([fixture], state);
+      const adapter = adapters[fixture.brand];
+      return fixture.brand === "wiz"
+        ? adapter.sendState([fixture], state, delivery)
+        : adapter.sendState([fixture], state);
     },
     restoreState: async (id, state) => {
       const fixture = target(id),
@@ -88,6 +91,7 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
       const identity = JSON.stringify([
         fixture.brand,
         fixture.ip,
+        fixture.hardwareId,
         fixture.port,
         fixture.bridgeIp,
         fixture.username,

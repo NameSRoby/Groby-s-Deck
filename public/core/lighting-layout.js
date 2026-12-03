@@ -120,7 +120,7 @@ export function initLightingLayout() {
     select.value = fixtures().some((row) => row.id === previous)
       ? previous
       : select.options[0]?.value || "";
-    choose(select.value);
+    if (select.value !== previous || !previous) choose(select.value);
   }
   async function load() {
     if (loaded) {
@@ -207,6 +207,11 @@ export function initLightingLayout() {
     }
   });
   document.querySelector('[data-light-tab="layout"]').addEventListener("click", () => void load());
+  window.addEventListener("ravelink:fixtures-changed", () => {
+    if (!loaded) return;
+    populate();
+    renderMap();
+  });
   void load();
   return { refresh: populate };
 }

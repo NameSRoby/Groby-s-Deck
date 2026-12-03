@@ -46,9 +46,9 @@ function environment(
         ? { ok: false }
         : { ok: true, state: structuredClone(states.get(id)) };
     },
-    writeState: async (id, state) => {
+    writeState: async (id, state, { realtime }) => {
       if (writeFailure && id === "h") throw Error("offline");
-      writes.push({ id, state, at });
+      writes.push({ id, state, at, realtime });
       states.set(id, structuredClone(state));
       return { sent: 1, failed: 0 };
     },
@@ -242,15 +242,14 @@ test("twelve-Hz intent keeps independent Hue limits and restores every fixture",
   const deliveries = e.session.snapshot().outputCadence.fixtureHz;
   const wizAttempts = deliveries.find((f) => f.brand === "wiz").delivery.attempted;
   const hueAttempts = deliveries.find((f) => f.brand === "hue").delivery.attempted;
-  assert.ok(wizAttempts >= wiz.length && wizAttempts >= 10);
+  assert.ok(wizAttempts >= wiz.length && wizAttempts >= 7);
   assert.ok(hueAttempts >= hue.length && hueAttempts >= 3);
-  assert.ok(
-    wiz.length <= 12 && hue.length <= 4,
-    "held checks cannot consume physical write budget",
-  );
+  assert.ok(wiz.length <= 8 && hue.length <= 4, "held checks cannot consume physical write budget");
   assert.ok(wiz.length > 0 && wiz.length <= wizAttempts);
   assert.ok(hue.length > 0 && hue.length <= hueAttempts);
-  for (let i = 1; i < wiz.length; i++) assert.ok(wiz[i].at - wiz[i - 1].at >= 1000 / 12);
+  assert.ok(wiz.every((write) => write.realtime));
+  assert.ok(hue.every((write) => !write.realtime));
+  for (let i = 1; i < wiz.length; i++) assert.ok(wiz[i].at - wiz[i - 1].at >= 125);
   for (let i = 1; i < hue.length; i++) assert.ok(hue[i].at - hue[i - 1].at >= 250);
   await e.session.stop();
   assert.deepEqual(e.states, e.initial);
@@ -320,10 +319,12 @@ test("an impact shorter than the physical write interval survives the next slot 
   await feed(0.03);
   await feed(0.03);
   await feed(0.03);
-  e.advance(4);
+  await feed(0.03);
+  await feed(0.03);
+  e.advance(5);
   await flush();
   const impact = e.writes.filter((w) => w.id === "w").at(-1);
-  assert(impact.at - charged.at >= 1000 / 12);
+  assert.equal(impact.at - charged.at, 125);
   assert(
     impact.state.dimming >= 70,
     "the output slot must retain the measured peak rather than miss it",
@@ -332,7 +333,7 @@ test("an impact shorter than the physical write interval survives the next slot 
   const settled = e.writes.filter((w) => w.id === "w").at(-1);
   assert(settled.state.dimming < impact.state.dimming - 20);
   const writes = e.writes.filter((w) => w.id === "w");
-  for (let i = 1; i < writes.length; i++) assert(writes[i].at - writes[i - 1].at >= 1000 / 12);
+  for (let i = 1; i < writes.length; i++) assert(writes[i].at - writes[i - 1].at >= 125);
 });
 
 test("deadline scheduling reaches near twelve Hz without catch-up bursts after a stall", async (t) => {
@@ -350,7 +351,7 @@ test("deadline scheduling reaches near twelve Hz without catch-up bursts after a
   await e.scheduled(600, 1250, 1550);
   const after = e.writes.filter((w) => w.id === "w");
   for (let i = 1; i < after.length; i++)
-    assert.ok(after[i].at - after[i - 1].at >= 1000 / 12, "late timers must not burst");
+    assert.ok(after[i].at - after[i - 1].at >= 125, "late timers must not burst");
   const snapshot = e.session.snapshot();
   const telemetry = snapshot.outputCadence.fixtureHz.find((f) => f.brand === "wiz").delivery;
   assert.equal(telemetry.completed, after.length);

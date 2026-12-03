@@ -151,7 +151,6 @@
     for (const id of [
       "capturePermission",
       "outputPermission",
-      "saveFixtures",
       "applyDesign",
       "preset",
       "paletteSource",
@@ -162,7 +161,7 @@
       "look",
       "applyRecipe",
     ])
-      $(id).disabled = waiting || !view || (id === "saveFixtures" && !behaviorCatalog);
+      $(id).disabled = waiting || !view;
     workspaceUI.paletteControls(view?.design, waiting, !!view);
     workspace
       .querySelectorAll(
@@ -184,11 +183,12 @@
     ])
       $(id).disabled = waiting || !behaviorCatalog;
     globalThis.RaveLinkMusicRecipe.controls(waiting || !behaviorCatalog, view?.design);
-    $("fixtureChoices")
-      .querySelectorAll("input,select")
-      .forEach((input) => {
-        input.disabled = waiting || !behaviorCatalog;
-      });
+    for (const row of $("fixtureChoices").querySelectorAll(".musicFixture")) {
+      const selected = row.querySelector('input[type="checkbox"]');
+      selected.disabled = waiting || !behaviorCatalog;
+      for (const input of row.querySelectorAll("[data-route-field]"))
+        input.disabled = selected.disabled || !selected.checked;
+    }
     globalThis.RaveLinkMusicChoices.sync();
     workspaceUI.responseControls(view?.design, waiting, !!behaviorCatalog);
   }
@@ -294,6 +294,10 @@
     workspaceUI.palette(colors, () => void action(saveDesign));
   }
   function renderView(next, edit = false) {
+    const fixturesChanged =
+      !view ||
+      JSON.stringify(view.fixtures) !== JSON.stringify(next.fixtures) ||
+      JSON.stringify(view.bindings.fixtures) !== JSON.stringify(next.bindings.fixtures);
     if (view && !busy && JSON.stringify(view.design) !== JSON.stringify(next.design)) edit = true;
     const previousPipeline = view?.pipeline;
     const sourceChanged =
@@ -324,8 +328,8 @@
         $(id).value = next.design[id];
       });
       renderPalette(next.design.palette);
-      globalThis.RaveLinkMusicFixtures.render({ view, $, labels });
     }
+    if (edit || fixturesChanged) globalThis.RaveLinkMusicFixtures.render({ view, $, labels });
     $("presetHelp").textContent = presetHelp[next.design.preset];
     renderStatus(next.status);
     libraryUI.syncDesign();
@@ -598,7 +602,7 @@
         throw error;
       }
     });
-  $("saveFixtures").onclick = () =>
+  $("fixtureChoices").onchange = () =>
     void action(async () => {
       const selected = globalThis.RaveLinkMusicFixtures.read($);
       renderView(await request("/api/music-to-light/fixtures", "PUT", { value: selected }));

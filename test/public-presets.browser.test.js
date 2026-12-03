@@ -71,7 +71,11 @@ test("fresh offline installation has public presets, styles and free navigation 
   await page.locator("#setupGuide").waitFor();
   assert.equal(await page.locator("#setupFeatureList").isVisible(), false);
   await page.locator(".setupNext").click();
-  assert.equal(await page.locator('[data-panel="fixtures"]').isVisible(), true);
+  assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
+  assert.equal(
+    await page.getByRole("tab", { name: "FIXTURES", exact: true }).getAttribute("aria-selected"),
+    "true",
+  );
   assert.equal(
     (await api("/api/presentation/setup")).features.find((f) => f.id === "lights").done,
     false,
