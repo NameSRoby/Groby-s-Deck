@@ -371,7 +371,9 @@ test("wiz adapter discoverDevices returns transport-unavailable when UDP factory
   assert.equal(discovered.error, "wiz_discovery_transport_unavailable");
 });
 
-test("wiz adapter probe waits for a response from the requested device", async () => {
+test("wiz adapter retries a dropped probe and waits for a response from the requested device", async () => {
+  const pending = new Map();
+  let sends = 0;
   class FakeSocket extends EventEmitter {
     bind(_port, handler) {
       handler();
@@ -379,6 +381,7 @@ test("wiz adapter probe waits for a response from the requested device", async (
     send(payload, port, host) {
       assert.equal(JSON.parse(String(payload)).method, "getPilot");
       assert.equal(port, 38899);
+      if (++sends === 1) return;
       this.emit(
         "message",
         Buffer.from(
@@ -398,10 +401,21 @@ test("wiz adapter probe waits for a response from the requested device", async (
   const adapter = createWizBridgeAdapter({
     dryRun: false,
     dgramRef: { createSocket: () => socket },
+    setTimeout(fn, ms) {
+      pending.set(ms, fn);
+      return ms;
+    },
+    clearTimeout(ms) {
+      pending.delete(ms);
+    },
   });
-  const result = await adapter.probeDevice({ ip: "192.168.1.90" });
+  const probing = adapter.probeDevice({ ip: "192.168.1.90" });
+  pending.get(250)();
+  const result = await probing;
   assert.equal(result.ok, true);
   assert.equal(result.reachable, true);
   assert.equal(result.state.dimming, 55);
   assert.equal(socket.closed, true);
+  assert.equal(sends, 2);
+  assert.equal(pending.size, 0);
 });

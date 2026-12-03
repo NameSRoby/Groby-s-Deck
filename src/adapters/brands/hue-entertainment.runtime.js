@@ -3,6 +3,7 @@
  * Startup, send and teardown are bounded, and shutdown invalidates pending starts.
  */
 const resolveCa = require("./hue-ca-path");
+const { setTimeout: delay } = require("node:timers/promises");
 const keyFor = (c) => [c.bridgeIp, c.username, c.clientKey, c.entertainmentAreaId].join("|");
 const fault = (code) => Object.assign(new Error(code), { code });
 const lightId = (value) =>
@@ -81,11 +82,22 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
     const requested = String(c.entertainmentAreaId || "");
     // Pairing via API v1 returns numeric group IDs. UUIDs select v2 directly.
     const version = /^\d+$/.test(requested) ? 1 : 2;
+    async function readIdleArea(read, busy) {
+      let area = await read();
+      if (busy(area)) {
+        await delay(Math.min(350, timeoutMs / 3), undefined, { signal });
+        area = await read();
+      }
+      if (busy(area)) throw fault("hue_entertainment_area_busy");
+      return area;
+    }
     if (version === 1) {
-      const area = await request(c, 1, `groups/${requested}`, null, signal);
+      const area = await readIdleArea(
+        () => request(c, 1, `groups/${requested}`, null, signal),
+        (value) => value?.stream?.active === true,
+      );
       if (area.type !== "Entertainment" || !Array.isArray(area.lights) || !area.lights.length)
         throw fault("hue_entertainment_area_unavailable");
-      if (area.stream?.active) throw fault("hue_entertainment_area_busy");
       return {
         version,
         areaId: requested,
@@ -94,17 +106,22 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
         channels: area.lights.map((id) => ({ id: Number(id), lights: [String(id)] })),
       };
     }
-    const response = await request(
-      c,
-      2,
-      `clip/v2/resource/entertainment_configuration/${requested}`,
-      null,
-      signal,
+    const area = await readIdleArea(
+      async () => {
+        const result = await request(
+          c,
+          2,
+          `clip/v2/resource/entertainment_configuration/${requested}`,
+          null,
+          signal,
+        );
+        return result.data?.find((item) => item.id === requested);
+      },
+      (value) =>
+        value?.status === "active" ||
+        (value?.status !== "inactive" && !!value?.active_streamer?.rid),
     );
-    const area = response.data?.find((a) => a.id === requested);
     if (!area?.channels?.length) throw fault("hue_entertainment_area_unavailable");
-    if (area.status === "active" || area.active_streamer)
-      throw fault("hue_entertainment_area_busy");
     const lights = (await request(c, 2, "clip/v2/resource/light", null, signal)).data || [];
     const services =
       (await request(c, 2, "clip/v2/resource/entertainment", null, signal)).data || [];
@@ -177,13 +194,18 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
               throw fault("hue_entertainment_bridge_busy");
             sessions.set(key, session);
             session.claimed = true;
-            await request(
-              c,
-              session.version,
-              session.resource,
-              session.version === 1 ? { stream: { active: true } } : { action: "start" },
-              controller.signal,
-            );
+            try {
+              await request(
+                c,
+                session.version,
+                session.resource,
+                session.version === 1 ? { stream: { active: true } } : { action: "start" },
+                controller.signal,
+              );
+            } catch (error) {
+              if (error.code === "hue_entertainment_bridge_rejected") session.claimed = false;
+              throw error;
+            }
             if (controller.signal.aborted) throw fault("hue_entertainment_cancelled");
             // The bridge acknowledges activation before its UDP listener is
             // necessarily ready. Do not lose the first DTLS ClientHello there.

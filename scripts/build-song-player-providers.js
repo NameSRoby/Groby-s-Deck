@@ -7,6 +7,7 @@ const path = require("node:path");
 const { read, replaceBlock, syncFile } = require("./lib/embedded-assets");
 const root = path.resolve(__dirname, "../features/song-request/ui");
 const browserId = read(path.resolve(__dirname, "../public/core/browser-random-id.js"));
+const liveInput = read(path.resolve(__dirname, "../public/core/live-input.js"));
 const scripts = [
   "player-youtube.js",
   "player-youtube-browser.js",
@@ -27,7 +28,7 @@ const scripts = [
 ];
 const styles = ["player-branding.css", "player-providers.css", "player-now-playing.css"];
 const css = styles.map((file) => read(path.join(root, file))).join("\n");
-const script = scripts.map((file) => read(path.join(root, file))).join("\n");
+const script = [liveInput, ...scripts.map((file) => read(path.join(root, file)))].join("\n");
 syncFile(
   path.join(root, "player.html"),
   (content) =>

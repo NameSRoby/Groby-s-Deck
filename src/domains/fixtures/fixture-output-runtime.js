@@ -32,9 +32,9 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
     writeState: (id, state, delivery) => {
       const fixture = target(id);
       const adapter = adapters[fixture.brand];
-      return fixture.brand === "wiz"
-        ? adapter.sendState([fixture], state, delivery)
-        : adapter.sendState([fixture], state);
+      return fixture.brand === "hue"
+        ? adapter.sendState([fixture], state)
+        : adapter.sendState([fixture], state, delivery);
     },
     restoreState: async (id, state) => {
       const fixture = target(id),
@@ -118,6 +118,7 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
       ids.map(async (id) => {
         try {
           if (target(id).brand !== brand) throw fault("fixture_brand_mismatch");
+          if (state?.__wizSegments !== undefined) throw fault("invalid_fixture_output_state");
           return await ownership.manualWrite(id, state);
         } catch (error) {
           return { sent: 0, failed: 1, code: error.code || "fixture_output_failed" };
@@ -144,9 +145,15 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
       }),
     ]),
   );
+  const identify = require("./identify-light")({
+    adapters,
+    ownership,
+    getFixtures: () => [...fixtures.values()],
+  });
   return Object.freeze({
     adapters: facades,
     ownership,
+    identify,
     closeAdmission: ownership.closeAdmission,
     diagnostics() {
       const snapshot = ownership.snapshot();

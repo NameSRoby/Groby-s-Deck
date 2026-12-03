@@ -7,6 +7,12 @@ const probe = require("../../../integrations/music-to-light/probe.cjs");
 const fs = require("node:fs"),
   path = require("node:path");
 const { settings } = require("../../../integrations/music-to-light/mapping-settings.cjs");
+const {
+  isStrip,
+  enabled: stripEnabled,
+  ambientEnabled,
+  musicOptions,
+} = require("../../../integrations/music-to-light/wiz-strip.cjs");
 const fault = (code) => Object.assign(new Error(code), { code });
 module.exports = function createMusicToLightService({
   core,
@@ -28,15 +34,35 @@ module.exports = function createMusicToLightService({
       designRecovered = true;
     }
   }
+  const configuredFixtures = () =>
+    core?.fixtureRegistry.listConfigured?.() || core?.fixtureRegistry.getFixtures() || [];
   const fixtures = () =>
-    (core?.fixtureRegistry.listConfigured?.() || core?.fixtureRegistry.getFixtures() || [])
+    configuredFixtures()
       .filter((f) => f.enabled !== false && ["hue", "wiz", "govee"].includes(f.brand))
       .map((f) => ({
         id: f.id,
         name: String(f.name || f.id).slice(0, 80),
         brand: f.brand,
         enabled: true,
+        ...(isStrip(f) && { strip: true }),
       }));
+  const probeStrip = async (fixture) =>
+    (await core?.wizBridge?.probeSegments?.(fixture)) || { segments: 1, reachable: false };
+  const resolveStrip = (id) => {
+    const fixture = configuredFixtures().find(
+      (row) => row.id === id && row.enabled !== false && isStrip(row),
+    );
+    if (!fixture) throw fault("music_strip_not_available");
+    return fixture;
+  };
+  function geometry(id, legacy = {}) {
+    const placement = core?.lightingLayout?.placement?.(id);
+    return {
+      segments: (placement?.stripSegments ?? legacy.segments) || undefined,
+      sceneId: placement?.stripSceneId ?? legacy.sceneId,
+      visibleSegments: placement?.visibleSegments,
+    };
+  }
   const appSources =
     controllerOptions.probeApi ||
     require("../../../integrations/music-to-light/application-sources.cjs")({ native: probe });
@@ -57,32 +83,64 @@ module.exports = function createMusicToLightService({
       ? {
           ownership: core.fixtureOutput.ownership,
           planFixtures: (selected) => {
-            const configured =
-              core.fixtureRegistry.listConfigured?.() || core.fixtureRegistry.getFixtures();
+            const configured = configuredFixtures();
             const rest =
               core.hueBridge?.getTelemetry?.()?.transportDesired === "rest" ||
               typeof core.hueBridge?.prepareEntertainment !== "function";
-            return selected.map((f) => {
-              const native = configured.find((row) => row.id === f.id);
+            return selected.map(({ stripEffects, ...fixture }) => {
+              const native = configured.find((row) => row.id === fixture.id);
+              const { segments, sceneId, visibleSegments } = geometry(fixture.id, stripEffects);
+              const effects = musicOptions(stripEffects);
+              // Topology belongs to the room layout. Keep the options validated
+              // by the music session limited to concrete effect settings.
+              delete effects.segments;
+              delete effects.sceneId;
               return {
-                ...f,
+                ...fixture,
+                ...(native &&
+                  isStrip(native) &&
+                  (stripEffects || segments || sceneId || visibleSegments) && {
+                    stripEffects: {
+                      ...effects,
+                      ...(segments && { segments }),
+                      ...(sceneId && { sceneId }),
+                    },
+                    ...(visibleSegments && { visibleSegments }),
+                  }),
                 entertainmentActive:
                   !rest &&
-                  f.brand === "hue" &&
+                  fixture.brand === "hue" &&
                   !!native?.entertainmentAreaId &&
                   /^[a-f\d]{32}$/i.test(native?.clientKey || ""),
               };
             });
           },
           prepare: async (selected, owner) => {
-            const configured =
-              core.fixtureRegistry.listConfigured?.() || core.fixtureRegistry.getFixtures();
+            const configured = configuredFixtures();
             const rows = selected
               .map((f) => configured.find((row) => row.id === f.id))
               .filter(Boolean);
-            return (
-              core.hueBridge?.prepareEntertainment?.(rows, owner) || { ok: true, activeIds: [] }
-            );
+            const stripRows = rows.filter((row) => {
+              const route = selected.find((f) => f.id === row.id);
+              return isStrip(row) && route.raveBehavior === "reactive";
+            });
+            const [hue, strips] = await Promise.all([
+              core.hueBridge?.prepareEntertainment?.(rows, owner) || { ok: true, activeIds: [] },
+              Promise.all(stripRows.map(async (row) => [row.id, await probeStrip(row)])),
+            ]);
+            if (
+              !hue.ok &&
+              core.hueBridge?.getTelemetry?.()?.transportDesired === "auto" &&
+              ["hue_entertainment_area_busy", "hue_entertainment_bridge_busy"].includes(hue.error)
+            ) {
+              return {
+                ok: true,
+                activeIds: [],
+                hueRestFallback: true,
+                stripCapabilities: new Map(strips),
+              };
+            }
+            return { ...hue, stripCapabilities: new Map(strips) };
           },
           stopTransport: (owner) => core.hueBridge?.stopEntertainment?.(owner),
           resolveFixtures: fixtures,
@@ -103,6 +161,31 @@ module.exports = function createMusicToLightService({
   // Keep read-only status/design available to explain deselection in the UI.
   // No grants are restored and public mutation methods are blocked below.
   instance.operator.activate();
+  const stripBinding = (id) => instance.operator.bindings().fixtures.find((row) => row.id === id);
+  function stripGeometry(id) {
+    return geometry(id, stripBinding(id)?.stripEffects);
+  }
+  const stripDesign = () => {
+    const design = instance.client.exportDesign();
+    const maximumBrightness = Math.min(
+      design.maximumBrightness,
+      core?.lightingLab?.settings?.().brightnessLimit ?? 100,
+    );
+    return {
+      ...design,
+      maximumBrightness,
+      minimumBrightness: Math.min(design.minimumBrightness, maximumBrightness),
+    };
+  };
+  const ambient = require("./wiz-strip-ambient")({
+    ownership: core?.fixtureOutput.ownership,
+    isAllowed: (id) =>
+      instance.client.status().permissions.output &&
+      !!stripBinding(id) &&
+      fixtures().some((f) => f.id === id && f.strip) &&
+      !core?.lightingLab?.isExcluded(id),
+    getDesign: stripDesign,
+  });
   let operatorRecovered = false;
   if (installed && operatorPath && fs.existsSync(operatorPath)) {
     try {
@@ -169,6 +252,11 @@ module.exports = function createMusicToLightService({
   }
   const operatorChange = (method) => async (value) => {
     await instance.operator[method](value);
+    if (
+      (method === "selectFixtures" && !ambient.view().calibrating) ||
+      (method === "permissions" && !instance.client.status().permissions.output)
+    )
+      await ambient.stop();
     try {
       saveOperator();
     } catch {
@@ -202,6 +290,7 @@ module.exports = function createMusicToLightService({
     reviewSubmission: library.review,
     viewerSave: library.viewer,
     effects: () => savedEffects.snapshot(),
+    startLook: (value) => instance.operator.startLook(value),
     saveEffect: (value) => savedEffects.add(captureProfile(value)),
     renameEffect: (value) => savedEffects.rename(value),
     effectPolicy: (value) => savedEffects.policy(value),
@@ -252,6 +341,8 @@ module.exports = function createMusicToLightService({
         design: instance.client.exportDesign(),
         bindings: instance.operator.bindings(),
         fixtures: fixtures(),
+        stripAmbient: ambient.view(),
+        stripFrames: instance.operator.wizFrames(),
         captureAvailable: installed && (appSources.available?.() ?? false),
         designRecovered,
         operatorRecovered,
@@ -260,27 +351,83 @@ module.exports = function createMusicToLightService({
     },
     permissions: operatorChange("permissions"),
     pipeline: () => instance.operator.pipeline(),
+    async stripAmbient(value) {
+      if (value?.stop === true) return ambient.stop();
+      const fixture = resolveStrip(value?.fixtureId);
+      const options = stripBinding(fixture.id)?.stripEffects;
+      const calibrate = value?.calibrate === true;
+      if (!calibrate && !ambientEnabled(options)) throw fault("music_strip_not_available");
+      return ambient.start(
+        fixture.id,
+        () => ({ ...stripBinding(fixture.id)?.stripEffects, ...stripGeometry(fixture.id) }),
+        () => probeStrip(fixture),
+        { calibrate },
+      );
+    },
+    stripPreview(value) {
+      const fixture = resolveStrip(value?.fixtureId);
+      const options = {
+        ...musicOptions(stripBinding(fixture.id)?.stripEffects),
+        ...stripGeometry(fixture.id),
+      };
+      if (!stripEnabled(options)) throw fault("music_strip_effect_required");
+      const design = stripDesign();
+      if (Math.floor(design.maximumBrightness) < 10)
+        throw fault("music_brightness_limits_unrepresentable");
+      return require("./wiz-strip-preview")(design, options);
+    },
+    stripGeometry,
+    async stripConnection(value) {
+      const fixture = resolveStrip(value?.fixtureId);
+      const [pilot, model] = await Promise.all([
+        core.wizBridge?.probeDevice?.(fixture, { timeoutMs: 2000, forRestore: true }),
+        probeStrip(fixture),
+      ]);
+      const slot = stripGeometry(fixture.id).sceneId ?? 258;
+      return {
+        reachable: pilot?.reachable === true || model.reachable === true,
+        stateReadable: pilot?.ok === true && !!pilot.state,
+        modelReadable: model.modelReadable ?? model.reachable === true,
+        detectedSegments: model.segments > 1 ? model.segments : null,
+        activeSceneConflict: pilot?.state?.sceneId === slot,
+      };
+    },
     rave: (value) => instance.operator.rave(value),
-    manualRave: (value = {}) =>
-      instance.operator.rave({
-        fixtureIds: instance.operator.bindings().fixtures.map((f) => f.id),
+    manualRave(value = {}) {
+      const saved = new Set(core?.twitchLightEffects?.snapshot().fixtureIds || []);
+      const fixtureIds = (core?.fixtureRegistry.listTwitchBy?.() || [])
+        .filter(({ id }) => saved.has(id) && !core.lightingLab?.isExcluded(id))
+        .map(({ id }) => id);
+      if (!fixtureIds.length) throw fault("music_rave_route_required");
+      return instance.operator.rave({
+        fixtureIds,
         origin: "manual",
         ...(value?.untilStopped === undefined ? {} : { untilStopped: value.untilStopped }),
         brightnessLimit: core?.lightingLab?.settings?.().brightnessLimit ?? 100,
-      }),
+      });
+    },
     checkRave: (value) => instance.operator.checkRave(value),
     stopRave: (ids) => {
       library.suppress();
       return instance.operator.stopRave(ids);
     },
+    stopViewerRave: (ids) => {
+      if (instance.operator.raveInfo()?.origin === "viewer") return instance.operator.stopRave(ids);
+    },
+    viewerRaveIds: () =>
+      instance.operator.raveInfo()?.origin === "viewer" ? instance.operator.raveIds() : [],
+    viewerRaveRouteIds: () =>
+      instance.operator.raveInfo()?.origin === "viewer" ? instance.operator.raveRouteIds() : [],
     raveIds: () => instance.operator.raveIds(),
     raveRouteIds: () => instance.operator.raveRouteIds(),
     source: operatorChange("selectSource"),
     sources: operatorChange("selectSources"),
     fixtures: operatorChange("selectFixtures"),
     contrast: operatorChange("contrast"),
+    wizOptions: operatorChange("wizOptions"),
     shutdown: async () => {
       await library.shutdown();
+      await ambient.shutdown();
       await instance.operator.shutdown();
     },
   };
@@ -292,8 +439,12 @@ module.exports = function createMusicToLightService({
       "pipeline",
       "raveIds",
       "raveRouteIds",
+      "viewerRaveIds",
+      "viewerRaveRouteIds",
+      "stopViewerRave",
       "shutdown",
       "stopRave",
+      "stripGeometry",
     ]);
     for (const key of Object.keys(service))
       if (!readers.has(key))

@@ -196,6 +196,15 @@ Scan the QR code or copy the link to your other device.
 Private-network access gives that device full controls.
 The desktop window and localhost remain available.
 
+## What's new in 0.8.3
+
+- **LED Control** brings power, brightness, color, profiles, and effects together. Select multiple lights for a one-off change or save the selection as a group. Saved color swatches are shared with Animation Studio.
+- **Animation Studio** includes the room layout, fixture height, and strip calibration. Create animations step by step, paint individual fixtures and supported strip segments, and build gradients that follow room placement or segment order.
+- **Music-to-Light** gives WiZ and Govee clearer beat accents while keeping their LAN update limits. Govee avoids repeating the power command on every reactive frame.
+- **Viewer Controls** can expose built-in and saved animations. Viewer lights follow the configured Twitch route.
+
+If you have 0.8.21 through 0.8.26 installed, run the 0.8.3 Windows installer in your existing folder. Those builds compare the old patch numbers numerically in Core Updates.
+
 ## What's new in 0.8.26
 
 - Fixtures is the last tab inside Lights, after Room Layout. Discovery, pairing, and saved fixtures stay in the same workspace.

@@ -152,6 +152,8 @@ module.exports = function createMusicController({
         "sceneFadeMs",
         "colorSlot",
         "outOfSync",
+        "wizResponse",
+        "stripEffects",
       ]);
       fixtureBehavior.validate(row);
       if (
@@ -168,7 +170,13 @@ module.exports = function createMusicController({
       if (!fixture || fixture.enabled !== true || !["hue", "wiz", "govee"].includes(fixture.brand))
         throw fault("music_fixture_not_available");
       selected.add(row.id);
-      return { ...row, brand: fixture.brand };
+      const { stripEffects, wizResponse, ...binding } = row;
+      return {
+        ...binding,
+        brand: fixture.brand,
+        ...(fixture.brand === "wiz" && wizResponse !== undefined && { wizResponse }),
+        ...(fixture.strip && stripEffects !== undefined && { stripEffects }),
+      };
     });
   }
   function status() {
@@ -240,17 +248,7 @@ module.exports = function createMusicController({
     const routed = selection.filter(
       (f) => wanted.has(f.id) && (!viewer || output.isRaveAllowed?.(f.id) !== false),
     );
-    // The operator's background scene accompanies a viewer Rave, but cannot
-    // turn an unrouted reactive light into a viewer-controlled effect target.
-    const companions =
-      routed.length && viewer
-        ? selection.filter(
-            (f) => !wanted.has(f.id) && f.raveBehavior && f.raveBehavior !== "reactive",
-          )
-        : [];
-    const fixtures = fixtureBindings(
-      [...routed, ...companions].map(({ brand, ...binding }) => binding),
-    );
+    const fixtures = fixtureBindings(routed.map(({ brand, ...binding }) => binding));
     const maximum = Math.min(design.maximumBrightness, request.brightnessLimit ?? 100);
     const config = validateSettings({
       ...design,
@@ -301,19 +299,15 @@ module.exports = function createMusicController({
       config,
       seconds,
       routedIds: routed.map((f) => f.id),
-      companionIds: new Set(companions.map((f) => f.id)),
     };
   }
   async function startRave(request, revision, command) {
     if (revision !== epoch || command !== raveRevision) throw fault("music_request_superseded");
-    let { fixtures, config, routedIds, companionIds } = prepareRave(request);
-    const sceneBindings = new Map(
-      fixtures.filter((f) => companionIds.has(f.id)).map((f) => [f.id, f]),
-    );
+    let { fixtures, config, routedIds } = prepareRave(request);
     const chosen = savedEffects?.choose(config, fixtures, request.effectPolicy);
     if (chosen) {
       config = validateSettings(chosen.design);
-      fixtures = chosen.fixtures.map((f) => sceneBindings.get(f.id) || f);
+      fixtures = chosen.fixtures;
     }
     if (!chosen?.profile)
       config = validateSettings(require("./random-profile.cjs")(config, recipeHistory));
@@ -337,7 +331,6 @@ module.exports = function createMusicController({
         },
       });
       fixtures = fixtures.map((f) => {
-        if (companionIds.has(f.id)) return f;
         const { assignedPalette: _palette, ...binding } = f;
         return binding;
       });
@@ -390,10 +383,7 @@ module.exports = function createMusicController({
         allowed:
           request.origin && request.origin !== "viewer"
             ? output.isAutoAllowed
-            : (id) =>
-                companionIds.has(id)
-                  ? output.isAutoAllowed?.(id) !== false
-                  : output.isRaveAllowed?.(id) !== false,
+            : (id) => output.isRaveAllowed?.(id) !== false,
       },
       onFrame: (f) => notify(f, ctx),
     });
@@ -445,9 +435,10 @@ module.exports = function createMusicController({
       duration: lifetime.snapshot(now()),
     };
   }
-  function start(request, renderDesign = design) {
+  function start(request, renderDesign = design, look = null) {
     capturePermission();
     if (
+      !look?.policy &&
       !savedEffects?.restricted?.() &&
       renderDesign.scenarioMode === "random" &&
       !Object.values(renderDesign.scenarioWeights).some((v) => v > 0)
@@ -469,10 +460,33 @@ module.exports = function createMusicController({
       request.mode === "live"
         ? fixtureBindings(selection.map(({ brand, ...binding }) => binding))
         : null;
-    const chosen = savedEffects?.choose(renderDesign, fixtures);
+    const chosen = savedEffects?.choose(renderDesign, fixtures, look?.policy);
     if (chosen) {
       renderDesign = validateSettings(chosen.design);
       fixtures = chosen.fixtures;
+    }
+    if (look?.stripEffect) {
+      const strips = new Set(
+        output
+          .resolveFixtures()
+          .filter((fixture) => fixture.strip)
+          .map(({ id }) => id),
+      );
+      if (!fixtures?.some(({ id }) => strips.has(id))) throw fault("music_strip_not_available");
+      fixtures = fixtures.map((fixture) =>
+        strips.has(fixture.id)
+          ? {
+              ...fixture,
+              stripEffects: {
+                ...fixture.stripEffects,
+                ripple: false,
+                comets: false,
+                spectrum: false,
+                [look.stripEffect]: true,
+              },
+            }
+          : fixture,
+      );
     }
     const ctx = {
       session: null,
@@ -709,6 +723,14 @@ module.exports = function createMusicController({
     },
   });
   const operator = Object.freeze({
+    startLook({ profileId, stripEffect }) {
+      const request = { mode: "live" };
+      if (profileId && savedEffects)
+        return start(request, design, { policy: { mode: "single", ids: [profileId] } });
+      if (["ripple", "comets", "spectrum"].includes(stripEffect))
+        return start(request, design, { stripEffect });
+      throw fault("music_effect_not_found");
+    },
     checkRave: (request) => {
       prepareRave(request);
       return context?.probe ? true : probeApi.ensureAvailable?.(source.id) || true;
@@ -819,6 +841,7 @@ module.exports = function createMusicController({
         ? stopRave()
         : Promise.resolve();
     },
+    wizFrames: () => (raveContext || context)?.session?.wizFrames?.() || [],
     bindings: () => ({
       source: structuredClone(source),
       sources: structuredClone(sourceSlots),
@@ -923,6 +946,32 @@ module.exports = function createMusicController({
       return policy(() => {
         selection = next;
       });
+    },
+    wizOptions(input) {
+      enabled();
+      keys(input, ["id", "wizResponse", "stripEffects"]);
+      fixtureBehavior.validate(input);
+      const target = selection.find((f) => f.id === input.id && f.brand === "wiz");
+      const fixture = output
+        ?.resolveFixtures?.()
+        .find((f) => f.id === input.id && f.brand === "wiz");
+      if (!target || !fixture || (input.stripEffects !== undefined && !fixture.strip))
+        throw fault("invalid_music_fixture_selection");
+      const options = {};
+      if (input.wizResponse !== undefined) options.wizResponse = input.wizResponse;
+      if (input.stripEffects !== undefined)
+        options.stripEffects = structuredClone(input.stripEffects);
+      Object.assign(target, options);
+      const planned = output?.planFixtures?.([target])?.[0];
+      const liveOptions = planned?.stripEffects
+        ? { ...options, stripEffects: planned.stripEffects }
+        : options;
+      for (const ctx of [context, raveContext]) {
+        ctx?.session?.setWizOptions?.(input.id, liveOptions);
+        const row = ctx?.fixtures?.find((f) => f.id === input.id && f.brand === "wiz");
+        if (row) Object.assign(row, liveOptions);
+      }
+      return status();
     },
     shutdown() {
       if (shutdownPromise) return shutdownPromise;

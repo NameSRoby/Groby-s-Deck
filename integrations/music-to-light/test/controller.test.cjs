@@ -901,6 +901,13 @@ test("saved-only policy controls manual and channel-points starts and preserves 
   await e.client.stop();
   await e.operator.permissions({ capture: true, output: true });
   await e.operator.selectFixtures([{ id: "bulb", role: "all", position: 0 }]);
+  library.policy({ mode: "full-random", ids: [] });
+  e.operator.startLook({ profileId: p.id });
+  await e.pump();
+  assert.equal(e.operator.pipeline().savedEffect.id, p.id);
+  assert.equal(library.snapshot().policy.mode, "full-random");
+  await e.client.stop();
+  library.policy({ mode: "single", ids: [p.id] });
   e.client.configure({
     ...e.client.exportDesign(),
     raveEnabled: true,
@@ -971,29 +978,33 @@ async function sceneRave(e, start = true) {
   return start ? e.operator.rave({ fixtureIds: ["bulb"], origin: "viewer" }) : null;
 }
 
-test("viewer Rave applies configured dim companions without admitting extra reactive targets and restores both", async (t) => {
+test("viewer Rave leaves unrouted scene and reactive lights to the operator", async (t) => {
   const e = environment(t, { sceneFixture: true });
   const result = await sceneRave(e);
-  assert.deepEqual(result.targets, ["bulb", "scene"]);
+  assert.deepEqual(result.targets, ["bulb"]);
   await e.pump(800);
-  assert.equal(e.state.get("scene").dimming, 50);
+  assert.equal(e.state.get("scene").dimming, 80);
   assert.equal(e.state.get("scene").on, true);
   assert.equal(e.state.get("unrouted").bri, 150);
   assert.deepEqual(e.operator.raveRouteIds(), ["bulb"]);
-  assert.deepEqual(e.operator.raveIds(), ["bulb", "scene"]);
-  assert.equal(e.client.status().session.ownedFixtures, 2);
+  assert.deepEqual(e.operator.raveIds(), ["bulb"]);
+  assert.equal(e.client.status().session.ownedFixtures, 1);
   await e.operator.stopRave(["bulb"]);
   assert.deepEqual(e.state.get("scene"), { on: true, dimming: 80, temp: 2700 });
   assert.equal(e.state.get("bulb").on, false);
+  await e.operator.rave({ fixtureIds: ["bulb", "scene"], origin: "manual" });
+  await e.pump(800);
+  assert.equal(e.state.get("scene").dimming, 50);
+  await e.operator.stopRave();
 });
 
-test("dim companions respect lab exclusions and an off baseline, and need a real admitted route", async (t) => {
+test("viewer Rave requires an admitted route and leaves unrouted fixture state alone", async (t) => {
   for (const options of [{ sceneExcluded: true }, { sceneStartsOff: true }]) {
     const e = environment(t, { sceneFixture: true, ...options });
     await sceneRave(e);
     await e.pump(800);
     assert.equal(e.state.get("scene").on, !options.sceneStartsOff);
-    if (options.sceneExcluded) assert.equal(e.state.get("scene").dimming, 80);
+    assert.equal(e.state.get("scene").dimming, 80);
     await e.operator.stopRave();
     await assert.rejects(
       e.operator.rave({ fixtureIds: ["not-selected"] }),
@@ -1006,7 +1017,7 @@ test("dim companions respect lab exclusions and an off baseline, and need a real
   }
 });
 
-test("saved looks cannot promote an unrouted dim companion to a reactive fixture", async (t) => {
+test("saved viewer looks cannot include an unrouted scene fixture", async (t) => {
   const e = environment(t, {
     sceneFixture: true,
     savedEffects: {
@@ -1021,11 +1032,14 @@ test("saved looks cannot promote an unrouted dim companion to a reactive fixture
   });
   await sceneRave(e);
   await e.pump(800);
-  assert.equal(e.operator.pipeline().routing.find((f) => f.id === "scene").behavior, "dim");
-  assert.equal(e.state.get("scene").dimming, 50);
+  assert.equal(
+    e.operator.pipeline().routing.some((f) => f.id === "scene"),
+    false,
+  );
+  assert.equal(e.state.get("scene").dimming, 80);
 });
 
-test("channel-points Rave dims its operator scene companion and an unchanged route save does not stop it", async (t) => {
+test("channel-points Rave stays within its route across unchanged permission saves", async (t) => {
   const fs = require("node:fs"),
     os = require("node:os"),
     path = require("node:path");
@@ -1056,16 +1070,16 @@ test("channel-points Rave dims its operator scene companion and an unchanged rou
   });
   const result = await effects.handle("rave", { fixtureIds: ["bulb"] });
   assert.equal(result.ok, true);
-  assert.deepEqual(result.targets, ["bulb", "scene"]);
+  assert.deepEqual(result.targets, ["bulb"]);
   await e.pump(800);
-  assert.equal(e.state.get("scene").dimming, 50);
+  assert.equal(e.state.get("scene").dimming, 80);
   assert.equal(e.state.get("unrouted").bri, 150);
   assert.equal(
     effects.save({ revision: 1, enabled: true, fixtureIds: ["bulb"], prefixes: {} }).ok,
     true,
   );
   await flush();
-  assert.equal(e.operator.raveIds().length, 2);
+  assert.equal(e.operator.raveIds().length, 1);
   await effects.handle("rave stop", { fixtureIds: ["bulb"] });
   assert.deepEqual(e.state.get("scene"), { on: true, dimming: 80, temp: 2700 });
 });

@@ -225,11 +225,9 @@ to start Rave** toggle and readiness check. Viewers redeem the connected Change
 my lights Channel Points reward with `rave` as input; `rave stop` ends it.
 Dynamic commands must be enabled and routed to music lights. The panel links to
 Music-to-Light > Audio & lights for audio access and sources; enabling Rave alone does not
-grant capture or start lights. Song/look submissions keep their Library policy. Viewer-triggered
-Rave also applies the operator's selected dim, off and steady background scene
-fixtures, even when they are outside the dynamic-command route. Extra reactive
-lights remain excluded. Background scene roles cannot be promoted by a saved
-look; Stop restores them with the rest of the session.
+grant capture or start lights. Song/look submissions keep their Library policy.
+Manual and viewer Rave use the saved dynamic-command route and the selected music
+fixtures. Dim, off and steady roles apply only to lights in that route.
 
 Play's **Colors** offers **Fresh each start**: a fresh palette
 of 3-7 colors at activation, with pairwise color separation, bounded lightness
@@ -307,12 +305,12 @@ Earlier changes are recorded in the [release history](https://github.com/NameSRo
 - **Lights:** direct colors, brightness, tunable white, reusable profiles, natural-language color commands and independently routed synchronized effects.
 - **Light Commands:** copy viewer instructions generated from current routes.
 - **Viewer Controls:** configure Channel Points routing, teaching feedback and dynamic commands together.
-- **Room Layout:** enter physical positions; Wi-Fi cannot determine them automatically. Effect behavior is under **Viewer Controls**; routing diagnostics and protection are under **Light Commands**.
+- **Animation Studio** includes the room editor, strip calibration and animation preview.
 - **Widget:** generate an optional StreamElements widget for OAuth-free event intake.
 
 ### Light profiles and viewer controls
 
-In **Lights > Light profiles**, choose **Create profile**, give it a name and use
+In **Lights > Animation Studio > Profiles**, choose **Create profile**, give it a name and use
 **Add fixtures** to include lights. Select a fixture to reveal its power, RGB or
 white-temperature setting and brightness. Switch fixtures without losing changes;
 **Save profile** stores the look without applying it. **Apply saved profile** sends
@@ -326,17 +324,70 @@ custom backlight color or shared style to override it; **Use profile colors for 
 backlight** restores the automatic appearance. Saving a profile never adds unwanted
 buttons to your layout.
 
-**Direct Control** keeps the target selector, color/brightness controls, quick
-profiles and the always-visible **Test saved routing** section together. Routed
-tests send real light commands; use **Viewer Controls > Test a command** for a
-read-only routing preview.
+Use **Lights > LED Control** to choose a light or group. Open **Light** for
+power, brightness, color and white temperature, or **Profiles** to recall
+a whole-room setup. **Groups** creates groups for LED Control. Open a
+group to control all its lights together or select an individual card.
+
+In **Animation Studio > Animations**, use **Library** to open a saved
+animation or start with a preset. Resize the settings inspector by dragging
+its divider or using the arrow keys while the divider has focus. Select a
+fixture and enter its height above the floor, drag the blue height handle in
+**3D**, or adjust its height in **Front** view. Drag the ends of a strip to resize or rotate it.
+**Placement** opens room and fixture dimensions. **Save layout** updates the
+positions used by spatial effects and lighting diagnostics.
+
+Use **Library > Two-color fade** for an editable sequence across the room. To
+start from scratch, choose **Blank**, then paint the step with **All lights**
+selected or choose a fixture or numbered strip segment. **Add step** carries
+the current colors forward and gives the new look a short fade. Select a step
+to edit its duration, fade and motion, or use **Play preview** to check the
+sequence on screen. For WiZ RGBIC strips, **Detect** reads the
+segment count. Under **Placement**, set the count and choose **Show strip end for 6 s**.
+Adjust it until the pink marker lands on the last lit section, then choose
+**Save layout**. That calibration applies to LED effects, viewer effects and
+Music-to-Light. Use a known count for offline editing. The LAN transport combines
+adjacent colors when a frame needs more than 12 contiguous color runs.
+
+Open **LED Control > Effects** to find every built-in effect, animation preset
+and saved animation. Play a look from its card or select its name to edit
+it. **Test for 6 s** plays it briefly and restores the lights. Pin frequently
+used looks to **Shortcuts** for the selected light or group. Built-in motion
+effects travel through supported strip segments and across individual lights
+in the selection. **Save defaults** stores the palette, speed, brightness,
+duration and optional default light. **Play** uses the selection in LED Control.
+Brightness, speed, palette, and direction adjust a playing effect as you edit.
+Save defaults to reuse those settings. In Animation Studio, tuning and content
+edits update the playing draft on its current fixtures. Fixture selection and
+placement apply when starting a session. Save an animation in Studio to store
+its default playback settings.
+Save an animation in Animation Studio to add it here and to **LED effects** in
+Button Deck. Button Deck effect actions use saved defaults for blank fields.
+
+In **Fixtures**, use **Identify light** after a scan. While choosing a replacement,
+**Identify new light** lights the candidate cyan and **Identify saved** lights the
+saved fixture violet. Choose the saved fixture, then confirm. The scan stays open
+for the remaining lights.
+
+Open **Viewer Controls > Test a command** for a routing preview or a live test of
+saved viewer routes.
 
 **Viewer Controls** has a settings sidebar. In **Fixture groups**, select one group
 and check its lights; selecting a light already in another group moves it in the
-draft. **Save changes** applies routing and command options. **Animated effects**
-has its own **Save effects** action and advanced timing limits. **Music & Rave**
-saves its permission toggle immediately and uses your Music-to-Light source and
-permissions. Teaching feedback and read-only command previews have their own sections.
+draft. **Save changes** applies group assignments. **Animated effects** applies
+the master switch, fixture routes and effect permissions as you change them.
+Enable a room effect, strip effect, or animation to make it available through
+your active lighting intake. With **Change lights** enabled and no Channel
+Points reward assigned, viewers can use chat commands such as `!cycle`,
+`!strip liquid`, and `!animate starry sky`. Built-in and saved animations also
+accept their name, for example `!celebration`. A fixture prefix limits playback
+to its saved viewer route, for example `!lights desk animate starry sky`.
+When Change lights is bound to a reward, enter the lighting instruction in
+the redemption prompt, for example `animate starry sky` or `desk animate starry sky`.
+Card tests use the same fixture routes.
+Prefix text saves when you press Enter or leave the field. **Music & Rave**
+saves its permission switch immediately and uses your Music-to-Light source
+and permissions.
 
 In **Light Commands**, choose **Quick guide** or **Full reference**, then **Plain
 text**, **Twitch panel** or **Discord**. Copy the displayed output. Twitch panel

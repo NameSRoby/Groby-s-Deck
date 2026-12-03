@@ -66,6 +66,8 @@ module.exports = function createEntertainmentHttp({ http, timeoutMs, rootDir }) 
       return data;
     } catch (error) {
       if (error.code?.startsWith("hue_")) throw error;
+      if (body && error.response?.status >= 400 && error.response.status < 500)
+        throw fault("hue_entertainment_bridge_rejected");
       if (error.code === "ERR_TLS_CERT_ALTNAME_INVALID") {
         bridgeIds.delete(c.bridgeIp);
         throw fault("hue_entertainment_bridge_identity_mismatch");

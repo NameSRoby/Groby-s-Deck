@@ -48,6 +48,16 @@
   ]);
   const { labels, presetHelp, responseRanges: ranges } = workspaceUI;
   const histories = new Map();
+  const fixturesUI = globalThis.RaveLinkMusicFixtures;
+  const stripActions = fixturesUI.createStripActions({
+    $,
+    request,
+    action,
+    getView: () => view,
+    renderView,
+    controls,
+    isVisible: () => visible && !document.hidden,
+  });
   const { errors, notice } = workspaceUI;
   async function request(url, method = "GET", body) {
     const response = await fetch(url, {
@@ -75,29 +85,21 @@
     return result.value;
   }
   const savedEffectsUI = window.RaveLinkSavedEffects.create({ $, request });
-  const call = async (capability, method, payload = null, referenceEdit = false) => {
-    if (capability === "music.styles.v1" && method === "configure" && payload) {
-      const current = (await request("/api/music-to-light/operator")).design;
-      payload = {
-        ...payload,
-        calibrationVolume: current.calibrationVolume,
-        ...(!referenceEdit ? { floorDb: current.floorDb, ceilingDb: current.ceilingDb } : {}),
-      };
-    }
-    return request("/api/music-to-light/call", "POST", {
-      capability,
-      method,
-      payload,
-    });
-  };
+  const { call, liveDesign } = globalThis.RaveLinkMusicLiveSettings({
+    request,
+    notice,
+    apply: (design) => {
+      view.design = design;
+    },
+  });
   const libraryUI = globalThis.RaveLinkMusicLibrary.create({
     $,
     request,
     action,
-    call,
     renderView,
     getView: () => view,
     savedEffectsUI,
+    liveDesign,
   });
   async function action(fn, immediate = false) {
     if (busy) return;
@@ -188,6 +190,12 @@
       selected.disabled = waiting || !behaviorCatalog;
       for (const input of row.querySelectorAll("[data-route-field]"))
         input.disabled = selected.disabled || !selected.checked;
+      fixturesUI.controls(
+        row,
+        view,
+        selected.disabled || !selected.checked,
+        stripActions.state(row.dataset.fixtureId),
+      );
     }
     globalThis.RaveLinkMusicChoices.sync();
     workspaceUI.responseControls(view?.design, waiting, !!behaviorCatalog);
@@ -205,11 +213,11 @@
         ? "Waiting / silent"
         : "No capture";
     $("sessionStatus").textContent =
-      `${workspaceUI.sessionStates[session?.state === "failed" ? "failed" : status.state] || status.state}${session?.reason ? " · " + (errors[session.reason] || session.reason.replaceAll("_", " ")) : ""}${session?.pausedFixtures ? " · " + session.pausedFixtures + " lights released after takeover" : ""}${session?.failedOperations ? " · " + session.failedOperations + " output/restoration failures" : ""}`;
+      `${workspaceUI.sessionStates[session?.state === "failed" ? "failed" : status.state] || status.state}${session?.reason ? " · " + (errors[session.reason] || session.reason.replaceAll("_", " ")) : ""}${session?.pausedFixtures ? " · " + session.pausedFixtures + " paused or unavailable" : ""}${session?.failedOperations ? " · " + session.failedOperations + " output/restoration failures" : ""}`;
     const frame = session?.lastPreview;
     $("responseSummary").textContent = !frame
       ? "Waiting for verified audio"
-      : `${session.frames} mapped frames · ${session.output === "broker" ? status.musicFixtureCount + " lights" : "Preview only"}`;
+      : `${session.frames} mapped frames · ${session.output === "broker" ? session.ownedFixtures + " lights" : "Preview only"}`;
     if (frame && lastSequence !== frame.sequence) {
       if (lastSequence !== null && frame.sequence < lastSequence) histories.clear();
       // Four explicitly virtual routes make spatial interaction visible during
@@ -325,11 +333,12 @@
         ) || "custom";
       $("preset").value = next.design.preset;
       editorFields.forEach((id) => {
+        if (liveDesign.active() && ["maximumBrightness", "interpretation"].includes(id)) return;
         $(id).value = next.design[id];
       });
       renderPalette(next.design.palette);
     }
-    if (edit || fixturesChanged) globalThis.RaveLinkMusicFixtures.render({ view, $, labels });
+    if (edit || fixturesChanged) fixturesUI.render({ view, $, labels, ...stripActions });
     $("presetHelp").textContent = presetHelp[next.design.preset];
     renderStatus(next.status);
     libraryUI.syncDesign();
@@ -388,8 +397,12 @@
   }
   function renderBehaviorValues(design) {
     $("outputCeiling").min = design.minimumBrightness;
-    $("outputCeiling").value = design.maximumBrightness;
-    $("outputCeilingValue").value = design.maximumBrightness + "%";
+    if (!liveDesign.active()) {
+      $("outputCeiling").value = design.maximumBrightness;
+      $("outputCeilingValue").value = design.maximumBrightness + "%";
+      $("smoothing").value = Math.round(100 * (design.behaviors?.smoothing ?? 0.3));
+      $("smoothingValue").value = $("smoothing").value + "%";
+    }
     if (!behaviorCatalog) return;
     globalThis.RaveLinkMusicRecipe.render(design);
     $("scenarioMode").value = design.scenarioMode || "manual";
@@ -399,10 +412,12 @@
     $("raveLayerMode").value = design.raveLayerMode || "random";
     $("raveColorPlan").value = design.raveColorPlan || "configured";
     $("raveDurationMode").value = design.raveDurationMode || "song";
-    $("smoothing").value = Math.round(100 * (design.behaviors?.smoothing ?? 0.3));
-    $("smoothingValue").value = $("smoothing").value + "%";
     for (const f of behaviorCatalog.behaviors) {
-      if (f.id === "smoothing") continue;
+      if (
+        f.id === "smoothing" ||
+        (liveDesign.active() && ["literalAttackMs", "literalReleaseMs"].includes(f.id))
+      )
+        continue;
       const el = $("behavior-" + f.id);
       if (f.type === "boolean") el.checked = design.behaviors?.[f.id] ?? f.value;
       else el.value = design.behaviors?.[f.id] ?? f.value;
@@ -524,9 +539,9 @@
   }
   $("smoothing").oninput = () => {
     $("smoothingValue").value = $("smoothing").value + "%";
+    liveDesign.push({ behaviors: { smoothing: $("smoothing").valueAsNumber / 100 } });
   };
   for (const id of [
-    "smoothing",
     "scenarioMode",
     "raveEnabled",
     "raveSeconds",
@@ -602,12 +617,20 @@
         throw error;
       }
     });
-  $("fixtureChoices").onchange = () =>
+  $("fixtureChoices").onchange = ({ target }) => {
+    if (target.type === "number" && !target.reportValidity()) return;
+    if (target.matches('[data-strip-field], [data-route-field="wizResponse"]')) {
+      stripActions.save(target.closest(".musicFixture"));
+      return;
+    }
     void action(async () => {
-      const selected = globalThis.RaveLinkMusicFixtures.read($);
+      const selected = fixturesUI.read($);
       renderView(await request("/api/music-to-light/fixtures", "PUT", { value: selected }));
     });
-  $("outputCeiling").onchange = () => void action(saveDesign);
+  };
+  $("outputCeiling").addEventListener("input", () => {
+    liveDesign.push({ maximumBrightness: $("outputCeiling").valueAsNumber });
+  });
   $("calibrate").onclick = () =>
     void action(async () => {
       const seconds = Number($("calibrationSeconds").value),
@@ -772,7 +795,8 @@
   });
   document.addEventListener("visibilitychange", () => {
     clearTimeout(timer);
-    if (!document.hidden) void poll();
+    if (document.hidden) stripActions.stopPreview();
+    else void poll();
   });
   // The native view starts hidden. Observe actual intersection before its first
   // request, so unrelated Core tabs do not initialize or poll this workspace.
@@ -780,11 +804,13 @@
     visible = entries.some((entry) => entry.isIntersecting);
     clearTimeout(timer);
     if (visible) void poll();
+    else stripActions.stopPreview();
   });
   visibility.observe(workspace);
   addEventListener("pagehide", () => {
     closed = true;
     clearTimeout(timer);
+    stripActions.stopPreview();
     visibility.disconnect();
   });
   addEventListener("pageshow", () => {

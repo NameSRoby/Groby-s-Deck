@@ -7,6 +7,7 @@ const sameTarget = require("./fixture-output-target");
 const createQueue = require("./fixture-output-queue");
 const normalizeState = require("./fixture-output-state");
 const fault = (code) => Object.assign(new Error(code), { code });
+const outputPriority = Object.freeze({ ambient: 0, music: 10, effect: 20 });
 
 module.exports = function createFixtureOutputOwnership({
   readState,
@@ -45,8 +46,7 @@ module.exports = function createFixtureOutputOwnership({
     return (
       [...slot.layers.values()]
         .filter((l) => l.ready && l.expiresAt > now())
-        .sort((a, b) => (b.kind === "effect" ? 20 : 10) - (a.kind === "effect" ? 20 : 10))[0] ||
-      null
+        .sort((a, b) => outputPriority[b.kind] - outputPriority[a.kind])[0] || null
     );
   }
   function slotFor(id) {
@@ -103,7 +103,11 @@ module.exports = function createFixtureOutputOwnership({
     // Preserve the existing command-preview contract without passing through
     // arbitrary adapter metadata (URLs, target objects or credentials).
     const command = value.command;
-    if (command?.method === "setPilot" && typeof command.params?.state === "boolean") {
+    if (
+      command?.method === "setPilot" &&
+      typeof command.params?.state === "boolean" &&
+      !command.params.elm
+    ) {
       const { state, ...fields } = command.params;
       const { on, ...native } = normalizeState({ ...fields, on: state });
       result.command = { method: "setPilot", params: { state: on, ...native } };
@@ -150,7 +154,7 @@ module.exports = function createFixtureOutputOwnership({
     if (
       typeof owner !== "string" ||
       !/^[a-zA-Z0-9._:-]{1,96}$/.test(owner) ||
-      !["music", "effect"].includes(kind)
+      !Object.hasOwn(outputPriority, kind)
     )
       throw fault("invalid_fixture_owner");
     const slot = slotFor(id),
@@ -214,7 +218,13 @@ module.exports = function createFixtureOutputOwnership({
     try {
       const target = structuredClone(state);
       const result = receipt(
-        await (restore ? restoreState(slot.id, target) : writeState(slot.id, target, { realtime })),
+        await (restore
+          ? restoreState(slot.id, target)
+          : writeState(slot.id, target, {
+              realtime,
+              previousOn:
+                realtime && now() - slot.deliveredAt < 500 ? slot.delivered?.on : undefined,
+            })),
       );
       slot.delivered = structuredClone(state);
       slot.deliveredAt = now();
@@ -296,6 +306,7 @@ module.exports = function createFixtureOutputOwnership({
     const generation = ++slot.generation;
     schedule();
     if (!wasTop && slot.layers.size) return { sent: 0, failed: 0, suppressed: true };
+    if (!restore && slot.layers.has("ambient")) return settle(slot, generation);
     if (!restore) {
       for (const remaining of slot.layers.values()) tokens.delete(remaining.token);
       slot.layers.clear();

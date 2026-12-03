@@ -72,6 +72,9 @@ module.exports = function registerMusicToLightRoutes(app, { host }) {
     ["songs/policy", "songPolicy"],
     ["songs/review", "reviewSubmission"],
     ["rave/start", "manualRave"],
+    ["strip-ambient", "stripAmbient"],
+    ["strip-preview", "stripPreview"],
+    ["strip-connection", "stripConnection"],
   ]) {
     app.post("/api/music-to-light/" + route, limit, async (req, res) => {
       try {
@@ -105,6 +108,7 @@ module.exports = function registerMusicToLightRoutes(app, { host }) {
     ["sources", "sources"],
     ["fixtures", "fixtures"],
     ["contrast", "contrast"],
+    ["wiz-options", "wizOptions"],
   ]) {
     app.put("/api/music-to-light/" + route, limit, async (req, res) => {
       try {

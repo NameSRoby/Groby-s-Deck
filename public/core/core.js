@@ -8,8 +8,11 @@ let fixtures = [];
 let fixtureConnectivity = new Map();
 let fixtureTestState = new Map();
 let fixtureGroups = [];
+let ledGroups = [];
+let manualLightIds = null;
 let fixtureRequest = 0;
 let fixtureResponse = 0;
+let lightCommandRevision = 0;
 let editingFixture;
 const fixtureAssignmentPending = new Set();
 let twitchProgramUi;
@@ -17,8 +20,29 @@ let songRequestAvailable = false;
 window.RaveLinkCoreUi = {
   request: (...args) => request(...args),
   fixtures: () => fixtures.slice(),
+  setLedGroups: (groups) => {
+    ledGroups = groups;
+    renderLightTargets();
+  },
+  setLedSelection: (ids) => {
+    manualLightIds = ids;
+    ++lightCommandRevision;
+    directLight.cancel();
+    applyLightingReadiness();
+  },
   refreshFixtures: () => loadFixtures(),
   showResult: (...args) => showResult(...args),
+  viewerCommandError: (message) =>
+    ({
+      "unknown color":
+        "Unknown viewer command. Try a color or choose an animation from the suggestions.",
+      dynamic_light_effects_disabled:
+        "Turn on dynamic commands in Viewer Controls → Animated effects.",
+      dynamic_effect_type_disabled: "Enable Allow viewers for this look under Animated effects.",
+      no_effect_enabled_fixtures_matched: "Choose fixtures for this route under Animated effects.",
+      viewer_animation_not_found: "Animation not found. Choose an animation from the suggestions.",
+    })[message] || message,
+  applyLightTemperature: (kelvin) => queueDirectLight("white", kelvin),
 };
 async function request(path, options = {}) {
   const headers = {
@@ -59,28 +83,38 @@ function configuredLightFixtures() {
 }
 function applyLightingReadiness() {
   const ready = configuredLightFixtures();
-  const directReason =
+  const canControl =
+    manualLightIds === null
+      ? ready.length > 0
+      : ready.some(({ id }) => manualLightIds.includes(id));
+  const setupReason =
     "Pair a Hue bridge or add a discovered WiZ or Govee fixture before controlling lights.";
+  const directReason =
+    manualLightIds === null ? setupReason : "Select at least one configured light.";
   const twitchReady = ready.some((row) => row.twitchEnabled === true);
   const twitchReason =
     "Add and enable at least one Twitch-controlled fixture before programming channel-point routing.";
   for (const element of [
-    byId("lightTarget"),
     byId("colorText"),
     byId("colorPicker"),
     byId("brightness"),
     byId("applyColor"),
-    ...document.querySelectorAll("[data-color]"),
+    byId("ledPowerOn"),
+    byId("ledPowerOff"),
+    byId("ledHue"),
+    byId("ledKelvin"),
+    ...document.querySelectorAll("[data-led-kelvin]"),
   ]) {
-    setUnavailable(element, ready.length === 0, directReason);
+    setUnavailable(element, !canControl, directReason);
   }
+  setUnavailable(byId("lightTarget"), ready.length === 0, setupReason);
   setUnavailable(byId("twitchProgramControls"), !twitchReady, twitchReason);
   setStatus(
     "lightStatus",
-    ready.length ? "READY" : "FIXTURE SETUP REQUIRED",
-    ready.length ? "ok" : "warn",
+    canControl ? "READY" : manualLightIds === null ? "FIXTURE SETUP REQUIRED" : "SELECT LIGHTS",
+    canControl ? "ok" : "warn",
   );
-  byId("lightStatus").title = ready.length ? "" : directReason;
+  byId("lightStatus").title = canControl ? "" : directReason;
   widgetSetup.updateReadiness();
 }
 
@@ -319,19 +353,20 @@ function renderLightTargets() {
   const select = byId("lightTarget");
   const current = select.value || "all";
   const options = [
-    ["all", "ALL LIGHTS"],
-    ["brand:hue", "ALL HUE"],
-    ["brand:wiz", "ALL WIZ"],
-    ["brand:govee", "ALL GOVEE"],
+    ["all", "All lights"],
+    ["brand:hue", "All Hue"],
+    ["brand:wiz", "All WiZ"],
+    ["brand:govee", "All Govee"],
+    ...ledGroups.map(({ id, name }) => [`led-group:${id}`, name]),
     ...fixtureGroups
       .filter((row) => row.enabled !== false && row.fixtureIds?.length)
-      .map((row) => [`group:${row.id}`, `GROUP: ${row.name}`]),
+      .map((row) => [`group:${row.id}`, `Group: ${row.name}`]),
     ...[...new Set(fixtures.map((row) => row.zone).filter(Boolean))]
       .sort()
-      .map((zone) => [`zone:${zone}`, `ZONE: ${zone.toUpperCase()}`]),
+      .map((zone) => [`zone:${zone}`, `Zone: ${zone}`]),
     ...fixtures.map((row) => [
       `fixture:${row.id}`,
-      `${String(row.brand).toUpperCase()}: ${row.name || row.id}`,
+      `${row.name || row.id} (${{ hue: "Hue", wiz: "WiZ", govee: "Govee" }[row.brand] || row.brand})`,
     ]),
   ];
   if (current.startsWith("group:") && !options.some(([value]) => value === current))
@@ -568,34 +603,92 @@ byId("refreshFixtures").onclick = () =>
   loadFixtures().catch((error) => showResult("fixtureListResult", error.message, true));
 byId("discoverWiz").onclick = () => fixturePairing.scan("wiz");
 byId("discoverGovee").onclick = () => fixturePairing.scan("govee");
-byId("applyColor").onclick = async () => {
+const directLight = globalThis.GrobyLiveInput(
+  async (commands) => {
+    for (const command of commands)
+      if (command.selection === byId("lightTarget").value) await applyDirectLight(command);
+  },
+  {
+    interval: 125,
+    merge(previous, [next]) {
+      if (previous[0].selection !== next.selection || ["on", "off", "color"].includes(next.mode))
+        return [next];
+      return [...previous.filter((command) => command.channel !== next.channel), next];
+    },
+  },
+);
+function queueDirectLight(mode = "color", kelvin) {
+  if (manualLightIds?.length === 0) return;
+  const channel =
+    mode === "brightness"
+      ? "brightness"
+      : mode === "white" || mode === "liveColor"
+        ? "color"
+        : mode;
+  directLight.push([
+    {
+      mode,
+      channel,
+      kelvin,
+      selection: byId("lightTarget").value,
+      fixtureIds: manualLightIds,
+      text: byId("colorText").value || byId("colorPicker").value,
+      level: `${byId("brightness").value}%`,
+    },
+  ]);
+}
+byId("lightTarget").addEventListener("change", directLight.cancel);
+async function applyDirectLight({ mode, kelvin, selection, fixtureIds, text, level }) {
+  const revision = ++lightCommandRevision;
   setStatus("lightStatus", "APPLYING", "warn");
-  const selection = byId("lightTarget").value;
-  const text = byId("colorText").value || byId("colorPicker").value;
-  const body = {
-    text: /(?:^|\s)(?:dim|bright|\d{1,3}%)(?:\s|$)/i.test(text)
-      ? text
-      : `${text} ${byId("brightness").value}%`,
-  };
-  if (selection.startsWith("brand:")) body.target = selection.slice(6);
+  const power = mode === "on" || mode === "off";
+  const directive = /(?:^|\s)(?:dim|bright|\d{1,3}%)(?:\s|$)/i.test(text)
+    ? text
+    : `${text} ${level}`;
+  const body = power
+    ? { on: mode === "on" }
+    : mode === "white"
+      ? { kelvin }
+      : mode === "liveColor"
+        ? { text, preserveBrightness: true }
+        : { text: mode === "brightness" ? level : directive };
+  if (fixtureIds) {
+    body.target = "both";
+    body.fixtureIds = fixtureIds;
+  } else if (selection.startsWith("brand:")) body.target = selection.slice(6);
   else if (selection.startsWith("zone:")) {
     body.target = "both";
     body.zone = selection.slice(5);
   } else if (selection.startsWith("fixture:")) body.fixtureId = selection.slice(8);
   else if (selection.startsWith("group:")) body.groupId = selection.slice(6);
+  else if (selection.startsWith("led-group:")) body.ledGroupId = selection.slice(10);
   else body.target = "both";
   try {
-    const result = await request("/color", {
+    const result = await request(power ? "/api/led-power" : "/api/led-color", {
       method: "POST",
       body: JSON.stringify(body),
     });
+    if (revision !== lightCommandRevision) return;
+    if (
+      mode === "color" &&
+      byId("colorText").value === text &&
+      /^#[0-9a-f]{6}$/i.test(result.hex)
+    ) {
+      const picker = byId("colorPicker");
+      picker.value = result.hex;
+      picker.dispatchEvent(new Event("change"));
+    }
     const dryRun =
       result.hueDelivery?.dryRun || result.wizDelivery?.dryRun || result.goveeDelivery?.dryRun;
     const destination =
       Array.isArray(result.targets) && result.targets.length
         ? result.targets.join(", ")
         : "no fixtures";
-    const command = `${result.hex || "brightness only"} at ${result.brightnessPercent}%`;
+    const command = power
+      ? `Power ${mode}`
+      : mode === "white"
+        ? `${kelvin} K white`
+        : `${result.hex || "Brightness"}${result.brightnessPercent ? ` at ${result.brightnessPercent}%` : ""}`;
     const summary = dryRun
       ? `Dry run: ${command} matched ${destination}. No hardware command sent.`
       : `${command} sent to ${destination}. ${result.sent || 0} dispatched, ${result.failed || 0} failed (${result.skippedTargets || 0} missing or disabled).`;
@@ -606,25 +699,25 @@ byId("applyColor").onclick = async () => {
       dryRun || result.partial ? "warn" : "ok",
     );
   } catch (error) {
+    if (revision !== lightCommandRevision) return;
     showResult("colorResult", error.message, true);
     setStatus("lightStatus", "FAILED", "bad");
   }
-};
+}
+byId("applyColor").onclick = () => queueDirectLight();
+byId("ledPowerOn").onclick = () => queueDirectLight("on");
+byId("ledPowerOff").onclick = () => queueDirectLight("off");
 byId("colorText").onkeydown = (event) => {
   if (event.key === "Enter") byId("applyColor").click();
 };
 byId("colorPicker").oninput = () => {
   byId("colorText").value = byId("colorPicker").value;
+  queueDirectLight("liveColor");
 };
 byId("brightness").oninput = () => {
   byId("brightnessValue").value = `${byId("brightness").value}%`;
+  queueDirectLight("brightness");
 };
-document.querySelectorAll("[data-color]").forEach(
-  (button) =>
-    (button.onclick = () => {
-      byId("colorText").value = button.dataset.color;
-    }),
-);
 
 async function runControlRoutingTest(text) {
   const output = byId("controlRoutingTestResult");
@@ -638,10 +731,10 @@ async function runControlRoutingTest(text) {
     });
     const targets = Array.isArray(result.targets) ? result.targets : [];
     output.textContent = result.effect
-      ? `${String(result.effect).toUpperCase()} // ${targets.length} TARGETS${result.synchronized ? " // SYNCHRONIZED" : ""}\n${targets.join(", ") || "No active targets"}`
+      ? `${result.animationName || String(result.effect).toUpperCase()} // ${targets.length} TARGETS${result.synchronized ? " // SYNCHRONIZED" : ""}\n${targets.join(", ") || "No active targets"}`
       : `${result.hex || result.directiveType || "COLOR"} // ${Number(result.sent || 0)} SENT // ${Number(result.failed || 0)} FAILED\n${targets.join(", ") || "No active targets"}`;
   } catch (error) {
-    output.textContent = error.message;
+    output.textContent = window.RaveLinkCoreUi.viewerCommandError(error.message);
     output.style.color = "var(--bad)";
   }
 }

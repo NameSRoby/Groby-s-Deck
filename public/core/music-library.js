@@ -1,6 +1,6 @@
 /** Main dashboard and editable libraries; one shared poll, no browser-owned audio. */
 globalThis.RaveLinkMusicLibrary = {
-  create({ $, request, action, call, renderView, getView, savedEffectsUI }) {
+  create({ $, request, action, renderView, getView, savedEffectsUI, liveDesign }) {
     let library = null,
       profiles = [],
       fingerprint = "",
@@ -225,7 +225,7 @@ globalThis.RaveLinkMusicLibrary = {
         "Brightness follows measured energy across the calibrated range. Rise and fall control its response. Measured hits change color with the same timing in quiet and loud passages.";
       for (const [id, value] of Object.entries(values)) {
         const input = $(id);
-        if (document.activeElement === input) continue;
+        if (liveDesign.active() || document.activeElement === input) continue;
         if (input.type === "checkbox") input.checked = value;
         else input.value = value;
       }
@@ -360,21 +360,15 @@ globalThis.RaveLinkMusicLibrary = {
     ])
       $(id).oninput = () => {
         $(output).textContent = $(id).value + " ms";
-      };
-    for (const id of ["quickRise", "quickRelease"])
-      $(id).onchange = () =>
-        run(async () => {
-          const d = getView().design;
-          await call("music.styles.v1", "configure", {
-            ...d,
-            interpretation: "literal",
-            behaviors: {
-              ...d.behaviors,
-              [id === "quickRise" ? "literalAttackMs" : "literalReleaseMs"]: Number($(id).value),
-            },
-          });
-          renderView(await request("/api/music-to-light/operator"), true);
+        const key = id === "quickRise" ? "literalAttackMs" : "literalReleaseMs";
+        const advanced = $("behavior-" + key);
+        if (advanced) advanced.value = $(id).value;
+        $("interpretation").value = "literal";
+        liveDesign.push({
+          interpretation: "literal",
+          behaviors: { [key]: $(id).valueAsNumber },
         });
+      };
     return { refresh, syncDesign, controls };
   },
 };

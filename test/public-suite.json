@@ -83,5 +83,10 @@
   "mod-platform.sdk.test.js",
   "mod-platform.manifest-v1.test.js",
   "mod-platform.process-permissions.test.js",
-  "mod-platform.package-integrity.test.js"
+  "mod-platform.package-integrity.test.js",
+  "led-control.browser.test.js",
+  "lighting-layout.ui.browser.test.js",
+  "room-animation.test.js",
+  "music-to-light.wiz-strip.test.js",
+  "govee-features.simulation.test.js"
 ]

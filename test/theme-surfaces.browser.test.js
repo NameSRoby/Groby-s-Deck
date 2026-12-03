@@ -138,7 +138,7 @@ for (const engine of [chromium, firefox])
       );
       assert.equal(
         await page
-          .locator("#lightingRoomMap")
+          .locator("#roomEditorStage")
           .evaluate((el) => getComputedStyle(el).borderTopColor),
         rgb(palette.edge),
       );

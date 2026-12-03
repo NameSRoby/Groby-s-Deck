@@ -9,6 +9,7 @@ function environment(
   {
     preview = false,
     prepare,
+    planFixtures,
     stopTransport,
     readFailure = false,
     writeFailure = false,
@@ -19,6 +20,8 @@ function environment(
     sceneKind = "effect",
     initialOn = false,
     extraHue = false,
+    extraWiz = false,
+    extraGovee = false,
   } = {},
 ) {
   let at = 0,
@@ -34,6 +37,8 @@ function environment(
       ["w", { on: initialOn, dimming: 30, temp: 2700 }],
     ]);
   if (extraHue) states.set("h2", { on: initialOn, bri: 100, ct: 350 });
+  if (extraWiz) states.set("w2", { on: initialOn, dimming: 30, temp: 2700 });
+  if (extraGovee) states.set("g", { on: initialOn, dimming: 30, temp: 2700 });
   const initial = structuredClone(states),
     frames = [],
     frameTimes = [];
@@ -42,7 +47,7 @@ function environment(
     isEligible: (id) => states.has(id),
     readState: async (id) => {
       await readBarrier;
-      return readFailure && id === "h"
+      return id === (readFailure === true ? "h" : readFailure)
         ? { ok: false }
         : { ok: true, state: structuredClone(states.get(id)) };
     },
@@ -79,12 +84,17 @@ function environment(
       : {
           ownership: broker,
           prepare,
+          planFixtures,
           stopTransport,
           kind: sceneRoles ? sceneKind : "music",
           fixtures: [
             { id: "h", brand: "hue", role: "low", position: 0, ...sceneRoles?.h },
             { id: "w", brand: "wiz", role: "high", position: 1, ...sceneRoles?.w },
             ...(extraHue ? [{ id: "h2", brand: "hue", role: "all", position: 0.5 }] : []),
+            ...(extraWiz
+              ? [{ id: "w2", brand: "wiz", role: "high", position: 0.75, ...sceneRoles?.w2 }]
+              : []),
+            ...(extraGovee ? [{ id: "g", brand: "govee", role: "all", position: 0.5 }] : []),
           ],
         },
     now: () => at,
@@ -162,6 +172,23 @@ function environment(
     now: () => at,
   };
 }
+test("Hue Auto fallback keeps the mixed room running when Entertainment is busy", async (t) => {
+  const rig = environment(t, {
+    planFixtures: (fixtures) =>
+      fixtures.map((f) => ({ ...f, entertainmentActive: f.brand === "hue" })),
+    prepare: async () => ({ ok: true, activeIds: [], hueRestFallback: true }),
+  });
+  rig.session.start(rig.probe);
+  await rig.pump(300);
+  assert.equal(rig.session.snapshot().state, "running");
+  assert.equal(rig.session.snapshot().reason, "music_hue_rest_fallback");
+  assert.ok(
+    rig.writes.some(({ id, state }) => id === "h" && state.__forceRest && !state.__entertainment),
+  );
+  assert.ok(rig.writes.some(({ id }) => id === "w"));
+  await rig.session.stop();
+  assert.deepEqual(rig.states, rig.initial);
+});
 test("mixed fixture effects keep one capture listener, one writer per route and exact restoration", async (t) => {
   const e = environment(t, {
     extraHue: true,
@@ -334,6 +361,137 @@ test("an impact shorter than the physical write interval survives the next slot 
   assert(settled.state.dimming < impact.state.dimming - 20);
   const writes = e.writes.filter((w) => w.id === "w");
   for (let i = 1; i < writes.length; i++) assert(writes[i].at - writes[i - 1].at >= 125);
+});
+
+test("Music delivers addressable WiZ strip effects only to the opted-in strip", async (t) => {
+  const e = environment(t, {
+    sceneRoles: { w: { stripEffects: { liquid: true, ripple: true } } },
+    prepare: () => ({
+      ok: true,
+      activeIds: [],
+      stripCapabilities: new Map([["w", { segments: 17 }]]),
+    }),
+    settings: { interpretation: "literal", outputHz: 12, outputRateMode: "fixed" },
+  });
+  e.session.start(e.probe);
+  await e.pump(600);
+  const strip = e.writes.filter((write) => write.id === "w");
+  assert.ok(strip.length > 1);
+  assert.ok(strip.every((write) => write.state.__wizSegments?.zones.length === 12));
+  assert.notDeepEqual(strip[0].state.__wizSegments, strip.at(-1).state.__wizSegments);
+  assert.ok(
+    e.writes.filter((write) => write.id === "h").every((write) => !write.state.__wizSegments),
+  );
+  assert.ok(!JSON.stringify(e.session.snapshot()).includes("__wizSegments"));
+  assert.equal(e.session.wizFrames()[0].id, "w");
+  assert.equal(
+    e.session.wizFrames()[0].zones.reduce((sum, zone) => sum + zone[4], 0),
+    17,
+  );
+  e.session.setWizOptions("w", {
+    stripEffects: { spectrum: true, segments: 16 },
+    wizResponse: "impact",
+  });
+  await e.pump(350);
+  assert.equal(
+    e.session.wizFrames()[0].zones.reduce((sum, zone) => sum + zone[4], 0),
+    16,
+  );
+  e.session.setWizOptions("w", { stripEffects: {} });
+  await e.pump(350);
+  const nativeUniform = e.session.wizFrames()[0].zones;
+  assert.equal(new Set(nativeUniform.map((zone) => JSON.stringify(zone.slice(0, 4)))).size, 1);
+  e.session.setWizOptions("w", { wizResponse: "balanced" });
+  await e.pump(350);
+  assert.deepEqual(e.session.wizFrames(), []);
+  assert.equal(e.stops, 0);
+  await e.session.stop();
+  assert.deepEqual(e.states, e.initial);
+});
+
+test("WiZ Impact delivers separated beat colors and leaves time for physical contrast", async (t) => {
+  const e = environment(t, {
+    extraWiz: true,
+    sceneRoles: { w: { wizResponse: "impact" }, w2: { wizResponse: "impact" } },
+    settings: {
+      interpretation: "literal",
+      outputHz: 12,
+      outputRateMode: "fixed",
+      intensity: 1,
+      minimumBrightness: 10,
+      maximumBrightness: 85,
+      colorMode: "onsets",
+      palette: ["#f02030", "#18c850", "#207de0"],
+    },
+  });
+  e.session.start(e.probe);
+  await e.pump(1000);
+  e.advance(20);
+  e.sample({
+    analysis: {
+      valid: true,
+      bandRms: [0.1, 0.1, 0.1],
+      onset: { id: 1, detectedAtFrame: 51 * 960 },
+    },
+  });
+  await e.pump(600);
+  function peakAndTrough(id) {
+    const writes = e.writes.filter((write) => write.id === id && write.at > 1000);
+    const peak = writes.find((write) => write.state.dimming >= 79);
+    assert.ok(peak);
+    const trough = writes.find((write) => write.at > peak.at);
+    assert.ok(trough.at - peak.at >= 220);
+    assert.ok(trough.state.dimming <= 17);
+    assert.ok(trough.state.on);
+    return [peak.state.r, peak.state.g, peak.state.b];
+  }
+  assert.notDeepEqual(peakAndTrough("w"), peakAndTrough("w2"));
+  await e.session.stop();
+  assert.deepEqual(e.states, e.initial);
+});
+
+test("WiZ Punch and Govee deliver a visible dip and a fresh color between closely spaced hits", async (t) => {
+  const e = environment(t, {
+    extraGovee: true,
+    settings: {
+      interpretation: "literal",
+      outputHz: 12,
+      outputRateMode: "fixed",
+      intensity: 1,
+      minimumBrightness: 10,
+      maximumBrightness: 85,
+      colorMode: "onsets",
+      palette: ["#f02030", "#18c850", "#207de0"],
+      behaviors: { outputColorMs: 450 },
+    },
+  });
+  e.session.start(e.probe);
+  await e.pump(1000);
+  const hit = async (id, detectedAtFrame) => {
+    e.advance(20);
+    e.sample({
+      analysis: { valid: true, bandRms: [0.1, 0.1, 0.1], onset: { id, detectedAtFrame } },
+    });
+    await flush();
+  };
+  await hit(1, 51 * 960);
+  await e.pump(240);
+  await hit(2, 64 * 960);
+  await e.pump(300);
+  for (const id of ["w", "g"]) {
+    const writes = e.writes.filter((write) => write.id === id && write.at > 1000);
+    const first = writes.findIndex(({ state }) => state.dimming >= 78);
+    const dip = writes.findIndex(({ state }, i) => i > first && state.dimming <= 20);
+    const next = writes.findIndex(({ state }, i) => i > dip && state.dimming >= 78);
+    assert(first >= 0 && dip > first && next > dip, JSON.stringify(writes));
+    const colors = [first, next].map((i) => ["r", "g", "b"].map((key) => writes[i].state[key]));
+    assert.notDeepEqual(...colors);
+    assert.ok(colors.every((color) => Math.max(...color) === 255));
+    assert.ok(writes.every(({ state, realtime }) => state.on && realtime));
+    for (let i = 1; i < writes.length; i++) assert(writes[i].at - writes[i - 1].at >= 125);
+  }
+  await e.session.stop();
+  assert.deepEqual(e.states, e.initial);
 });
 
 test("deadline scheduling reaches near twelve Hz without catch-up bursts after a stall", async (t) => {
@@ -550,6 +708,23 @@ test("partial baseline admission releases every reservation without dispatching 
   assert.equal(e.writes.length, 0);
   assert.deepEqual(e.states, e.initial);
   assert.equal(e.broker.snapshot().fixtures.length, 0);
+});
+test("a WiZ baseline timeout leaves other admitted lights running", async (t) => {
+  const e = environment(t, { readFailure: "w" });
+  e.session.start(e.probe);
+  await e.pump(700);
+  const status = e.session.snapshot();
+  assert.equal(status.state, "running");
+  assert.equal(status.pausedFixtures, 1);
+  assert.equal(status.ownedFixtures, 1);
+  assert.equal(
+    status.outputCadence.fixtureHz.find((fixture) => fixture.brand === "wiz").delivery.failed,
+    1,
+  );
+  assert.ok(e.writes.length > 0);
+  assert.ok(e.writes.every((write) => write.id === "h"));
+  await e.session.stop();
+  assert.deepEqual(e.states, e.initial);
 });
 test("one offline fixture cannot stall other targets or renew its failed lease forever", async (t) => {
   const e = environment(t, { writeFailure: true });

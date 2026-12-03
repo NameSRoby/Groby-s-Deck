@@ -178,11 +178,18 @@ module.exports = function createGoveeLanAdapter(options = {}) {
     });
   }
 
-  function sendState(fixtures = [], state = {}, restoringNative = false) {
+  function sendState(
+    fixtures = [],
+    state = {},
+    { restoringNative = false, realtime, previousOn } = {},
+  ) {
     const targets = Array.isArray(fixtures) ? fixtures : [];
     if (stopped) return { sent: 0, failed: targets.length, dryRun, error: "govee_adapter_stopped" };
     const on = state.on !== false;
-    const commands = restoringNative ? [] : [packet("turn", { value: on ? 1 : 0 })];
+    const commands =
+      restoringNative || (realtime && on && previousOn === true)
+        ? []
+        : [packet("turn", { value: on ? 1 : 0 })];
     // Restore latent color/brightness while off without flashing the light on.
     if (restoringNative && !on) commands.push(packet("turn", { value: 0 }));
     if (on || restoringNative) {
@@ -360,7 +367,7 @@ module.exports = function createGoveeLanAdapter(options = {}) {
     for (const fixture of fixtures) {
       let verified = false;
       for (let attempt = 0; attempt < 2 && !stopped; attempt++) {
-        const delivery = sendState([fixture], state, true);
+        const delivery = sendState([fixture], state, { restoringNative: true });
         if (dryRun || delivery.failed) {
           verified = dryRun && delivery.failed === 0;
           break;

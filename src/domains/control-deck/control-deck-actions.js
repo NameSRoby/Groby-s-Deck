@@ -50,6 +50,7 @@ module.exports = function actions({
     activeFeature,
   });
   const musicActions = require("./control-deck-music-actions")({ music });
+  const ledActions = require("./control-deck-led-actions")(core.ledEffects);
   const requestMode = require("./request-intake-mode")({ getFeatures, getRewards });
   const playerTransport = require("./player-transport")({
     feature,
@@ -91,6 +92,7 @@ module.exports = function actions({
     const list = [
       ...require("./profile-actions")(profiles, fixtureIds),
       ...musicActions.catalog(),
+      ...ledActions.catalog(),
       ...requestMode.catalog(),
       row("song.pause", "Pause song requests", "Song Request", "Ⅱ", song),
       row("song.resume", "Resume song requests", "Song Request", "▶", song),
@@ -272,6 +274,8 @@ module.exports = function actions({
       ["view.lights-controls", "Quick light controls", "☼", { panel: "lights" }],
       ["view.windows", "Windows controls", "\u229e", { panel: "windows" }],
       ["view.lights", "Lights workspace", "☼", { tab: "lights" }],
+      ["view.led", "LED Control", "☼", { tab: "lights", lightTab: "control" }],
+      ["view.animation-studio", "Animation Studio", "✦", { tab: "lights", lightTab: "profiles" }],
     ])
       list.push(
         row(
@@ -366,6 +370,7 @@ module.exports = function actions({
       return widgets.execute(id, params, signal);
     if (id.startsWith("obs:")) return obs.execute(id, params, signal);
     if (musicActions.handles(id)) return musicActions.execute(id, params, signal);
+    if (ledActions.handles(id)) return ledActions.execute(id, params, signal);
     if (id === requestMode.id) return requestMode.execute(signal);
     if (pauseActions.handles(id)) return pauseActions.execute(id, signal);
     if (playerTransport.handles(id)) return playerTransport.execute(id, signal);

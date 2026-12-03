@@ -116,7 +116,7 @@ test("Hue onboarding explains each discovery and pairing step", async (t) => {
   assert.deepEqual(calls, ["discover", "select", "prepare", "pair"]);
   assert.equal(await page.locator(".hueSetupOptions label:first-child input").count(), 1);
   await page.getByRole("button", { name: "SAVE SELECTED" }).click();
-  await page.locator("#fixtureActionResult").filter({ hasText: "1 FIXTURE SAVED" }).waitFor();
+  await page.locator("#fixtureActionResult").filter({ hasText: "Saved 1 Hue light." }).waitFor();
   const details = page.locator("#fixtureActionResultDeveloperDetails");
   assert.equal(await details.isHidden(), true);
   await page.locator("#themeButton").click();
@@ -201,7 +201,11 @@ test("WiZ setup shows already paired lights, keeps results open and replaces a s
   assert.equal(await third.getByRole("button", { name: "Add", exact: true }).count(), 0);
   await discovered.getByLabel("Zone for new fixtures").fill("ceiling");
   const first = discovered.locator(".discoveryRow").filter({ hasText: "WiZ device 1" });
-  assert.deepEqual(await first.getByRole("button").allTextContents(), ["Add", "Replace"]);
+  assert.deepEqual(await first.getByRole("button").allTextContents(), [
+    "Identify light",
+    "Add",
+    "Replace",
+  ]);
   await first.getByRole("button", { name: "Add", exact: true }).click();
   await discovered.getByText("Added WiZ device 1.").waitFor();
   await discovered.getByRole("button", { name: "View saved fixture" }).click();
@@ -209,7 +213,10 @@ test("WiZ setup shows already paired lights, keeps results open and replaces a s
   assert.match(await page.locator("#fixtureRows tr:focus").textContent(), /ceiling/i);
   assert.equal(await discovered.locator(".discoveryRow").count(), 3);
 
-  devices = [{ ip: "192.0.2.4", roomName: "Replacement bulb", mac: "02:00:00:00:00:04" }];
+  devices = [
+    { ip: "192.0.2.4", roomName: "Replacement bulb", mac: "02:00:00:00:00:04" },
+    { ip: "192.0.2.7", roomName: "Second new bulb", mac: "02:00:00:00:00:07" },
+  ];
   const wall = page.locator('[data-fixture-row="wiz-existing-wall"]');
   assert.equal(await wall.getByRole("button", { name: /replace/i }).count(), 0);
   await page.locator("#discoverWiz").click();
@@ -222,7 +229,13 @@ test("WiZ setup shows already paired lights, keeps results open and replaces a s
     .locator("#fixtureReplacement")
     .getByText(/routing settings carry over/i)
     .waitFor();
-  await wall.getByRole("button", { name: "Replace this fixture", exact: true }).click();
+  await wall.getByRole("button", { name: "Identify saved", exact: true }).waitFor();
+  await wall.getByRole("button", { name: "Choose fixture", exact: true }).click();
+  assert.notEqual(
+    fixtureRegistry.getFixtures().find((row) => row.id === "wiz-existing-wall").ip,
+    "192.0.2.4",
+  );
+  await page.locator("#fixtureReplacementConfirm").click();
   await discovered.getByText("Replaced hardware for Wall fixture.").waitFor();
   const saved = fixtureRegistry.getFixtures().find((row) => row.id === "wiz-existing-wall");
   assert.deepEqual(
@@ -234,9 +247,16 @@ test("WiZ setup shows already paired lights, keeps results open and replaces a s
     false,
   );
   assert.equal(await wall.isVisible(), true);
+  await discovered
+    .locator(".discoveryRow")
+    .filter({ hasText: "Second new bulb" })
+    .getByRole("button", { name: "Add", exact: true })
+    .click();
+  await discovered.getByText("Added Second new bulb.").waitFor();
   await page.locator("#fixtureIp").fill("192.0.2.5");
   await page.locator("#replaceFixtureFromForm").click();
-  await wall.getByRole("button", { name: "Replace this fixture", exact: true }).click();
+  await wall.getByRole("button", { name: "Choose fixture", exact: true }).click();
+  await page.locator("#fixtureReplacementConfirm").click();
   await page
     .locator("#fixtureListResult")
     .getByText("Replaced hardware for Wall fixture.")
@@ -293,5 +313,5 @@ test("WiZ setup shows already paired lights, keeps results open and replaces a s
     .locator("#fixtureReplacement")
     .getByText(/no eligible Govee fixtures/)
     .waitFor();
-  assert.equal(await page.getByRole("button", { name: "Replace this fixture" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Choose fixture", exact: true }).count(), 0);
 });

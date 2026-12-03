@@ -20,7 +20,7 @@ function installDismissibleSurfaces() {
         panel.hidden = true;
     }
     for (const menu of document.querySelectorAll(
-      "details.moreNav[open],details.overlayLibrary[open]",
+      "details.moreNav[open],details.overlayLibrary[open],details.roomStudioPresets[open],details[data-dismiss-menu][open]",
     ))
       if (!menu.contains(target)) menu.open = false;
     for (const popover of document.querySelectorAll("[popover]"))

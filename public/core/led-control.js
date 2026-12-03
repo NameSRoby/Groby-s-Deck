@@ -1,0 +1,82 @@
+import { initRoomAnimationStudio } from "./room-animation-studio.js";
+import { lightBrowser } from "./led-light-browser.js";
+import { ledEffectBrowser } from "./led-effect-browser.js";
+import { initLedColor } from "./led-color-editor.js";
+
+const ui = window.RaveLinkCoreUi;
+const $ = (id) => document.getElementById(id);
+const lightTab = (name) => document.querySelector(`[data-light-tab="${name}"]`);
+const studio = lightTab("profiles"),
+  control = lightTab("control");
+const studioTabs = [...document.querySelectorAll("[data-studio-tab]")];
+const studioPanels = [...document.querySelectorAll("[data-studio-panel]")];
+const tabs = [...document.querySelectorAll("[data-led-view]")];
+const panes = [...document.querySelectorAll("[data-led-pane]")];
+const lights = lightBrowser(ui, () => effects.targetChanged());
+const effects = ledEffectBrowser({ ui, lights, openAnimation });
+let workspace = "animations";
+let animations;
+const lightsVisible = () => control.closest('[data-panel="lights"]').getClientRects().length > 0;
+const isOpen = (tab) => tab.getAttribute("aria-selected") === "true" && lightsVisible();
+initLedColor(ui.applyLightTemperature);
+
+function openAnimations() {
+  animations ||= initRoomAnimationStudio(ui);
+  return animations.open();
+}
+function showStudio(name) {
+  workspace = name;
+  for (const button of studioTabs)
+    button.setAttribute("aria-pressed", String(button.dataset.studioTab === name));
+  for (const panel of studioPanels) panel.hidden = panel.dataset.studioPanel !== name;
+  if (name === "animations") void openAnimations();
+  else animations?.hide();
+}
+async function openAnimation(id, fixtureId) {
+  studio.click();
+  showStudio("animations");
+  if (id) await animations.selectAnimation(id);
+  else await openAnimations();
+  if (fixtureId) animations.selectFixture(fixtureId);
+}
+function showLighting(name) {
+  for (const button of tabs)
+    button.setAttribute("aria-pressed", String(button.dataset.ledView === name));
+  for (const pane of panes) pane.hidden = pane.dataset.ledPane !== name;
+  if (name === "effects") void effects.refresh();
+}
+for (const tab of tabs) tab.onclick = () => showLighting(tab.dataset.ledView);
+for (const button of studioTabs) button.onclick = () => showStudio(button.dataset.studioTab);
+$("ledEditProfiles").onclick = () => {
+  studio.click();
+  showStudio("profiles");
+};
+$("ledOpenStudio").onclick = () => void openAnimation();
+$("ledEditStrip").onclick = () => void openAnimation(undefined, lights.selectedFixture()?.id);
+window.addEventListener("ravelink:edit-strip-placement", async ({ detail }) => {
+  await openAnimation();
+  animations.editPlacement(detail.fixtureId);
+});
+$("lightTarget").addEventListener("change", effects.targetChanged);
+function refreshControl() {
+  void lights.load();
+  void effects.refresh();
+}
+window.addEventListener("ravelink:fixtures-changed", () => {
+  lights.refresh();
+  if (isOpen(control)) void effects.refresh();
+  if (isOpen(studio) && workspace === "animations") animations?.refresh();
+});
+for (const tab of document.querySelectorAll("[data-light-tab]"))
+  tab.addEventListener("click", () => {
+    if (tab === studio) showStudio(workspace);
+    else animations?.hide();
+    if (tab === control) refreshControl();
+  });
+document.querySelector('[data-tab="lights"]').addEventListener("click", () => {
+  if (isOpen(studio)) showStudio(workspace);
+  if (isOpen(control)) refreshControl();
+});
+setInterval(() => {
+  if (!document.hidden && isOpen(control)) void effects.poll();
+}, 1400);

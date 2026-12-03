@@ -9,6 +9,13 @@ const fault = () =>
   });
 function validate(row) {
   if (
+    row.wizResponse !== undefined &&
+    !require("./wiz-response.cjs").modes.includes(row.wizResponse)
+  )
+    throw fault();
+  if (row.stripEffects !== undefined && !require("./wiz-strip.cjs").validate(row.stripEffects))
+    throw fault();
+  if (
     row.assignedPalette !== undefined &&
     (!Array.isArray(row.assignedPalette) ||
       row.assignedPalette.length < 2 ||

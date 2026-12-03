@@ -248,9 +248,9 @@ pause/resume control for all managed rewards.
 
 Lights support a saved command for one fixture, a command for all enabled lights,
 or a **Quick light controls** button that opens a compact panel. Choose a light
-or **All lights**, set color and brightness, then press **Apply**. **Turn off**
-sends an explicit off command. These manual commands take over the selected
-lights from an active effect. Changing fields alone sends no light command.
+or **All lights**, then adjust color and brightness directly. **Turn on** and
+**Turn off** control power. These commands take over the selected lights from
+an active effect.
 **+ Add this setting to deck** saves a button for the selected target, color and
 brightness; it applies the setting only when that new button is pressed.
 

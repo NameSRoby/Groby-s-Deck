@@ -10,7 +10,7 @@ const {
 const DEFAULT = Object.freeze({
   version: 1,
   revision: 0,
-  room: { name: "Streaming room", width: 1, depth: 1 },
+  room: { name: "Streaming room", width: 4, depth: 3.2, height: 2.5 },
   placements: {},
 });
 const ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -38,6 +38,25 @@ module.exports = function createLightingLayoutService(options = {}) {
       z: clamp(raw.z, 0, 1, 0.5),
       kind: raw.kind === "strip" ? "strip" : "point",
       rotation: Math.round(clamp(raw.rotation, 0, 359, 0)),
+      ...(raw.length !== undefined && { length: clamp(raw.length, 0.04, 1.65, 0.36) }),
+      ...(raw.tilt !== undefined && { tilt: clamp(raw.tilt, -90, 90, 0) }),
+      ...(Number.isInteger(raw.visibleSegments) &&
+        raw.visibleSegments > 0 && {
+          visibleSegments: Math.min(128, raw.visibleSegments),
+        }),
+      ...(Number.isInteger(raw.expectedSegments) &&
+        raw.expectedSegments > 0 && {
+          expectedSegments: Math.min(128, raw.expectedSegments),
+        }),
+      ...(Number.isInteger(raw.stripSegments) &&
+        (raw.stripSegments === 0 || (raw.stripSegments >= 2 && raw.stripSegments <= 128)) && {
+          stripSegments: raw.stripSegments,
+        }),
+      ...(Number.isInteger(raw.stripSceneId) &&
+        raw.stripSceneId >= 256 &&
+        raw.stripSceneId <= 265 && {
+          stripSceneId: raw.stripSceneId,
+        }),
     };
   }
   function normalize(raw = {}) {
@@ -56,8 +75,9 @@ module.exports = function createLightingLayoutService(options = {}) {
       revision: Number.isSafeInteger(raw.revision) && raw.revision >= 0 ? raw.revision : 0,
       room: {
         name: text(raw.room?.name || "Streaming room", 72),
-        width: clamp(raw.room?.width, 1, 50, 1),
-        depth: clamp(raw.room?.depth, 1, 50, 1),
+        width: clamp(raw.room?.width, 1, 50, DEFAULT.room.width),
+        depth: clamp(raw.room?.depth, 1, 50, DEFAULT.room.depth),
+        height: clamp(raw.room?.height, 1, 50, DEFAULT.room.height),
       },
       placements,
     };

@@ -26,27 +26,29 @@ globalThis.initCoreResults = (byId) => {
       );
     return typeof value === "string" ? redactDisplayString(value) : value;
   }
-  function showResult(id, value, failed = false) {
+  function showResult(id, value, failed = false, preserveContents = false) {
     const output = byId(id);
     output.hidden = false;
     const safe = safeDisplayValue(value);
     const previousDetails = byId(`${id}DeveloperDetails`);
     previousDetails?.remove();
-    if (typeof safe === "string") output.textContent = safe;
-    else {
+    if (typeof safe === "string") {
+      if (!preserveContents) output.textContent = safe;
+    } else {
       const count = Array.isArray(safe?.installed)
         ? safe.installed.length
         : Array.isArray(safe?.fixtures)
           ? safe.fixtures.length
           : null;
-      output.textContent =
-        failed || safe?.ok === false
-          ? "ACTION FAILED"
-          : count !== null
-            ? `${count} FIXTURE${count === 1 ? "" : "S"} SAVED`
-            : safe?.operation
-              ? `${String(safe.operation).replaceAll("_", " ").toUpperCase()} COMPLETE`
-              : "ACTION COMPLETED";
+      if (!preserveContents)
+        output.textContent =
+          failed || safe?.ok === false
+            ? "ACTION FAILED"
+            : count !== null
+              ? `${count} FIXTURE${count === 1 ? "" : "S"} SAVED`
+              : safe?.operation
+                ? `${String(safe.operation).replaceAll("_", " ").toUpperCase()} COMPLETE`
+                : "ACTION COMPLETED";
       const details = document.createElement("pre");
       details.id = `${id}DeveloperDetails`;
       details.className = "result developerDetails";

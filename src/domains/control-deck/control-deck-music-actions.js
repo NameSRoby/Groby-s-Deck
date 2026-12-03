@@ -12,6 +12,13 @@ const ids = [
 ];
 const running = new Set(["running", "preview", "preheating", "acquiring", "waiting"]);
 const resting = new Set(["idle", "stopped", "failed"]);
+const stripLooks = [
+  ["ripple", "Beat Ripple"],
+  ["comets", "Beat Comets"],
+  ["spectrum", "Spectrum"],
+];
+const profilePrefix = "music.effect:";
+const stripPrefix = "music.strip:";
 module.exports = function musicActions({ music }) {
   let chain = Promise.resolve();
   function inspect() {
@@ -134,6 +141,22 @@ module.exports = function musicActions({ music }) {
       row("music.start", "Start music lights", "\u25b6", current.ready && !current.busy, {
         state: current.session,
       }),
+      ...(music.effects?.().profiles || []).map(({ id, name }) =>
+        row(profilePrefix + id, name, "\u266b", current.ready && !current.on && !current.busy),
+      ),
+      ...stripLooks.map(([id, name]) =>
+        row(
+          stripPrefix + id,
+          name,
+          "\u266b",
+          current.ready &&
+            !current.on &&
+            !current.busy &&
+            (current.view.bindings?.fixtures || []).some((binding) =>
+              current.view.fixtures?.some(({ id, strip }) => id === binding.id && strip),
+            ),
+        ),
+      ),
       row("music.stop", "Stop lights & restore", "\u25a0", current.known && !current.busy, {
         state: current.session,
       }),
@@ -189,6 +212,10 @@ module.exports = function musicActions({ music }) {
           return call("start", { mode: "live" });
         }
         if (id === "music.start") return call("start", { mode: "live" });
+        if (id.startsWith(profilePrefix))
+          return music.startLook({ profileId: id.slice(profilePrefix.length) });
+        if (id.startsWith(stripPrefix))
+          return music.startLook({ stripEffect: id.slice(stripPrefix.length) });
         if (id === "music.stop") return stop();
         if (id === "music.rave") return music.manualRave({});
         if (id === "music.auto") return music.songPolicy({ enabled: params.enabled });
@@ -197,5 +224,9 @@ module.exports = function musicActions({ music }) {
     chain = pending;
     return pending;
   }
-  return { catalog, execute, handles: (id) => ids.includes(id) };
+  return {
+    catalog,
+    execute,
+    handles: (id) => ids.includes(id) || id.startsWith(profilePrefix) || id.startsWith(stripPrefix),
+  };
 };

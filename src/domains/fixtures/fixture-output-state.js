@@ -41,6 +41,32 @@ module.exports = function fixtureOutputState(value, baseline = false) {
       )
         return invalid();
       result.xy = [...item];
+    } else if (key === "__wizSegments" && !baseline) {
+      const { sceneId, zones } = item || {};
+      if (
+        !Number.isInteger(sceneId) ||
+        sceneId < 256 ||
+        sceneId > 265 ||
+        !Array.isArray(zones) ||
+        zones.length < 2 ||
+        zones.length > 12
+      )
+        return invalid();
+      const normalized = Array.from(zones, (zone) => {
+        const fields = Object.fromEntries(
+          Object.entries({ r: 255, g: 255, b: 255, dimming: 100, width: 128 }).map(
+            ([field, max]) => {
+              const value = zone?.[field];
+              if (!Number.isInteger(value) || value < (field === "width" ? 1 : 0) || value > max)
+                return invalid();
+              return [field, value];
+            },
+          ),
+        );
+        return fields;
+      });
+      if (normalized.reduce((total, zone) => total + zone.width, 0) > 128) return invalid();
+      result.__wizSegments = { sceneId, zones: normalized };
     } else if (key === "__rgb") {
       if (
         !item ||

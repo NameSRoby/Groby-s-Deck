@@ -907,6 +907,38 @@ body.musicWorkspace {
 .musicFixture label {
   font-size: 11px;
 }
+.musicStripEffects {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.musicStripSwitches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.musicStripSwitches input[type="number"] {
+  max-width: 7em;
+}
+.musicStripSurface {
+  margin-top: 10px;
+  min-height: 24px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+}
+.musicStripEffects > .musicStripSwitches + .musicStripSwitches {
+  margin-top: 10px;
+}
+.musicStripEffects details {
+  margin-top: 8px;
+}
+.musicStripEffects details > .musicStripSwitches {
+  margin-top: 8px;
+}
 .musicWorkspace #music-tuning > .musicIntensity {
   margin-top: 0;
 }

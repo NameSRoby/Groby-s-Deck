@@ -110,6 +110,13 @@ globalThis.initFixtureHuePairing = ({
       name.textContent = `${light.name}${light.productName ? `  ${light.productName}` : ""}`;
       label.append(checkbox, name);
       row.append(label);
+      const identifyStatus = document.createElement("span");
+      identifyStatus.setAttribute("role", "status");
+      const incoming = { setupToken: result.setupToken, lightId: light.lightId };
+      row.append(
+        fixturePairing.identifyButton("Identify light", incoming, identifyStatus),
+        identifyStatus,
+      );
       if (fixtures().some((fixture) => fixture.brand === "hue")) {
         const replace = document.createElement("button");
         replace.type = "button";
@@ -118,6 +125,8 @@ globalThis.initFixtureHuePairing = ({
           fixturePairing.chooseReplacement({
             kind: "hue",
             label: light.name,
+            incoming,
+            resume: () => list.scrollIntoView({ block: "nearest" }),
             save: (id) => saveLights("selected", [light.lightId], id),
           });
         row.append(replace);
@@ -164,15 +173,19 @@ globalThis.initFixtureHuePairing = ({
       try {
         await loadFixtures(saved.installed.map((fixture) => fixture.id));
       } catch (error) {
-        showResult(
-          "fixtureActionResult",
-          "Hue fixtures saved. Refresh the list to see the changes.",
-        );
+        saveStatus.textContent = "Hue fixtures saved. Refresh the saved list to see the changes.";
         return;
       }
-      if (replaceFixtureId)
-        showResult("fixtureActionResult", `Replaced hardware for ${saved.installed[0].name}.`);
-      else showResult("fixtureActionResult", saved);
+      for (const installed of saved.installed) {
+        const checkbox = list.querySelector(`input[value="${installed.lightId}"]`);
+        if (!checkbox) continue;
+        checkbox.checked = false;
+        checkbox.closest("label").title = `Saved as ${installed.name}`;
+      }
+      saveStatus.textContent = replaceFixtureId
+        ? `Replaced hardware for ${saved.installed[0].name}. You can continue with the other lights.`
+        : `Saved ${saved.installed.length} Hue light${saved.installed.length === 1 ? "" : "s"}. You can continue with the other lights.`;
+      showResult("fixtureActionResult", saved, false, true);
     }
     const install = async (mode) => {
       const lightIds = [...list.querySelectorAll('input[type="checkbox"]:checked')].map((input) =>

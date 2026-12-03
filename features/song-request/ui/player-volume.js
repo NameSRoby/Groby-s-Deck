@@ -34,8 +34,7 @@ function installPlayerVolumeControls(soundcloud) {
   let busy = false,
     nativeAvailable = false,
     generation = 0,
-    volumeWriting = false,
-    volumePending = null,
+    volumeRevision = 0,
     volumePointer = false,
     volumeProtectUntil = 0;
   const selected = () => $("songPlayerProvider").value;
@@ -122,6 +121,27 @@ function installPlayerVolumeControls(soundcloud) {
   save.onclick = () => void applyRange();
   $("volume").setAttribute("aria-label", "Player volume");
   const slider = $("volume");
+  const volume = globalThis.GrobyLiveInput(
+    async ({ value, provider, revision }) => {
+      if (selected() !== provider) return;
+      const reply = await call("song.queue.admin.v1", "moderate", {
+        action: "volume",
+        value,
+        operatorPlayback: true,
+      });
+      if (!reply.ok) throw new Error(reply.code || reply.reason || "Volume could not be saved.");
+      if (selected() === provider && revision === volumeRevision)
+        note.textContent = "Volume saved.";
+    },
+    {
+      interval: 220,
+      onError(error, { provider, revision }) {
+        if (selected() !== provider || revision !== volumeRevision) return;
+        volumeProtectUntil = 0;
+        note.textContent = error.message;
+      },
+    },
+  );
   slider.addEventListener("pointerdown", () => {
     volumePointer = true;
   });
@@ -134,43 +154,19 @@ function installPlayerVolumeControls(soundcloud) {
   slider.oninput = () => {
     volumeProtectUntil = Date.now() + 1800;
     preview();
+    note.textContent = "Adjusting volume…";
+    volume.push({ value: slider.valueAsNumber, provider: selected(), revision: ++volumeRevision });
   };
   window.grobyPlayerVolume = {
-    sync(volume) {
-      if (volumePointer || volumeWriting || volumePending || Date.now() < volumeProtectUntil)
-        return false;
-      slider.value = volume?.control ?? 100;
-      $("volumeOut").textContent = `${slider.value} // OUTPUT ${volume?.outputPercent ?? 40}%`;
-      player?.setVolume?.(volume?.outputPercent ?? 40);
+    sync(state) {
+      if (volumePointer || volume.active() || Date.now() < volumeProtectUntil) return false;
+      slider.value = state?.control ?? 100;
+      $("volumeOut").textContent = `${slider.value} // OUTPUT ${state?.outputPercent ?? 40}%`;
+      player?.setVolume?.(state?.outputPercent ?? 40);
       return true;
     },
   };
-  $("volume").onchange = async () => {
-    volumePending = Number(slider.value);
-    volumeProtectUntil = Date.now() + 1800;
-    if (volumeWriting) return;
-    volumeWriting = true;
-    try {
-      while (volumePending !== null) {
-        const value = volumePending;
-        volumePending = null;
-        const reply = await call("song.queue.admin.v1", "moderate", {
-          action: "volume",
-          value,
-          operatorPlayback: true,
-        });
-        if (!reply.ok) throw new Error(reply.code || reply.reason || "Volume could not be saved.");
-      }
-      note.textContent = "Volume saved.";
-    } catch (error) {
-      volumePending = null;
-      volumeProtectUntil = 0;
-      note.textContent = error.message;
-    } finally {
-      volumeWriting = false;
-      void refreshState();
-    }
-  };
+  slider.onchange = () => void refreshState();
   async function select() {
     const current = ++generation;
     group.hidden = false;

@@ -168,11 +168,14 @@ module.exports = function createCoreServer(options = {}) {
   core.twitchLightEffects.setMusicHandler({
     start: musicToLight.rave,
     check: musicToLight.checkRave,
-    stop: musicToLight.stopRave,
-    ids: musicToLight.raveIds,
-    routedIds: musicToLight.raveRouteIds,
+    stop: musicToLight.stopViewerRave,
+    ids: musicToLight.viewerRaveIds,
+    routedIds: musicToLight.viewerRaveRouteIds,
+    isActive: () => musicToLight.raveIds().length > 0,
     save: musicToLight.viewerSave,
+    stripGeometry: musicToLight.stripGeometry,
   });
+  core.roomAnimations.setStripGeometry(musicToLight.stripGeometry);
   const obsControl =
     options.obsControl ||
     require("../../domains/control-deck/obs.service")({
