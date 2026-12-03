@@ -60,6 +60,9 @@
   },
   "overrides": {
     "path-to-regexp": "8.4.2",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.10",
+    "eslint": {
+      "cross-spawn": "8.0.0"
+    }
   }
 }
