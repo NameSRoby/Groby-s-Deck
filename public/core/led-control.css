@@ -1,4 +1,4 @@
-﻿.ledDashboardGrid {
+.ledDashboardGrid {
   --led-card: color-mix(in srgb, var(--surface) 72%, var(--panel));
   display: grid;
   grid-template-columns: minmax(185px, 220px) minmax(0, 1fr);

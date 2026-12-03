@@ -283,8 +283,12 @@ function installRequestSecurityMiddleware(app, options = {}) {
   });
 
   app.use((req, res, next) => {
-    const parser = ["/api/control-deck", "/api/stream-overlays", "/api/room-animations/save",
-      "/api/room-animations/play"].includes(req.path)
+    const parser = [
+      "/api/control-deck",
+      "/api/stream-overlays",
+      "/api/room-animations/save",
+      "/api/room-animations/play",
+    ].includes(req.path)
       ? jsonParserDeck
       : enableLargeModImports && String(req.path || "") === "/mods/import"
         ? jsonParserLarge
