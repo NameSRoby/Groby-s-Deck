@@ -450,9 +450,16 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       .json(result);
   });
   function viewerTestText(text) {
-    const match = /^!(?:(lights|color|colour)\s+)?(.+)$/i.exec(String(text || "").trim());
-    if (!match) return text;
-    return core.twitchLightEffects.resolveChat(match[2], !match[1]) || (match[1] ? match[2] : text);
+    const typed = String(text || "").trim();
+    if (!typed.startsWith("!") || typed.length === 1) return text;
+    const command = typed.slice(1);
+    const separator = command.search(/\s/);
+    const wrapper =
+      separator > 0 &&
+      ["lights", "color", "colour"].includes(command.slice(0, separator).toLowerCase());
+    const value = wrapper ? command.slice(separator).trimStart() : command;
+    if (/[\r\n\u2028\u2029]/.test(value)) return text;
+    return core.twitchLightEffects.resolveChat(value, !wrapper) || (wrapper ? value : text);
   }
   app.post("/twitch/lights/preview", async (req, res, next) => {
     if (!isLocalOrSameHostRequest(req))
