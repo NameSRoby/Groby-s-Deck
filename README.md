@@ -196,6 +196,12 @@ Scan the QR code or copy the link to your other device.
 Private-network access gives that device full controls.
 The desktop window and localhost remain available.
 
+## What's new in 0.8.26
+
+- Fixtures is the last tab inside Lights, after Room Layout. Discovery, pairing, and saved fixtures stay in the same workspace.
+- Adding a discovered light updates the fixture list immediately. Use Replace beside Add to reuse a saved fixture's name, zone, and routing with new hardware.
+- WiZ Music-to-Light gives each state more time to register and preserves short measured brightness peaks between updates.
+
 ## What's new in 0.8.25
 
 - Game board color overlays can cover the whole tile or tint only the visible image pixels. Tint opacity and symbol color are independent.

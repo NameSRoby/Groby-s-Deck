@@ -414,6 +414,7 @@ module.exports = function createMusicSession({
           frame.brightness >= Math.floor(config.maximumBrightness * scale) / scale;
         return output.ownership.write(token, native, {
           sampledAt: frame.sampledAt,
+          realtime: fixture.brand === "wiz" && fixture.raveBehavior === "reactive",
           // Always reach an exact configured endpoint, even if the final step
           // is smaller than the normal hold threshold.
           holdUnchanged: !atLimit || frame.brightness === delivery.lastBrightness,

@@ -210,10 +210,11 @@ module.exports = function createFixtureOutputOwnership({
       (lease.kind !== "music" || now() - lease.latest.sampledAt <= 250)
     );
   }
-  async function deliver(slot, state, restore = false) {
+  async function deliver(slot, state, { restore = false, realtime = false } = {}) {
     try {
+      const target = structuredClone(state);
       const result = receipt(
-        await (restore ? restoreState : writeState)(slot.id, structuredClone(state)),
+        await (restore ? restoreState(slot.id, target) : writeState(slot.id, target, { realtime })),
       );
       slot.delivered = structuredClone(state);
       slot.deliveredAt = now();
@@ -225,7 +226,7 @@ module.exports = function createFixtureOutputOwnership({
       throw error;
     }
   }
-  async function write(token, state, { sampledAt, holdUnchanged = false } = {}) {
+  async function write(token, state, { sampledAt, holdUnchanged = false, realtime = false } = {}) {
     if (closed) throw fault("fixture_output_closed");
     const lease = tokenLease(token),
       slot = lease.slot;
@@ -235,7 +236,7 @@ module.exports = function createFixtureOutputOwnership({
       (!Number.isFinite(sampledAt) || now() - sampledAt > 250 || sampledAt - now() > 20)
     )
       throw fault("stale_music_intent");
-    lease.latest = { state: value, sampledAt };
+    lease.latest = { state: value, sampledAt, realtime: realtime === true };
     lease.expiresAt = now() + lease.ttlMs;
     schedule();
     if (current(slot) !== lease) return { sent: 0, failed: 0, suspended: true };
@@ -248,7 +249,7 @@ module.exports = function createFixtureOutputOwnership({
         // Entertainment still needs occasional packets to keep its stream alive.
         if (unchanged && (!lease.latest.state.__entertainment || now() - slot.deliveredAt < 1000))
           return { held: true };
-        return deliver(slot, lease.latest.state).then((result) => ({
+        return deliver(slot, lease.latest.state, lease.latest).then((result) => ({
           ...result,
           refreshed: unchanged,
         }));
@@ -272,9 +273,9 @@ module.exports = function createFixtureOutputOwnership({
         slot.id,
         async () => {
           const top = current(slot);
-          if (top && fresh(top)) return deliver(slot, top.latest.state);
+          if (top && fresh(top)) return deliver(slot, top.latest.state, top.latest);
           if (!slot.baseline) return { suppressed: true };
-          return deliver(slot, slot.baseline, true);
+          return deliver(slot, slot.baseline, { restore: true });
         },
         () => slots.get(slot.id) === slot && slot.generation === generation && isEligible(slot.id),
       );

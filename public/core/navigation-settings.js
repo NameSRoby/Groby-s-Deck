@@ -9,7 +9,6 @@
   const known = {
     dashboard: "Dashboard",
     lights: "Lights",
-    fixtures: "Fixtures",
     widget: "Widget",
     features: "Updates & packages",
     overlays: "Overlay designer",
@@ -83,7 +82,6 @@
     [
       "dashboard",
       "lights",
-      "fixtures",
       "widget",
       "feature:song-request",
       "feature:twitch-integration",

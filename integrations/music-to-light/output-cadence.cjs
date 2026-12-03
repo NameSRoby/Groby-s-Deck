@@ -52,9 +52,9 @@ module.exports = function createCadence(fixtures = []) {
     fixtureRate(fixture, rate) {
       rate = Math.min(12, rate);
       if (fixture.brand === "hue" && fixture.entertainmentActive) return rate;
-      // Govee uses three separate whole-device UDP commands per frame, rather
-      // than an Entertainment stream. Keep a conservative eight-frame budget.
-      if (fixture.brand === "govee") return Math.min(rate, 8);
+      // Direct LAN lights apply whole-device commands. Allow each target 125 ms
+      // at full rate before it can be replaced, while retaining measured peaks.
+      if (fixture.brand === "wiz" || fixture.brand === "govee") return Math.min(rate, 8);
       return fixture.brand === "hue" ? Math.min(rate, 8 / Math.max(1, hueCount())) : rate;
     },
   };

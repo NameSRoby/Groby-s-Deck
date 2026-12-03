@@ -1,7 +1,7 @@
 {
   "name": "grobys-deck",
-  "version": "0.8.25",
-  "releaseVersion": "0.8.25",
+  "version": "0.8.26",
+  "releaseVersion": "0.8.26",
   "description": "Modular Windows stream control deck with Twitch automations, song requests, OBS controls, overlays and smart lighting.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/NameSRoby/Groby-s-Deck#readme",
@@ -60,6 +60,9 @@
   },
   "overrides": {
     "path-to-regexp": "8.4.2",
-    "minimatch": "11.0.1"
+    "minimatch": "11.0.10",
+    "eslint": {
+      "cross-spawn": "8.0.0"
+    }
   }
 }

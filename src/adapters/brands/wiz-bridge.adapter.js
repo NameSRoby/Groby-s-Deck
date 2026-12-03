@@ -188,14 +188,14 @@ module.exports = function createWizBridgeAdapter(options = {}) {
     );
   }
 
-  function sendFixtureViaUdp(target = {}, state = {}) {
+  function sendFixtureViaUdp(target, state, realtime) {
     const ip = normalizeFixtureIp(target);
     if (!ip) {
       throw new Error("invalid_wiz_target_ip");
     }
     const socket = ensureLiveSocket();
     const payload = buildWizPilotPayload(state);
-    const repeats = toRoundedInt(defaultRepeats, 1, 3, 2);
+    const repeats = realtime ? 1 : toRoundedInt(defaultRepeats, 1, 3, 2);
     const repeatDelayMs = toRoundedInt(defaultRepeatDelayMs, 8, 120, 16);
     admitTarget(ip);
     const sendSeq = Number(latestSendSeqByIp.get(ip) || 0) + 1;
@@ -321,7 +321,7 @@ module.exports = function createWizBridgeAdapter(options = {}) {
     return [...targets];
   }
 
-  function sendState(fixtures = [], state = {}) {
+  function sendState(fixtures = [], state = {}, { realtime = false } = {}) {
     // [DEV] WiZ send strategy remains adapter-owned so runtime policy can evolve
     // [DEV] without changing route/domain contracts.
     const targets = Array.isArray(fixtures) ? fixtures : [];
@@ -349,7 +349,7 @@ module.exports = function createWizBridgeAdapter(options = {}) {
           sendFixture(target, state);
           lastTargetIp = normalizeFixtureIp(target);
         } else {
-          lastTargetIp = sendFixtureViaUdp(target, state);
+          lastTargetIp = sendFixtureViaUdp(target, state, realtime);
         }
         sent += 1;
         telemetry.lastState = normalizeTelemetryWizState(state);
@@ -438,7 +438,14 @@ module.exports = function createWizBridgeAdapter(options = {}) {
           const parsed = JSON.parse(String(buffer || "").trim() || "{}");
           const device = normalizeWizDeviceFromMessage(parsed, remote?.address);
           if (!device) return;
-          byIp.set(device.ip, device);
+          const known = byIp.get(device.ip);
+          byIp.set(device.ip, {
+            ...device,
+            mac: device.mac || known?.mac || "",
+            moduleName: device.moduleName || known?.moduleName || "",
+            roomId: device.roomId || known?.roomId || 0,
+            roomName: device.roomName || known?.roomName || "",
+          });
         } catch {}
       });
 

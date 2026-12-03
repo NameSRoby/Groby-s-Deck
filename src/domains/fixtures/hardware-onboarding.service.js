@@ -2,11 +2,13 @@
 // [TITLE] Purpose: bounded, server-owned Hue, WiZ, and Govee LAN discovery/onboarding sessions
 
 const crypto = require("node:crypto");
+const { isIPv4 } = require("node:net");
+const directPairing = require("./direct-fixture-pairing");
 
-const DISCOVERY_TTL_MS = 60_000;
+const DISCOVERY_TTL_MS = 5 * 60_000;
 const HUE_PAIR_TARGET_TTL_MS = 5 * 60_000;
 const HUE_SETUP_TTL_MS = 5 * 60_000;
-const MAX_DISCOVERY_TARGETS = 32;
+const MAX_DISCOVERY_TARGETS = 192;
 const MAX_HUE_PAIR_TARGETS = 8;
 const MAX_HUE_SETUPS = 8;
 const MAX_COMMIT_FIXTURES = 64;
@@ -105,49 +107,58 @@ module.exports = function createHardwareOnboardingService(options = {}) {
 
   function recordDiscovery(kindRaw, rowsRaw) {
     const kind = ["hue", "wiz", "govee"].includes(kindRaw) ? kindRaw : "wiz";
-    const rows = Array.isArray(rowsRaw) ? rowsRaw.slice(0, 16) : [];
+    const rows = Array.isArray(rowsRaw) ? rowsRaw.slice(0, MAX_COMMIT_FIXTURES) : [];
+    const fixtures = core.fixtureRegistry.getFixtures();
+    const adapter = directPairing.adapters[kind];
     const targets = [];
     for (const [index, row] of rows.entries()) {
       const ip = text(row?.ip, 255);
       if (!ip) continue;
       prune(discovery, MAX_DISCOVERY_TARGETS);
       const selectionToken = randomToken();
-      discovery.set(selectionToken, {
+      const label =
+        kind === "hue"
+          ? `Hue bridge ${index + 1}`
+          : kind === "govee"
+            ? text(row?.name, 96) || `Govee light ${index + 1}`
+            : text(row?.roomName || row?.moduleName, 96) || `WiZ device ${index + 1}`;
+      const target = {
         kind,
         ip,
         bridgeId: text(row?.id, 128).toUpperCase(),
-        name: text(row?.roomName || row?.moduleName, 96),
+        label,
+        hardwareId: adapter?.identity(row) || "",
         moduleName: text(row?.moduleName, 96),
         device: text(row?.device, 128),
         sku: text(row?.sku, 32).toUpperCase(),
         expiresAt: Number(now() || Date.now()) + DISCOVERY_TTL_MS,
-      });
+      };
+      discovery.set(selectionToken, target);
       targets.push({
         selectionToken,
-        label:
-          kind === "hue"
-            ? `Hue bridge ${index + 1}`
-            : kind === "govee"
-              ? text(row?.name, 96) || `Govee light ${index + 1}`
-              : text(row?.roomName || row?.moduleName, 96) || `WiZ device ${index + 1}`,
+        label,
         addressHint: maskAddress(ip),
+        ...(adapter && directPairing.describe(kind, target, fixtures)),
       });
     }
     return targets;
   }
 
-  function takeDiscovery(selectionToken, expectedKind = "") {
+  function readDiscovery(selectionToken, expectedKind = "") {
     const token = validToken(selectionToken);
-    const target = token ? discovery.get(token) : null;
-    if (
-      !target ||
-      target.expiresAt <= Number(now() || Date.now()) ||
-      (expectedKind && target.kind !== expectedKind)
-    ) {
-      if (target) discovery.delete(token);
-      return { ok: false, error: "discovery_selection_expired" };
+    const target = discovery.get(token);
+    if (!target) return null;
+    if (target.expiresAt <= Number(now() || Date.now())) {
+      discovery.delete(token);
+      return null;
     }
-    discovery.delete(token);
+    return !expectedKind || target.kind === expectedKind ? target : null;
+  }
+
+  function takeDiscovery(selectionToken, expectedKind = "") {
+    const target = readDiscovery(selectionToken, expectedKind);
+    if (!target) return { ok: false, error: "discovery_selection_expired" };
+    discovery.delete(validToken(selectionToken));
     return { ok: true, target };
   }
 
@@ -309,6 +320,17 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     return `${root.slice(0, 39)}-${randomToken().slice(0, 8)}`;
   }
 
+  function sameHueBridge(fixture, bridge) {
+    if (fixture.brand !== "hue") return false;
+    return fixture.bridgeId && bridge.id
+      ? fixture.bridgeId === String(bridge.id).toUpperCase()
+      : fixture.bridgeIp === bridge.ip;
+  }
+
+  function sameHueLight(fixture, bridge, lightId) {
+    return sameHueBridge(fixture, bridge) && Number(fixture.lightId) === lightId;
+  }
+
   function commitHue(input = {}) {
     const token = validToken(input.setupToken);
     const setup = token ? hueSetups.get(token) : null;
@@ -327,46 +349,57 @@ module.exports = function createHardwareOnboardingService(options = {}) {
         : setup.lights.filter((row) => requested.has(row.lightId));
     if (!lights.length) return { ok: false, error: "no_hue_lights_selected" };
     const current = core.fixtureRegistry.getFixtures();
+    const replaceId = text(input.replaceFixtureId, 64);
+    if (replaceId && lights.length !== 1)
+      return { ok: false, error: "select_one_device_to_replace" };
+    const replace = replaceId ? current.find((row) => row.id === replaceId) : null;
+    if (replaceId && !replace) return { ok: false, error: "fixture_not_found" };
+    if (replace && replace.brand !== "hue") return { ok: false, error: "fixture_brand_mismatch" };
     const existingIds = new Set(current.map((row) => row.id));
     const zone = slug(input.zone, "hue").slice(0, 64);
     const area =
       setup.entertainmentAreas.find(
         (row) => String(row.id) === String(input.entertainmentAreaId || ""),
       ) || null;
-    const fixtures = lights.map((light) => {
-      const existing = current.find(
-        (row) =>
-          row.brand === "hue" &&
-          row.bridgeId === setup.bridge.id &&
-          Number(row.lightId) === light.lightId,
-      );
+    const fixtures = [];
+    const actions = new Map();
+    for (const light of lights) {
+      const matches = current.filter((row) => sameHueLight(row, setup.bridge, light.lightId));
+      if (matches.length > 1) return { ok: false, error: "fixture_hardware_ambiguous" };
+      if (replace && matches[0] && matches[0].id !== replace.id)
+        return { ok: false, error: "fixture_device_already_assigned" };
+      const existing = replace || matches[0];
+      const sameBridge = existing && sameHueBridge(existing, setup.bridge);
       const id = existing?.id || uniqueFixtureId(`hue-${light.name || light.lightId}`, existingIds);
       existingIds.add(id);
-      return {
+      actions.set(id, replace ? "replaced" : existing ? "updated" : "added");
+      fixtures.push({
+        ...(existing || {
+          name: light.name,
+          brand: "hue",
+          zone,
+          enabled: true,
+          engineEnabled: true,
+          twitchEnabled: input.twitchEnabled !== false,
+        }),
         id,
-        name: light.name,
-        brand: "hue",
-        zone,
-        enabled: true,
-        engineEnabled: true,
-        twitchEnabled: input.twitchEnabled !== false,
         bridgeIp: setup.bridge.ip,
         bridgeId: setup.bridge.id,
         username: setup.credentials.username,
-        clientKey: setup.credentials.clientKey,
-        entertainmentAreaId: area?.id || "",
+        clientKey: setup.credentials.clientKey || (sameBridge ? existing.clientKey : ""),
+        entertainmentAreaId: area?.id || (sameBridge ? existing.entertainmentAreaId : ""),
         lightId: light.lightId,
         extras: {
+          ...existing?.extras,
           productName: light.productName,
           modelId: light.modelId,
           type: light.type,
           colorTemperatureMired: light.colorTemperatureMired,
           hueBridgeCapabilities: setup.capabilities,
         },
-      };
-    });
+      });
+    }
     const saved = core.fixtureRegistry.upsertFixtures(fixtures);
-    if (saved.ok) hueSetups.delete(token);
     return saved.ok
       ? {
           ok: true,
@@ -375,116 +408,93 @@ module.exports = function createHardwareOnboardingService(options = {}) {
             name: row.name,
             lightId: row.lightId,
             zone: row.zone,
+            action: actions.get(row.id),
           })),
           mode: input.mode === "all" ? "all" : "selected",
         }
       : saved;
   }
 
-  function commitWiz(input = {}) {
-    const tokens = [
-      ...new Set(
-        (Array.isArray(input.selectionTokens) ? input.selectionTokens : [input.selectionToken])
-          .map(validToken)
-          .filter(Boolean),
-      ),
-    ].slice(0, MAX_COMMIT_FIXTURES);
-    if (!tokens.length) return { ok: false, error: "no_wiz_devices_selected" };
-    const selected = [];
-    for (const token of tokens) {
-      const result = takeDiscovery(token, "wiz");
-      if (result.ok) selected.push(result.target);
-    }
-    if (!selected.length) return { ok: false, error: "discovery_selection_expired" };
-    const current = core.fixtureRegistry.getFixtures();
-    const existingIds = new Set(current.map((row) => row.id));
-    const fixtures = selected.map((target, index) => {
-      const existing = current.find((row) => row.brand === "wiz" && row.ip === target.ip);
-      const displayName = target.name || `WiZ light ${index + 1}`;
-      const id = existing?.id || uniqueFixtureId(`wiz-${displayName}`, existingIds);
-      existingIds.add(id);
-      return {
-        id,
-        name: displayName,
-        brand: "wiz",
-        zone: slug(input.zone || target.name, "wiz").slice(0, 64),
-        enabled: true,
-        engineEnabled: true,
-        twitchEnabled: input.twitchEnabled !== false,
-        ip: target.ip,
-        extras: { moduleName: target.moduleName },
-      };
+  function commitDirect(brand, input = {}) {
+    const requested = Array.isArray(input.selectionTokens)
+      ? input.selectionTokens
+      : [input.selectionToken];
+    const tokens = [...new Set(requested.slice(0, MAX_COMMIT_FIXTURES).map(validToken))];
+    if (!requested.some(Boolean)) return { ok: false, error: "no_" + brand + "_devices_selected" };
+    if (requested.length > MAX_COMMIT_FIXTURES)
+      return { ok: false, error: "invalid_fixture_batch" };
+    const targets = tokens.map((token) => readDiscovery(token, brand));
+    if (targets.some((target) => !target))
+      return { ok: false, error: "discovery_selection_expired" };
+    const plan = directPairing.plan({
+      brand,
+      targets,
+      fixtures: core.fixtureRegistry.getFixtures(),
+      replaceFixtureId: text(input.replaceFixtureId, 64),
+      zone: slug(input.zone, brand),
+      twitchEnabled: input.twitchEnabled !== false,
+      allocateId: uniqueFixtureId,
     });
-    const saved = core.fixtureRegistry.upsertFixtures(fixtures);
-    return saved.ok
-      ? {
-          ok: true,
-          installed: saved.fixtures.map((row) => ({
-            id: row.id,
-            name: row.name,
-            zone: row.zone,
-          })),
-          skippedExpired: tokens.length - selected.length,
-        }
-      : saved;
+    if (!plan.ok) return plan;
+    if (plan.updates.length) {
+      const saved = core.fixtureRegistry.upsertFixtures(plan.updates);
+      if (!saved.ok) return saved;
+    }
+    for (const token of tokens) discovery.delete(token);
+    return {
+      ok: true,
+      installed: plan.installed,
+      ...(brand === "govee" && { support: "lan-whole-device" }),
+    };
   }
 
-  function commitGovee(input = {}) {
-    const tokens = [
-      ...new Set(
-        (Array.isArray(input.selectionTokens) ? input.selectionTokens : [input.selectionToken])
-          .map(validToken)
-          .filter(Boolean),
-      ),
-    ].slice(0, MAX_COMMIT_FIXTURES);
-    const selected = tokens
-      .map((token) => takeDiscovery(token, "govee"))
-      .filter((row) => row.ok)
-      .map((row) => row.target);
-    if (!selected.length)
-      return {
-        ok: false,
-        error: tokens.length ? "discovery_selection_expired" : "no_govee_devices_selected",
-      };
-    const current = core.fixtureRegistry.getFixtures(),
-      existingIds = new Set(current.map((row) => row.id));
-    const fixtures = selected.map((target, index) => {
-      const existing = current.find(
-        (row) =>
-          row.brand === "govee" && (row.extras?.device === target.device || row.ip === target.ip),
-      );
-      const displayName = target.name || `Govee ${target.sku || `light ${index + 1}`}`;
-      const id = existing?.id || uniqueFixtureId(`govee-${displayName}`, existingIds);
-      existingIds.add(id);
-      return {
-        id,
-        name: displayName,
-        brand: "govee",
-        zone: slug(input.zone || target.name, "govee"),
-        enabled: true,
-        engineEnabled: true,
-        twitchEnabled: input.twitchEnabled !== false,
-        ip: target.ip,
-        extras: {
-          device: target.device,
-          sku: target.sku,
-          support: "lan-whole-device",
-          transport: "lan",
-        },
-      };
+  function replaceManual(id, input = {}) {
+    const fixtures = core.fixtureRegistry.getFixtures();
+    const fixture = fixtures.find((row) => row.id === id);
+    if (!fixture) return { ok: false, error: "fixture_not_found" };
+    const brand = input.brand;
+    if (fixture.brand !== brand || !["wiz", "govee", "hue"].includes(brand))
+      return { ok: false, error: "fixture_brand_mismatch" };
+    const ip = text(brand === "hue" ? input.bridgeIp : input.ip, 255);
+    if (!isIPv4(ip)) return { ok: false, error: "fixture_address_required" };
+    if (brand !== "hue") {
+      const plan = directPairing.plan({
+        brand,
+        targets: [{ ip, moduleName: "", device: "", sku: "" }],
+        fixtures,
+        replaceFixtureId: id,
+      });
+      return plan.ok ? core.fixtureRegistry.upsertFixture(plan.updates[0]) : plan;
+    }
+
+    const lightId = Number(input.lightId);
+    if (!Number.isSafeInteger(lightId) || lightId < 1)
+      return { ok: false, error: "fixture_light_id_required" };
+    const paired = fixtures.filter(
+      (row) => row.brand === "hue" && row.bridgeIp === ip && row.username,
+    );
+    const bridge = paired.find((row) => row.clientKey) || paired[0];
+    if (!bridge) return { ok: false, error: "hue_bridge_not_paired" };
+    const address = { id: bridge.bridgeId, ip };
+    if (fixtures.some((row) => row.id !== id && sameHueLight(row, address, lightId)))
+      return { ok: false, error: "fixture_device_already_assigned" };
+    return core.fixtureRegistry.upsertFixture({
+      ...fixture,
+      bridgeIp: ip,
+      bridgeId: bridge.bridgeId,
+      username: bridge.username,
+      clientKey: bridge.clientKey,
+      entertainmentAreaId: sameHueBridge(fixture, address) ? fixture.entertainmentAreaId : "",
+      lightId,
+      extras: {
+        ...fixture.extras,
+        productName: undefined,
+        modelId: undefined,
+        type: undefined,
+        colorTemperatureMired: undefined,
+        hueBridgeCapabilities: bridge.extras?.hueBridgeCapabilities,
+      },
     });
-    const saved = core.fixtureRegistry.upsertFixtures(fixtures);
-    return saved.ok
-      ? {
-          ok: true,
-          support: "lan-whole-device",
-          installed: saved.fixtures.map((row) => ({
-            id: row.id,
-            name: row.name,
-            zone: row.zone,
-          })),
-        }
-      : saved;
   }
 
   function getDiagnostics() {
@@ -584,8 +594,9 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     prepareHue,
     pairHue,
     commitHue,
-    commitWiz,
-    commitGovee,
+    commitWiz: (input) => commitDirect("wiz", input),
+    commitGovee: (input) => commitDirect("govee", input),
+    replaceManual,
     testFixture,
     getDiagnostics,
   });

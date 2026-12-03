@@ -26,6 +26,7 @@ const SECRET_FIELDS = Object.freeze([
   "clientKey",
   "entertainmentAreaId",
   "ip",
+  "hardwareId",
 ]);
 
 function boundedText(value, maximum = 255) {
@@ -161,6 +162,7 @@ module.exports = function createFixtureRegistry(options = {}) {
       clientKey: boundedText(raw.clientKey, 256).toUpperCase(),
       entertainmentAreaId: boundedText(raw.entertainmentAreaId, 128),
       ip: boundedText(raw.ip, 255),
+      hardwareId: boundedText(raw.hardwareId, 128),
       extras: normalizeExtras(raw.extras),
     };
   }
@@ -223,18 +225,45 @@ module.exports = function createFixtureRegistry(options = {}) {
       persist();
   }
 
-  function persist(optionsOverride = {}) {
+  function persist(optionsOverride = {}, fixtures = runtime.fixtures) {
     writeJsonFile(
       storePath,
       {
         intentRoutes: cloneJsonSafe(runtime.intentRoutes, {}),
         fixtures: cloneJsonSafe(
-          externalizeSecrets ? runtime.fixtures.map(fixtureWithoutSecrets) : runtime.fixtures,
+          externalizeSecrets ? fixtures.map(fixtureWithoutSecrets) : fixtures,
           [],
         ),
       },
       { mode: 0o600, backup: optionsOverride.backup },
     );
+  }
+
+  function saveFixtures(fixtures) {
+    let previousSecrets;
+    if (externalizeSecrets) {
+      if (secretVault.getStatus?.().error)
+        return { ok: false, error: "fixture_secret_vault_unavailable" };
+      previousSecrets = secretVault.getAll();
+      const secrets = Object.fromEntries(
+        fixtures
+          .map((row) => [row.id, fixtureSecrets(row)])
+          .filter(([, value]) => Object.keys(value).length),
+      );
+      if (!secretVault.replaceAll(secrets).ok)
+        return { ok: false, error: "fixture_secret_vault_write_failed" };
+    }
+    try {
+      persist({}, fixtures);
+    } catch {
+      if (previousSecrets && !secretVault.replaceAll(previousSecrets).ok)
+        return { ok: false, error: "fixture_storage_recovery_failed" };
+      return { ok: false, error: "fixture_write_failed" };
+    }
+    runtime.fixtures = fixtures;
+    runtimeVersion += 1;
+    notifyChange();
+    return { ok: true };
   }
 
   function listByMode(mode = "engine", brand = "", zone = "", optionsOverride = {}) {
@@ -275,7 +304,26 @@ module.exports = function createFixtureRegistry(options = {}) {
   load();
 
   function upsertFixture(rawFixture = {}) {
-    const result = upsertFixtures([rawFixture]);
+    const source = rawFixture || {};
+    const id = boundedText(source.id, 65);
+    const existing = runtime.fixtures.find((fixture) => fixture.id === id);
+    if (source.saveMode === "add" && existing)
+      return { ok: false, error: "fixture_id_already_saved" };
+    if (source.saveMode === "edit" && !existing) return { ok: false, error: "fixture_not_found" };
+    if (source.saveMode === "edit" && existing.brand !== source.brand)
+      return { ok: false, error: "fixture_brand_mismatch" };
+    const ip = boundedText(source.ip);
+    if (
+      ["add", "edit"].includes(source.saveMode) &&
+      ["wiz", "govee"].includes(source.brand) &&
+      ip &&
+      ip !== existing?.ip &&
+      runtime.fixtures.some(
+        (fixture) => fixture.id !== id && fixture.brand === source.brand && fixture.ip === ip,
+      )
+    )
+      return { ok: false, error: "fixture_address_in_use" };
+    const result = upsertFixtures([source]);
     return result.ok ? { ok: true, fixture: result.fixtures[0] } : result;
   }
 
@@ -338,26 +386,8 @@ module.exports = function createFixtureRegistry(options = {}) {
     const nextFixtures = [...staged.values()].sort((a, b) =>
       String(a.id || "").localeCompare(String(b.id || "")),
     );
-    if (externalizeSecrets) {
-      if (secretVault.getStatus?.().error)
-        return { ok: false, error: "fixture_secret_vault_unavailable" };
-      const stored = secretVault.replaceAll(
-        Object.fromEntries(
-          nextFixtures
-            .map((row) => [row.id, fixtureSecrets(row)])
-            .filter(([, value]) => Object.keys(value).length),
-        ),
-      );
-      if (!stored.ok) return { ok: false, error: "fixture_secret_vault_write_failed" };
-    }
-    runtime.fixtures = nextFixtures;
-    runtimeVersion += 1;
-    persist();
-    notifyChange();
-    return {
-      ok: true,
-      fixtures: cloneJsonSafe(normalizedRows, []),
-    };
+    const saved = saveFixtures(nextFixtures);
+    return saved.ok ? { ok: true, fixtures: cloneJsonSafe(normalizedRows, []) } : saved;
   }
 
   function deleteFixture(rawId = "") {
@@ -377,26 +407,8 @@ module.exports = function createFixtureRegistry(options = {}) {
         id,
       };
     }
-    if (externalizeSecrets) {
-      if (secretVault.getStatus?.().error)
-        return { ok: false, error: "fixture_secret_vault_unavailable" };
-      const stored = secretVault.replaceAll(
-        Object.fromEntries(
-          nextFixtures
-            .map((row) => [row.id, fixtureSecrets(row)])
-            .filter(([, value]) => Object.keys(value).length),
-        ),
-      );
-      if (!stored.ok) return { ok: false, error: "fixture_secret_vault_write_failed" };
-    }
-    runtime.fixtures = nextFixtures;
-    runtimeVersion += 1;
-    persist();
-    notifyChange();
-    return {
-      ok: true,
-      deleted: id,
-    };
+    const saved = saveFixtures(nextFixtures);
+    return saved.ok ? { ok: true, deleted: id } : saved;
   }
 
   function getConnectivitySnapshot() {

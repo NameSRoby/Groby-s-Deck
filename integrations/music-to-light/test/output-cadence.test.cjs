@@ -13,7 +13,7 @@ test("quiet color travel keeps render resolution without requiring a strong atta
   for (let at = 0; at <= 3000; at += 20) assert.equal(c.rate(config, motion, at), 12);
   assert.equal(c.rate(config, { ...motion, fresh: false }, 3020), 2);
   assert.equal(c.fixtureRate({ brand: "hue" }, 12), 8);
-  assert.equal(c.fixtureRate({ brand: "wiz" }, 50), 12);
+  assert.equal(c.fixtureRate({ brand: "wiz" }, 50), 8);
 });
 test("adaptive pacing holds fast attacks without selecting another recipe", () => {
   const c = create(),
@@ -60,7 +60,7 @@ test("requested and transport limits cap all adaptive tiers", () => {
     );
     assert.deepEqual(
       fixtures.map((f) => c.fixtureRate(f, outputHz)),
-      [Math.min(outputHz, 4), Math.min(outputHz, 4), outputHz],
+      [Math.min(outputHz, 4), Math.min(outputHz, 4), Math.min(outputHz, 8)],
     );
   }
   assert.throws(() => settings({ outputHz: 32 }));

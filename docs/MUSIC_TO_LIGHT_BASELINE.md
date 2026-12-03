@@ -40,30 +40,34 @@ capped at 12 Hz, with separate per-fixture deadlines. Held targets renew ownersh
 without spending a physical output slot, and newly arrived audio is rechecked
 when an in-flight hold completes. Color events cannot pulse brightness.
 
+WiZ music output sends one UDP datagram per reactive state and caps each bulb at
+eight updates per second. A brief measured brightness peak can still reach the next
+available slot. Discrete fixture commands and restoration retain their retries.
+
 ## Settings audit
 
-| Setting group | Current behavior |
-| --- | --- |
-| Minimum and maximum brightness | The output range. No separate artistic multiplier reserves brightness. Device-representable limits remain enforced. |
-| Normal brightness rise and fall | One audio-sample-clock envelope. Distinct rises accelerate without lifting beyond the measured target; ordinary fluctuations and falls keep their smoothing. Changes apply live, including locked color recipes and saved looks. |
-| Audio reference and auto audio follow | Fixed calibration with matching app-mixer compensation. Ordinary color/preset edits preserve the latest reference. Only explicit reference edits or calibration change it. |
-| Output rate | Preview and physical writes are capped at 12 Hz. Held checks cannot consume a physical slot. Experimental adaptive cadence remains separate; its controls are disabled in steady mode. |
-| Color attacks | Every qualified rhythmic attack can select the next palette target within the detector/transport bound. Quiet hits receive the same response timing as loud hits. No guessed beats or queued old events. |
-| Quiet-hit detection | Log-spectral analysis remains independent of brightness and Expressive. The brightness floor dims quiet audio without freezing its measured color changes. |
-| Beat color fade | Same fade for quiet and loud hits, scaled only by the chosen color pace. Zero selects immediate steps. An interrupted fade starts at the color already reached. |
-| Transition vividness | Color interpolation only. Disabled where a static color or warm/cool mapping makes it inapplicable. |
-| Static, energy, frequency and flow colors | Static holds a color. Energy follows measured level; frequency follows band balance. Flow advances with actual audio activity instead of a free-running silent-room clock. |
-| Color pace | Changes color timing only. It cannot alter brightness attack/release or raise the output cap. |
-| Color separation and room position | Palette offsets and audio-driven color flow. They do not attenuate brightness or add a brand synchronization delay. |
-| Shared/group/fixture palettes | Supported independently of color style. Palettes and assignments stay locked during a run; history avoids recent repeats. |
-| Coordinated or mixed fixture assignments | Choose color jobs: audio attacks, frequency colors, energy colors or audio flow. All use the shared envelope; the selected profile may deliberately distribute its measured brightness between lead and ambient lights. |
-| Random numerical variation | Only color fade and transition vividness. Pulse, brightness-envelope, calibration and transport parameters cannot be randomized. Inapplicable ranges are skipped. |
-| Color-led audio and Smart random | Use the same brightness baseline. Smart random varies compatible color choices without restoring an older response model. |
-| Palette choices | Change colors independently of brightness smoothing, audio mapping, calibration and limits. |
-| Saved looks and older imports | Converted through Core's native response policy before rendering. Old storage IDs remain readable but cannot re-enable pulses. |
-| Opening/ending animations | Explicit lifecycle transitions, off in the baseline. Background dim/steady/off jobs and exact restoration retain their separate rules. |
-| Auto-Rave, songs and viewer permissions | Keep their own enablement, source/grant, route and duration checks. Removing old response scenarios does not silently enable a blocked request. |
-| Source priority and missing spectral detail | Source selection remains explicit. A color frequency focus does not block valid brightness while spectral detail warms up. |
+| Setting group                               | Current behavior                                                                                                                                                                                                                 |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Minimum and maximum brightness              | The output range. No separate artistic multiplier reserves brightness. Device-representable limits remain enforced.                                                                                                              |
+| Normal brightness rise and fall             | One audio-sample-clock envelope. Distinct rises accelerate without lifting beyond the measured target; ordinary fluctuations and falls keep their smoothing. Changes apply live, including locked color recipes and saved looks. |
+| Audio reference and auto audio follow       | Fixed calibration with matching app-mixer compensation. Ordinary color/preset edits preserve the latest reference. Only explicit reference edits or calibration change it.                                                       |
+| Output rate                                 | Preview and physical writes are capped at 12 Hz. Held checks cannot consume a physical slot. Experimental adaptive cadence remains separate; its controls are disabled in steady mode.                                           |
+| Color attacks                               | Every qualified rhythmic attack can select the next palette target within the detector/transport bound. Quiet hits receive the same response timing as loud hits. No guessed beats or queued old events.                         |
+| Quiet-hit detection                         | Log-spectral analysis remains independent of brightness and Expressive. The brightness floor dims quiet audio without freezing its measured color changes.                                                                       |
+| Beat color fade                             | Same fade for quiet and loud hits, scaled only by the chosen color pace. Zero selects immediate steps. An interrupted fade starts at the color already reached.                                                                  |
+| Transition vividness                        | Color interpolation only. Disabled where a static color or warm/cool mapping makes it inapplicable.                                                                                                                              |
+| Static, energy, frequency and flow colors   | Static holds a color. Energy follows measured level; frequency follows band balance. Flow advances with actual audio activity instead of a free-running silent-room clock.                                                       |
+| Color pace                                  | Changes color timing only. It cannot alter brightness attack/release or raise the output cap.                                                                                                                                    |
+| Color separation and room position          | Palette offsets and audio-driven color flow. They do not attenuate brightness or add a brand synchronization delay.                                                                                                              |
+| Shared/group/fixture palettes               | Supported independently of color style. Palettes and assignments stay locked during a run; history avoids recent repeats.                                                                                                        |
+| Coordinated or mixed fixture assignments    | Choose color jobs: audio attacks, frequency colors, energy colors or audio flow. All use the shared envelope; the selected profile may deliberately distribute its measured brightness between lead and ambient lights.          |
+| Random numerical variation                  | Only color fade and transition vividness. Pulse, brightness-envelope, calibration and transport parameters cannot be randomized. Inapplicable ranges are skipped.                                                                |
+| Color-led audio and Smart random            | Use the same brightness baseline. Smart random varies compatible color choices without restoring an older response model.                                                                                                        |
+| Palette choices                             | Change colors independently of brightness smoothing, audio mapping, calibration and limits.                                                                                                                                      |
+| Saved looks and older imports               | Converted through Core's native response policy before rendering. Old storage IDs remain readable but cannot re-enable pulses.                                                                                                   |
+| Opening/ending animations                   | Explicit lifecycle transitions, off in the baseline. Background dim/steady/off jobs and exact restoration retain their separate rules.                                                                                           |
+| Auto-Rave, songs and viewer permissions     | Keep their own enablement, source/grant, route and duration checks. Removing old response scenarios does not silently enable a blocked request.                                                                                  |
+| Source priority and missing spectral detail | Source selection remains explicit. A color frequency focus does not block valid brightness while spectral detail warms up.                                                                                                       |
 
 ## Effect profiles and the creator
 
@@ -72,18 +76,18 @@ fixture emphasis after the measured envelope; it cannot invent an impact or exce
 the configured range. Companions remain responsive at an ambient share instead of
 receiving artificial brightness pulses. Scene jobs bypass profile choreography.
 
-| Profile | Distinct behavior | Best with |
-| --- | --- | --- |
+| Profile         | Distinct behavior                                         | Best with |
+| --------------- | --------------------------------------------------------- | --------- |
 | Color-led audio | Accepted room-wide brightness and alternating beat colors | 1+ lights |
-| Counterpoint | Opposing palette positions with shared dynamics | 2+ |
-| Beat relay | The lead advances around the room on measured hits | 2+ |
-| Ricochet | The lead bounces from one room end to the other | 3+ |
-| Call & response | Two room halves exchange lead and ambient roles | 2+ |
-| Bass & detail | Alternating bass and treble energy emphasis | 2+ |
-| Spectrum room | Three frequency ranges across the room | 3+ |
-| Mirror dialogue | Symmetric pairs exchange focus outside-in | 3+ |
-| Rising tide | Measured intensity progressively fills fixture positions | 2+ |
-| Phrase weave | Interleaved teams alternate lead with offset colors | 2+ |
+| Counterpoint    | Opposing palette positions with shared dynamics           | 2+        |
+| Beat relay      | The lead advances around the room on measured hits        | 2+        |
+| Ricochet        | The lead bounces from one room end to the other           | 3+        |
+| Call & response | Two room halves exchange lead and ambient roles           | 2+        |
+| Bass & detail   | Alternating bass and treble energy emphasis               | 2+        |
+| Spectrum room   | Three frequency ranges across the room                    | 3+        |
+| Mirror dialogue | Symmetric pairs exchange focus outside-in                 | 3+        |
+| Rising tide     | Measured intensity progressively fills fixture positions  | 2+        |
+| Phrase weave    | Interleaved teams alternate lead with offset colors       | 2+        |
 
 Each has a matching palette. Custom palettes are retained separately, and fresh
 random palettes override matching colors without changing the selected profile.
