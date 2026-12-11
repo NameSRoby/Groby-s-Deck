@@ -110,11 +110,15 @@ for (const channel of ["ravelink-feature-ui-v1", "groby-feature-ui-v1"]) {
             monitorConfig = { ...payload };
             return status();
           },
-          "twitch.host.v1/begin": () => {
+          "twitch.host.v1/begin": async () => {
+            if (channel === "ravelink-feature-ui-v1")
+              await new Promise((resolve) => setTimeout(resolve, 2750));
             pending = true;
             return status();
           },
-          "twitch.host.v1/poll": () => {
+          "twitch.host.v1/poll": async () => {
+            if (channel === "ravelink-feature-ui-v1")
+              await new Promise((resolve) => setTimeout(resolve, 6250));
             pending = false;
             connected = true;
             return status();

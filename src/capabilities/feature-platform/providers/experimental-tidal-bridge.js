@@ -8,6 +8,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const { confidence, derivativeAllowed, normalizePolicy } = require("./youtube-catalog-provider");
 const { readJsonFileWithMetadata, writeJsonFile } = require("../../../shared/fs/json-file-store");
+const { HANDOFF_LIMIT, reserveHandoff } = require("./tidal-handoff-journal");
 
 const fail = (error) => ({ ok: false, error });
 function trackId(value) {
@@ -68,7 +69,7 @@ module.exports = function createExperimentalTidalBridge(options) {
   const stored = readJsonFileWithMetadata(journalPath, { entries: [] }).value;
   if (fs.existsSync(journalPath) && readJsonFileWithMetadata(journalPath, null).value === null)
     throw new Error("tidal_journal_invalid");
-  if (!Array.isArray(stored?.entries) || stored.entries.length > 250)
+  if (!Array.isArray(stored?.entries) || stored.entries.length > HANDOFF_LIMIT)
     throw new Error("tidal_journal_invalid");
   if (
     stored.entries.some(
@@ -100,16 +101,21 @@ module.exports = function createExperimentalTidalBridge(options) {
     isStopped: () => stopped,
   });
   let nativeQueue = null;
-  const persist = () =>
+  const persist = (entries = receipts) =>
     writeJsonFile(journalPath, {
       schemaVersion: 1,
-      entries: [...receipts.values()],
+      entries: [...entries.values()],
     });
   const recoverDurations = require("./tidal-duration-recovery")({
     entries: receipts,
     resolve: (id) => request("resolve", id),
     persist,
     isActive: () => !stopped,
+  });
+  const resolveMetadata = require("./tidal-track-metadata")({
+    now,
+    commandTimeoutMs: options.timeoutMs || 8000,
+    request: (id, timeoutMs) => request("resolve", id, { timeoutMs }),
   });
   if (receipts.size) persist();
   fs.mkdirSync(options.runtimeDir, { recursive: true });
@@ -125,11 +131,9 @@ module.exports = function createExperimentalTidalBridge(options) {
     const active = [...receipts.values()].filter((row) =>
       ["appended", "playing", "unknown", "pending"].includes(row.phase),
     );
-    const visible = [
-      ...new Map(
-        [...active, ...[...receipts.values()].slice(-10)].map((row) => [row.entryId, row]),
-      ).values(),
-    ].slice(-25);
+    const recent = [...receipts.values()].slice(-10);
+    const native = active.filter((row) => row.phase === "playing" || row.phase === "appended");
+    const visible = [...new Set([...native, ...active, ...recent])].slice(0, 25);
     const owner = [...receipts.values()].find((row) => row.uid === nativeQueue?.currentUid);
     return {
       ok: true,
@@ -164,7 +168,7 @@ module.exports = function createExperimentalTidalBridge(options) {
       reviewCount: [...receipts.values()].filter((row) => row.phase === "unknown").length,
       review: [...receipts.values()]
         .filter((row) => row.phase === "unknown")
-        .slice(-10)
+        .slice(0, 10)
         .map((row) => ({ ...row })),
       handoffs: visible.map((row) => ({ ...row })),
       queueOrder: (nativeQueue?.uids || [])
@@ -177,7 +181,17 @@ module.exports = function createExperimentalTidalBridge(options) {
     const supplied = Buffer.from(String(input || ""));
     return supplied.length === token.length && crypto.timingSafeEqual(supplied, Buffer.from(token));
   }
-  function request(kind, id, entryId = "", candidate = null, automatic = false, requester = {}) {
+  function request(
+    kind,
+    id,
+    {
+      entryId = "",
+      candidate,
+      automatic = false,
+      requester = {},
+      timeoutMs = options.timeoutMs || 8000,
+    } = {},
+  ) {
     if (!status().connected || !ready) return Promise.resolve(fail("tidal_companion_unavailable"));
     if (kind === "append" && !queueReady)
       return Promise.resolve(fail("tidal_initialized_queue_required"));
@@ -201,8 +215,6 @@ module.exports = function createExperimentalTidalBridge(options) {
             : fail("tidal_handoff_needs_review"),
         );
       if (status().capacity.available < 1) return Promise.resolve(fail("tidal_native_queue_full"));
-      if (!previous && receipts.size >= 250)
-        return Promise.resolve(fail("tidal_handoff_history_full"));
       const owner = /^req_[a-f0-9]{64}$/.test(requester.requesterKey || "")
         ? {
             requesterKey: requester.requesterKey,
@@ -214,7 +226,7 @@ module.exports = function createExperimentalTidalBridge(options) {
               : "viewer",
           }
         : {};
-      receipts.set(entryId, {
+      const reservation = {
         entryId,
         trackId: id,
         phase: "pending",
@@ -223,22 +235,20 @@ module.exports = function createExperimentalTidalBridge(options) {
         artists: candidate.artists,
         durationMs: candidate.durationMs,
         ...owner,
-      });
-      persist();
+      };
+      const error = reserveHandoff(receipts, reservation, nativeQueue, persist);
+      if (error) return Promise.resolve(fail(error));
     }
     const commandId = crypto.randomUUID();
     return new Promise((resolve) => {
-      const timer = setTimeout(
-        () => finish(commandId, fail("tidal_companion_timeout")),
-        options.timeoutMs || 8000,
-      );
+      const timer = setTimeout(() => finish(commandId, fail("tidal_companion_timeout")), timeoutMs);
       timer.unref?.();
       commands.set(commandId, {
         id: commandId,
         kind,
         trackId: id,
         entryId,
-        expiresAt: now() + (options.timeoutMs || 8000),
+        expiresAt: now() + timeoutMs,
         delivered: false,
         resolve,
         timer,
@@ -251,6 +261,7 @@ module.exports = function createExperimentalTidalBridge(options) {
     if (!command) return fail("tidal_command_stale");
     if (command.kind === "append") {
       const row = receipts.get(command.entryId);
+      if (!command.delivered) result.writeAttempted = false;
       row.phase =
         result.ok === true && result.appended === true
           ? "appended"
@@ -300,11 +311,9 @@ module.exports = function createExperimentalTidalBridge(options) {
     if (companion && companion !== input.companionId) {
       if (now() - seenAt < 10000) return fail("tidal_companion_owned");
       for (const command of [...commands.values()])
-        finish(command.id, {
-          ...fail("tidal_companion_reconnected"),
-          ...(!command.delivered ? { writeAttempted: false } : {}),
-        });
+        finish(command.id, fail("tidal_companion_reconnected"));
     }
+    const wasAvailable = queueReady && now() - seenAt < 10000;
     companion = input.companionId;
     seenAt = now();
     ready = input.ready === true;
@@ -359,7 +368,7 @@ module.exports = function createExperimentalTidalBridge(options) {
         }
       }
     }
-    if (changed && ready && queueReady) {
+    if (validReport && queueReady && (changed || !wasAvailable)) {
       try {
         options.onQueueChanged?.();
       } catch {}
@@ -419,7 +428,7 @@ module.exports = function createExperimentalTidalBridge(options) {
       result = { ok: true, percent: command.percent };
     } else if (input.ok === true && command.kind === "resolve") {
       const candidate = candidateFrom(input.candidate, command.trackId);
-      if (!candidate) return fail("tidal_metadata_invalid");
+      if (!candidate) return finish(input.id, fail("tidal_metadata_invalid"));
       result = { ok: true, candidate };
     } else if (input.ok === true && command.kind === "append") {
       if (input.appended !== true || !/^[A-Za-z0-9_-]{1,160}$/.test(input.uid || ""))
@@ -437,14 +446,14 @@ module.exports = function createExperimentalTidalBridge(options) {
     }
     return finish(input.id, result);
   }
-  async function resolveQuery(input) {
+  async function resolveQuery(input, { deadlineAt = now() + 19000, signal } = {}) {
     const query = String(input?.query || "")
       .normalize("NFKC")
       .trim()
       .replace(/^!(?:sr|songrequest)\s+/i, "")
       .replace(/\s+/g, " ");
     const id = trackId(query);
-    if (id) return request("resolve", id);
+    if (id) return resolveMetadata(id, deadlineAt, signal);
     if (
       query.length < 2 ||
       query.length > 300 ||
@@ -501,7 +510,11 @@ module.exports = function createExperimentalTidalBridge(options) {
             maxDurationMs: policy.maxDurationMs,
           },
         };
-      const resolved = await request("resolve", ranked[0].candidate.providerItemId);
+      const resolved = await resolveMetadata(
+        ranked[0].candidate.providerItemId,
+        deadlineAt,
+        signal,
+      );
       if (!resolved.ok) return resolved;
       if (resolved.candidate.durationMs > policy.maxDurationMs)
         return {
@@ -575,7 +588,12 @@ module.exports = function createExperimentalTidalBridge(options) {
       const id = trackId(input?.trackId),
         candidate = candidateFrom(input?.candidate, id);
       return id && candidate
-        ? request("append", id, input.entryId, candidate, input.automatic === true, input)
+        ? request("append", id, {
+            entryId: input.entryId,
+            candidate,
+            automatic: input.automatic === true,
+            requester: input,
+          })
         : Promise.resolve(fail("tidal_track_invalid"));
     },
     observe(input = {}) {

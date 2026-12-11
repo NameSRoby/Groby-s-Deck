@@ -135,32 +135,34 @@ module.exports = function createFeaturePackageManager(options = {}) {
     });
   }
 
-  async function listAvailable(selection = {}) {
+  async function listAvailable(selection = {}, verifiedVersions) {
     const { packages, warnings } = await availablePackages(selection);
     const features = [];
     for (const { verified } of packages.values()) {
       if (selection.featureIds && !selection.featureIds.includes(verified.manifest.id)) continue;
       const target = path.join(installedRoot, verified.manifest.id);
       const installed = await pathExists(target);
-      const current = installed
-        ? await verifyFeaturePackageDirectory(target, {
-            limits: options.packageLimits,
-          })
-        : null;
+      const verifiedVersion = installed && verifiedVersions?.get(verified.manifest.id);
+      const current =
+        installed && !verifiedVersion
+          ? await verifyFeaturePackageDirectory(target, {
+              limits: options.packageLimits,
+            })
+          : null;
+      const installedVersion =
+        verifiedVersion ||
+        (current?.ok && current.manifest.id === verified.manifest.id
+          ? current.manifest.version
+          : "");
       features.push({
         id: verified.manifest.id,
         name: verified.manifest.name,
         version: verified.manifest.version,
         description: verified.manifest.description,
         installed,
-        installedVersion:
-          current?.ok && current.manifest.id === verified.manifest.id
-            ? current.manifest.version
-            : "",
+        installedVersion,
         updateAvailable: Boolean(
-          current?.ok &&
-          current.manifest.id === verified.manifest.id &&
-          compareVersions(verified.manifest.version, current.manifest.version) > 0,
+          installedVersion && compareVersions(verified.manifest.version, installedVersion) > 0,
         ),
         rollbackAvailable: await pathExists(path.join(rollbackRoot, verified.manifest.id)),
         permissions: { ...verified.manifest.permissions },

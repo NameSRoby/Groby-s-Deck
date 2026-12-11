@@ -2,23 +2,24 @@
 /* global config, selectedPreviewPiece, selectedShapeId, canvasGesture, canvasGuides, canvasSnap, OverlayDesignerEditing, enableCanvas, canvasTarget, updatePieceInspector, bounded, resizeCanvasTarget, renderPreview, sync, focusCanvasTarget, $ */
 /* exported startCanvasGesture, selectedPreviewPiece, selectedShapeId, canvasGesture */
 function startCanvasGesture(event, firstMove = null) {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || gradientPick) return;
   const segmentLabel = event.target.closest("[data-select-segment]");
   if (segmentLabel) {
     event.preventDefault();
     return;
   }
   const handle = event.target.closest("[data-corner]"),
+    chainMove = event.target.closest("[data-move-chain]"),
     b = event.target.closest("[data-block-id]"),
-    s = event.target.closest("[data-segment-id]");
-  if (!handle) {
-    selectedPreviewPiece = event.altKey ? "" : b?.dataset.blockId || "";
-    selectedShapeId = s?.dataset.segmentId || "";
-  }
-  if (!handle && !s) return;
-  // A click still opens typography controls without converting a flow preset.
-  // Only an actual drag commits its measured geometry to the canvas model.
-  if (config.layoutMode !== "canvas" && b && !event.altKey) {
+    s = event.target.closest("[data-segment-id],[data-layer-owner]");
+  if (!handle && !chainMove && (event.shiftKey || event.ctrlKey || event.metaKey || !s)) return;
+  if ((handle || chainMove) && chainGeometry())
+    return startDesignerChainGesture(event, handle?.dataset.corner, firstMove);
+  const id = b?.dataset.blockId || s?.dataset.segmentId;
+  if (firstMove && !event.altKey && designerSelectedIds().includes(id) && chainGeometry())
+    return startDesignerChainGesture(event, undefined, firstMove);
+  // A click opens the inspector. An actual drag starts a single undoable edit.
+  if (!handle && !firstMove) {
     const clear = () => {
       window.removeEventListener("pointermove", beginDrag);
       window.removeEventListener("pointerup", clear);
@@ -28,7 +29,6 @@ function startCanvasGesture(event, firstMove = null) {
       if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) < 3) return;
       clear();
       OverlayDesignerEditing.begin();
-      enableCanvas();
       startCanvasGesture(event, move);
     };
     window.addEventListener("pointermove", beginDrag);
@@ -36,6 +36,7 @@ function startCanvasGesture(event, firstMove = null) {
     window.addEventListener("pointercancel", clear);
     return;
   }
+  if (!handle) selectDesignerLayer(id);
   OverlayDesignerEditing.begin();
   enableCanvas();
   const target = canvasTarget();
@@ -46,6 +47,7 @@ function startCanvasGesture(event, firstMove = null) {
   event.preventDefault();
   updatePieceInspector();
   const baseline = structuredClone(target),
+    hierarchy = config.hierarchy ? hierarchyBaseline(target) : null,
     start = { ...target.frame },
     stage = $("preview"),
     ratio = stage.getBoundingClientRect().width / stage.offsetWidth,
@@ -94,14 +96,15 @@ function startCanvasGesture(event, firstMove = null) {
         f.width = bounded(start.width * factor, 1, 960);
         f.height = bounded(start.height * factor, 1, 600);
       }
-      resizeCanvasTarget(target, { ...f }, baseline);
+      if (!hierarchy) resizeCanvasTarget(target, { ...f }, baseline);
       if (west) f.x = bounded(start.x + start.width - f.width, 0, 960);
       if (north) f.y = bounded(start.y + start.height - f.height, 0, 600);
     }
     canvasGuides = [];
     if (canvasSnap && !e.altKey && !(corner && (target.lockRatio || e.shiftKey)))
       snapCanvasFrame(target, corner, 6 / ratio);
-    if (corner && !target.lockSize && !target.lockRatio && !e.shiftKey)
+    if (hierarchy) changeHierarchyFrame(target, { ...f }, hierarchy, Boolean(corner));
+    else if (corner && !target.lockSize && !target.lockRatio && !e.shiftKey)
       resizeCanvasTarget(target, { ...f }, baseline);
     config.preset = "custom";
     renderPreview();
@@ -131,12 +134,22 @@ function startCanvasGesture(event, firstMove = null) {
 }
 function snapCanvasFrame(target, corner, tolerance) {
   const row = config.segments.find((s) => s.blocks.includes(target)),
-    parent = row?.frame || config;
-  const ox = row?.frame?.x || 0,
-    oy = row?.frame?.y || 0;
-  const siblings = (row ? row.blocks : config.segments).filter(
-    (s) => s !== target && s.enabled !== false && s.frame,
-  );
+    relative = row && !target.absolute,
+    parent = relative ? row.frame : config;
+  const ox = relative ? row.frame.x : 0,
+    oy = relative ? row.frame.y : 0;
+  const siblings = relative
+    ? row.blocks
+        .filter((layer) => !layer.absolute && layer !== target && layer.frame)
+        .map((layer) => layer.frame)
+    : designerLayers().flatMap(({ layer, row: owner }) => {
+        if (layer === target || !layer.frame || (!owner.enabled && !layer.absolute)) return [];
+        if (layer === owner || layer.absolute) return [layer.frame];
+        if (owner === target || !owner.frame) return [];
+        return [
+          { ...layer.frame, x: layer.frame.x + owner.frame.x, y: layer.frame.y + owner.frame.y },
+        ];
+      });
   const f = target.frame;
   for (const axis of ["x", "y"]) {
     if (corner && !(axis === "x" ? /[we]/ : /[ns]/).test(corner)) continue;
@@ -147,11 +160,7 @@ function snapCanvasFrame(target, corner, tolerance) {
       0,
       limit / 2,
       limit,
-      ...siblings.flatMap((s) => [
-        s.frame[axis],
-        s.frame[axis] + s.frame[size] / 2,
-        s.frame[axis] + s.frame[size],
-      ]),
+      ...siblings.flatMap((s) => [s[axis], s[axis] + s[size] / 2, s[axis] + s[size]]),
     ];
     const offsets = corner
       ? [corner.includes(axis === "x" ? "w" : "n") ? 0 : f[size]]

@@ -105,6 +105,7 @@ test("Hue pairing retries retain selection and successful credentials after inve
 test("Hue HTTP onboarding discovers, pairs, inventories, and atomically installs selected lights", async (t) => {
   const runtimeDir = tempDir("ravelink-hue-onboarding-");
   const calls = [];
+  let deskReachable = true;
   const axios = {
     async get(url) {
       calls.push(["GET", url]);
@@ -135,6 +136,7 @@ test("Hue HTTP onboarding discovers, pairs, inventories, and atomically installs
               modelid: "LCT015",
               productname: "Hue color lamp",
               uniqueid: "00:11:22:33-02",
+              state: { reachable: deskReachable },
             },
           },
         };
@@ -216,16 +218,24 @@ test("Hue HTTP onboarding discovers, pairs, inventories, and atomically installs
   assert.equal(fixtures.fixtures[0].name, "Desk right");
   assert.equal(fixtures.fixtures[0].credentialsConfigured, true);
   assert.equal(JSON.stringify(fixtures).includes("private-hue-user"), false);
-  const tested = await fetch(
-    `${base}/fixtures/${encodeURIComponent(committed.installed[0].id)}/test`,
-    {
+  const testLight = () =>
+    fetch(`${base}/fixtures/${committed.installed[0].id}/test`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: "{}",
-    },
-  ).then((response) => response.json());
+    }).then((response) => response.json());
+  const connectivity = () =>
+    fetch(`${base}/fixtures`)
+      .then((response) => response.json())
+      .then((value) => value.connectivity.rows[0]);
+  assert.equal((await connectivity()).reachable, null);
+  const tested = await testLight();
   assert.equal(tested.reachable, true);
   assert.equal(tested.hardware.name, "Desk right");
+  assert.equal((await connectivity()).reachable, true);
+  deskReachable = false;
+  assert.equal((await testLight()).error, "hue_light_unreachable");
+  assert.equal((await connectivity()).reachable, false);
   assert.equal(
     calls.some(([method, url]) => method === "GET" && url.endsWith("/lights")),
     true,

@@ -21,7 +21,7 @@ const OPTIONAL = Object.freeze({
 let context;
 let queue;
 let experimentalTidal, spotify, playerRouting, community, desktopChat, rewardOutcomes;
-let youtubeBrowser, nowPlayingChat;
+let nowPlayingChat;
 let playlists, profileStorage, flushing, playerPreferences, soundcloud;
 let persistTimer;
 let dirty = false;
@@ -137,16 +137,17 @@ async function flushSnapshot() {
     persistenceBackoffMs = 1000;
   } catch {
     dirty = true;
-    if (!shuttingDown) schedulePersistence(Math.min(30000, (persistenceBackoffMs *= 2)));
+    if (shuttingDown) throw new Error("song_settings_flush_failed");
+    schedulePersistence(Math.min(30000, (persistenceBackoffMs *= 2)));
   }
 }
 
 function schedulePersistence(delayMs = 1000) {
   dirty = true;
-  if (persistTimer) return;
+  if (persistTimer || shuttingDown) return;
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    void flush();
+    void flush().catch(() => {});
   }, delayMs);
   persistTimer.unref?.();
 }
@@ -180,10 +181,11 @@ function publishPlayback(result) {
   optionalCall("widget", { type: "song-playback", state });
 }
 
-function publishOverlay(result) {
+function publishOverlay(result, payload) {
   try {
     context.publishEvent("song.overlay.events.v1", "changed", {
       revision: result.revision,
+      ...(payload?.publishOnly ? { overlayId: result.profile?.id || payload.id } : {}),
     });
   } catch {}
 }
@@ -243,22 +245,6 @@ async function activate(nextContext) {
     schedulePersistence,
     publishChange,
   });
-  youtubeBrowser = require("./spotify-player")({
-    queue,
-    context,
-    providerName: "youtube",
-    hostCapability: "youtube.browser.host.v1",
-    featureCapability: "song.youtube.browser.v1",
-    isSelected: async () => {
-      const p = await playerPreferences("status", null);
-      return p.player === "youtube" && p.youtubePlayback === "browser";
-    },
-    changed: (result) => {
-      schedulePersistence();
-      publishChange(result, { method: "youtube-browser" });
-      publishPlayback(result);
-    },
-  });
   try {
     const stored = await context.callCapability(
       "ravelink.storage.v1",
@@ -304,10 +290,11 @@ async function activate(nextContext) {
   await rewardOutcomes.load();
   desktopChat = require("./desktop-chat-responses")({
     context,
+    historyEnabled: playlists.historyEnabled,
+    captureCompleted: playlists.captureCompleted,
     send: sendResponse,
     started: (entry) => rewardOutcomes.decide(entry, "FULFILLED"),
-    youtubeBrowserSelected: async () =>
-      (await playerPreferences("status", null)).youtubePlayback === "browser",
+    awaitingPlayback: rewardOutcomes.awaitingPlayback,
   });
   await desktopChat.load();
   nowPlayingChat = require("./now-playing-chat")({
@@ -396,7 +383,6 @@ async function handleOperation(request) {
               preferences: playerPreferences,
               tidal: experimentalTidal,
               spotify,
-              youtubeBrowser,
             },
             request.payload,
           )
@@ -415,7 +401,6 @@ async function handleOperation(request) {
     preferences: playerPreferences,
     tidal: experimentalTidal,
     spotify,
-    youtubeBrowser,
     context,
     changed: (result) => {
       schedulePersistence();
@@ -432,8 +417,6 @@ async function handleOperation(request) {
       : null;
   const spotifyRequest = await spotify.route(request, playerPreferences);
   if (spotifyRequest) return spotifyRequest.value;
-  const youtubeRequest = await youtubeBrowser.route(request, playerPreferences);
-  if (youtubeRequest) return youtubeRequest.value;
   if (request.capability === "song.soundcloud.player.v1")
     return soundcloud(request.method, request.payload || {});
   if (request.capability === "song.player.preferences.v1")
@@ -550,7 +533,7 @@ async function handleOperation(request) {
       const config = require("./overlay-presets").get(request.payload?.id);
       return config ? { ok: true, config } : { ok: false, code: "overlay_preset_not_found" };
     }
-    return queue.overlayStatus();
+    return queue.overlayStatus(request.payload?.overlayId);
   }
   if (request.capability === "song.observer.admin.v1") {
     const action = request.method === "status" ? "status" : String(request.payload?.action || "");
@@ -755,7 +738,7 @@ async function handleOperation(request) {
   if (request.capability.startsWith("song.overlay.")) {
     if (result.ok && request.payload?.action !== "load") {
       schedulePersistence();
-      publishOverlay(result);
+      publishOverlay(result, request.payload);
     }
     return result;
   }
@@ -782,16 +765,22 @@ async function deactivate() {
   await rewardOutcomes?.stop();
   await community?.stop();
   spotify?.stop();
-  youtubeBrowser?.stop();
   experimentalTidal?.stop();
   playlists?.stop();
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = null;
-  await flush();
-  await Promise.allSettled([...pending]);
-  context = null;
-  queue = null;
-  playlists = null;
+  try {
+    try {
+      await flush();
+    } finally {
+      await Promise.allSettled([...pending]);
+    }
+    await flush();
+  } finally {
+    context = null;
+    queue = null;
+    playlists = null;
+  }
 }
 
 module.exports = { activate, deactivate, handleRequest };

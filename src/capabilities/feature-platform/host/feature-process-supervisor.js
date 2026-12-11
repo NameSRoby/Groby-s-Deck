@@ -31,3 +31,10 @@ module.exports = function createFeatureProcessSupervisor(options = {}) {
       path.join(__dirname, "..", "..", "supervised-runtime", "runtime", "worker-bootstrap.js"),
   });
 };
+
+module.exports.assertCleanShutdown = (outcomes) => {
+  const failed = outcomes.some(
+    (outcome) => outcome.status === "rejected" || Boolean(outcome.value?.lastError),
+  );
+  if (failed) throw new Error("feature_shutdown_failed");
+};

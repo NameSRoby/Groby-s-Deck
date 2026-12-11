@@ -1,7 +1,7 @@
 const renderStrip = require("./twitch-strip-effect");
-const { stripFrame } = require("../fixtures/room-animation-output");
+const { stripFrame, makeTarget } = require("../fixtures/room-animation-output");
 const model = require("../../../public/core/room-animation-model");
-const { perceptual } = require("../../../integrations/music-to-light/palette-math.cjs");
+const { mixColor } = require("../../../public/core/light-effect-patterns");
 
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, Number(value)));
@@ -16,7 +16,7 @@ function palette(colors, position, amount = wrap(position)) {
   const a = colors[index];
   if (colors.length === 1 || amount <= 0) return a;
   const b = colors[(index + 1) % colors.length];
-  const [r, g, blue] = perceptual([a.r, a.g, a.b], [b.r, b.g, b.b], amount);
+  const [r, g, blue] = mixColor([a.r, a.g, a.b], [b.r, b.g, b.b], amount).map(Math.round);
   return { r, g, b: blue };
 }
 
@@ -101,19 +101,20 @@ function renderRoom(entry, at, lightingLayout) {
 
 module.exports = function renderEffectFrame(entry, at, lightingLayout) {
   const { command, settings, fixture } = entry;
-  if (command.strip) {
-    const fallback = (entry.fixtureIndex + 0.5) / Math.max(1, entry.fixtureCount);
-    const position =
-      entry.fixtureCount > 1 ? (lightingLayout?.placement?.(fixture.id)?.x ?? fallback) : fallback;
-    const state = renderStrip(entry, at, position);
-    return {
-      ...(state.__wizSegments && { state }),
-      rgb: { r: state.r, g: state.g, b: state.b },
-      brightness: state.dimming,
-      phase: Math.floor((at - entry.startedAt) / 100),
-    };
-  }
+  if (command.strip) return renderStrip(entry, at, lightingLayout?.placement?.(fixture.id));
   const frame = renderRoom(entry, at, lightingLayout);
+  if (entry.stripCapabilities?.units > 0) {
+    const target = makeTarget(
+      fixture,
+      lightingLayout?.placement?.(fixture.id),
+      entry.fixtureIndex,
+      entry.fixtureCount,
+      entry.stripCapabilities,
+      null,
+      {},
+    );
+    return { ...frame, state: stripFrame(target, settings.brightnessLimit, () => frame) };
+  }
   const sceneId = entry.stripGeometry?.sceneId ?? 258;
   const transportSegments = entry.stripGeometry?.segments ?? entry.stripCapabilities?.segments ?? 1;
   if (!(entry.stripCapabilities?.segments > 1) || entry.previousState?.value.sceneId === sceneId)

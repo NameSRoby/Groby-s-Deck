@@ -32,10 +32,12 @@ function showStudio(name) {
   if (name === "animations") void openAnimations();
   else animations?.hide();
 }
-async function openAnimation(id, fixtureId) {
+async function openAnimation(id, fixtureId, { effectOptions, playback } = {}) {
+  const targets = effectOptions && lights.effectTarget();
   studio.click();
   showStudio("animations");
-  if (id) await animations.selectAnimation(id);
+  if (effectOptions) await animations.selectEffect(id, effectOptions, targets);
+  else if (id) await animations.selectAnimation(id, playback);
   else await openAnimations();
   if (fixtureId) animations.selectFixture(fixtureId);
 }
@@ -47,6 +49,20 @@ function showLighting(name) {
 }
 for (const tab of tabs) tab.onclick = () => showLighting(tab.dataset.ledView);
 for (const button of studioTabs) button.onclick = () => showStudio(button.dataset.studioTab);
+$("roomGuideBack").onclick = () => {
+  showStudio("animations");
+  studioTabs.find((button) => button.dataset.studioTab === "animations")?.focus();
+};
+for (const button of document.querySelectorAll(".roomGuidePicture")) {
+  button.onclick = () => {
+    const source = button.querySelector("img");
+    const image = $("roomGuideImage");
+    image.src = source.currentSrc || source.src;
+    image.alt = source.alt;
+    $("roomGuideImageTitle").textContent = button.closest("li").querySelector("h5").textContent;
+    $("roomGuideImageDialog").showModal();
+  };
+}
 $("ledEditProfiles").onclick = () => {
   studio.click();
   showStudio("profiles");
@@ -73,7 +89,8 @@ for (const tab of document.querySelectorAll("[data-light-tab]"))
     else animations?.hide();
     if (tab === control) refreshControl();
   });
-document.querySelector('[data-tab="lights"]').addEventListener("click", () => {
+window.addEventListener("ravelink:main-tab", ({ detail }) => {
+  if (detail !== "lights") return;
   if (isOpen(studio)) showStudio(workspace);
   if (isOpen(control)) refreshControl();
 });

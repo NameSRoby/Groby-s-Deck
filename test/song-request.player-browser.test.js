@@ -425,6 +425,18 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
     .getByRole("button", { name: "RETRY IN TIDAL", exact: true })
     .waitFor();
   assert.equal((await poll()).command, null);
+  const featureCallUrl = base + "/api/features/song-request/call";
+  const rejectHandoff = (route) =>
+    route.request().postDataJSON().method === "handoff"
+      ? route.fulfill({ json: { ok: false, error: "tidal_journal_write_failed" } })
+      : route.continue();
+  await context.route(featureCallUrl, rejectHandoff);
+  await surface.getByRole("button", { name: "RETRY IN TIDAL", exact: true }).click();
+  await surface
+    .locator("#notice")
+    .filter({ hasText: "could not save the delivery record" })
+    .waitFor();
+  await context.unroute(featureCallUrl, rejectHandoff);
   await surface
     .locator("#queue")
     .getByRole("button", { name: "RETRY IN TIDAL", exact: true })

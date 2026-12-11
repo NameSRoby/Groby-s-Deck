@@ -1,10 +1,9 @@
 const model = require("../../../public/core/room-animation-model");
 const { isStrip } = require("../../../integrations/music-to-light/wiz-strip.cjs");
 const { readJsonFileWithMetadata, writeJsonFile } = require("../../shared/fs/json-file-store");
-const renderEffect = require("../twitch/effect-frame");
-const { solidState } = require("./room-animation-output");
-const { catalog, speeds, animations } = require("./led-effect-catalog");
-const { speed: stripSpeeds } = require("../twitch/twitch-strip-effect");
+const { frameState } = require("./room-animation-output");
+const { catalog, animations } = require("./led-effect-catalog");
+const patterns = require("../../../public/core/light-effect-patterns");
 
 const fault = (code) => Object.assign(Error(code), { code });
 function selection(input) {
@@ -20,14 +19,10 @@ function selection(input) {
   return new Set(fixtureIds);
 }
 const getEffect = (id) => catalog.find((effect) => effect.id === id);
-const toRgb = (hex) => ({
-  r: parseInt(hex.slice(1, 3), 16),
-  g: parseInt(hex.slice(3, 5), 16),
-  b: parseInt(hex.slice(5, 7), 16),
-});
 
 function options(effect, values) {
   const { speed, brightness, seconds, direction, fixtureId } = values;
+  const percent = patterns.speedPercent(speed, effect.strip);
   const palette =
     typeof values.palette === "string"
       ? values.palette.split(/[\s,]+/).filter(Boolean)
@@ -36,7 +31,9 @@ function options(effect, values) {
     !Array.isArray(palette) ||
     (effect.singleColor ? palette.length !== 1 : palette.length < 1 || palette.length > 8) ||
     !palette.every((color) => typeof color === "string" && /^#[a-f\d]{6}$/i.test(color)) ||
-    !Object.hasOwn(speeds, speed) ||
+    !Number.isInteger(percent) ||
+    percent < 10 ||
+    percent > 300 ||
     !Number.isInteger(brightness) ||
     brightness < 10 ||
     brightness > 100 ||
@@ -50,7 +47,7 @@ function options(effect, values) {
     throw fault("invalid_led_effect_options");
   return {
     palette: palette.map((color) => color.toLowerCase()),
-    speed,
+    speed: percent,
     brightness,
     seconds,
     direction,
@@ -62,19 +59,9 @@ function effectProgram(effect, initial) {
   let config = initial;
   let anchor = 0;
   let offset = 0;
-  const rateFor = (speed) =>
-    effect.strip ? stripSpeeds[speed] / stripSpeeds.normal : speeds.normal / speeds[speed];
-  let rate = rateFor(config.speed);
+  let colors = config.palette.map(patterns.rgb);
+  let rate = config.speed / 100;
   const positionAt = (elapsed) => offset + (elapsed - anchor) * rate;
-  const command = {
-    type: effect.id,
-    strip: effect.strip,
-    colors: config.palette.map(toRgb),
-    speed: "normal",
-    durationMs: speeds.normal,
-    customPalette: true,
-    softEdges: true,
-  };
   return {
     id: effect.id,
     get settings() {
@@ -89,41 +76,33 @@ function effectProgram(effect, initial) {
       const next = options(effect, { ...config, ...patch });
       offset = positionAt(elapsed);
       anchor = elapsed;
-      rate = rateFor(next.speed);
+      rate = next.speed / 100;
       config = next;
-      command.colors = config.palette.map(toRgb);
+      colors = config.palette.map(patterns.rgb);
     },
-    frame(target, elapsed, limit, layout) {
-      const { fixture, localIndex, localCount, segments, sceneId, transportSegments, zones } =
-        target;
-      const frame = renderEffect(
+    frame(target, elapsed, limit) {
+      return frameState(
         {
-          command,
-          fixture,
-          startedAt: 0,
-          fixtureIndex:
-            !effect.strip && config.direction === "right-left" && !layout.placement?.(fixture.id)
-              ? localCount - 1 - localIndex
-              : localIndex,
-          fixtureCount: localCount,
-          settings: {
-            brightnessLimit: Math.min(config.brightness, limit),
-            spatialDirection: config.direction,
-            chaseGapMs: Math.round(command.durationMs / Math.max(2, localCount)),
+          render(time, point) {
+            const sample = patterns.sample(effect, time, point, colors, config.direction);
+            return { rgb: sample.rgb, brightness: sample.level * config.brightness };
           },
-          stripCapabilities: { segments: transportSegments },
-          stripGeometry: { segments: transportSegments, sceneId, visibleSegments: segments },
-          zones,
         },
-        positionAt(elapsed) * 1000,
-        layout,
+        target,
+        positionAt(elapsed),
+        Math.min(limit, config.brightness),
       );
-      return frame.state ?? solidState(fixture, frame.rgb, frame.brightness);
     },
   };
 }
 
-module.exports = function createLedEffects({ storePath, registry, roomAnimations, lab }) {
+module.exports = function createLedEffects({
+  storePath,
+  registry,
+  roomAnimations,
+  lab,
+  adapters = {},
+}) {
   const stored = readJsonFileWithMetadata(storePath, {}).value;
   let saved = {};
   for (const effect of catalog) {
@@ -141,30 +120,22 @@ module.exports = function createLedEffects({ storePath, registry, roomAnimations
     return task;
   }
   const configured = () => registry.listConfigured().filter(({ id }) => !lab.isExcluded(id));
+  const deviceEffects = require("./device-light-effects.service")({
+    listFixtures: configured,
+    adapters,
+    brightnessLimit: () => lab.settings().brightnessLimit,
+  });
   const defaultsFor = (effect) => saved[effect.id] ?? effect.factory;
 
   function animationCatalog() {
     return [
       ...animations,
-      ...roomAnimations.snapshot().animations.map(({ id, animation }) => ({
+      ...roomAnimations.snapshot().animations.map(({ id, animation, viewerName }) => ({
         id,
         name: animation.name,
+        ...(viewerName && { viewerName }),
         playback: model.tuning(animation.playback),
-        fixtureIds:
-          animation.mode === "steps"
-            ? [
-                ...new Set(
-                  animation.steps.flatMap((step) => step.lights.map(({ fixtureId }) => fixtureId)),
-                ),
-              ]
-            : animation.targets.filter((fixtureId) =>
-                animation.layers.some(
-                  (layer) =>
-                    layer.enabled &&
-                    layer.opacity &&
-                    (!layer.targets.length || layer.targets.includes(fixtureId)),
-                ),
-              ),
+        fixtureIds: model.targetPlan(animation).targets,
       })),
     ];
   }
@@ -176,6 +147,7 @@ module.exports = function createLedEffects({ storePath, registry, roomAnimations
         name: fixture.name,
         brand: fixture.brand,
         strip: isStrip(fixture),
+        deviceEffects: Boolean(adapters[fixture.brand]?.listNativeEffects),
       })),
       animations: animationCatalog(),
       playback: roomAnimations.status(),
@@ -192,6 +164,7 @@ module.exports = function createLedEffects({ storePath, registry, roomAnimations
     return { defaults: defaultsFor(effect) };
   }
   function play(input, signal) {
+    const playbackOrder = roomAnimations.beginPlayback?.();
     return serialize(async () => {
       signal?.throwIfAborted();
       const effect = getEffect(input?.id);
@@ -219,6 +192,8 @@ module.exports = function createLedEffects({ storePath, registry, roomAnimations
       return roomAnimations.start(
         { animation, previewSeconds: input.previewSeconds },
         effectProgram(effect, config),
+        undefined,
+        playbackOrder,
       );
     });
   }
@@ -246,12 +221,13 @@ module.exports = function createLedEffects({ storePath, registry, roomAnimations
     };
   }
   function playAnimation(input, signal) {
+    const playbackOrder = roomAnimations.beginPlayback?.();
     return serialize(async () => {
       signal?.throwIfAborted();
       const prepared = prepareAnimation(input);
       await roomAnimations.stop();
       signal?.throwIfAborted();
-      return roomAnimations.start(prepared);
+      return roomAnimations.start(prepared, null, undefined, playbackOrder);
     });
   }
   return {
@@ -261,6 +237,8 @@ module.exports = function createLedEffects({ storePath, registry, roomAnimations
     playAnimation,
     prepareAnimation,
     animationCatalog,
+    listDeviceEffects: deviceEffects.list,
+    playDeviceEffect: (input) => serialize(() => deviceEffects.play(input)),
     adjustAnimation: roomAnimations.adjust,
     adjustEffect: roomAnimations.adjustEffect,
     status: roomAnimations.status,

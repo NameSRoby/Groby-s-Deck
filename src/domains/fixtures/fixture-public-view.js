@@ -20,7 +20,7 @@ function publicFixture(fixture = {}) {
     id: String(fixture.id || ""),
     name: String(fixture.name || fixture.id || ""),
     brand,
-    ...(isStrip(fixture) && { strip: true }),
+    ...((fixture.brand === "wled" || isStrip(fixture)) && { strip: true }),
     zone: String(fixture.zone || ""),
     enabled: fixture.enabled !== false,
     engineEnabled: fixture.engineEnabled === true,

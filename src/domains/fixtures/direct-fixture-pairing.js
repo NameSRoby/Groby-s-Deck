@@ -68,7 +68,6 @@ function plan({ brand, targets, fixtures, replaceFixtureId, zone, twitchEnabled,
     if (match.status === "ambiguous") return { ok: false, error: "fixture_hardware_ambiguous" };
     const previous = replaceFixtureId ? staged.get(replaceFixtureId) : match.fixture;
     if (replaceFixtureId && !previous) return { ok: false, error: "fixture_not_found" };
-    if (previous && previous.brand !== brand) return { ok: false, error: "fixture_brand_mismatch" };
     if (match.fixture && previous?.id !== match.fixture.id)
       return { ok: false, error: "fixture_device_already_assigned" };
     if (match.addressOwner && (!replaceFixtureId || match.addressOwner.id !== previous.id))
@@ -78,11 +77,16 @@ function plan({ brand, targets, fixtures, replaceFixtureId, zone, twitchEnabled,
     const id = previous?.id || allocateId(`${brand}-${name}`, usedIds);
     usedIds.add(id);
     const row = {
-      ...(previous || { name, brand, zone, enabled: true, engineEnabled: true, twitchEnabled }),
+      ...(previous
+        ? replacementFields(previous, brand)
+        : { name, brand, zone, enabled: true, engineEnabled: true, twitchEnabled }),
       id,
       ip: target.ip,
       hardwareId: target.hardwareId || (replaceFixtureId ? "" : previous?.hardwareId || ""),
-      extras: { ...previous?.extras, ...adapters[brand].extras(target) },
+      extras: {
+        ...(previous?.brand === brand ? previous.extras : {}),
+        ...adapters[brand].extras(target),
+      },
     };
     const action = !previous
       ? "added"
@@ -100,4 +104,10 @@ function plan({ brand, targets, fixtures, replaceFixtureId, zone, twitchEnabled,
   return { ok: true, updates: [...updates.values()], installed: [...installed.values()] };
 }
 
-module.exports = { adapters, describe, plan };
+function replacementFields(previous, brand) {
+  if (previous.brand === brand) return previous;
+  const { id, name, zone, enabled, engineEnabled, twitchEnabled, customEnabled } = previous;
+  return { id, name, zone, enabled, engineEnabled, twitchEnabled, customEnabled, brand };
+}
+
+module.exports = { adapters, describe, plan, replacementFields };

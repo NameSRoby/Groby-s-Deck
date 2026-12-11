@@ -47,6 +47,22 @@ const REASONS = Object.freeze({
   tidal_experiment_disabled: "the TIDAL desktop connection is unavailable",
   spotify_companion_unavailable: "the Spotify desktop connection is unavailable",
   tidal_companion_unavailable: "the TIDAL desktop connection is unavailable",
+  tidal_companion_reconnected: "TIDAL desktop reconnected while checking the track",
+  tidal_companion_timeout: "TIDAL desktop took too long to check the track",
+  tidal_bridge_busy: "TIDAL desktop is busy checking other requests",
+  tidal_metadata_timeout: "TIDAL desktop took too long to read the track details",
+  tidal_metadata_failed: "TIDAL desktop could not read the track details",
+  tidal_metadata_invalid: "TIDAL desktop returned incomplete track details",
+  tidal_track_not_playable: "TIDAL desktop could not play that track",
+  tidal_duration_invalid: "TIDAL could not confirm the track length",
+  tidal_hooks_unavailable: "the TIDAL desktop companion is unavailable",
+  tidal_catalog_setup_required: "TIDAL search needs to be connected in Setup",
+  tidal_catalog_access_denied: "TIDAL denied access to search",
+  tidal_catalog_timeout: "TIDAL search timed out",
+  tidal_catalog_unavailable: "TIDAL search is unavailable",
+  tidal_catalog_busy: "TIDAL search is busy",
+  tidal_search_rate_limited: "TIDAL search is temporarily rate limited",
+  tidal_search_metadata_changed: "the TIDAL desktop track did not match the catalog result",
   spotify_device_selection_required: "select an active Spotify device in Setup",
   spotify_local_device_unverified: "the Spotify desktop companion could not verify the device",
   spotify_native_queue_full: "the Spotify player queue is full",
@@ -161,14 +177,15 @@ function contextFrom(request, result, state) {
   const entryId = clean(result?.entryId || result?.entry?.id, 160);
   const entry =
     result?.entry || (entryId ? state?.queue?.find((row) => row.id === entryId) : null) || null;
+  const reasonCode = [result?.reason, result?.error, result?.code]
+    .map((value) => clean(value, 80))
+    .find((value) => Object.hasOwn(REASONS, value));
   return {
     user: clean(payload.requesterName || entry?.requesterLabel, 80),
     target: clean(payload.requesterName, 80).replace(/^@/, ""),
     title: songLabel(entry?.candidate, 260),
     position: Number(result?.position || 0),
-    reason:
-      REASONS[clean(result?.reason || result?.code || result?.error, 80)] ||
-      "the request could not be completed",
+    reason: REASONS[reasonCode] || "the request could not be completed",
     removed: Math.max(0, Number(result?.removed || 0)),
     partialQueueUpdate: Boolean(result?.nativeError),
     action: payload.action,

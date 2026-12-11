@@ -1,8 +1,7 @@
 /** Saved overlay games share one owner across OBS, editors, buttons and chat. */
-const fs = require("node:fs");
 const path = require("node:path");
 const { randomInt } = require("node:crypto");
-const { writeJsonFile } = require("../../shared/fs/json-file-store");
+const { readValidatedJson, writeJsonFile } = require("../../shared/fs/json-file-store");
 const rules = require("../../../public/core/overlay-game-rules");
 const { boardLimit } = require("../../../public/core/overlay-model");
 const { types: TYPES, signature, initial } = rules;
@@ -10,12 +9,8 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
   const file = path.join(runtimeDir, "system", "overlay-games.json");
   let states = {},
     timer,
-    dirty = false,
-    blocked = false;
-  try {
-    const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 32000000) throw Error();
-    const value = JSON.parse(fs.readFileSync(file, "utf8"));
+    dirty = false;
+  function validate(value) {
     if (
       value.version !== 1 ||
       !value.states ||
@@ -53,10 +48,12 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
         typeof s.entrants !== "object"
       )
         throw Error();
-    states = value.states;
-  } catch (error) {
-    if (error.code !== "ENOENT") blocked = true;
+    return value.states;
   }
+  const load = readValidatedJson(file, validate, { maxBytes: 32000000 });
+  let blocked = load.invalid,
+    recovered = load.recovered;
+  states = load.value || states;
   let totalVoters = Object.values(states).reduce((sum, s) => sum + (s.voterCount || 0), 0);
   const key = (doc, w) => doc.id + ":" + w.id;
   function state(doc, w) {
@@ -67,7 +64,7 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
     }
     return states[id];
   }
-  function flush() {
+  function flush(proposed = states) {
     clearTimeout(timer);
     timer = null;
     if (!dirty || blocked) return;
@@ -76,8 +73,11 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
         doc.widgets.filter((w) => TYPES.includes(w.type)).map((w) => key(doc, w)),
       ),
     );
-    states = Object.fromEntries(Object.entries(states).filter(([id]) => keep.has(id)));
-    writeJsonFile(file, { version: 1, states }, { mode: 0o600, backup: false });
+    const retained = Object.fromEntries(Object.entries(proposed).filter(([id]) => keep.has(id)));
+    writeJsonFile(file, { version: 1, states: retained }, { mode: 0o600, backup: !recovered });
+    recovered = false;
+    states = retained;
+    totalVoters = Object.values(states).reduce((sum, entry) => sum + (entry.voterCount || 0), 0);
     dirty = false;
   }
   function changed() {
@@ -106,12 +106,18 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       ["start", "collect"].includes(operation) && s.owner && s.owner !== owner ? initial(w) : s;
     const next = rules.control(before, w, operation, input, now(), random);
     if (next === s) return { ok: true, unchanged: true };
-    states[key(doc, w)] = next;
-    totalVoters += (states[key(doc, w)].voterCount || 0) - (s.voterCount || 0);
-    if (["start", "collect"].includes(operation)) states[key(doc, w)].owner = owner;
-    states[key(doc, w)].version = s.version + 1;
-    changed();
-    flush();
+    if (["start", "collect"].includes(operation)) next.owner = owner;
+    next.version = s.version + 1;
+    const proposed = { ...states, [key(doc, w)]: next };
+    const wasDirty = dirty;
+    dirty = true;
+    try {
+      flush(proposed);
+    } catch (error) {
+      dirty = wasDirty;
+      if (dirty) changed();
+      throw error;
+    }
     return { ok: true };
   }
   function receive(event, metadata, owner, allowsParticipation = () => true) {

@@ -26,7 +26,28 @@ module.exports = function soundboard({
   platform = process.platform,
   request: injected,
 }) {
-  const library = require("./soundboard-library")(runtimeDir);
+  let library;
+  let storageError = "";
+  function openLibrary() {
+    try {
+      library = require("./soundboard-library")(runtimeDir);
+      storageError = "";
+    } catch (error) {
+      if (error.code !== "soundboard_storage_invalid") throw error;
+      storageError = error.code;
+      const unavailable = () => {
+        throw fault("soundboard_storage_invalid");
+      };
+      library = {
+        list: () => [],
+        read: unavailable,
+        upload: unavailable,
+        rename: unavailable,
+        remove: unavailable,
+      };
+    }
+  }
+  openLibrary();
   const bridge = injected
     ? null
     : require("./windows-bridge")({
@@ -36,11 +57,15 @@ module.exports = function soundboard({
       });
   const request = injected || bridge.request;
   const recent = new Map();
-  let state = { available: false, outputs: [], playing: [], error: "" },
+  let state = { available: false, outputs: [], playing: [], error: storageError },
     flight,
     readAt = 0;
   async function refresh(force = false) {
-    if (platform !== "win32") return state;
+    if (storageError && force) {
+      openLibrary();
+      state = { ...state, error: storageError };
+    }
+    if (storageError || platform !== "win32") return state;
     if (!force && Date.now() - readAt < 5000) return state;
     if (!flight)
       flight = request("soundboard.status", {})
@@ -91,7 +116,7 @@ module.exports = function soundboard({
       label,
       group: "Soundboard",
       symbol: "♪",
-      available: platform === "win32",
+      available: platform === "win32" && !storageError,
       description:
         "Choose an audio file and play it through speakers, headphones or an available virtual microphone feed.",
       parameters: { type: "object", additionalProperties: false, properties, required },
@@ -196,7 +221,9 @@ module.exports = function soundboard({
     catalog,
     execute,
     refresh,
-    library,
+    get library() {
+      return library;
+    },
     presentation: () => {
       const at = Date.now(),
         clips = library.list();

@@ -51,8 +51,10 @@ test("setup API verifies pairing and companion connection and never returns acco
   const app = require("express")();
   app.use(require("express").json());
   let paired = false,
+    verified = false,
     configured = false,
-    connected = false;
+    connected = false,
+    ready = false;
   const registry = {
     list: () => ({
       features: ["song-request", "twitch-integration"].map((id) => ({ id, lifecycle: "active" })),
@@ -60,14 +62,18 @@ test("setup API verifies pairing and companion connection and never returns acco
     request: async (_id, cap) => ({
       ok: true,
       value:
-        cap === "song.player.preferences.v1" ? { player: "spotify", configured } : { connected },
+        cap === "song.player.preferences.v1"
+          ? { player: "spotify", configured }
+          : { connected, ready },
     }),
   };
   require("../src/app/core/register-setup-progress.routes")(app, {
     runtimeDir: root,
     core: {
       fixtureRegistry: {
-        getConnectivitySnapshot: () => ({ rows: [{ configured: paired, ip: "device-canary" }] }),
+        getConnectivitySnapshot: () => ({
+          rows: [{ configured: paired, reachable: verified, ip: "device-canary" }],
+        }),
       },
     },
     getRegistry: () => registry,
@@ -92,8 +98,15 @@ test("setup API verifies pairing and companion connection and never returns acco
   assert(!state.features.find((f) => f.id === "music").done);
   connected = paired = true;
   state = await fetch(base).then((r) => r.json());
+  assert(!state.features.find((f) => f.id === "music").done);
+  ready = true;
+  state = await fetch(base).then((r) => r.json());
   assert(state.features.find((f) => f.id === "music").done);
   assert(state.features.find((f) => f.id === "lights").done);
+  assert.equal(state.features.find((f) => f.id === "lights").verified, false);
+  verified = true;
+  state = await fetch(base).then((r) => r.json());
+  assert.equal(state.features.find((f) => f.id === "lights").verified, true);
   const send = (body, origin) =>
     fetch(base, {
       method: "PUT",

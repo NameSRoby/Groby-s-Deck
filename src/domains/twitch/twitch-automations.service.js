@@ -3,6 +3,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
 const { normalize, HANDLERS } = require("./twitch-automation-config");
+const counterWorkflows = require("./counter-workflows");
 const { fault } = require("../control-deck/control-deck-config");
 const {
   roleFromEvent,
@@ -55,6 +56,38 @@ module.exports = ({
     playerMigrationError = error.message;
   }
   const counterOwner = require("./command-counters")(file.replace(/\.json$/, ".counters.json"));
+  let counterCatalogCache;
+  function counterCatalog() {
+    let owner;
+    try {
+      owner = account();
+    } catch {
+      return [];
+    }
+    if (closed) return [];
+    if (
+      counterCatalogCache?.owner === owner &&
+      counterCatalogCache.revision === data.revision &&
+      now() - counterCatalogCache.at < 10000
+    )
+      return counterCatalogCache.rows;
+    const result = counterWorkflows.references(data.rows.filter((row) => row.accountId === owner));
+    if (result.length < 80) {
+      try {
+        const known = new Set(result.map((row) => row.key));
+        for (const key of counterOwner(owner, true).names(80)) {
+          if (!counterWorkflows.keyPattern.test(key) || key.startsWith("player ") || known.has(key))
+            continue;
+          result.push({ key, label: key, command: "" });
+          if (result.length === 80) break;
+        }
+      } catch {
+        // Keep choices from saved recipes available if the value store cannot be read.
+      }
+    }
+    counterCatalogCache = { owner, revision: data.revision, at: now(), rows: result };
+    return result;
+  }
   let templateChain = Promise.resolve();
   function templateContext(context, owner, preview = false) {
     const status = getProvider().status();
@@ -161,7 +194,8 @@ module.exports = ({
         persist();
       }),
   });
-  const controls = require("./twitch-automation-controls")({ getRows: rows, account, control });
+  const controlActions = require("./twitch-automation-controls");
+  const controls = controlActions({ getRows: rows, account, control, runQuietly });
   function persist() {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -282,6 +316,55 @@ module.exports = ({
     const task = mutation.then(operation);
     mutation = task.catch(() => {});
     return task;
+  }
+  function counterWorkflow(input) {
+    return serial(() => {
+      const owner = check(input.revision);
+      const plan = counterWorkflows.plan(owner, input, rows(owner, true));
+      const entries = plan.rows.map(({ row, existing, conflict }) => ({
+        row: existing ? row : normalize(row, owner),
+        existing,
+        conflict,
+      }));
+      const reviewToken = crypto
+        .createHash("sha256")
+        .update(JSON.stringify([owner, data.revision, plan]))
+        .digest("hex");
+      if (input.apply === true && input.reviewToken !== reviewToken)
+        throw fault("twitch_counter_workflow_review_required");
+      if (input.apply === true && entries.some((entry) => entry.conflict))
+        throw fault("twitch_counter_workflow_conflict");
+      const added = entries.filter((entry) => !entry.existing).map((entry) => entry.row);
+      if (input.apply === true && added.length) {
+        const next = [...data.rows, ...added];
+        if (next.length > 128 || JSON.stringify(next).length > 200000)
+          throw fault("twitch_automation_limit");
+        const previous = data;
+        data = { ...data, rows: next, revision: data.revision + 1 };
+        try {
+          persist();
+        } catch (error) {
+          data = previous;
+          throw error;
+        }
+        triggers.sync();
+      }
+      return {
+        ok: true,
+        revision: data.revision,
+        applied: input.apply === true,
+        reviewToken,
+        counters: plan.counters,
+        actions: entries.map(({ row, existing, conflict }) => ({
+          id: row.id,
+          name: row.name,
+          trigger: row.trigger,
+          role: row.role,
+          existing,
+          conflict,
+        })),
+      };
+    });
   }
   function save(input) {
     return serial(async () => {
@@ -425,18 +508,47 @@ module.exports = ({
   function launch(row, event, context) {
     return eventBacklog.start(row, context, () => launchNow(row, event, context));
   }
-  function launchNow(row, event, context) {
+  function runQuietly(id, params, signal) {
+    const owner = account();
+    const row = !closed && data.rows.find((entry) => entry.id === id && entry.accountId === owner);
+    if (!row || row.handler !== "flow" || !row.steps.length)
+      return { ok: false, error: "twitch_automation_missing" };
+    if (signal?.aborted) return { ok: false, error: "control_deck_cancelled" };
+    if (runs.has(id)) return { ok: false, error: "control_deck_busy" };
+    const { login } = getProvider().status();
+    const context = require("./twitch-automation-context").fromEvent("manual", {
+      broadcaster_user_login: login,
+      chatter_user_login: login,
+    });
+    const started = launchNow(
+      row,
+      null,
+      {
+        ...context,
+        role: "broadcaster",
+        command: row.trigger.command || "",
+        argv: String(params?.arguments || "")
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 20),
+      },
+      { quiet: true, signal },
+    );
+    return started.accepted ? started.completion : started.result;
+  }
+  function launchNow(row, event, context, { quiet = false, signal } = {}) {
     context = templateContext(
       context ||
         require("./twitch-automation-context").fromEvent(event ? "reward" : "manual", event),
       row.accountId,
     );
-    context.isCurrent = () => !closed && row.enabled && data.rows.includes(row);
+    context.isCurrent = () => !closed && (quiet || row.enabled) && data.rows.includes(row);
     let run;
     try {
       run = deck.runAutomation(
         row.id,
-        row.steps,
+        quiet ? controlActions.quietSteps(row.steps) : row.steps,
         () => {
           if (account() !== row.accountId) throw fault("twitch_automation_account_changed");
         },
@@ -449,6 +561,9 @@ module.exports = ({
       return { accepted: false, result };
     }
     runs.set(row.id, { id: row.id, accountId: row.accountId, runId: run.runId, name: row.name });
+    const cancelManual = () => deck.cancel(run.runId);
+    signal?.addEventListener("abort", cancelManual, { once: true });
+    if (signal?.aborted) cancelManual();
     const completion = run.completion
       .then(async (result) => {
         runs.delete(row.id);
@@ -465,11 +580,15 @@ module.exports = ({
       })
       .catch(() => {
         runs.delete(row.id);
-        record(row, { ok: false, code: "twitch_automation_outcome_unknown" });
+        const result = { ok: false, code: "twitch_automation_outcome_unknown" };
+        record(row, result);
+        return result;
       })
-      .finally(() => eventBacklog.ready());
-    void completion;
-    return { accepted: true };
+      .finally(() => {
+        signal?.removeEventListener("abort", cancelManual);
+        eventBacklog.ready();
+      });
+    return { accepted: true, completion };
   }
   async function redemption(event, managed) {
     const owner = account();
@@ -629,14 +748,87 @@ module.exports = ({
       apply,
     );
   }
+  function overlayTimers() {
+    let owner;
+    try {
+      owner = account();
+    } catch {
+      return [];
+    }
+    if (closed) return [];
+    return data.rows
+      .filter((row) => row.accountId === owner && row.trigger.type === "timer")
+      .map(({ id, name }) => ({ id, name }));
+  }
   return {
-    overlayRecords: (widgets) =>
-      require("./overlay-command-records")({
+    counterCatalog,
+    readCounterCondition(key) {
+      try {
+        if (closed) return { available: false };
+        const value = counterOwner(account(), true).readMany([key]).get(key);
+        return Number.isSafeInteger(value)
+          ? { available: true, state: { value } }
+          : { available: false };
+      } catch {
+        return { available: false };
+      }
+    },
+    readTimerCondition(id) {
+      try {
+        const owner = account();
+        const row =
+          !closed &&
+          data.rows.find(
+            (entry) =>
+              entry.id === id && entry.accountId === owner && entry.trigger.type === "timer",
+          );
+        const state = row && triggers.snapshot().find((timer) => timer.id === row.id);
+        if (!state) return { available: false };
+        return {
+          available: true,
+          state: {
+            active: row.enabled,
+            status: row.enabled ? state.phase : "paused",
+            value: Math.ceil(Math.max(0, state.remaining) / 1000),
+          },
+        };
+      } catch {
+        return { available: false };
+      }
+    },
+    counterWorkflow,
+    overlayTimers,
+    overlayRecords(widgets) {
+      const owner = account();
+      const result = require("./overlay-command-records")({
         widgets,
-        owner: account(),
+        owner,
         counterOwner,
         community: community.store,
-      }),
+      });
+      if (!widgets.some((widget) => widget.type === "automation-timer" && widget.visible))
+        return result;
+      const timers = new Map(overlayTimers().map((row) => [row.id, row.name]));
+      const states = new Map(
+        triggers
+          .snapshot()
+          .filter((row) => timers.has(row.id))
+          .map((row) => [row.id, row]),
+      );
+      const { recordKey } = require("../../../public/core/overlay-model");
+      for (const widget of widgets) {
+        if (widget.type !== "automation-timer" || !widget.visible) continue;
+        const timer = states.get(widget.automationTimerId);
+        if (timer)
+          result[recordKey(widget)] = {
+            name: timers.get(timer.id),
+            phase: timer.phase,
+            remaining: timer.remaining,
+            sampledAt: now(),
+          };
+      }
+      return result;
+    },
     communityPreview: (input) => ({ ok: true, ...communityImport(input) }),
     communityImport: (input) => ({ ok: true, ...communityImport(input, true) }),
     communityQuotes: (input) => community.store.manageQuotes(account(), input),
@@ -649,6 +841,8 @@ module.exports = ({
     redemption,
     chat,
     catalog: () => ({
+      counterPresets: counterWorkflows.presets,
+      counters: counterCatalog(),
       supportsOfflinePolicy: true,
       supportsCommunityCommands: true,
       supportsChatCommandManagement: true,

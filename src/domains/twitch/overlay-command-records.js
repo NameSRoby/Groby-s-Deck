@@ -6,13 +6,15 @@ module.exports = ({ widgets, owner, counterOwner, community }) => {
     result = {};
   const fields = (w) =>
     w.items.filter((field) => /^[a-z][a-z0-9_]{0,23}$/i.test(field)).slice(0, 12);
+  const counterNames = (w) =>
+    w.counterRows?.length ? w.counterRows.map((row) => row.key) : [w.counterName];
   const names = widgets
     .filter((w) => w.visible)
     .flatMap((w) =>
       w.type === "goal" && w.goalSource === "counter"
         ? [w.goalCounter, w.goalTargetCounter].filter(Boolean)
         : w.type === "counter"
-          ? [w.counterName]
+          ? counterNames(w)
           : w.type === "player-card" && /^[a-z0-9_]{1,25}$/.test(w.player)
             ? fields(w).map((field) => "player " + w.player + " " + field)
             : [],
@@ -22,7 +24,10 @@ module.exports = ({ widgets, owner, counterOwner, community }) => {
     if (!w.visible || !["leaderboard", "player-card", "counter", "goal"].includes(w.type)) continue;
     const key = recordKey(w);
     if (Object.hasOwn(result, key)) continue;
-    if (w.type === "counter") result[key] = { value: values.get(w.counterName) ?? 0 };
+    if (w.type === "counter")
+      result[key] = w.counterRows?.length
+        ? { entries: counterNames(w).map((name) => values.get(name) ?? 0) }
+        : { value: values.get(w.counterName) ?? 0 };
     if (w.type === "goal" && w.goalSource === "counter")
       result[key] = {
         value: values.get(w.goalCounter) ?? 0,

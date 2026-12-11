@@ -250,6 +250,7 @@ test("core HTTP server declares absent capabilities and applies color independen
       "core:control-deck",
       "core:desktop-actions",
       "core:overlay-previews",
+      "core:update-launch-check",
       "core:network-sharing",
     ],
   );

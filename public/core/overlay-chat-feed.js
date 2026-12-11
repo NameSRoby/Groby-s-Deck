@@ -7,6 +7,10 @@ globalThis.createOverlayChatFeed = (draw) => {
     stream = latest = undefined;
   }
   return {
+    cursor() {
+      if (latest && stream?.readyState === EventSource.OPEN)
+        return { session: latest.session, version: latest.version };
+    },
     sync(enabled) {
       if (!enabled) {
         stop();

@@ -6,8 +6,14 @@ function commandName(name) {
     .trim();
 }
 
-module.exports = function createViewerAnimations({ ledEffects, playback }) {
-  let running;
+module.exports = function createViewerAnimations({
+  ledEffects,
+  playback,
+  createPlayback,
+  allowFuzzy = () => false,
+}) {
+  const runs = new Set();
+  let closed = false;
   let queue = Promise.resolve();
   function serialize(operation) {
     const result = queue.then(operation);
@@ -18,7 +24,7 @@ module.exports = function createViewerAnimations({ ledEffects, playback }) {
     const entries = ledEffects.animationCatalog();
     const used = new Set();
     return entries.map((item) => {
-      let name = commandName(item.name) || "look";
+      let name = commandName(item.viewerName || item.name) || "look";
       if (used.has(name)) {
         const suffix = commandName(item.id);
         const shortName = name + " " + suffix.slice(0, 8);
@@ -34,6 +40,16 @@ module.exports = function createViewerAnimations({ ledEffects, playback }) {
       };
     });
   }
+  function displayAlias(entries, name) {
+    const matches = entries.filter((item) => commandName(item.name) === name);
+    return matches.length === 1 ? matches[0] : null;
+  }
+  function fuzzyAlias(entries, name) {
+    const candidates = new Map(entries.map((item) => [item.command.slice(8), item]));
+    return candidates.get(
+      require("./effect-name-matching").uniqueCloseName(name, [...candidates.keys()]),
+    );
+  }
   function parse(text) {
     const value = /^animate\s+(.+)$/i.exec(text);
     if (!value) return null;
@@ -43,23 +59,50 @@ module.exports = function createViewerAnimations({ ledEffects, playback }) {
       entries.find((item) => item.command === command) ||
       entries.find(
         (item) =>
-          command === "animate " + commandName(item.name) + " " + commandName(item.animationId),
-      );
+          command ===
+          "animate " +
+            commandName(item.viewerName || item.name) +
+            " " +
+            commandName(item.animationId),
+      ) ||
+      displayAlias(entries, command.slice(8)) ||
+      (allowFuzzy() && fuzzyAlias(entries, command.slice(8)));
     return entry
       ? { matched: true, ok: true, type: entry.id, animation: entry, speed: "normal" }
       : { matched: true, ok: false, error: "viewer_animation_not_found" };
   }
-  function parseAlias(text) {
+  function parseAlias(text, fuzzy = false) {
     const normalized = commandName(text);
-    const entry = normalized && catalog().find((item) => item.command.slice(8) === normalized);
+    const entries = catalog();
+    const entry =
+      normalized &&
+      (entries.find((item) => item.command.slice(8) === normalized) ||
+        displayAlias(entries, normalized) ||
+        (fuzzy && allowFuzzy() && fuzzyAlias(entries, normalized)));
     return entry ? { matched: true, command: entry.command } : { matched: false };
   }
-  function active() {
-    const status = playback.status();
-    if (!running || !status.active) return null;
-    return { ...running, ids: status.starting ? running.ids : status.fixtures.map(({ id }) => id) };
+  function activeRuns() {
+    const active = [];
+    for (const run of runs) {
+      const status = run.player.status();
+      if (!status.active) runs.delete(run);
+      else
+        active.push({
+          ...run,
+          ids: status.starting ? run.ids : status.fixtures.map(({ id }) => id),
+        });
+    }
+    return active;
   }
-  function play(command, ids, { test, settings, isCurrent, releaseEffects, finished }) {
+  function active() {
+    const records = activeRuns();
+    return records.length ? { ids: [...new Set(records.flatMap((run) => run.ids))] } : null;
+  }
+  function play(
+    command,
+    ids,
+    { test, settings, playbackOrder, isCurrent, releaseEffects, finished },
+  ) {
     const effect = command.animation;
     return serialize(async () => {
       try {
@@ -68,27 +111,38 @@ module.exports = function createViewerAnimations({ ledEffects, playback }) {
           fixtureIds: ids,
           previewSeconds: test ? 6 : undefined,
         });
-        if (!isCurrent()) return { matched: true, ok: false, error: "effect_superseded" };
-        if (test && active() && !active().test)
+        if (closed || !isCurrent()) return { matched: true, ok: false, error: "effect_superseded" };
+        const previous = activeRuns();
+        if (test && previous.some((run) => !run.test && run.ids.some((id) => ids.includes(id))))
           return { matched: true, ok: false, error: "viewer_animation_active" };
-        await playback.stop();
         await releaseEffects(ids);
-        if (!isCurrent()) return { matched: true, ok: false, error: "effect_superseded" };
+        if (closed || !isCurrent()) return { matched: true, ok: false, error: "effect_superseded" };
         const limits = [
           settings.durationSeconds,
           (settings.repeatCount * prepared.animation.length * 100) / prepared.options.speed,
         ].filter((value) => value > 0);
-        running = { effectId: effect.id, ids, test };
-        const result = await playback.start(
+        const player = createPlayback ? createPlayback() : playback;
+        const run = { effectId: effect.id, ids, test, player };
+        runs.add(run);
+        const result = await player.start(
           {
             ...prepared,
             confirm: true,
             limitSeconds: limits.length ? Math.min(...limits) : undefined,
           },
           null,
-          test ? undefined : finished,
+          (ended) => {
+            if (!player.status().active) runs.delete(run);
+            if (!test) finished?.(ended);
+          },
+          test ? null : playbackOrder,
         );
         const targets = result.fixtures.map(({ id }) => id);
+        await Promise.all(
+          previous
+            .filter((run) => run.player !== player)
+            .map((run) => run.player.releaseFixtures(targets)),
+        );
         return {
           matched: true,
           ok: targets.length > 0,
@@ -100,35 +154,32 @@ module.exports = function createViewerAnimations({ ledEffects, playback }) {
           ...(targets.length ? {} : { error: "effect_superseded" }),
         };
       } catch (error) {
+        activeRuns();
         return { matched: true, ok: false, error: error.code || "room_animation_failed" };
       }
     });
   }
-  async function stop(ids) {
-    const current = active();
-    if (!current) return [];
-    if (ids) {
-      const owner = running;
-      const released = await playback.releaseFixtures(ids);
-      owner.ids = owner.ids.filter((id) => !released.includes(id));
-      return released;
-    }
-    await playback.stop();
-    return current.ids;
-  }
   function reconcile(config) {
-    const viewer = active();
-    if (!viewer) return;
-    if (!config.enabled || (!viewer.test && !config.enabledEffects.includes(viewer.effectId)))
-      return stop();
-    return stopRouted(viewer.ids.filter((id) => !config.fixtureIds.includes(id)));
+    return Promise.all(
+      activeRuns().map((run) => {
+        if (!config.enabled || (!run.test && !config.enabledEffects.includes(run.effectId)))
+          return run.player.stop();
+        return run.player.releaseFixtures(run.ids.filter((id) => !config.fixtureIds.includes(id)));
+      }),
+    );
   }
   async function stopRouted(ids, preview = false) {
-    const relevant = active()?.ids.filter((id) => ids.includes(id)) || [];
-    return preview || !relevant.length ? relevant : stop(relevant);
+    const current = activeRuns();
+    if (preview)
+      return [...new Set(current.flatMap((run) => run.ids.filter((id) => ids.includes(id))))];
+    return [
+      ...new Set((await Promise.all(current.map((run) => run.player.releaseFixtures(ids)))).flat()),
+    ];
   }
   async function stopTest() {
-    return active()?.test ? stop() : [];
+    const tests = activeRuns().filter((run) => run.test);
+    await Promise.all(tests.map((run) => run.player.stop()));
+    return tests.flatMap((run) => run.ids);
   }
   return {
     catalog,
@@ -139,6 +190,10 @@ module.exports = function createViewerAnimations({ ledEffects, playback }) {
     stopRouted,
     stopTest,
     reconcile,
-    shutdown: playback.shutdown,
+    async shutdown() {
+      closed = true;
+      await Promise.all([...runs].map((run) => run.player.shutdown()));
+      await queue;
+    },
   };
 };

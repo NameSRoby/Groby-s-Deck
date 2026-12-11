@@ -8,6 +8,15 @@ const {
 
 const enabled = (kind) => ({ responses: { [kind]: true }, queue: [] });
 
+test("TIDAL track validation reports a meaningful reason alongside a generic rejection code", () => {
+  const reply = composeChatResponse(
+    { method: "submit", payload: { requesterName: "Viewer", notifyChat: true } },
+    { ok: false, code: "rejected", error: "tidal_metadata_timeout" },
+    enabled("queue_failed"),
+  );
+  assert.match(reply.message, /TIDAL desktop took too long to read the track details/);
+});
+
 test("all response settings have the requested fresh defaults and preserve saved choices", () => {
   const { createSongQueue } = require("../features/song-request/dist/domain");
   const queue = createSongQueue();

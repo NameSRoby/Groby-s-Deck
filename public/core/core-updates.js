@@ -105,6 +105,12 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
           " is verified. " +
           (value.canRestart ? "Restart to install it." : "Use the Windows installer to update."),
       );
+    } else if (value.stagedInvalid) {
+      message(
+        "Download needs verification",
+        "The staged update changed or uses an older verification record. Download the update again.",
+        true,
+      );
     } else if (value.latest?.available) {
       message("Update available", "Version " + value.latest.version + " is ready to download.");
     } else if (phase === "installed" || phase === "restored") {

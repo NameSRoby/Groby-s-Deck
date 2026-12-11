@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/overlay-renderer.css" />
     <link rel="stylesheet" href="/overlay-motion.css" />
     <link rel="stylesheet" href="/overlay-designer.css" />
+    <link rel="stylesheet" href="/overlay-studio-chrome.css" />
     <link rel="stylesheet" href="/pill-input.css" />
     <link rel="stylesheet" href="/theme-surfaces.css" />
     <link rel="stylesheet" href="/workspace-density.css" />
@@ -123,7 +124,12 @@
         </div>
         <div id="stageWrap">
           <div id="stageFrame">
-            <div id="canvas" class="overlayCanvas" tabindex="0" aria-label="Overlay canvas"></div>
+            <div
+              id="canvas"
+              class="overlayCanvas overlayStudioSurface"
+              tabindex="0"
+              aria-label="Overlay canvas"
+            ></div>
           </div>
         </div>
         <div class="canvasStatus">
@@ -171,6 +177,7 @@
           </details>
           <span id="feedStatus" role="status">Connecting live feed...</span>
           <span id="notice" role="status"></span>
+          <button type="button" id="recoverLibrary" hidden>Recover overlay library</button>
         </div>
       </main>
     </div>
@@ -249,6 +256,7 @@
         You have unsaved changes. These dimensions match the saved OBS output.
       </p>
       <a id="viewOutput" target="_blank" rel="noopener">Open saved OBS output</a>
+      <button id="restorePublished" hidden>Restore previous published version</button>
       <p>
         Background is transparent. Groby’s Deck must be running on the OBS computer. Only saved
         changes appear in OBS.

@@ -23,24 +23,6 @@ function createFeaturePlatformExtension(options = {}) {
     let twitchOAuth;
     let twitchFlowActions;
     let youtubeCatalog;
-    const youtubeBrowserProvider = require("../../../integrations/youtube-browser/provider.cjs")({
-      runtimeDir: context.runtimeDir,
-      ...options.youtubeBrowser,
-      resolve: (payload) =>
-        resolveSongInput("youtube", payload, (input) =>
-          youtubeProvider().resolve({ ...input, playbackMode: "browser" }),
-        ),
-      onQueueChanged: () => {
-        registry?.request("song-request", "song.youtube.browser.v1", "flush", {}).catch(() => {});
-      },
-      onSnapshot: (payload) => {
-        registry
-          ?.request("song-request", "song.playback.observe.v1", "observe", payload, {
-            timeoutMs: 1500,
-          })
-          .catch(() => {});
-      },
-    });
     const intakePause = require("../../domains/twitch/intake-pause-policy")(
       path.join(context.runtimeDir, "system", "twitch-intake-pause.json"),
     );
@@ -292,15 +274,6 @@ function createFeaturePlatformExtension(options = {}) {
       runtimeRoot: featureRuntimeRoot,
       providers: {
         ...Object.fromEntries(
-          ["status", "setup", "resolve", "enqueue", "remove", "control", "review"].map((method) => [
-            "youtube.browser.host.v1/" + method,
-            (payload, caller) =>
-              caller.featureId === "song-request"
-                ? youtubeBrowserProvider.handle(method, payload || {})
-                : { ok: false, error: "youtube_browser_denied" },
-          ]),
-        ),
-        ...Object.fromEntries(
           [
             "status",
             "setup",
@@ -372,7 +345,7 @@ function createFeaturePlatformExtension(options = {}) {
         },
         "tidal.desktop.experimental.v1/resolve": (payload, caller) =>
           caller.featureId === "song-request" && tidalBridge
-            ? resolveSongInput("tidal", payload, (input) => tidalBridge.resolve(input))
+            ? resolveSongInput("tidal", payload, (input) => tidalBridge.resolve(input, caller))
             : { ok: false, error: "tidal_experiment_disabled" },
         "tidal.desktop.experimental.v1/enqueue": (payload, caller) =>
           caller.featureId === "song-request" && tidalBridge
@@ -429,6 +402,8 @@ function createFeaturePlatformExtension(options = {}) {
           automations.communityQuotes(payload),
         "twitch.host.v1/automation-status": () => automations.status(),
         "twitch.host.v1/automation-catalog": () => automations.catalog(),
+        "twitch.host.v1/automation-counter-workflow": (payload) =>
+          automations.counterWorkflow(payload),
         "twitch.host.v1/automation-save": (payload) => automations.save(payload),
         "twitch.host.v1/automation-remove": (payload) => automations.remove(payload),
         "twitch.host.v1/automation-reward": (payload) => automations.reward(payload),
@@ -441,7 +416,8 @@ function createFeaturePlatformExtension(options = {}) {
             payload,
           ),
         "twitch.host.v1/settle": (payload) => twitchProvider().settle(payload),
-        "twitch.host.v1/review-transactions": () => twitchProvider().reviewTransactions(),
+        "twitch.host.v1/review-transactions": (payload) =>
+          twitchProvider().reviewTransactions(payload),
         "twitch.host.v1/reconcile-transaction": (payload) =>
           twitchProvider().reconcileTransaction(payload),
         "twitch.host.v1/send-chat": (payload) => twitchProvider().sendChat(payload),
@@ -574,6 +550,8 @@ function createFeaturePlatformExtension(options = {}) {
           ? twitchProvider()
           : null,
       overlayRecords: (widgets) => automations.overlayRecords(widgets),
+      overlayCounters: () => automations.counterCatalog(),
+      overlayTimers: () => automations.overlayTimers(),
       twitchClips,
       twitchFlowActions,
       dashboardRewards,
@@ -585,7 +563,6 @@ function createFeaturePlatformExtension(options = {}) {
         automations.shutdown();
         unsubscribeLifecycle?.();
         spotifyProvider.close();
-        await youtubeBrowserProvider.close();
         tidalBridge?.shutdown();
         tidalCatalog?.shutdown();
         await mediaObserver.stop();

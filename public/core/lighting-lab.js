@@ -20,6 +20,7 @@ export function initLightingLab() {
       revision: state.revision,
       excludedFixtureIds,
       latencyOffsets: {},
+      playbackPriority: element("labPlaybackPriority").value,
       brightnessLimit: Number(element("labBrightnessLimit").value),
       durationSeconds: Number(element("labDurationSeconds").value),
       repeatCount: Number(element("labRepeatCount").value),
@@ -152,6 +153,7 @@ export function initLightingLab() {
     }
   }
   function render() {
+    element("labPlaybackPriority").value = state.playbackPriority || "latest";
     element("labBrightnessLimit").value = state.brightnessLimit;
     element("labBrightnessLimitValue").value = `${state.brightnessLimit}%`;
     element("labDurationSeconds").value = state.durationSeconds;

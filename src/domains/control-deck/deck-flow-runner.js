@@ -118,7 +118,7 @@ module.exports = function flowRunner({ actions, describe, delay, changed, now, i
             continue;
           }
           progress(at, "action", path);
-          await saved.capture(node.actionId, node.params, signal);
+          const confirmRestoreTarget = await saved.capture(node.actionId, node.params, signal);
           const params = await require("../twitch/twitch-automation-context").parameters(
             node.actionId,
             structuredClone(node.params),
@@ -136,6 +136,7 @@ module.exports = function flowRunner({ actions, describe, delay, changed, now, i
                 : "control_deck_action_failed",
             );
           }
+          await confirmRestoreTarget?.();
         }
       }
     }

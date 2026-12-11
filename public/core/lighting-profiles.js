@@ -429,13 +429,14 @@
         "viewer",
         "profiles",
         "fixtures",
+        "timing",
       ].includes(key);
       document.querySelectorAll("[data-light-panel]").forEach((panel) => {
         panel.hidden = panel.dataset.lightPanel !== button.dataset.lightTab;
       });
       if (button.dataset.lightTab === "profiles")
         load().catch((error) => ui.showResult("lightingProfileResult", error.message, true));
-      if (["viewer", "commands"].includes(button.dataset.lightTab)) {
+      if (["timing", "commands"].includes(button.dataset.lightTab)) {
         labLoader ||= import("/lighting-lab.js").then((module) => module.initLightingLab());
         labLoader.catch((error) => {
           element("lightingLabNotice").textContent = error.message;

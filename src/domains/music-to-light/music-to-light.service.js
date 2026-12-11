@@ -14,6 +14,16 @@ const {
   musicOptions,
 } = require("../../../integrations/music-to-light/wiz-strip.cjs");
 const fault = (code) => Object.assign(new Error(code), { code });
+const hueFallback = {
+  hue_entertainment_area_busy: "music_hue_area_rest_fallback",
+  hue_entertainment_bridge_busy: "music_hue_local_rest_fallback",
+  hue_entertainment_start_timeout: "music_hue_connection_rest_fallback",
+  hue_entertainment_socket_error: "music_hue_connection_rest_fallback",
+  hue_entertainment_session_closed: "music_hue_connection_rest_fallback",
+  hue_entertainment_area_status_unknown: "music_hue_status_rest_fallback",
+  hue_entertainment_channel_not_addressable: "music_hue_channel_rest_fallback",
+  node_dtls_client_unavailable: "music_hue_connection_rest_fallback",
+};
 module.exports = function createMusicToLightService({
   core,
   installed = true,
@@ -128,19 +138,31 @@ module.exports = function createMusicToLightService({
               core.hueBridge?.prepareEntertainment?.(rows, owner) || { ok: true, activeIds: [] },
               Promise.all(stripRows.map(async (row) => [row.id, await probeStrip(row)])),
             ]);
-            if (
-              !hue.ok &&
-              core.hueBridge?.getTelemetry?.()?.transportDesired === "auto" &&
-              ["hue_entertainment_area_busy", "hue_entertainment_bridge_busy"].includes(hue.error)
-            ) {
-              return {
-                ok: true,
-                activeIds: [],
-                hueRestFallback: true,
-                stripCapabilities: new Map(strips),
-              };
-            }
-            return { ...hue, stripCapabilities: new Map(strips) };
+            const auto = core.hueBridge?.getTelemetry?.()?.transportDesired === "auto";
+            const failures = hue.ok
+              ? []
+              : hue.failures || [
+                  {
+                    error: hue.error,
+                    fixtureIds: selected
+                      .filter((row) => row.entertainmentActive)
+                      .map(({ id }) => id),
+                  },
+                ];
+            const unavailableIds = [],
+              hueRestFallbackIds = new Map();
+            for (const { error, fixtureIds } of failures)
+              for (const id of fixtureIds)
+                if (auto && Object.hasOwn(hueFallback, error))
+                  hueRestFallbackIds.set(id, hueFallback[error]);
+                else unavailableIds.push(id);
+            return {
+              ...hue,
+              ok: hue.ok || hueRestFallbackIds.size > 0,
+              unavailableIds,
+              hueRestFallbackIds,
+              stripCapabilities: new Map(strips),
+            };
           },
           stopTransport: (owner) => core.hueBridge?.stopEntertainment?.(owner),
           resolveFixtures: fixtures,
@@ -335,6 +357,7 @@ module.exports = function createMusicToLightService({
     view() {
       return {
         installed,
+        playbackPriority: core?.lightingLab?.playbackPriority?.(),
         autoRaveEnabled: library.enabled(),
         status: instance.client.status(),
         rave: instance.operator.raveInfo(),
@@ -392,7 +415,7 @@ module.exports = function createMusicToLightService({
         activeSceneConflict: pilot?.state?.sceneId === slot,
       };
     },
-    rave: (value) => instance.operator.rave(value),
+    rave: (value, playbackOrder) => instance.operator.rave(value, playbackOrder),
     manualRave(value = {}) {
       const saved = new Set(core?.twitchLightEffects?.snapshot().fixtureIds || []);
       const fixtureIds = (core?.fixtureRegistry.listTwitchBy?.() || [])

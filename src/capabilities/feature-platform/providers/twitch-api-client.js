@@ -137,7 +137,8 @@ function createTwitchApiClient(options = {}) {
       return {
         ok: false,
         error:
-          message === "slow_down" ? "twitch_poll_too_fast" : "twitch_device_authorization_failed",
+          result.error ||
+          (message === "slow_down" ? "twitch_poll_too_fast" : "twitch_device_authorization_failed"),
         status: result.status,
       };
     }

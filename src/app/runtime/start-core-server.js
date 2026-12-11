@@ -35,7 +35,10 @@ module.exports = function startCoreServer(options, dependencies = {}) {
       try {
         const results = await core.services.lifecycle.stopAll();
         for (const result of results) {
-          if (!result.ok) log.error(`[${result.owner}] shutdown error: ${result.error}`);
+          if (!result.ok) {
+            log.error(`[${result.owner}] shutdown error: ${result.error}`);
+            exitCode = 1;
+          }
         }
       } catch (error) {
         log.error(`[${label}] shutdown error: ${error?.message || error}`);

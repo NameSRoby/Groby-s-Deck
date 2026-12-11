@@ -120,7 +120,10 @@ module.exports = function communityPlaylists({
           description: list.marker,
           key: list.operationKey,
         });
-        if (!created.ok || !created.id) throw Error(created.error || "community_write_review");
+        if (!created.ok || !created.id) {
+          if (created.safeToRetry === true) list.intent = "";
+          throw Error(created.error || "community_write_review");
+        }
         list.accountId = created.id;
       }
       list.intent = "";
@@ -144,7 +147,10 @@ module.exports = function communityPlaylists({
         ids: expected.slice(actual.length, actual.length + 25),
         key: list.operationKey,
       });
-      if (!reply.ok) throw Error(reply.error || "community_write_review");
+      if (!reply.ok) {
+        if (reply.safeToRetry === true) list.intent = "";
+        throw Error(reply.error || "community_write_review");
+      }
       // The next pass reads back before acknowledging these writes.
       list.phase = "pending";
     } else list.phase = "synced";

@@ -122,6 +122,52 @@ test("definitive one-shot commands cannot fill the bridge history or evict reusa
   assert.equal(worker.status().executed, 1);
 });
 
+test("confirmed playlist writes leave capacity for songs and retain exact replay receipts", async (t) => {
+  const fs = require("node:fs"),
+    os = require("node:os"),
+    path = require("node:path");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "groby-spotify-receipts-"));
+  t.after(() => fs.rmSync(root, { force: true, recursive: true }));
+  const playlistReceiptPath = path.join(root, "playlist-receipts.sqlite");
+  const { host, coreUrl } = await setup(t, { historyLimit: 2, playlistReceiptPath });
+  let created = 0;
+  const id = "spotify:playlist:" + "B".repeat(22);
+  const worker = createWorker(
+    {
+      playlist: async () => ({ ok: Boolean(++created), id }),
+      append: async (uri) => ({ ok: true, delivery: "confirmed", uri, uid: "track" }),
+    },
+    { coreUrl, token: host.pairing().token, historyLimit: 2, clientId: "playlist-history" },
+  );
+  t.after(() => worker.close());
+  await worker.step();
+  for (let i = 0; i < 5; i++) {
+    const request = host.invoke("playlist", { action: "create", name: "List " + i }, "create-" + i);
+    await worker.step();
+    assert.equal((await request).id, id);
+  }
+  const song = host.invoke("append", { uri: A }, "song", { oneShot: true });
+  await worker.step();
+  assert.equal((await song).ok, true);
+  assert.equal(
+    (await host.invoke("playlist", { action: "create", name: "List 0" }, "create-0")).id,
+    id,
+  );
+  assert.equal(created, 5);
+  worker.close();
+  host.close();
+  const restarted = createHost({ playlistReceiptPath });
+  t.after(() => restarted.close());
+  assert.equal(
+    (await restarted.invoke("playlist", { action: "create", name: "List 0" }, "create-0")).id,
+    id,
+  );
+  assert.equal(
+    (await restarted.invoke("playlist", { action: "create", name: "Different" }, "create-0")).error,
+    "spotify_request_id_conflict",
+  );
+});
+
 test("lost result acknowledgement retries the receipt without replaying the Spotify queue operation", async (t) => {
   const { host, coreUrl } = await setup(t);
   let writes = 0,

@@ -149,18 +149,6 @@ function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (character) => entities[character]);
 }
 
-document.querySelectorAll("[data-tab]").forEach((button) =>
-  button.addEventListener("click", () => {
-    document.querySelectorAll("[data-tab]").forEach((item) => {
-      item.classList.toggle("active", item === button);
-      item.setAttribute("aria-selected", String(item === button));
-    });
-    document.querySelectorAll("main > [data-panel]").forEach((panel) => {
-      panel.hidden = panel.dataset.panel !== button.dataset.tab;
-    });
-  }),
-);
-
 const themes = window.GrobyPresentationProfiles;
 
 let themeEditRevision = 0;
@@ -326,6 +314,8 @@ function renderFixtures() {
 
 function fixtureTestFailure(error) {
   const messages = {
+    hue_light_unreachable:
+      "The bridge lists this light as unreachable. Check the light's power and test again.",
     hue_light_not_found:
       "The bridge responded, but this light ID no longer exists. Reconnect the Hue bridge to refresh its lights.",
     hue_lights_query_failed:

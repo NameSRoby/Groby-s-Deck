@@ -17,11 +17,18 @@ module.exports = ({
     ticking = false,
     live = null,
     owner = "",
+    liveProbe = null,
     liveEpoch = 0,
     liveAfter = 0;
   const timers = new Map(),
     eventAfter = new Map(),
-    chatSeen = new Map();
+    seen = new Set();
+  function remember(key) {
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (seen.size > 2048) seen.delete(seen.values().next().value);
+    return true;
+  }
   function current() {
     try {
       return account();
@@ -30,7 +37,12 @@ module.exports = ({
     }
   }
   function sync() {
-    const eligible = active && rows().some((row) => row.enabled && row.trigger.type === "timer");
+    const timerRows = new Map(
+      rows()
+        .filter(({ trigger }) => trigger.type === "timer")
+        .map((row) => [row.id, row]),
+    );
+    const eligible = active && [...timerRows.values()].some((row) => row.enabled);
     if (eligible && !timer) {
       timer = setInterval(() => {
         void tick().catch(() => {});
@@ -42,10 +54,27 @@ module.exports = ({
       timer = null;
     }
     for (const [id, state] of timers) {
-      const row = rows().find((row) => row.id === id);
-      if (!row || row.trigger.type !== "timer") timers.delete(id);
+      const row = timerRows.get(id);
+      if (!row) timers.delete(id);
       else if (!row.enabled && state.last !== null) state.last = null;
     }
+  }
+  function checkLive() {
+    if (liveProbe || now() < liveAfter) return;
+    liveAfter = now() + 30000;
+    const epoch = liveEpoch;
+    const requestedOwner = owner;
+    liveProbe = Promise.resolve()
+      .then(() => getProvider().dashboardStream())
+      .catch(() => null)
+      .then((status) => {
+        if (active && epoch === liveEpoch && current() === requestedOwner)
+          live = status?.ok ? status.live === true : null;
+      })
+      .finally(() => {
+        liveProbe = null;
+        if (active && epoch === liveEpoch) void tick().catch(() => {});
+      });
   }
   function state(row) {
     const signature = JSON.stringify({ ...row.trigger, nextAt: undefined });
@@ -65,18 +94,20 @@ module.exports = ({
     }
     return value;
   }
+  function selectOwner(nextOwner) {
+    if (owner === nextOwner) return;
+    owner = nextOwner;
+    live = null;
+    liveAfter = 0;
+    liveEpoch++;
+    for (const item of timers.values()) item.last = null;
+  }
   async function tick() {
     if (!active || ticking) return;
     ticking = true;
     try {
       const nextOwner = current();
-      if (owner !== nextOwner) {
-        owner = nextOwner;
-        live = null;
-        liveAfter = 0;
-        liveEpoch++;
-        for (const item of timers.values()) item.last = null;
-      }
+      selectOwner(nextOwner);
       const selected = rows().filter(
         (row) => row.trigger.type === "timer" && row.accountId === owner,
       );
@@ -84,15 +115,11 @@ module.exports = ({
         for (const item of timers.values()) item.last = null;
         return;
       }
-      if (selected.some((row) => row.enabled && row.trigger.onlyLive) && now() >= liveAfter) {
-        liveAfter = now() + 30000;
-        const epoch = liveEpoch;
-        const status = await getProvider().dashboardStream();
-        if (epoch === liveEpoch) live = status?.ok ? status.live === true : null;
-      }
+      if (selected.some((row) => row.enabled && row.trigger.onlyLive)) checkLive();
+      let eligible = new Set(selected);
       for (const row of selected) {
-        if (!active || current() !== owner) return;
-        if (!rows().includes(row)) continue;
+        if (!active) return;
+        if (!eligible.has(row)) continue;
         const item = state(row),
           trigger = row.trigger;
         if (!row.enabled) {
@@ -105,9 +132,9 @@ module.exports = ({
           item.phase = "completed";
           continue;
         }
-        if (trigger.onlyLive && live !== true) {
+        if (trigger.onlyLive && (liveProbe || live !== true)) {
           item.last = null;
-          item.phase = live === false ? "waiting_live" : "live_unknown";
+          item.phase = live === false && !liveProbe ? "waiting_live" : "live_unknown";
           continue;
         }
         const elapsed = item.last === null ? 0 : Math.max(0, now() - item.last);
@@ -131,6 +158,8 @@ module.exports = ({
               trigger.calendarDay,
             );
             await advanceCalendar(row, nextAt);
+            if (!active || current() !== nextOwner) return;
+            eligible = new Set(rows());
           }
           item.count++;
           item.messages = 0;
@@ -154,9 +183,7 @@ module.exports = ({
     )
       return;
     const id = String(event.message_id).slice(0, 160);
-    if (chatSeen.has(id)) return;
-    chatSeen.set(id, now());
-    while (chatSeen.size > 2048) chatSeen.delete(chatSeen.keys().next().value);
+    if (!remember("chat:" + id)) return;
     for (const row of rows().filter(
       (row) =>
         row.accountId === event.broadcaster_user_id && row.enabled && row.trigger.type === "timer",
@@ -172,20 +199,25 @@ module.exports = ({
     const id = current(),
       target = type === "channel.raid" ? event.to_broadcaster_user_id : event.broadcaster_user_id;
     if (!id || target !== id || !metadata?.message_id) return;
-    if (!receipt(id, "event:" + metadata.message_id)) return;
-    if (type === "stream.online" || type === "stream.offline") {
-      liveEpoch++;
-      live = type === "stream.online";
-      liveAfter = now() + 30000;
-    }
-    for (const row of rows().filter(
+    const updatesLive = type === "stream.online" || type === "stream.offline";
+    if (updatesLive && !remember(`stream:${id}:${String(metadata.message_id).slice(0, 160)}`))
+      return;
+    const matches = rows().filter(
       (row) =>
         row.accountId === id &&
         row.enabled &&
         row.trigger.type === "event" &&
-        row.trigger.event === type,
-    )) {
-      if ((eventAfter.get(row.id) || 0) > now()) continue;
+        row.trigger.event === type &&
+        (eventAfter.get(row.id) || 0) <= now(),
+    );
+    if (matches.length && !receipt(id, "event:" + metadata.message_id)) return;
+    if (updatesLive) {
+      selectOwner(id);
+      liveEpoch++;
+      live = type === "stream.online";
+      liveAfter = now() + 30000;
+    }
+    for (const row of matches) {
       if (launch(row, null, fromEvent(type, event)).accepted)
         eventAfter.set(row.id, now() + row.cooldownSeconds * 1000);
     }

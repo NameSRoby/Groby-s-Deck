@@ -82,6 +82,8 @@ export function createDeckBingo({
     if (status.textContent !== message) status.textContent = message;
   };
   function progress(board) {
+    if (board.encounterTotals)
+      return board.encounterTotals.map(({ label, count }) => label + " " + count).join(" · ");
     if (board.operation === "flip") {
       return board.won
         ? "All pairs matched in " + board.attempts + " attempts."

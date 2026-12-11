@@ -1,5 +1,5 @@
 import { deckNode as node } from "./control-deck-dom.js";
-import { explainDeckError as explain } from "./control-deck-errors.js";
+import { explainDeckError as explain, renderDeckHeading } from "./control-deck-errors.js";
 /** Dashboard button mode. Execution, permissions and macro state belong to Core.
  * Editing and page navigation never trigger an action. Poll only the visible deck.
  */
@@ -642,10 +642,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
     host.hidden = !deck;
     overview.setAttribute("aria-pressed", String(!deck));
     buttons.setAttribute("aria-pressed", String(deck));
-    panel.querySelector("h2").textContent = deck ? "Your controls. One tap away." : original.title;
-    panel.querySelector(".dashboardHero p").textContent = deck
-      ? "App actions and your own macros, arranged your way."
-      : original.help;
+    renderDeckHeading(panel, snapshot, original, request, refresh);
     document.getElementById("dashboardEditToggle").hidden = deck;
     const pages = config.pages;
     if (!pages.some((p) => p.id === pageId)) pageId = pages[0].id;
@@ -769,7 +766,10 @@ export function initControlDeck(panel, onOverview = () => {}) {
       catalog = choices.actions;
       publicPresets = choices.presets || [];
       statusConnected = true;
-      const changed = !snapshot || next.revision !== snapshot.revision;
+      const changed =
+        !snapshot ||
+        next.revision !== snapshot.revision ||
+        next.storageError !== snapshot.storageError;
       snapshot = next;
       audioUi.settle();
       if (changed) render();
@@ -781,9 +781,30 @@ export function initControlDeck(panel, onOverview = () => {}) {
       if (snapshot) display.scheduleFeedback();
     },
   });
-  function refresh(force = false) {
+  function refresh(force) {
     return feed.refresh(force);
   }
+  host.addEventListener("ravelink:counter-button-draft", async ({ detail }) => {
+    const { key, operation } = detail || {};
+    if (
+      typeof key !== "string" ||
+      !/^[a-z0-9][a-z0-9 _-]{0,63}$/.test(key) ||
+      !["add", "subtract", "reset"].includes(operation)
+    )
+      return;
+    await refresh(true);
+    if (closed || document.getElementById("deckEditor")?.open) {
+      if (!closed) note("Finish the open button draft before adding another.", true);
+      return;
+    }
+    const preset = "counter:" + operation + ":" + key;
+    if (
+      !snapshot?.config.pages.some((page) => page.id === pageId) ||
+      !publicPresets.some((row) => row.id === preset && row.available)
+    )
+      return note("This saved counter is unavailable for the current channel.", true);
+    editor.button(null, pageId, preset);
+  });
   $("Edit").onclick = () => {
     editing = !editing;
     render();
@@ -832,6 +853,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
       widgets.resume();
       observer.observe(panel);
       bingo.sync();
+      if (snapshot) render();
       if (isVisible()) void refresh();
     }
   });

@@ -1,9 +1,10 @@
-/** Editor drafts and sample events are local; Save is the only live document write. */
+/** Editor drafts and sample events are local. Publishing and restoring update live output. */
 /* global OverlayModel, OverlayRenderer, OverlayGameRules, setupOverlayInspector, setupOverlayInteractions, setupOverlayViewport, setupOverlayCommands, setupOverlayLivePreview, setupOverlayGameChatSettings, setupOverlayCatalog */
 (() => {
   const $ = (id) => document.getElementById(id),
     selection = new Set();
   let documents = [],
+    recoverableIds = [],
     revision = 0,
     saved = "",
     undo = [],
@@ -13,7 +14,8 @@
     drawing = false,
     redrawNeeded = false;
   let doc = OverlayModel.document(),
-    feed;
+    feed,
+    pendingCounterDraft;
   const serial = () => JSON.stringify(doc),
     dirty = () => serial() !== saved;
   const a = {
@@ -329,8 +331,9 @@
       $("confirmDialog").oncancel = () => resolve(false);
     });
   }
-  async function load(id) {
+  async function load(id, discardDraft = false) {
     if (
+      !discardDraft &&
       dirty() &&
       !(await confirm("Discard unsaved changes?", "The saved overlay will remain unchanged."))
     ) {
@@ -360,6 +363,23 @@
         ...(row.type === "challenge-board"
           ? { challengeLayout: "grid", gridSize: 3, gridRows: 3 }
           : {}),
+        ...(row.preset === "nuzlocke"
+          ? {
+              name: "Nuzlocke encounter board",
+              text: "Encounters",
+              showEncounterTotals: true,
+              tiles: Array.from({ length: 9 }, (_, i) => ({
+                id: "route-" + (i + 1),
+                text: "Route " + (i + 1),
+              })),
+              customConditions: [
+                { id: "caught", name: "Caught", symbol: "✓", color: "#15803d" },
+                { id: "fainted", name: "Fainted", symbol: "×", color: "#b91c1c" },
+                { id: "missed", name: "Missed", symbol: "!", color: "#b45309" },
+                { id: "skipped", name: "Skipped", symbol: "–", color: "#475569" },
+              ],
+            }
+          : {}),
         id: globalThis.GrobyRandomId(),
         x: Math.min(80, doc.width - row.width),
         y: Math.min(80, doc.height - row.height),
@@ -373,6 +393,110 @@
     showSettings("widget");
     inspector.draw();
   }
+  function draftCounters(workflow) {
+    if (!a.workflowWidgetsReady) return a.notice("Restart Core to add workflow widgets.");
+    const keys = new Map(
+      (Array.isArray(workflow?.counters) ? workflow.counters.slice(0, 6) : [])
+        .filter(
+          (row) =>
+            row &&
+            typeof row.key === "string" &&
+            /^[a-z0-9][a-z0-9 _-]{0,63}$/.test(row.key) &&
+            !row.key.startsWith("player ") &&
+            typeof row.label === "string",
+        )
+        .map(({ key, label }) => [key, { key, label: label.slice(0, 32) }]),
+    );
+    if (!keys.size) return;
+    const counters = [...keys.values()];
+    const groups = workflow.separate ? counters.map((counter) => [counter]) : [counters];
+    const timer =
+      typeof workflow.timer?.id === "string" &&
+      /^[a-f0-9]{24}$/.test(workflow.timer.id) &&
+      typeof workflow.timer.name === "string"
+        ? workflow.timer
+        : null;
+    if (doc.widgets.length + groups.length + Number(!!timer) > 64)
+      return a.notice(
+        "Remove a layer before adding these workflow widgets. The overlay supports up to 64 layers.",
+      );
+    const width = Math.min(doc.width - 32, workflow.separate ? 300 : 440);
+    const occupied = doc.widgets.filter((row) => row.visible);
+    function place(widget) {
+      const { width, height } = widget;
+      const step = Math.max(
+        32,
+        Math.floor(Math.min(width, height) / 2),
+        Math.ceil(Math.max(doc.width, doc.height) / 96),
+      );
+      for (let y = 8; y <= doc.height - height; y += step)
+        for (let x = 8; x <= doc.width - width; x += step)
+          if (
+            !occupied.some(
+              (row) =>
+                x < row.x + row.width + 8 &&
+                x + width + 8 > row.x &&
+                y < row.y + row.height + 8 &&
+                y + height + 8 > row.y,
+            )
+          ) {
+            Object.assign(widget, { x, y });
+            occupied.push(widget);
+            return widget;
+          }
+      occupied.push(widget);
+      return widget;
+    }
+    const layers = groups.map((rows) =>
+      place(
+        OverlayModel.widget({
+          type: "counter",
+          id: globalThis.GrobyRandomId(),
+          name: rows.length === 1 ? rows[0].label || rows[0].key : "Workflow counters",
+          width,
+          height: Math.min(doc.height, workflow.separate ? 82 : 50 + 34 * counters.length),
+          counterRows: rows,
+        }),
+      ),
+    );
+    if (timer)
+      layers.push(
+        place(
+          OverlayModel.widget({
+            type: "automation-timer",
+            id: globalThis.GrobyRandomId(),
+            name: timer.name,
+            width: Math.min(doc.width, 360),
+            height: Math.min(doc.height, 105),
+            automationTimerId: timer.id,
+          }),
+        ),
+      );
+    change(() => {
+      selection.clear();
+      selection.add(layers[0].id);
+      doc.widgets.push(...layers);
+    });
+    showSettings("widget");
+    inspector.draw();
+    a.notice(
+      timer
+        ? "Counter widgets and recap timer added to the draft."
+        : layers.length === 1
+          ? "Counter widget added to the draft."
+          : layers.length + " counter widgets added to the draft.",
+    );
+  }
+  addEventListener("message", (event) => {
+    if (
+      event.source !== parent ||
+      event.origin !== location.origin ||
+      event.data?.type !== "overlay-counter-draft"
+    )
+      return;
+    if (a.catalogReady) draftCounters(event.data.workflow);
+    else pendingCounterDraft = event.data.workflow;
+  });
   $("canvasOptions").onclick = () => {
     syncCanvasFields();
     $("canvasDialog").showModal();
@@ -551,6 +675,7 @@
         expectedRevision: revision,
       });
       documents = result.documents;
+      recoverableIds = result.recoverableIds || [];
       revision = result.revision;
       saved = serial();
       await load("");
@@ -559,6 +684,17 @@
     }
   };
   $("save").onclick = async () => {
+    if (
+      !a.workflowWidgetsReady &&
+      doc.widgets.some(
+        (widget) =>
+          ["speedrun", "automation-timer"].includes(widget.type) ||
+          (widget.type === "counter" && widget.counterRows?.length),
+      )
+    ) {
+      a.notice("Restart Core to save workflow widgets. Your draft is still here.");
+      return;
+    }
     if (
       !a.enhancedReady &&
       (doc.motion !== "full" ||
@@ -657,6 +793,7 @@
           expectedRevision: revision,
         });
       documents = result.documents;
+      recoverableIds = result.recoverableIds || [];
       revision = result.revision;
       if (serial() === submitted) {
         doc = structuredClone(documents.find((row) => row.id === result.selectedId));
@@ -682,6 +819,7 @@
     if (published) url.searchParams.set("id", published.id);
     $("outputUrl").value = published ? url.href : "";
     $("copyUrl").disabled = !published;
+    $("restorePublished").hidden = !published || !recoverableIds.includes(published.id);
     $("copyUrl").textContent = "Copy URL";
     $("viewOutput").hidden = !published;
     if (published) $("viewOutput").href = url.href;
@@ -690,6 +828,26 @@
       : "Save this overlay to create an OBS URL.";
     $("outputDraftNotice").hidden = !published || !dirty();
     $("outputDialog").showModal();
+  };
+  $("restorePublished").onclick = async () => {
+    const id = doc.id,
+      expectedRevision = revision;
+    $("outputDialog").close();
+    const message = dirty()
+      ? "Publish the previous version to this OBS URL and discard the current draft."
+      : "Publish the previous version to this OBS URL.";
+    if (!(await confirm("Restore previous published version?", message))) return;
+    try {
+      const result = await request("/restore-published", "POST", { id, expectedRevision });
+      documents = result.documents;
+      recoverableIds = result.recoverableIds || [];
+      revision = result.revision;
+      if (doc.id === id) await load(id, true);
+      else library();
+      a.notice("Previous version published. OBS will update at the same URL.");
+    } catch (error) {
+      a.notice(error.message);
+    }
   };
   $("copyUrl").onclick = async () => {
     try {
@@ -721,9 +879,46 @@
       event.returnValue = "";
     }
   });
+  $("recoverLibrary").onclick = async () => {
+    const button = $("recoverLibrary");
+    button.disabled = true;
+    const recover = (reset) => request("/recovery", "POST", { reset });
+    try {
+      let result;
+      try {
+        result = await recover(false);
+      } catch (error) {
+        if (error.message !== "storage_recovery_reset_required") throw error;
+        if (
+          !(await confirm(
+            "Start a fresh overlay library?",
+            "Copies of the damaged files will be saved in the runtime folder.",
+          ))
+        )
+          return;
+        result = await recover(true);
+      }
+      documents = result.documents;
+      recoverableIds = result.recoverableIds || [];
+      revision = result.revision;
+      button.hidden = true;
+      library();
+      if (documents.length && !dirty()) await load(documents[0].id);
+      a.notice(
+        result.reset
+          ? "Fresh library ready. Damaged files were preserved."
+          : "Overlay library recovered.",
+      );
+    } catch (error) {
+      a.notice(error.message);
+    } finally {
+      button.disabled = false;
+    }
+  };
   request()
     .then((result) => {
       documents = result.documents;
+      recoverableIds = result.recoverableIds || [];
       revision = result.revision;
       a.catalog = result.catalog;
       a.motionReady = result.presentationEffects === true;
@@ -732,7 +927,12 @@
       a.boardsReady = result.designerVersion >= 5;
       a.refinementsReady = result.designerVersion >= 6;
       a.stylesReady = result.designerVersion >= 7;
+      a.workflowWidgetsReady = result.designerVersion >= 8;
       library();
+      if (result.storageError) {
+        $("recoverLibrary").hidden = false;
+        a.notice(result.storageError);
+      }
       if (documents.length && !dirty()) void load(documents[0].id);
     })
     .catch((error) => {
@@ -741,6 +941,10 @@
     })
     .finally(() => {
       a.catalogReady = true;
-      if ($("catalogDialog").open) drawCatalog();
+      if ($("catalogDialog").open) drawCatalog(true);
+      if (pendingCounterDraft) {
+        draftCounters(pendingCounterDraft);
+        pendingCounterDraft = undefined;
+      }
     });
 })();

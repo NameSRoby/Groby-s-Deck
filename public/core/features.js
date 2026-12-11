@@ -58,6 +58,10 @@ async function api(path, options = {}) {
     },
   });
   const body = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
+  if (body.error === "feature_state_write_failed")
+    throw new Error(
+      "Could not save the package setting. Check access to the settings folder and try again.",
+    );
   if (!response.ok || body.ok === false)
     throw new Error(body.error?.message || body.error || `HTTP ${response.status}`);
   return body;

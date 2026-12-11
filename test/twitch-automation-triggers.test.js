@@ -3,10 +3,11 @@ const test = require("node:test"),
 const create = require("../src/domains/twitch/twitch-automation-triggers"),
   fixture = require("./support/twitch-automation-fixture.cjs"),
   { flow, until } = fixture;
-function timerFixture(t, trigger = {}) {
+function timerFixture(t, trigger = {}, dashboardStream) {
   let clock = 0,
     live = true;
   const calls = [],
+    receipts = [],
     rows = [
       {
         id: "timer",
@@ -25,13 +26,16 @@ function timerFixture(t, trigger = {}) {
   const scheduler = create({
     rows: () => rows,
     account: () => "123",
-    getProvider: () => ({ dashboardStream: async () => ({ ok: true, live }) }),
+    getProvider: () => ({ dashboardStream: dashboardStream || (async () => ({ ok: true, live })) }),
     now: () => clock,
     launch: (row) => {
       calls.push(row.id);
       return { accepted: true };
     },
-    receipt: () => true,
+    receipt: (account, key) => {
+      receipts.push({ account, key });
+      return true;
+    },
   });
   scheduler.setActive(true);
   t.after(() => scheduler.close());
@@ -39,6 +43,7 @@ function timerFixture(t, trigger = {}) {
     scheduler,
     rows,
     calls,
+    receipts,
     advance: (ms) => {
       clock += ms;
     },
@@ -75,6 +80,7 @@ test("timer waits at its interval for new viewer messages, deduplicates them, ru
 test("pausing and going offline retain the remaining timer time; infinite timers resume without catch-up", async (t) => {
   const f = timerFixture(t, { minMessages: 0, repeatLimit: 0, onlyLive: true });
   await f.scheduler.tick();
+  await until(() => f.scheduler.snapshot()[0].phase === "counting");
   f.advance(10000);
   await f.scheduler.tick();
   assert.equal(f.scheduler.snapshot()[0].remaining, 20000);
@@ -87,15 +93,46 @@ test("pausing and going offline retain the remaining timer time; infinite timers
   f.setLive(false);
   f.advance(30000);
   await f.scheduler.tick();
+  await until(() => f.scheduler.snapshot()[0].phase === "waiting_live");
   assert.equal(f.scheduler.snapshot()[0].phase, "waiting_live");
   f.setLive(true);
   f.advance(30000);
   await f.scheduler.tick();
+  await until(() => f.scheduler.snapshot()[0].phase === "counting");
   assert.equal(f.scheduler.snapshot()[0].remaining, 20000);
   f.advance(20000);
   await f.scheduler.tick();
   assert.equal(f.calls.length, 1);
   assert.equal(f.scheduler.snapshot()[0].remaining, 30000);
+});
+test("a pending Twitch live-status lookup does not stall unrelated timers", async (t) => {
+  let resolveStatus;
+  const pending = new Promise((resolve) => {
+    resolveStatus = resolve;
+  });
+  const f = timerFixture(t, { minMessages: 0 }, () => pending);
+  f.rows.push({
+    ...f.rows[0],
+    id: "stream-only",
+    trigger: { ...f.rows[0].trigger, onlyLive: true },
+  });
+  await f.scheduler.tick();
+  f.advance(30000);
+  await f.scheduler.tick();
+  assert.deepEqual(f.calls, ["timer"]);
+  resolveStatus({ ok: true, live: true });
+  await until(() => f.scheduler.snapshot()[1].phase === "counting");
+  assert.equal(f.calls.length, 1);
+});
+test("stream status updates deduplicate without writing receipts for unrelated automations", async (t) => {
+  const f = timerFixture(t, { onlyLive: true });
+  const event = { broadcaster_user_id: "123" };
+  await f.scheduler.event("stream.online", event, { message_id: "up" });
+  assert.equal(f.scheduler.snapshot()[0].phase, "counting");
+  await f.scheduler.event("stream.offline", event, { message_id: "down" });
+  await f.scheduler.event("stream.online", event, { message_id: "up" });
+  assert.equal(f.scheduler.snapshot()[0].phase, "waiting_live");
+  assert.deepEqual(f.receipts, []);
 });
 test("raid events carry safe text values, are durably deduplicated, and saved automation controls can pause them", async (t) => {
   const f = fixture(t),
@@ -233,11 +270,13 @@ test("disabling the feature during a live-status read cannot start an overdue ti
   t.after(() => scheduler.close());
   scheduler.setActive(true);
   await scheduler.tick();
+  await until(() => scheduler.snapshot()[0].phase === "counting");
   clock = 31000;
   block = true;
-  const tick = scheduler.tick();
+  await scheduler.tick();
+  await until(() => typeof release === "function");
   scheduler.setActive(false);
   release({ ok: true, live: true });
-  await tick;
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(calls.length, 0);
 });

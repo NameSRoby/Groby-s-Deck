@@ -42,7 +42,7 @@ module.exports = function createModPlatformExtension(options = {}) {
       modsRoot,
       runtimeRoot,
       approvalStore,
-      isModActive: (modId) => registry.list().mods.some((row) => row.id === modId && row.enabled),
+      isModActive: registry.isModActive,
     });
     const inbox = createModDropInbox({
       inboxRoot,

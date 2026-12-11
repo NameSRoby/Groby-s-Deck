@@ -69,7 +69,7 @@ module.exports = (runtimeDir, now) => {
     } else fs.appendFileSync(file, JSON.stringify(row) + "\n", { mode: 0o600 });
   }
   async function data(status, widgets) {
-    const generation = owner,
+    const accountCache = cache,
       result = { history: [], recordedSince: history[0]?.at || null };
     for (const kind of ["followers", "subscribers"]) {
       if (!widgets.some((w) => w.visible && w.type === "credits" && w.creditsSource === kind))
@@ -77,11 +77,11 @@ module.exports = (runtimeDir, now) => {
       const scope =
         kind === "followers" ? "moderator:read:followers" : "channel:read:subscriptions";
       if (!status.scopes.includes(scope)) {
-        cache.delete(kind);
+        accountCache.delete(kind);
         result[kind] = { ok: false, names: [] };
         continue;
       }
-      let entry = cache.get(kind);
+      let entry = accountCache.get(kind);
       if (!entry || now() >= entry.after) {
         const started = now();
         entry = {
@@ -89,7 +89,7 @@ module.exports = (runtimeDir, now) => {
           readAt: started,
           value: entry?.value || { ok: false, names: [] },
         };
-        cache.set(kind, entry);
+        accountCache.set(kind, entry);
         const previous = entry.value;
         try {
           const fresh = await status.provider.overlaySupporters({ kind });
@@ -101,6 +101,7 @@ module.exports = (runtimeDir, now) => {
       }
       result[kind] = { ...entry.value, names: entry.value?.names || [] };
     }
+    if (accountCache !== cache) return { history: [] };
     if (result.subscribers?.ok) {
       const current = new Set(result.subscribers.names.map((row) => row.name.toLowerCase()));
       const latest = new Map();
@@ -109,7 +110,7 @@ module.exports = (runtimeDir, now) => {
           latest.set(row.name.toLowerCase(), row);
       result.history = [...latest.values()].slice(-1000);
     }
-    return generation === owner ? result : { history: [] };
+    return result;
   }
   return { reset, receive, data };
 };

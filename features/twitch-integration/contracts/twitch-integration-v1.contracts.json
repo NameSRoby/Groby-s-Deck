@@ -1831,13 +1831,16 @@
           "request": {
             "type": ["object", "null"],
             "additionalProperties": false,
-            "properties": {}
+            "properties": {
+              "offset": { "type": "integer", "minimum": 0, "maximum": 1000 }
+            }
           },
           "response": {
             "type": "object",
             "additionalProperties": false,
             "required": ["ok", "total", "entries"],
             "properties": {
+              "offset": { "type": "integer", "minimum": 0, "maximum": 1000 },
               "ok": {
                 "type": "boolean"
               },

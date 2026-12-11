@@ -118,8 +118,11 @@ test("fresh offline installation has public presets, styles and free navigation 
   const player = page.frameLocator('iframe[data-page-id="player"]').frameLocator("#surface");
   await player.locator("#songSetupPage").waitFor({ state: "visible" });
   await player.getByRole("button", { name: "Commands & rewards", exact: true }).click();
-  await frame.locator(".automationExamples").waitFor({ state: "visible" });
-  assert.equal(await frame.locator(".automationExamples").evaluate((el) => el.open), true);
+  const starterRecipes = frame.locator("details.automationExamples").filter({
+    has: frame.getByText("Public presets & starter recipes", { exact: true }),
+  });
+  await starterRecipes.waitFor({ state: "visible" });
+  assert.equal(await starterRecipes.evaluate((el) => el.open), true);
   await page.locator('[data-tab="dashboard"]').click();
   assert.equal(await page.locator('#tabs [data-tab][aria-selected="true"]').count(), 1);
   await page.locator("#deckButtonMode").click();

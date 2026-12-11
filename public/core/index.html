@@ -436,6 +436,7 @@
           <button data-light-tab="music" type="button">MUSIC-TO-LIGHT</button>
           <button data-light-tab="profiles" type="button">ANIMATION STUDIO</button>
           <button data-light-tab="commands" type="button">LIGHT COMMANDS</button>
+          <button data-light-tab="timing" type="button">EFFECT TIMING &amp; LIMITS</button>
           <button data-light-tab="fixtures" type="button">FIXTURES</button>
         </div>
         <p id="lightWorkspaceHelp" class="effectHelp" hidden>
@@ -629,12 +630,50 @@
                   <button type="button" data-led-filter="animations" aria-pressed="false">
                     Animations
                   </button>
+                  <button type="button" data-led-filter="strip" aria-pressed="false">
+                    Strip patterns
+                  </button>
                   <button type="button" data-led-filter="favorites" aria-pressed="false">
                     Shortcuts
                   </button>
+                  <button type="button" data-led-filter="device" aria-pressed="false">
+                    Device effects
+                  </button>
                 </div>
                 <output id="ledEffectNotice" class="notice" role="status"></output>
-                <div class="ledEffectWorkspace">
+                <section id="ledDeviceEffects" class="ledSelectedEffect" hidden>
+                  <h3>Device effects</h3>
+                  <p class="effectHelp">
+                    These effects run on the light after Groby’s Deck closes. Use the Light tab to
+                    change its color or power.
+                  </p>
+                  <div class="actions">
+                    <label>Light<select id="ledDeviceFixture"></select></label>
+                    <button id="ledDeviceLoad" type="button">Load effects</button>
+                  </div>
+                  <form id="ledDeviceForm" hidden>
+                    <label>Device effect<select id="ledDeviceChoice"></select></label>
+                    <div class="actions">
+                      <label id="ledDeviceSpeedField"
+                        >Speed <output id="ledDeviceSpeedValue">45%</output>
+                        <input id="ledDeviceSpeed" type="range" min="20" max="100" value="45" />
+                      </label>
+                      <label id="ledDeviceBrightnessField"
+                        >Brightness <output id="ledDeviceBrightnessValue">70%</output>
+                        <input
+                          id="ledDeviceBrightness"
+                          type="range"
+                          min="20"
+                          max="100"
+                          value="70"
+                        />
+                      </label>
+                      <button class="primary" type="submit">Start on light</button>
+                    </div>
+                  </form>
+                  <output id="ledDeviceNotice" class="notice" role="status"></output>
+                </section>
+                <div class="ledEffectWorkspace" id="ledEffectWorkspace">
                   <div id="ledEffectLibrary" class="ledUnifiedLibrary"></div>
                   <section
                     id="ledEffectEditor"
@@ -673,14 +712,14 @@
                         />
                       </label>
                       <label>
-                        <span>Speed <output id="ledAnimationSpeedValue">1×</output></span>
+                        <span>Speed <output id="ledAnimationSpeedValue">100%</output></span>
                         <input
                           id="ledAnimationSpeed"
                           aria-label="Animation speed"
                           type="range"
-                          min="25"
-                          max="200"
-                          step="5"
+                          min="10"
+                          max="300"
+                          step="1"
                           value="100"
                         />
                       </label>
@@ -696,10 +735,10 @@
                           <input
                             id="ledEffectSpeed"
                             type="range"
-                            min="0"
-                            max="2"
+                            min="10"
+                            max="300"
                             step="1"
-                            value="1"
+                            value="100"
                             aria-label="Effect speed"
                           />
                         </label>
@@ -1023,98 +1062,6 @@
                   </details>
                   <div id="twitchEffectsNotice" class="notice" role="status"></div>
                 </section>
-                <details class="lightSettingsSection" id="dynamicEffectSettings">
-                  <summary>Effect timing &amp; limits</summary>
-                  <p>
-                    Effects send current colors directly to each brand. Natural network latency is
-                    left unchanged. Return settings restore each bulb’s actual state from before the
-                    effect.
-                  </p>
-                  <div class="cluster">
-                    <div class="sectionHead">
-                      <div>
-                        <h3>EFFECT BEHAVIOR</h3>
-                        <p>
-                          These limits apply to viewer-run dynamic effects. Zero duration and repeat
-                          count allow an effect to continue until stopped.
-                        </p>
-                      </div>
-                    </div>
-                    <div class="labSettingsGrid">
-                      <label
-                        >MAXIMUM BRIGHTNESS<input
-                          id="labBrightnessLimit"
-                          type="range"
-                          min="10"
-                          max="100"
-                          value="100"
-                        /><output id="labBrightnessLimitValue">100%</output></label
-                      >
-                      <label
-                        >DURATION SECONDS<input
-                          id="labDurationSeconds"
-                          type="number"
-                          min="0"
-                          max="3600"
-                          value="0"
-                      /></label>
-                      <label
-                        >REPEAT COUNT<input
-                          id="labRepeatCount"
-                          type="number"
-                          min="0"
-                          max="100"
-                          value="0"
-                      /></label>
-                      <label
-                        >COOLDOWN SECONDS<input
-                          id="labCooldownSeconds"
-                          type="number"
-                          min="0"
-                          max="600"
-                          value="0"
-                      /></label>
-                      <label
-                        >CHASE GAP MS<input
-                          id="labChaseGap"
-                          type="number"
-                          min="50"
-                          max="2000"
-                          step="25"
-                          value="250"
-                      /></label>
-                      <label
-                        >SPATIAL DIRECTION<select id="labSpatialDirection">
-                          <option value="left-right">LEFT TO RIGHT</option>
-                          <option value="right-left">RIGHT TO LEFT</option>
-                          <option value="front-rear">FRONT TO REAR</option>
-                          <option value="rear-front">REAR TO FRONT</option>
-                          <option value="clockwise">CLOCKWISE</option>
-                          <option value="from-fixture">OUTWARD FROM FIXTURE</option>
-                        </select></label
-                      >
-                      <label
-                        >SPATIAL ORIGIN<select id="labSpatialOrigin">
-                          <option value="">ROOM CENTER</option>
-                        </select></label
-                      >
-                      <label
-                        class="switchLabel"
-                        title="Restore the last state immediately when the main Dynamic Commands animated-return option is off."
-                        ><input id="labRestorePrevious" type="checkbox" /><span
-                          class="toggleSwitch"
-                          aria-hidden="true"
-                        ></span
-                        ><span>IMMEDIATE RESTORE WHEN RETURN ANIMATION IS OFF</span></label
-                      >
-                    </div>
-                    <div class="actions">
-                      <button id="saveLightingLab" type="button">SAVE EFFECT SETTINGS</button>
-                    </div>
-                    <button id="refreshLightingLab" type="button">REFRESH SETTINGS</button>
-                    <div id="lightingLabNotice" class="notice" role="status"></div>
-                  </div>
-                </details>
               </section>
               <section data-viewer-pane="preview" hidden="">
                 <h3>Test a command</h3>
@@ -1163,6 +1110,103 @@
             </div>
           </div>
         </div>
+        <div data-light-panel="timing" hidden>
+          <h2>Effect timing &amp; limits</h2>
+          <div class="cluster">
+            <h3>Playback priority</h3>
+            <label
+              >When programs use the same light
+              <select id="labPlaybackPriority">
+                <option value="latest">Last started takes over</option>
+                <option value="program">Use program priority</option>
+              </select>
+            </label>
+            <p class="effectHelp">
+              Program priority puts viewer effects and Rave above Music-to-Light, then room
+              animations. Takeover between different programs applies to their shared lights.
+            </p>
+          </div>
+          <div class="cluster">
+            <div class="sectionHead">
+              <div>
+                <h3>EFFECT BEHAVIOR</h3>
+                <p>
+                  These limits apply to viewer-run dynamic effects. Zero duration and repeat count
+                  allow an effect to continue until stopped.
+                </p>
+              </div>
+            </div>
+            <div class="labSettingsGrid">
+              <label
+                >MAXIMUM BRIGHTNESS<input
+                  id="labBrightnessLimit"
+                  type="range"
+                  min="10"
+                  max="100"
+                  value="100"
+                /><output id="labBrightnessLimitValue">100%</output></label
+              >
+              <label
+                >DURATION SECONDS<input
+                  id="labDurationSeconds"
+                  type="number"
+                  min="0"
+                  max="3600"
+                  value="0"
+              /></label>
+              <label
+                >REPEAT COUNT<input id="labRepeatCount" type="number" min="0" max="100" value="0"
+              /></label>
+              <label
+                >COOLDOWN SECONDS<input
+                  id="labCooldownSeconds"
+                  type="number"
+                  min="0"
+                  max="600"
+                  value="0"
+              /></label>
+              <label
+                >CHASE GAP MS<input
+                  id="labChaseGap"
+                  type="number"
+                  min="50"
+                  max="2000"
+                  step="25"
+                  value="250"
+              /></label>
+              <label
+                >SPATIAL DIRECTION<select id="labSpatialDirection">
+                  <option value="left-right">LEFT TO RIGHT</option>
+                  <option value="right-left">RIGHT TO LEFT</option>
+                  <option value="front-rear">FRONT TO REAR</option>
+                  <option value="rear-front">REAR TO FRONT</option>
+                  <option value="clockwise">CLOCKWISE</option>
+                  <option value="from-fixture">OUTWARD FROM FIXTURE</option>
+                </select></label
+              >
+              <label
+                >SPATIAL ORIGIN<select id="labSpatialOrigin">
+                  <option value="">ROOM CENTER</option>
+                </select></label
+              >
+              <label
+                class="switchLabel"
+                title="Restore the last state immediately when the main Dynamic Commands animated-return option is off."
+                ><input id="labRestorePrevious" type="checkbox" /><span
+                  class="toggleSwitch"
+                  aria-hidden="true"
+                ></span
+                ><span>IMMEDIATE RESTORE WHEN RETURN ANIMATION IS OFF</span></label
+              >
+            </div>
+            <div class="actions">
+              <button id="saveLightingLab" type="button">SAVE EFFECT SETTINGS</button>
+            </div>
+            <button id="refreshLightingLab" type="button">REFRESH SETTINGS</button>
+            <div id="lightingLabNotice" class="notice" role="status"></div>
+          </div>
+        </div>
+
         <div data-light-panel="profiles" hidden="">
           <div class="ledStudioHeader">
             <h2>Animation Studio</h2>
@@ -1178,11 +1222,15 @@
               <button data-studio-tab="profiles" type="button" aria-pressed="false">
                 Profiles
               </button>
+              <button data-studio-tab="tutorial" type="button" aria-pressed="false">
+                Tutorial
+              </button>
             </nav>
           </div>
           <div data-studio-panel="animations">
             <section id="roomAnimationStudio" class="roomAnimationStudio">
               <div class="roomStudioTop">
+                <button id="roomNewSequence" type="button">New animation</button>
                 <details id="roomStudioLibraryMenu" class="roomStudioPresets">
                   <summary>Library</summary>
                   <div class="roomLibraryFlyout">
@@ -1205,43 +1253,44 @@
                 <label class="roomAnimationName"
                   >Animation name <input id="roomAnimationName" maxlength="72"
                 /></label>
-                <div class="roomAuthorMode actions" aria-label="Animation editor">
-                  <button id="roomModeSteps" type="button" aria-pressed="true">Steps</button>
-                  <button id="roomModeLayers" type="button" aria-pressed="false">Layers</button>
-                </div>
                 <div class="roomStudioActions" role="group" aria-label="Edit history">
                   <button id="roomAnimationUndo" type="button" disabled>Undo</button>
                   <button id="roomAnimationRedo" type="button" disabled>Redo</button>
                 </div>
                 <button id="roomAnimationSave" class="primary" type="button">Save animation</button>
               </div>
+              <p id="roomAuthorHint" class="roomAuthorHint"></p>
               <div class="roomStudioGrid">
                 <div id="roomStudioStageMount">
                   <div id="roomEditorStage" class="roomStudioStage">
-                    <div id="roomStudioTransport" class="roomStudioTransport">
-                      <button id="roomPreviewToggle" type="button">Play preview</button>
-                      <button id="roomAnimationPlay" type="button">Play on lights</button>
-                      <button id="roomAnimationStop" type="button" disabled>Stop lights</button>
-                      <label><input id="roomAnimationLoop" type="checkbox" /> Loop</label>
-                      <label
-                        >Length (s)
-                        <input id="roomAnimationLength" type="number" min="1" max="300" step="1"
-                      /></label>
-                    </div>
-                    <div class="roomStageHeader">
-                      <div class="actions" role="group" aria-label="Room view">
-                        <button id="roomViewOrbit" type="button" aria-pressed="true">3D</button>
-                        <button id="roomViewTop" type="button" aria-pressed="false">Top</button>
-                        <button id="roomViewFront" type="button" aria-pressed="false">Front</button>
+                    <div class="roomStageToolbars">
+                      <div id="roomStudioTransport" class="roomStudioTransport">
+                        <button id="roomPreviewToggle" type="button">Play preview</button>
+                        <button id="roomAnimationPlay" type="button">Play on lights</button>
+                        <button id="roomAnimationStop" type="button" disabled>Stop lights</button>
+                        <label><input id="roomAnimationLoop" type="checkbox" /> Loop</label>
+                        <label
+                          >Length (s)
+                          <input id="roomAnimationLength" type="number" min="1" max="300" step="1"
+                        /></label>
                       </div>
-                      <label class="roomCameraZoom"
-                        >Zoom
-                        <input id="roomGeometryZoom" type="range" min="75" max="200" value="100"
-                      /></label>
-                      <button id="roomEditPlacement" type="button" aria-pressed="false">
-                        Placement
-                      </button>
-                      <button id="roomSaveGeometry" type="button" disabled>Save layout</button>
+                      <div class="roomStageHeader">
+                        <div class="actions" role="group" aria-label="Room view">
+                          <button id="roomViewOrbit" type="button" aria-pressed="true">3D</button>
+                          <button id="roomViewTop" type="button" aria-pressed="false">Top</button>
+                          <button id="roomViewFront" type="button" aria-pressed="false">
+                            Front
+                          </button>
+                        </div>
+                        <label class="roomCameraZoom"
+                          >Zoom
+                          <input id="roomGeometryZoom" type="range" min="75" max="200" value="100"
+                        /></label>
+                        <button id="roomEditPlacement" type="button" aria-pressed="false">
+                          Placement
+                        </button>
+                        <button id="roomSaveGeometry" type="button" disabled>Save layout</button>
+                      </div>
                     </div>
                     <output id="roomGeometryNotice" class="notice" role="status"></output>
                     <canvas
@@ -1249,76 +1298,35 @@
                       aria-label="3D room and lighting preview"
                       role="img"
                     ></canvas>
-                    <section id="roomStepTimeline">
-                      <div class="sectionHead">
-                        <h3>Animation steps</h3>
-                        <output id="roomStepTotal"></output>
+                    <section id="roomStripMonitor" class="roomStripMonitor" hidden>
+                      <div class="roomStripMonitorHead">
+                        <strong id="roomStripMonitorName"></strong>
+                        <label id="roomStripGrouping">
+                          <span id="roomStripGroupingLabel">Segments per color</span>
+                          <input
+                            id="roomStripUnitsPerColor"
+                            aria-labelledby="roomStripGroupingLabel"
+                            type="range"
+                            min="1"
+                            max="1"
+                            value="1"
+                          />
+                          <output id="roomStripGroupingValue">1</output>
+                        </label>
                       </div>
-
-                      <button id="roomStepAdd" class="primary" type="button">Add step</button>
-                      <div id="roomStepList" class="roomStepList" aria-label="Ordered steps"></div>
-                      <details class="roomStepActions" data-dismiss-menu>
-                        <summary>Move, copy or remove</summary>
-                        <div class="actions" aria-label="Edit steps">
-                          <button id="roomStepCopy" type="button">Copy step</button>
-                          <button id="roomStepBack" type="button">Move earlier</button>
-                          <button id="roomStepForward" type="button">Move later</button>
-                          <button id="roomStepDelete" type="button">Remove step</button>
-                        </div>
-                      </details>
+                      <canvas
+                        id="roomStripPreview"
+                        width="640"
+                        height="22"
+                        role="img"
+                        aria-label="Selected strip color preview"
+                      ></canvas>
                     </section>
                     <div
                       id="roomFixtureRail"
                       class="roomFixtureRail"
                       aria-label="Room fixtures"
                     ></div>
-                    <div id="roomPreviewTools" class="roomPlaybackShelf">
-                      <div class="roomPlaybackTuning">
-                        <label>
-                          <span
-                            >Brightness
-                            <output id="roomAnimationBrightnessValue">100%</output></span
-                          >
-                          <input
-                            id="roomAnimationBrightness"
-                            aria-label="Animation brightness"
-                            type="range"
-                            min="0"
-                            max="100"
-                            value="100"
-                          />
-                        </label>
-                        <label>
-                          <span>Speed <output id="roomAnimationSpeedValue">1×</output></span>
-                          <input
-                            id="roomAnimationSpeed"
-                            aria-label="Animation speed"
-                            type="range"
-                            min="25"
-                            max="200"
-                            step="5"
-                            value="100"
-                          />
-                        </label>
-                      </div>
-                      <label class="roomTimeLabel"
-                        >Timeline <output id="roomAnimationTime">0.0 s</output>
-                        <input
-                          id="roomAnimationScrub"
-                          type="range"
-                          min="0"
-                          max="12"
-                          value="0"
-                          step="0.05"
-                        />
-                      </label>
-
-                      <div
-                        id="roomAnimationTracks"
-                        class="roomTimelineTracks"
-                        aria-label="Layer timeline"
-                      ></div>
-                    </div>
                     <div class="roomStageFooter">
                       <p id="roomStageHelp" class="effectHelp"></p>
                       <output id="roomAnimationPlayback" class="notice" role="status"></output>
@@ -1448,21 +1456,21 @@
                               max="90" /><output></output
                           ></label>
                           <label
-                            >Visible segments (0 = automatic)
+                            >Visible LEDs or segments (0 = automatic)
                             <input
                               id="roomVisibleSegments"
                               type="number"
                               min="0"
-                              max="128"
+                              max="490"
                               step="1"
                           /></label>
                           <label
-                            >Segment count for offline editing
+                            >LED or segment count for offline editing
                             <input
                               id="roomExpectedSegments"
                               type="number"
                               min="0"
-                              max="128"
+                              max="490"
                               step="1"
                           /></label>
                         </div>
@@ -1479,20 +1487,19 @@
                     <details class="roomLayoutSupport">
                       <summary>Strip support</summary>
                       <p>
-                        WiZ RGBIC strips report addressable segments. Hue and Govee use
-                        whole-fixture control in the current lighting transport.
+                        WLED controllers expose individual LEDs over local realtime UDP. WiZ RGBIC
+                        exposes segments. The current Hue and Govee connections apply effects to the
+                        whole fixture.
                       </p>
                     </details>
                   </section>
                   <section id="roomSequencePanel">
                     <div class="sectionHead"><h3 id="roomStepHeading">Step 1</h3></div>
                     <div class="roomStepLights">
-                      <div class="roomPaintTarget">
-                        <h3 id="roomSequenceTargetName">All lights</h3>
-                        <button id="roomPaintAll" type="button" aria-pressed="true">
-                          All lights
-                        </button>
-                      </div>
+                      <label class="roomPaintTarget">
+                        Paint
+                        <select id="roomPaintFixture" aria-label="Paint target"></select>
+                      </label>
                       <div id="roomSequenceTargetFields" hidden>
                         <div class="actions roomSegmentButtons" id="roomSegmentSelectionTools">
                           <button id="roomSelectEverySegment" type="button">
@@ -1535,86 +1542,83 @@
                           </button>
                           <output id="roomSequenceSelection"></output>
                         </div>
-                        <details id="roomStepGradient" class="roomStepGradient" hidden>
-                          <summary>Paint a gradient</summary>
-                          <div class="roomGradientColors">
-                            <label
-                              >Start color
-                              <input id="roomGradientStart" type="color" value="#1769ff"
-                            /></label>
-                            <label
-                              >End color <input id="roomGradientEnd" type="color" value="#fa3a55"
-                            /></label>
-                            <label
-                              >Brightness (%)
-                              <input
-                                id="roomGradientBrightness"
-                                type="number"
-                                min="0"
-                                max="100"
-                                step="1"
-                                value="75"
-                                required
-                              />
-                            </label>
-                          </div>
-                          <label>
-                            Direction
-                            <select id="roomGradientDirection">
-                              <option value="x">Left to right</option>
-                              <option value="-x">Right to left</option>
-                              <option value="y">Front to back</option>
-                              <option value="-y">Back to front</option>
-                              <option value="z">Floor to ceiling</option>
-                              <option value="-z">Ceiling to floor</option>
-                              <option value="segment">First to last segment</option>
-                              <option value="-segment">Last to first segment</option>
-                            </select>
-                          </label>
-                          <div class="actions">
-                            <button id="roomApplyGradient" type="button">Apply gradient</button>
-                            <output id="roomGradientStatus" class="notice" role="status"></output>
-                          </div>
-                        </details>
                       </div>
-                      <details class="roomStepAssignmentsDetails">
-                        <summary>Fixture and segment order</summary>
-                        <p id="roomSequenceAssignmentsEmpty" class="effectHelp">
-                          Set a color for a fixture or segment to add it to this step.
-                        </p>
-                        <ol id="roomSequenceAssignments" class="roomSequenceAssignments"></ol>
-                      </details>
                     </div>
-                    <div class="roomStepSettings">
-                      <label
-                        >Step name <input id="roomStepName" maxlength="48" placeholder="Optional"
-                      /></label>
+                    <div class="roomStepSettings roomTimingBasics">
                       <label
                         >Duration (s)
                         <input id="roomStepDuration" type="number" min="0.1" max="300" step="0.1"
                       /></label>
                       <label
-                        >Action
-                        <select id="roomStepMotion"></select
-                      ></label>
-                      <label
-                        >Transition
-                        <select id="roomStepTransition"></select
-                      ></label>
-                      <label
-                        >Fade time (s)
-                        <input id="roomStepFade" type="number" min="0.1" max="300" step="0.1"
+                        >Fade in (s, 0 to cut)
+                        <input id="roomStepFade" type="number" min="0" max="300" step="0.1"
                       /></label>
                     </div>
+                    <details id="roomStepGradient" class="roomStepGradient" hidden>
+                      <summary>Paint a gradient</summary>
+                      <div class="roomGradientColors">
+                        <label
+                          >Start color <input id="roomGradientStart" type="color" value="#1769ff"
+                        /></label>
+                        <label
+                          >End color <input id="roomGradientEnd" type="color" value="#fa3a55"
+                        /></label>
+                        <label
+                          >Brightness (%)
+                          <input
+                            id="roomGradientBrightness"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="1"
+                            value="75"
+                            required
+                          />
+                        </label>
+                      </div>
+                      <label>
+                        Direction
+                        <select id="roomGradientDirection">
+                          <option value="x">Left to right</option>
+                          <option value="-x">Right to left</option>
+                          <option value="y">Front to back</option>
+                          <option value="-y">Back to front</option>
+                          <option value="z">Floor to ceiling</option>
+                          <option value="-z">Ceiling to floor</option>
+                          <option value="segment">First to last segment</option>
+                          <option value="-segment">Last to first segment</option>
+                        </select>
+                      </label>
+                      <div class="actions">
+                        <button id="roomApplyGradient" type="button">Apply gradient</button>
+                        <output id="roomGradientStatus" class="notice" role="status"></output>
+                      </div>
+                    </details>
+                    <details class="roomStepAssignmentsDetails">
+                      <summary>Fixture and segment order</summary>
+                      <p id="roomSequenceAssignmentsEmpty" class="effectHelp">
+                        Set a color for a fixture or segment to add it to this step.
+                      </p>
+                      <ol id="roomSequenceAssignments" class="roomSequenceAssignments"></ol>
+                    </details>
                     <details class="roomStepMotionOptions">
-                      <summary>Motion and timing</summary>
+                      <summary>Motion and step options</summary>
                       <div class="roomStepSettings">
+                        <label
+                          >Step name <input id="roomStepName" maxlength="48" placeholder="Optional"
+                        /></label>
+                        <label
+                          >Action
+                          <select id="roomStepMotion"></select
+                        ></label>
+
                         <label
                           >Start each next light after (s)
                           <input id="roomStepStagger" type="number" min="0" max="30" step="0.05"
                         /></label>
                         <label
-                          >Speed (%) <input id="roomStepSpeed" type="number" min="10" max="300"
+                          >Speed <output id="roomStepSpeedValue">100%</output>
+                          <input id="roomStepSpeed" type="range" min="10" max="300"
                         /></label>
                         <label
                           >Direction
@@ -1628,40 +1632,301 @@
                     </details>
                   </section>
                   <section id="roomLayersPanel" hidden>
-                    <h3>Layer settings</h3>
-                    <label
-                      >Layer
-                      <select id="roomAnimationLayer"></select
-                    ></label>
+                    <h3>Selected layer</h3>
                     <div class="roomStudioActions">
-                      <button id="roomLayerAdd" type="button">Add layer</button>
-                      <button
-                        id="roomLayerUp"
-                        type="button"
-                        aria-label="Move layer earlier in the stack"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        id="roomLayerDown"
-                        type="button"
-                        aria-label="Move layer later in the stack"
-                      >
+                      <button id="roomLayerCopy" type="button">Duplicate</button>
+                      <button id="roomLayerUp" type="button" aria-label="Move layer up">↑</button>
+                      <button id="roomLayerDown" type="button" aria-label="Move layer down">
                         ↓
                       </button>
-                      <button id="roomLayerRemove" type="button">Remove layer</button>
+                      <button id="roomLayerRemove" type="button">Remove</button>
                     </div>
                     <div id="roomLayerFields"></div>
                   </section>
                 </aside>
+                <section class="roomEditorTimeline" aria-label="Animation timeline">
+                  <div class="roomTimelineControls">
+                    <div class="roomPlaybackTuning">
+                      <label>
+                        <span
+                          >Brightness <output id="roomAnimationBrightnessValue">100%</output></span
+                        >
+                        <input
+                          id="roomAnimationBrightness"
+                          aria-label="Animation brightness"
+                          type="range"
+                          min="0"
+                          max="100"
+                          value="100"
+                        />
+                      </label>
+                      <label>
+                        <span>Speed <output id="roomAnimationSpeedValue">1×</output></span>
+                        <input
+                          id="roomAnimationSpeed"
+                          aria-label="Animation speed"
+                          type="range"
+                          min="10"
+                          max="300"
+                          step="1"
+                          value="100"
+                        />
+                      </label>
+                    </div>
+                    <label class="roomTimeLabel">
+                      Playhead <output id="roomAnimationTime">0.0 s</output>
+                      <input
+                        id="roomAnimationScrub"
+                        type="range"
+                        min="0"
+                        max="12"
+                        value="0"
+                        step="0.05"
+                      />
+                    </label>
+                  </div>
+
+                  <section id="roomLayerTimeline">
+                    <div class="roomTracksHeader">
+                      <div class="roomTimelineTitle">
+                        <h3>Timeline</h3>
+                        <button id="roomStepAdd" type="button">Add color step</button>
+                        <details id="roomStepActions" class="roomStepActions" data-dismiss-menu>
+                          <summary>Move, copy or remove</summary>
+                          <div class="actions" aria-label="Edit steps">
+                            <button id="roomStepCopy" type="button">Copy step</button>
+                            <button id="roomStepBack" type="button">Move earlier</button>
+                            <button id="roomStepForward" type="button">Move later</button>
+                            <button id="roomStepDelete" type="button">Remove step</button>
+                          </div>
+                        </details>
+                        <output id="roomStepTotal" hidden></output>
+                      </div>
+                      <div class="roomAddClip">
+                        <select id="roomLayerPick" aria-label="Choose a layer effect"></select>
+                        <button id="roomLayerAdd" type="button" title="Add at playhead">
+                          Add effect
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      id="roomAnimationTracks"
+                      class="roomTimelineTracks"
+                      aria-label="Color steps and effect layers"
+                    ></div>
+                    <div id="roomStepTrack" class="roomStepTrack">
+                      <span class="roomBaseTrackLabel">Color steps</span>
+                      <div id="roomStepList" class="roomStepList" aria-label="Ordered steps"></div>
+                    </div>
+                    <details id="roomStudioLayerTargets" class="roomTrackTargets">
+                      <summary>
+                        Lights in this animation <span id="roomAnimationTargetCount"></span>
+                      </summary>
+                      <div id="roomAnimationTargets" class="roomFixtureChecks"></div>
+                    </details>
+                    <p class="roomTimelineHelp">
+                      Effects play over the color steps. Select a step or effect to edit it.
+                    </p>
+                  </section>
+                </section>
               </div>
-              <details id="roomStudioLayerTargets" class="roomStudioTargets">
-                <summary>Animation fixtures <span id="roomAnimationTargetCount"></span></summary>
-                <div id="roomAnimationTargets" class="roomFixtureChecks"></div>
-              </details>
               <p id="roomAnimationStatus" class="notice" role="status"></p>
             </section>
           </div>
+          <section
+            data-studio-panel="tutorial"
+            class="roomGuide"
+            hidden
+            aria-labelledby="roomGuideTitle"
+          >
+            <header class="roomGuideHeader">
+              <div>
+                <h3 id="roomGuideTitle">Make your first animation</h3>
+                <p>
+                  Start with two colors, then try layers, keyframes, and strip groups. Select any
+                  picture to enlarge it.
+                </p>
+              </div>
+              <button id="roomGuideBack" type="button">Back to editor</button>
+            </header>
+            <h4>A two-color sequence</h4>
+            <ol>
+              <li>
+                <h5>Start a new animation</h5>
+                <p>
+                  Choose <strong>New animation</strong>. Step 1 is selected on the color track.
+                  Select any step on the timeline to edit it.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Start a new animation"
+                >
+                  <img
+                    src="/animation-guide/01-start.png"
+                    width="1394"
+                    height="394"
+                    alt="New animation and the selected Step 1 clip are outlined."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+              <li>
+                <h5>Choose the first color</h5>
+                <p>
+                  Leave <strong>Paint</strong> set to <strong>All lights</strong>, choose blue, and
+                  set brightness. Select <strong>Apply to all lights</strong>. To color a single
+                  fixture, choose it under Paint first.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Choose the first color"
+                >
+                  <img
+                    src="/animation-guide/02-color.png"
+                    width="667"
+                    height="421"
+                    alt="Callouts mark the Paint menu, color and brightness fields, and Apply to all lights."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+              <li>
+                <h5>Add a second color and a fade</h5>
+                <p>
+                  Choose <strong>Add color step</strong> and change the new step to amber. Set
+                  <strong>Fade in</strong> to 0.5 seconds, then scrub across the join to check the
+                  blend. The fade is included in the step’s duration.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Add a second color and a fade"
+                >
+                  <img
+                    src="/animation-guide/03-next-step.png"
+                    width="1394"
+                    height="761"
+                    alt="The Add color step button, amber timing clip, and Fade in field are highlighted."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+              <li>
+                <h5>Preview, play, and save</h5>
+                <p>
+                  Move <strong>Playhead</strong> to 0 s and choose <strong>Play preview</strong> to
+                  watch from the start. When you’re ready, choose <strong>Play on lights</strong>.
+                  Enter a name, then select <strong>Save animation</strong> to find it again in
+                  Library.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Preview, play, and save"
+                >
+                  <img
+                    src="/animation-guide/04-preview.png"
+                    width="1394"
+                    height="889"
+                    alt="Callouts show Play preview, Play on lights, and Save animation."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+            </ol>
+            <h4>Layers, keyframes, and strips</h4>
+            <ol start="5">
+              <li>
+                <h5>Add an effect to the same animation</h5>
+                <p>
+                  Move the playhead to where the effect should start. Choose
+                  <strong>Strip Rainbow</strong> and select <strong>Add effect</strong>. Its clip
+                  sits above the color steps on the same timeline. Select it to change its colors,
+                  trim it, or limit it to specific lights under <strong>Layer fixtures</strong>.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Add an effect to the same animation"
+                >
+                  <img
+                    src="/animation-guide/05-layers.png"
+                    width="1368"
+                    height="328"
+                    alt="The Add effect controls, Strip Rainbow clip, and underlying blue and amber steps are highlighted."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+              <li>
+                <h5>Change color and brightness over time</h5>
+                <p>
+                  Choose <strong>Keyframes</strong> and select <strong>Add effect</strong>. Move the
+                  playhead, then choose <strong>Add keyframe at playhead</strong>. Use the color and
+                  brightness fields to set that moment. Drag a diamond sideways for time or up and
+                  down for brightness. The line shows the brightness between keyframes.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Change color and brightness over time"
+                >
+                  <img
+                    src="/animation-guide/06-keyframes.png"
+                    width="1368"
+                    height="955"
+                    alt="The playhead, Add keyframe at playhead, and the selected diamond on the brightness curve are outlined."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+              <li>
+                <h5>Paint part of a strip</h5>
+                <p>
+                  In a sequence, choose your strip under <strong>Paint</strong>. A supported strip
+                  shows <strong>LEDs per color</strong> or <strong>Segments per color</strong>. Set
+                  it to 4, select the first group, and apply a color. Set it to 1 for the smallest
+                  unit the controller offers. <strong>Save layout</strong> keeps the grouping for
+                  future animations.
+                </p>
+                <button
+                  class="roomGuidePicture"
+                  type="button"
+                  aria-label="Enlarge Paint part of a strip"
+                >
+                  <img
+                    src="/animation-guide/07-strips.png"
+                    width="1366"
+                    height="606"
+                    alt="The strip grouping slider is set to four, group 1 through 4 is selected, and four segments glow blue in the strip preview."
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </button>
+              </li>
+            </ol>
+            <dialog
+              id="roomGuideImageDialog"
+              class="roomGuideImageDialog"
+              aria-labelledby="roomGuideImageTitle"
+            >
+              <header>
+                <strong id="roomGuideImageTitle">Tutorial image</strong>
+                <form method="dialog"><button type="submit">Close</button></form>
+              </header>
+              <div class="roomGuideImageScroll" tabindex="0" aria-label="Full-size tutorial image">
+                <img id="roomGuideImage" alt="" />
+              </div>
+            </dialog>
+          </section>
           <div data-studio-panel="profiles" hidden>
             <div class="panelTitle">
               <div>
@@ -2804,6 +3069,7 @@
                 <option value="hue">PHILIPS HUE</option>
                 <option value="wiz">WIZ</option>
                 <option value="govee">GOVEE</option>
+                <option value="wled">WLED</option>
               </select>
               <div class="choiceCardGrid">
                 <button type="button" data-fixture-brand="hue">
@@ -2818,7 +3084,14 @@
                   ></button
                 ><button type="button" data-fixture-brand="govee">
                   <strong>GOVEE</strong
-                  ><span>Direct LAN control for compatible models with LAN Control enabled.</span>
+                  ><span
+                    >Direct LAN control for compatible models with LAN Control enabled.</span
+                  ></button
+                ><button type="button" data-fixture-brand="wled">
+                  <strong>WLED</strong
+                  ><span
+                    >Addressable pixels over local Wi-Fi. Enter the controller's IP below.</span
+                  >
                 </button>
               </div>
             </div>
@@ -2886,7 +3159,7 @@
               ><label>ZONE<input id="fixtureZone" placeholder="desk" /></label
               ><label id="fixtureLightIdField" data-fixture-brands="hue"
                 >LIGHT ID<input id="fixtureLightId" type="number" min="1" value="1" /></label
-              ><label id="fixtureIpField" data-fixture-brands="wiz govee"
+              ><label id="fixtureIpField" data-fixture-brands="wiz govee wled"
                 >DEVICE IP<input
                   id="fixtureIp"
                   type="password"

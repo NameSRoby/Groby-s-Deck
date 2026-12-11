@@ -107,6 +107,7 @@ module.exports = function createSpotifyProvider(options) {
   };
   const bridge = require("./host-bridge.cjs")({
     token: pairing.token,
+    playlistReceiptPath: path.join(root, "playlist-receipts.sqlite"),
     onSnapshot: observe,
   });
   // These command IDs are created by this provider for a single operation.

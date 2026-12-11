@@ -71,6 +71,10 @@ function tidalErrorMessage(error) {
     return "TIDAL cannot skip or remove this request in its current playback state. Check the desktop player.";
   if (code === "tidal_native_queue_full")
     return "TIDAL already has 10 upcoming requests. This song will be sent automatically when a slot opens.";
+  if (code === "tidal_handoff_history_full")
+    return "Groby’s Deck cannot record another delivery yet. The song will wait until a finished delivery can be retired.";
+  if (code === "tidal_journal_write_failed")
+    return "Groby’s Deck could not save the delivery record. Check access to the settings folder, then retry.";
   if (code === "tidal_delivery_retry_required")
     return "This request is held. Check its delivery status before choosing Retry in TIDAL.";
   if (code === "tidal_handoff_needs_review")

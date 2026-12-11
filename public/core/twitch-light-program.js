@@ -175,7 +175,7 @@ export function initTwitchLightProgram({
       (row) =>
         row.enabled !== false &&
         row.twitchEnabled === true &&
-        ["hue", "wiz", "govee"].includes(String(row.brand).toLowerCase()),
+        ["hue", "wiz", "govee", "wled"].includes(String(row.brand).toLowerCase()),
     );
     container.replaceChildren(
       ...rows.map((row) => {

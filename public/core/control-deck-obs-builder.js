@@ -63,6 +63,9 @@ export function createObsBuilder({ host, request, work, changed }) {
         ["record-toggle", "Start / stop recording", "ToggleRecord"],
         ["stream-toggle", "Start / stop streaming", "ToggleStream"],
         ["virtualcam-toggle", "Turn virtual camera on / off", "ToggleVirtualCam"],
+        ["replay-start", "Start replay buffer", "StartReplayBuffer"],
+        ["replay-stop", "Stop replay buffer", "StopReplayBuffer"],
+        ["replay-toggle", "Toggle replay buffer", "ToggleReplayBuffer"],
         ["replay-save", "Save the replay buffer", "SaveReplayBuffer"],
       ];
       choices.push(...rows.filter((r) => available(r[2])).map((r) => r.slice(0, 2)));

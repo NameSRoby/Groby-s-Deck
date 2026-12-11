@@ -148,17 +148,25 @@
     if (w.type === "tile-match") return matchBoard(w, s, at);
     const marked = new Set(s.marks);
     const available = new Set(conditions(w).map((item) => item.id));
-    return {
-      freeform: true,
-      cells: w.tiles.slice(0, challengeCount(w)).map((tile, index) => ({
-        ...tile,
-        ...challengeGeometry(w, tile, index),
-        text: tile.text || "Tile " + (index + 1),
-        labelPosition: tile.labelPosition || w.labelPosition,
-        condition: squareCondition(s, tile.id, marked.has(tile.id), available),
-        marked: marked.has(tile.id),
-      })),
-    };
+    const cells = w.tiles.slice(0, challengeCount(w)).map((tile, index) => ({
+      ...tile,
+      ...challengeGeometry(w, tile, index),
+      text: tile.text || "Tile " + (index + 1),
+      labelPosition: tile.labelPosition || w.labelPosition,
+      condition: squareCondition(s, tile.id, marked.has(tile.id), available),
+      marked: marked.has(tile.id),
+    }));
+    if (!w.showEncounterTotals) return { freeform: true, cells };
+    const counts = new Map();
+    for (const cell of cells) counts.set(cell.condition, (counts.get(cell.condition) || 0) + 1);
+    const encounterTotals = [
+      ["caught", "Alive"],
+      ["fainted", "Fainted"],
+      ["missed", "Missed"],
+      ["skipped", "Skipped"],
+      ["pending", "Pending"],
+    ].map(([condition, label]) => ({ label, count: counts.get(condition) || 0 }));
+    return { freeform: true, cells, encounterTotals };
   }
   function flip(s, w, cell, at, random) {
     const index = Number(cell) - 1,

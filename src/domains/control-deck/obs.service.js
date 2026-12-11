@@ -27,19 +27,35 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     structuralTimer,
     closed = false,
     hydrating = false,
-    previewFlight;
+    previewFlight,
+    sceneGeneration = 0;
   const images = new Map();
   const connected = () => client.status().connected;
   const request = (type, data) => client.request(type, data);
   const hasRequest = (type) => methods.has(type);
+  function invalidateSceneReads() {
+    sceneGeneration++;
+    cache.items.clear();
+    cache.filters.clear();
+    cache.audio.clear();
+    images.clear();
+    timestamps.clear();
+    flights.clear();
+    refreshFlight = previewFlight = undefined;
+    after = 0;
+  }
+  function sceneContext() {
+    const generation = sceneGeneration;
+    return () => {
+      if (generation !== sceneGeneration || closed) throw fault("obs_scene_context_changed");
+    };
+  }
   function clear() {
     cache.scenes = [];
     cache.inputs = [];
     cache.transitions = [];
     cache.groups = [];
-    cache.items.clear();
-    cache.filters.clear();
-    cache.audio.clear();
+    invalidateSceneReads();
     for (const key of [
       "program",
       "preview",
@@ -53,10 +69,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       "stats",
     ])
       delete cache[key];
-    images.clear();
-    timestamps.clear();
     methods.clear();
-    after = 0;
   }
   function change() {
     const ready = connected();
@@ -82,9 +95,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     }
     if (type === "CurrentSceneCollectionChanging" || type === "CurrentSceneCollectionChanged") {
       cache.collection = type === "CurrentSceneCollectionChanging" ? null : d.sceneCollectionName;
-      cache.items.clear();
-      cache.audio.clear();
-      cache.filters.clear();
+      invalidateSceneReads();
     }
     const output = {
       RecordStateChanged: "recording",
@@ -129,22 +140,30 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     if (!connected()) throw fault("obs_not_connected");
     if (!force && Date.now() - (timestamps.get(key) || 0) < 3000) return;
     if (flights.has(key)) return flights.get(key);
+    const check = sceneContext();
     const promise = Promise.resolve()
-      .then(work)
       .then(() => {
+        check();
+        return work(check);
+      })
+      .then(() => {
+        check();
         timestamps.set(key, Date.now());
       })
-      .finally(() => flights.delete(key));
+      .finally(() => {
+        if (flights.get(key) === promise) flights.delete(key);
+      });
     flights.set(key, promise);
     return promise;
   }
   async function sceneItems(sceneName, group = false, force = false) {
     if (!limitText(sceneName)) throw fault("obs_target_invalid");
     const key = (group ? "group:" : "scene:") + sceneName;
-    await cached(key, force, async () => {
+    await cached(key, force, async (check) => {
       const value = await request(group ? "GetGroupSceneItemList" : "GetSceneItemList", {
         sceneName,
       });
+      check();
       cache.items.set(
         key,
         (value.sceneItems || [])
@@ -163,8 +182,9 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
   }
   async function filterList(sourceName, force = false) {
     if (!limitText(sourceName)) throw fault("obs_target_invalid");
-    await cached("filters:" + sourceName, force, async () => {
+    await cached("filters:" + sourceName, force, async (check) => {
       const value = await request("GetSourceFilterList", { sourceName });
+      check();
       cache.filters.set(
         sourceName,
         (value.filters || [])
@@ -180,11 +200,12 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
   }
   async function audio(sourceName, force = false) {
     if (!limitText(sourceName)) throw fault("obs_target_invalid");
-    await cached("audio:" + sourceName, force, async () => {
+    await cached("audio:" + sourceName, force, async (check) => {
       const [mute, volume] = await Promise.all([
         request("GetInputMute", { inputName: sourceName }),
         request("GetInputVolume", { inputName: sourceName }),
       ]);
+      check();
       if (typeof mute.inputMuted !== "boolean" || !Number.isFinite(volume.inputVolumeMul))
         throw fault("obs_audio_unavailable");
       cache.audio.set(sourceName, {
@@ -207,7 +228,9 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     }
   }
   async function refreshWork() {
+    const check = sceneContext();
     const scene = await request("GetSceneList");
+    check();
     cache.scenes = (scene.scenes || [])
       .slice(0, 256)
       .map((r) => ({ sceneName: limitText(r.sceneName) }))
@@ -301,14 +324,19 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       await Promise.all(
         jobs.slice(i, i + 3).map(async ([type, apply]) => {
           try {
-            apply(await request(type));
+            check();
+            const value = await request(type);
+            check();
+            apply(value);
           } catch {}
         }),
       );
+    check();
     const targetsToRead = [...targets.rows.values()];
     for (let i = 0; i < targetsToRead.length; i += 3)
       await Promise.all(
         targetsToRead.slice(i, i + 3).map(async (t) => {
+          check();
           try {
             if (t.kind.startsWith("source-"))
               await require("./obs-visibility")({ cache, sceneItems }).read(t);
@@ -316,6 +344,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
             else if (["mute-toggle", "mute", "unmute", "volume"].includes(t.kind))
               await audio(t.sourceName);
           } catch {
+            check();
             if (t.kind.startsWith("source-"))
               cache.items.delete((t.group ? "group:" : "scene:") + t.sceneName);
             if (t.kind.startsWith("filter-")) cache.filters.delete(t.sourceName);
@@ -324,15 +353,18 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
           }
         }),
       );
+    check();
     after = Date.now() + 15000;
     notify();
   }
   function refresh(force = false) {
     if (closed || !connected() || (!force && Date.now() < after)) return Promise.resolve();
-    if (!refreshFlight)
-      refreshFlight = refreshWork().finally(() => {
-        refreshFlight = null;
+    if (!refreshFlight) {
+      const current = refreshWork().finally(() => {
+        if (refreshFlight === current) refreshFlight = null;
       });
+      refreshFlight = current;
+    }
     return refreshFlight;
   }
   const actions = require("./obs-actions")({
@@ -372,15 +404,18 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     const prior = images.get(sceneName);
     if (prior && Date.now() - prior.at < 3000) return prior.image;
     if (previewFlight) throw fault("obs_preview_busy");
-    previewFlight = request("GetSourceScreenshot", {
+    const check = sceneContext();
+    const current = request("GetSourceScreenshot", {
       sourceName: sceneName,
       imageFormat: "jpg",
       imageWidth: 320,
       imageHeight: 180,
       imageCompressionQuality: 55,
     });
+    previewFlight = current;
     try {
-      const v = await previewFlight;
+      const v = await current;
+      check();
       if (
         typeof v.imageData !== "string" ||
         v.imageData.length > 524288 ||
@@ -392,7 +427,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       while (images.size > 16) images.delete(images.keys().next().value);
       return image;
     } finally {
-      previewFlight = null;
+      if (previewFlight === current) previewFlight = null;
     }
   }
   const initial = settings.connection();

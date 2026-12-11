@@ -36,6 +36,43 @@
             }
           }
         },
+        "counter-workflow": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["revision", "preset", "apply"],
+            "properties": {
+              "revision": { "type": "integer", "minimum": 0 },
+              "preset": { "type": "string", "maxLength": 20 },
+              "apply": { "type": "boolean" },
+              "reviewToken": { "type": "string", "minLength": 64, "maxLength": 64 },
+              "enabled": { "type": "boolean" },
+              "prefix": { "type": "string", "maxLength": 16 },
+              "summary": { "type": "string", "maxLength": 21 },
+              "recapMinutes": { "type": "integer", "minimum": 0, "maximum": 240 },
+              "counters": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 6,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["key", "label", "command"],
+                  "properties": {
+                    "key": { "type": "string", "maxLength": 64 },
+                    "label": { "type": "string", "maxLength": 32 },
+                    "command": { "type": "string", "maxLength": 17 }
+                  }
+                }
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": { "ok": { "type": "boolean" } }
+          }
+        },
         "rewards": {
           "request": {
             "type": "object",

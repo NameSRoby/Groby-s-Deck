@@ -237,9 +237,8 @@ test(
       "const fs = require('node:fs');",
       "const rootDir = process.cwd();",
       "const version = JSON.parse(fs.readFileSync('RELEASE_BUILD.json')).version;",
-      "const updates = require(" +
-        JSON.stringify(updater) +
-        ").createCoreUpdateService({rootDir});",
+      `const updaterModule = ${JSON.stringify(updater)};`,
+      "const updates = require(updaterModule).createCoreUpdateService({rootDir});",
       "const send = (res, data) => res.end(JSON.stringify(data));",
       "http.createServer(async (req, res) => {",
       "  try {",
@@ -268,11 +267,14 @@ test(
       );
     }
     function stage() {
+      const stat = fs.lstatSync(archive, { bigint: true });
       write(
         root,
         "runtime/updates/staged.json",
         JSON.stringify({
           archivePath: archive,
+          bytes: Number(stat.size),
+          archiveStamp: [stat.mtimeNs, stat.ctimeNs].join(":"),
           version: "0.8.22",
           verified: true,
           sha256: crypto.createHash("sha256").update(fs.readFileSync(archive)).digest("hex"),

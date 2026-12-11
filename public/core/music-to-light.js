@@ -140,7 +140,7 @@
     $("live").disabled =
       waiting ||
       !ready ||
-      running ||
+      (running && view?.playbackPriority !== "latest") ||
       !behaviorCatalog ||
       !status?.permissions.output ||
       !status?.musicFixtureCount;

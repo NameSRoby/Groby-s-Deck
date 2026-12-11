@@ -12,7 +12,7 @@ module.exports = function restoration(actions, fault) {
         try {
           const receipt = await entry.receipt;
           if (signal.aborted) throw fault("control_deck_restore_failed");
-          await entry.target.restore(receipt, signal);
+          await entry.target.restore(receipt, signal, entry.expected);
         } catch (error) {
           failure ||= error;
         } finally {
@@ -43,7 +43,13 @@ module.exports = function restoration(actions, fault) {
         }
         const entry = scope.get(target.key);
         try {
-          await entry.receipt;
+          const before = await entry.receipt;
+          if (target.verifyCurrent) {
+            entry.expected ??= before;
+            return async () => {
+              entry.expected = await target.capture(AbortSignal.timeout(8000));
+            };
+          }
         } catch (error) {
           if (scope.get(target.key) === entry) {
             scope.delete(target.key);

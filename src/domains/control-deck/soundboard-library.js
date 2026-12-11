@@ -5,12 +5,14 @@ const fs = require("node:fs"),
 const { Transform } = require("node:stream");
 const { pipeline } = require("node:stream/promises");
 const { fault } = require("./control-deck-config");
+const { readValidatedJson, writeJsonFile } = require("../../shared/fs/json-file-store");
 const validId = (id) => typeof id === "string" && /^[a-f0-9]{64}\.(wav|mp3)$/.test(id);
 module.exports = function library(runtimeDir) {
   const directory = path.join(runtimeDir, "soundboard"),
     index = path.join(directory, "library.json");
   let rows = [],
-    uploading = false;
+    uploading = false,
+    recovered;
   const safe = (file, optional = false) => {
     try {
       const stat = fs.lstatSync(file);
@@ -30,38 +32,39 @@ module.exports = function library(runtimeDir) {
   try {
     safe(runtimeDir, true);
     if (fs.existsSync(directory)) safe(directory);
-    const stat = safe(index, true);
-    if (stat) {
-      if (!stat.isFile() || stat.size > 262144) throw Error();
-      rows = JSON.parse(fs.readFileSync(index, "utf8"));
-      if (
-        !Array.isArray(rows) ||
-        rows.length > 512 ||
-        rows.some(
-          (row) =>
-            !validId(row.id) ||
-            typeof row.name !== "string" ||
-            row.name.length > 80 ||
-            !Number.isSafeInteger(row.bytes) ||
-            row.bytes < 1,
+    const saved = readValidatedJson(
+      index,
+      (rows) => {
+        if (
+          !Array.isArray(rows) ||
+          rows.length > 512 ||
+          rows.some(
+            (row) =>
+              !validId(row.id) ||
+              typeof row.name !== "string" ||
+              row.name.length > 80 ||
+              !Number.isSafeInteger(row.bytes) ||
+              row.bytes < 1,
+          )
         )
-      )
-        throw Error();
-    }
+          throw Error();
+        if (new Set(rows.map(({ id }) => id)).size !== rows.length) throw Error();
+        return rows;
+      },
+      { maxBytes: 262144 },
+    );
+    if (saved.invalid) throw Error();
+    rows = saved.value || rows;
+    recovered = saved.recovered;
   } catch {
     throw fault("soundboard_storage_invalid");
   }
   function save(next) {
     prepare();
-    const temp = path.join(directory, crypto.randomUUID() + ".tmp");
-    try {
-      fs.writeFileSync(temp, JSON.stringify(next) + "\n", { flag: "wx", mode: 0o600 });
-      safe(index, true);
-      fs.renameSync(temp, index);
-      rows = next;
-    } finally {
-      fs.rmSync(temp, { force: true });
-    }
+    safe(index, true);
+    writeJsonFile(index, next, { mode: 0o600, backup: !recovered });
+    recovered = false;
+    rows = next;
   }
   function read(id) {
     if (!validId(id) || !rows.some((row) => row.id === id)) throw fault("soundboard_clip_missing");

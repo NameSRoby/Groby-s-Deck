@@ -3,7 +3,7 @@
  * Preserve the active color mode so a white bulb does not restore as RGB.
  */
 module.exports =
-  ({ axios, sanitizeBridgeHost, sanitizeUsername }) =>
+  ({ axios, sanitizeBridgeHost, sanitizeUsername, connection }) =>
   async (fixture) => {
     const host = sanitizeBridgeHost(fixture?.bridgeIp),
       user = sanitizeUsername(fixture?.username);
@@ -11,8 +11,11 @@ module.exports =
     if (!host || !user || !Number.isInteger(id) || id < 1 || id > 65535 || !axios?.get)
       return { ok: false, error: "hue_state_unavailable" };
     try {
-      const response = await axios.get(`http://${host}/api/${user}/lights/${id}`, {
-        timeout: 1500,
+      const { protocol, httpsAgent } = await connection(fixture);
+      const response = await axios.get(`${protocol}://${host}/api/${user}/lights/${id}`, {
+        timeout: 1250,
+        maxRedirects: 0,
+        ...(httpsAgent && { httpsAgent }),
       });
       const raw = response?.data?.state;
       if (typeof raw?.on !== "boolean" || raw.reachable === false)

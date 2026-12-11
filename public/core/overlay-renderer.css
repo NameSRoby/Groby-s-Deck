@@ -374,3 +374,21 @@
 [data-reduced-motion="true"] .goalWidget progress::-webkit-progress-value {
   transition: none;
 }
+.counterValues {
+  display: grid;
+  gap: 0.3em;
+}
+.counterValues.counter-row {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+}
+.speedrunTimer strong {
+  font-variant-numeric: tabular-nums;
+}
+.encounterTotals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 0.7em;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+}

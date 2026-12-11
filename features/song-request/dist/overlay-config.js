@@ -153,13 +153,28 @@ function overlayFrom(input, fallback = DEFAULT_OVERLAY) {
       bottom: integer(crop.bottom, 0, Math.max(0, (frame?.height || 1) - top - 1), 0),
     };
   };
+  const hierarchy = source.hierarchy === true;
+  const layerOptions = (raw) => ({
+    ...(hierarchy && typeof raw.parent === "string" ? { parent: text(raw.parent, 40) } : {}),
+    ...Object.fromEntries(["freeform", "scaleChildren", "fitChildren"].filter((key) => hierarchy && raw[key] === true).map((key) => [key, true])),
+    ...(["linear", "radial", "points"].includes(raw.gradient?.mode) && Array.isArray(raw.gradient.points) && raw.gradient.points.length >= 2
+      ? { gradient: {
+          mode: raw.gradient.mode,
+          points: raw.gradient.points.slice(0, 8).map((entry) => ({
+            x: integer(entry?.x, 0, 100, 50),
+            y: integer(entry?.y, 0, 100, 50),
+            color: /^#[0-9a-f]{6}$/i.test(entry?.color || "") ? entry.color : "#ffffff",
+          })),
+        } }
+      : {}),
+  });
   const seen = new Set();
   const seenBlocks = new Set();
   const segments = [];
   for (const raw of sourceSegments) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const id = text(raw.id, 40).toLowerCase();
-    if (!/^[a-z][a-z0-9-]{1,39}$/.test(id) || seen.has(id)) continue;
+    if (!/^[a-z][a-z0-9-]{1,39}$/.test(id) || seen.has(id) || (hierarchy && seenBlocks.has(id))) continue;
     seen.add(id);
     const explicitBlocks = Array.isArray(raw.blocks);
     let rawBlocks = explicitBlocks ? raw.blocks : [];
@@ -179,36 +194,45 @@ function overlayFrom(input, fallback = DEFAULT_OVERLAY) {
       else rawBlocks = [{ id: `${id}-${raw.kind}`, kind: raw.kind, count: raw.count }];
     }
     const blocks = [];
-    for (const rawBlock of rawBlocks.slice(0, 12)) {
+    for (const rawBlock of rawBlocks.slice(0, 32)) {
       if (seenBlocks.size >= 32) break;
       const kind = oneOf(rawBlock?.kind, OVERLAY_BLOCK_KINDS, "");
       const blockId = text(rawBlock?.id, 40).toLowerCase();
-      if (!kind || !/^[a-z][a-z0-9-]{1,39}$/.test(blockId) || seenBlocks.has(blockId)) continue;
+      if (!kind || !/^[a-z][a-z0-9-]{1,39}$/.test(blockId) || seenBlocks.has(blockId) || (hierarchy && seen.has(blockId))) continue;
       seenBlocks.add(blockId);
       blocks.push(
-        Object.freeze({
+        {
           id: blockId,
           kind,
-          frame: frameFrom(rawBlock.frame),
+          ...layerOptions(rawBlock),
+          ...(hierarchy || rawBlock.absolute === true ? { absolute: true } : {}),
+          ...(rawBlock.enabled === false ? { enabled: false } : {}),
+          ...(text(rawBlock.name, 40) ? { name: text(rawBlock.name, 40) } : {}),
+          ...(Number.isInteger(rawBlock.stack) ? { stack: integer(rawBlock.stack, 1, 40, 1) } : {}),
+          frame: frameFrom(rawBlock.frame || (hierarchy ? {} : null)),
           crop: cropFrom(rawBlock.crop, rawBlock.frame),
           contentScale: Math.max(0.05, Math.min(20, Number(rawBlock.contentScale) || 1)),
           lockSize: rawBlock.lockSize === true,
           lockRatio: rawBlock.lockRatio === true,
           count: kind === "queue" ? integer(rawBlock.count, 1, 5, 3) : undefined,
           style: blockStyleFrom(rawBlock.style),
-        }),
+        },
       );
     }
     if (!blocks.length && !explicitBlocks) continue;
     segments.push(
-      Object.freeze({
+      {
         id,
+        ...layerOptions(raw),
+        ...(hierarchy && raw.hideWhenEmpty === true ? { hideWhenEmpty: true } : {}),
+        ...(hierarchy && raw.internal === true ? { internal: true } : {}),
         name: text(raw.name, 40) || `Segment ${segments.length + 1}`,
-        enabled: raw.enabled !== false,
+        ...(Number.isInteger(raw.stack) ? { stack: integer(raw.stack, 1, 40, 1) } : {}),
+        enabled: !(hierarchy && raw.internal) && raw.enabled !== false,
         direction: oneOf(raw.direction, ["column", "row"], "column"),
         align: oneOf(raw.align, ["left", "center", "right"], "left"),
         wrap: raw.wrap !== false,
-        frame: frameFrom(raw.frame),
+        frame: frameFrom(raw.frame || (hierarchy ? {} : null)),
         crop: cropFrom(raw.crop, raw.frame),
         lockSize: raw.lockSize === true,
         lockRatio: raw.lockRatio === true,
@@ -231,12 +255,46 @@ function overlayFrom(input, fallback = DEFAULT_OVERLAY) {
         size: oneOf(raw.size, ["compact", "wide", "full"], "wide"),
         style: segmentStyleFrom(raw.style),
         blocks: Object.freeze(blocks),
-      }),
+      },
     );
   }
   if (!segments.length) return overlayFrom(DEFAULT_OVERLAY, DEFAULT_OVERLAY);
+  if (hierarchy) {
+    const layers = new Map(segments.flatMap((row) => [row, ...row.blocks]).map((row) => [row.id, row]));
+    for (const layer of layers.values()) {
+      const visited = new Set([layer.id]);
+      for (let id = layer.parent; id; id = layers.get(id).parent) {
+        if (!layers.has(id) || visited.has(id)) {
+          delete layer.parent;
+          break;
+        }
+        visited.add(id);
+      }
+    }
+  }
+  for (const row of segments) {
+    row.blocks.forEach(Object.freeze);
+    Object.freeze(row);
+  }
+  const chains = [];
+  const chainMembers = new Set();
+  const chainIds = new Set();
+  for (const raw of Array.isArray(source.chains) ? source.chains.slice(0, 20) : []) {
+    const id = text(raw?.id, 40);
+    if (!/^[a-z][a-z0-9-]{1,39}$/.test(id) || chainIds.has(id) || !Array.isArray(raw.members))
+      continue;
+    const members = [...new Set(raw.members.slice(0, 40))].filter(
+      (member) => !chainMembers.has(member) && (seen.has(member) || seenBlocks.has(member)),
+    );
+    if (members.length < 2) continue;
+    chainIds.add(id);
+    members.forEach((member) => chainMembers.add(member));
+    chains.push(Object.freeze({ id, name: text(raw.name, 40) || "Chain", members: Object.freeze(members) }));
+  }
   return Object.freeze({
     version: 3,
+    ...(hierarchy ? { hierarchy: true } : {}),
+    ...(chains.length ? { chains: Object.freeze(chains) } : {}),
     preset: oneOf(
       source.preset,
       [
@@ -256,7 +314,7 @@ function overlayFrom(input, fallback = DEFAULT_OVERLAY) {
     ),
     flow: oneOf(source.flow, ["column", "row", "grid"], fallback.flow),
     followAppColors: source.followAppColors !== false,
-    layoutMode: oneOf(source.layoutMode, ["flow", "canvas"], "flow"),
+    layoutMode: hierarchy ? "canvas" : oneOf(source.layoutMode, ["flow", "canvas"], "flow"),
     hidePaused: source.hidePaused === true,
     pauseHideSeconds: integer(source.pauseHideSeconds, 1, 120, fallback.pauseHideSeconds || 5),
     hideStopped: source.hideStopped === true,

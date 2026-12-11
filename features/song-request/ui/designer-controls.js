@@ -76,9 +76,6 @@ function renderQuickControls() {
   $("preview-size").textContent =
     config.width + "px wide / " + (config.autoHeight ? "fit content" : config.height + "px high");
   $("skin").value = config.skin || "classic";
-  $("preset-help").textContent =
-    presets.find((p) => p.id === config.preset)?.description ||
-    "Your custom design. Save it as a profile to use it again.";
   for (const card of $("preset-gallery").querySelectorAll("button"))
     card.setAttribute("aria-pressed", String(card.dataset.preset === config.preset));
   syncBehaviorControls();
@@ -97,9 +94,19 @@ function syncBehaviorControls() {
   }
 }
 function setupBehaviorControls() {
-  const panel = $("behavior-panel");
-  panel.innerHTML =
-    "<h2>Overlay behavior</h2><p>Optional behaviors for OBS. Save overlay to apply them. Your existing display stays unchanged until you enable an option.</p>";
+  const panel = $("behavior-panel"),
+    playback = inspectorSection("Playback behavior", false),
+    test = inspectorSection("Test playback", false);
+  playback.id = "designer-playback-settings";
+  test.id = "designer-playback-test";
+  panel.append(playback);
+  playback.lastElementChild.append(test);
+  playback.ontoggle = () => {
+    if (playback.open) return;
+    $("preview").dataset.testVisibility = "false";
+    demoStatus = "paused";
+    renderPreview();
+  };
   for (const [id, title, help] of [
     [
       "hidePaused",
@@ -137,7 +144,7 @@ function setupBehaviorControls() {
     const text = node("span");
     text.append(node("strong", "", title), node("small", "", help));
     label.append(input, text);
-    panel.append(label);
+    playback.lastElementChild.insertBefore(label, test);
     if (id === "hidePaused") {
       const delay = node("label", "behavior-delay", "Pause delay (seconds)"),
         seconds = node("input");
@@ -154,11 +161,10 @@ function setupBehaviorControls() {
         }
       };
       delay.append(seconds);
-      panel.append(delay);
+      playback.lastElementChild.insertBefore(delay, test);
     }
   }
-  const test = node("section", "behavior-test");
-  test.innerHTML = "<h3>Try it in the preview</h3><p>This does not control your music.</p>";
+  test.classList.add("behavior-test");
   const colors = node("div", "behavior-buttons");
   colors.setAttribute("aria-label", "Preview provider");
   for (const [provider, name] of [
@@ -195,35 +201,41 @@ function setupBehaviorControls() {
     };
     actions.append(button);
   }
-  test.append(colors, actions);
-  panel.append(test);
-  document.querySelector(".designer-sidebar").append(panel);
+  test.lastElementChild.append(colors, actions);
   syncBehaviorControls();
   const timer = setInterval(() => SongOverlayRenderer.update($("preview")), 250);
   addEventListener("pagehide", () => clearInterval(timer), { once: true });
 }
 function updatePieceInspector() {
   updateCanvasInspector();
-  const selected = config.segments
-    .flatMap((s) => s.blocks)
-    .find((b) => b.id === selectedPreviewPiece);
+  const ids = designerSelectedIds();
+  const target = canvasTarget();
+  const selected = ids.length === 1 && selectedPreviewPiece ? target : null;
   const inspector = $("selection-inspector");
   inspector.hidden = !selected;
-  if ($("selection-dock")) $("selection-dock").hidden = !canvasTarget();
   for (const el of $("preview").querySelectorAll("[data-block-id]")) {
     const piece = config.segments.flatMap((s) => s.blocks).find((b) => b.id === el.dataset.blockId);
     el.tabIndex = 0;
     el.setAttribute("role", "button");
-    el.setAttribute("aria-label", "Style " + (NAMES[piece?.kind] || "piece"));
-    el.classList.toggle("selected-piece", el.dataset.blockId === selectedPreviewPiece);
+    el.setAttribute("aria-label", "Select " + (piece?.name || NAMES[piece?.kind] || "widget"));
+    el.classList.toggle("selected-piece", ids.includes(el.dataset.blockId));
   }
-  if (selected && selected !== inspectedPiece) {
+  if (selected && (selected !== inspectedPiece || inspector.dataset.layout !== config.layoutMode)) {
     inspectedPiece = selected;
-    $("selected-piece-name").textContent = NAMES[selected.kind];
-    const tray = formatBlock(selected);
+    inspector.dataset.layout = config.layoutMode;
+    const tray = formatBlock(selected, true);
     tray.hidden = false;
+    if (selected.kind === "queue") {
+      const count = select(["1", "2", "3", "4", "5"], String(selected.count || 3), (value) => {
+        selected.count = Number(value);
+        changed();
+      });
+      tray.append(labeled("Queued songs shown", count));
+    }
     $("selected-piece-controls").replaceChildren(tray);
   }
+  if (selected)
+    inspector.hidden = !$("selected-piece-controls").firstElementChild?.childElementCount;
 }
 async function renderPresetGallery() {
   if (designerPresetLoad) return designerPresetLoad;
@@ -251,18 +263,12 @@ async function renderPresetGallery() {
         button.append(
           thumb,
           node("strong", "", entry.name),
-          node("span", "preset-dimensions", designerPresetConfigs.get(entry.id)?.width + "px wide"),
+          node("span", "preset-dimensions", presetDimensions(designerPresetConfigs.get(entry.id))),
           node("span", "preset-description", entry.description),
         );
-        button.onclick = async () => {
+        button.onclick = () => {
           $("preset").value = entry.id;
-          await $("preset").onchange();
-          $("preset-library").open = true;
-          document.getElementById("designer-tasks").selectTask?.("Style");
-          $("preview-heading").scrollIntoView({
-            block: "nearest",
-            behavior: "smooth",
-          });
+          void $("preset").onchange();
         };
         return button;
       }),
@@ -275,6 +281,12 @@ async function renderPresetGallery() {
       "Presets could not be loaded. Use the preset selector to retry.";
   });
   return designerPresetLoad;
+}
+function presetDimensions(config) {
+  if (!config) return "";
+  return config.autoHeight
+    ? config.width + " px wide"
+    : config.width + " \u00d7 " + config.height + " px";
 }
 function updatePresetThumbnails() {
   for (const card of $("preset-gallery").querySelectorAll(".preset-card")) {
@@ -303,20 +315,41 @@ function updatePresetThumbnails() {
   }
 }
 function setupDesignerControls() {
+  const tellHost = (type) =>
+    parent.postMessage({ channel: CHANNEL, type, overlayId: selectedProfileId }, "*");
+  $("designer-obs").onclick = () => {
+    $("designer-obs-dialog").showModal();
+    $("designer-obs-status").textContent = "";
+    tellHost("overlay-source-url");
+  };
+  $("designer-obs-copy").onclick = () => tellHost("overlay-source-copy");
+  $("designer-obs-done").onclick = () => $("designer-obs-dialog").close();
+  window.addEventListener("message", (event) => {
+    if (event.source !== parent || event.data?.channel !== CHANNEL) return;
+    if (event.data.type === "overlay-source-url") {
+      $("designer-obs-url").value = event.data.url;
+      $("designer-obs-copy").disabled = false;
+    }
+    if (event.data.type === "overlay-source-copied") {
+      if (!event.data.ok) $("designer-obs-url").select();
+      $("designer-obs-status").textContent = event.data.ok
+        ? "URL copied."
+        : "URL selected. Press Ctrl+C to copy.";
+    }
+  });
+  const preview = $("clean-preview"),
+    tasks = $("designer-tasks");
+  preview.onclick = () => {
+    const active = tasks.toggleAttribute("data-clean-preview");
+    preview.setAttribute("aria-pressed", String(active));
+    preview.textContent = active ? "Back to editing" : "Preview";
+    $("preview").inert = active;
+    renderPreview();
+  };
   document.querySelector(".designer-sidebar").prepend(document.querySelector(".appearance"));
   setupStyleInspector();
   setupContentInspector();
   setupBehaviorControls();
-  $("designer-tasks").addEventListener("task-change", (event) => {
-    if (event.detail !== "Behavior") {
-      $("preview").dataset.testVisibility = "false";
-      demoStatus = "paused";
-    }
-    requestAnimationFrame(() => {
-      renderPreview();
-      updatePresetThumbnails();
-    });
-  });
   $("skin").onchange = () => {
     config.skin = $("skin").value;
     changed(true);
@@ -335,24 +368,6 @@ function setupDesignerControls() {
   new ResizeObserver(() => {
     requestAnimationFrame(updatePresetThumbnails);
   }).observe($("preset-gallery"));
-  const selectPiece = (event) => {
-    const el = event.target.closest("[data-block-id]");
-    if (!el) return;
-    selectedPreviewPiece = el.dataset.blockId;
-    updatePieceInspector();
-  };
-  $("preview").onclick = selectPiece;
-  $("preview").onkeydown = (event) => {
-    if (["Enter", " "].includes(event.key)) {
-      event.preventDefault();
-      selectPiece(event);
-    }
-  };
-  $("close-piece-inspector").onclick = () => {
-    selectedPreviewPiece = "";
-    inspectedPiece = null;
-    updatePieceInspector();
-  };
   setupCanvasControls();
   setupEditingWorkspace();
   updateCanvasInspector();
@@ -360,35 +375,37 @@ function setupDesignerControls() {
 }
 function setupStyleInspector() {
   const appearance = document.querySelector(".appearance");
+  const quick = inspectorSection("Appearance"),
+    fields = quick.lastElementChild;
+  fields.classList.add("fields");
+  fields.append(
+    $("overlay-position").closest("label"),
+    $("width").closest("label"),
+    $("opacity").closest("label"),
+    $("followAppColors").closest("label"),
+  );
   const groups = [
-    ["Look", ["skin", "font", "titleMode", "motion", "opacity"]],
+    ["Look", ["skin", "font", "titleMode", "motion"]],
     ["Spacing", ["radius", "padding", "scale", "gap", "blockGap"]],
     ["Colors", ["accent", "surface", "text", "muted"]],
     ["Borders", ["accentPosition", "accentWidth", "borderWidth", "borderColor"]],
-    [
-      "Size & position",
-      ["anchor", "width", "artworkSize", "heightMode", "height", "contentAlign", "shadow", "flow"],
-    ],
+    ["Sizing", ["artworkSize", "heightMode", "height", "contentAlign", "shadow", "flow"]],
   ];
-  const nav = node("nav", "style-navigation");
-  nav.setAttribute("aria-label", "Overlay appearance controls");
   const panels = [];
   for (const [name, ids] of groups) {
-    const panel = node("section", "style-panel"),
-      fields = node("div", "fields");
+    const panel = inspectorSection(name, false),
+      fields = panel.lastElementChild;
+    panel.classList.add("style-panel");
+    fields.classList.add("fields");
     panel.dataset.stylePanel = name;
-    panel.append(node("h3", "", name), fields);
     for (const id of ids) fields.append($(id).closest("label"));
     panels.push(panel);
-    const button = node("button", "", name);
-    button.type = "button";
-    button.onclick = () => selectPanel(name);
-    nav.append(button);
   }
-  appearance.querySelectorAll(".control-group,.fields").forEach((el) => {
-    if (!panels.some((p) => p.contains(el))) el.remove();
-  });
-  appearance.append(nav, ...panels);
+  appearance.querySelectorAll(".control-group,.fields").forEach((el) => el.remove());
+  const advanced = inspectorSection("Advanced style", false);
+  advanced.id = "designer-advanced-style";
+  advanced.lastElementChild.append(...panels);
+  appearance.replaceChildren(quick, advanced);
   const colorFields = panels
     .find((p) => p.dataset.stylePanel === "Colors")
     .querySelector(".fields");
@@ -431,35 +448,17 @@ function setupStyleInspector() {
     .find((p) => p.dataset.stylePanel === "Look")
     .querySelector(".fields")
     .append(labeled("Surface finish", effect));
-  function selectPanel(name) {
-    for (const panel of panels) panel.hidden = panel.dataset.stylePanel !== name;
-    for (const button of nav.children)
-      button.setAttribute("aria-pressed", String(button.textContent === name));
-  }
-  selectPanel("Look");
 }
 function setupContentInspector() {
   const panel = document.querySelector(".content-panel"),
-    nav = node("nav", "style-navigation content-navigation");
-  nav.setAttribute("aria-label", "Content and layout controls");
-  panel.querySelector("h2").textContent = "Content & layout";
-  panel.querySelector("p").textContent = "Choose information, then arrange it in sections.";
-  const information = $("content-controls"),
+    information = inspectorSection("Information"),
     composition = $("composition");
-  composition.open = true;
-  panel.append(composition);
-  for (const name of ["Information", "Arrangement"]) {
-    const button = node("button", "", name);
-    button.type = "button";
-    button.onclick = () => {
-      information.hidden = name !== "Information";
-      composition.hidden = name !== "Arrangement";
-      for (const item of nav.children) item.setAttribute("aria-pressed", String(item === button));
-    };
-    nav.append(button);
-  }
-  panel.insertBefore(nav, information);
-  nav.firstChild.click();
+  information.id = "designer-information";
+  information.name = composition.name = "song-content-controls";
+  information.lastElementChild.append($("content-controls"));
+  composition.classList.add("inspector-section");
+  composition.querySelector("summary").textContent = "Arrangement";
+  panel.replaceChildren(information, composition);
   const selector = node("div", "section-picker");
   selector.id = "section-picker";
   composition.querySelector(".builder").prepend(selector);
@@ -490,13 +489,11 @@ function updateArrangementSelection() {
         showInspectedSection();
       };
       button.onclick = select;
-      button.ondragenter = () => {
-        if (drag) select();
-      };
       button.ondragover = (event) => event.preventDefault();
       button.ondrop = (event) => {
         event.preventDefault();
-        select();
+        if (!drag) return;
+        inspectedSectionId = row.id;
         dropInto(index);
       };
       return button;

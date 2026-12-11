@@ -85,7 +85,9 @@ module.exports = function registerFixtureRoutes(
       return res.status(403).json({ ok: false, error: "local_request_required" });
     try {
       res.setHeader("Cache-Control", "no-store");
+      const version = core.fixtureRegistry.getRuntimeVersion();
       const result = await hardwareOnboarding.testFixture(req.params.id, req.body || {});
+      core.fixtureRegistry.recordHardwareTest(req.params.id, version, result);
       return res.status(result.ok === false ? 503 : 200).json(result);
     } catch (error) {
       return next(error);

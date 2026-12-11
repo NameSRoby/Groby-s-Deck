@@ -30,7 +30,7 @@ module.exports = function registerOverlays(
       catalog: service.catalog(),
       presentationEffects: true,
       livePreview: true,
-      designerVersion: 7,
+      designerVersion: 8,
     })),
   );
   app.get(
@@ -38,8 +38,21 @@ module.exports = function registerOverlays(
     route((req) => service.data({ fast: req.query.fast === "1" })),
   );
   app.get(
+    "/api/stream-overlays/counters",
+    route(() => ({ counters: service.counters() })),
+  );
+  app.get(
+    "/api/stream-overlays/timers",
+    route(() => ({ timers: service.timers() })),
+  );
+  app.get(
     "/api/stream-overlays/presentation/:id",
-    route((req) => service.presentation(req.params.id, req.query.revision)),
+    route((req) =>
+      service.presentation(req.params.id, req.query.revision, {
+        session: req.query.chatSession,
+        version: Number(req.query.chatVersion),
+      }),
+    ),
   );
   app.get(
     "/api/stream-overlays/goals",
@@ -100,6 +113,23 @@ module.exports = function registerOverlays(
     "/api/stream-overlays",
     writes,
     route((req) => service.save(req.body)),
+  );
+  app.post(
+    "/api/stream-overlays/restore-published",
+    writes,
+    route((req) => service.restorePublished(req.body)),
+  );
+  app.post(
+    "/api/stream-overlays/recovery",
+    writes,
+    route((req) => {
+      try {
+        return service.recover(req.body);
+      } catch (error) {
+        if (error.code === "storage_recovery_reset_required") throw Error(error.code);
+        throw Error("Could not recover the overlay library. Check its storage and try again.");
+      }
+    }),
   );
   app.get(
     "/api/stream-overlays/document/:id",

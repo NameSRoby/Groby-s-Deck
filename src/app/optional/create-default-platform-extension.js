@@ -13,7 +13,18 @@ module.exports = function createDefaultPlatformExtension(options = {}) {
       mods,
       startup: Promise.all([features.startup, mods.startup]),
       async shutdown() {
-        await Promise.allSettled([features.shutdown(), mods.shutdown()]);
+        const stopped = await Promise.allSettled([
+          Promise.resolve().then(() => features.shutdown()),
+          Promise.resolve().then(() => mods.shutdown()),
+        ]);
+        const errors = stopped
+          .filter(({ status }) => status === "rejected")
+          .map(({ reason }) => reason);
+        if (errors.length)
+          throw new AggregateError(
+            errors,
+            `Optional platform shutdown failed: ${errors.map((error) => error?.message || error).join(", ")}`,
+          );
       },
     });
   };

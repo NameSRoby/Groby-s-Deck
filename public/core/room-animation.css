@@ -10,8 +10,7 @@
 .roomWorkspaceNav {
   padding: 10px 0 16px;
 }
-.roomWorkspaceNav [aria-pressed="true"],
-.roomTrack[aria-pressed="true"] {
+.roomWorkspaceNav [aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--text);
 }
@@ -74,7 +73,10 @@
   gap: 6px;
 }
 .roomStudioTransport input[type="number"] {
-  width: 65px;
+  width: 58px;
+}
+.roomStudioTransport label {
+  white-space: nowrap;
 }
 .roomTimeLabel {
   display: grid;
@@ -83,38 +85,6 @@
 }
 .roomTimeLabel input {
   grid-column: 1 / -1;
-}
-.roomTrack {
-  display: grid;
-  grid-template-columns: minmax(78px, 0.7fr) minmax(0, 2fr);
-  align-items: center;
-  text-align: left;
-  width: 100%;
-  gap: 6px;
-  min-width: 0;
-  padding: 5px 8px;
-}
-.roomTrack > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.roomTrackLine {
-  position: relative;
-  height: 8px;
-  background: color-mix(in srgb, var(--edge) 60%, transparent);
-  border-radius: 6px;
-}
-.roomTrackLine i {
-  position: absolute;
-  height: 100%;
-  border-radius: 6px;
-  cursor: grab;
-  touch-action: none;
-}
-.roomTimelineTracks {
-  display: grid;
-  gap: 4px;
 }
 .roomStudioInspector > .roomStudioActions {
   margin: 8px 0 12px;
@@ -188,11 +158,6 @@
   }
 }
 
-.roomAuthorMode {
-  margin-bottom: 12px;
-}
-
-.roomAuthorMode button[aria-pressed="true"],
 .roomViewToolbar button[aria-pressed="true"],
 .roomStepCard[aria-pressed="true"],
 .roomSequenceSegments button[aria-pressed="true"] {
@@ -273,19 +238,6 @@
   overflow-x: auto;
   padding: 4px 2px 8px;
   gap: 6px;
-}
-
-#roomStepTimeline {
-  margin-bottom: 12px;
-  padding: 8px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-#roomStepTimeline .sectionHead h3,
-#roomStepTimeline .actions {
-  margin: 0;
 }
 
 .roomStepCard {
@@ -580,7 +532,7 @@
   padding: clamp(8px, 1.1vw, 14px);
 }
 #roomStudioStageMount .roomStudioStage canvas {
-  height: clamp(230px, 34vh, 480px);
+  height: clamp(193px, 27vh, 380px);
 }
 .roomStudioGrid {
   align-items: start;
@@ -595,8 +547,18 @@
 }
 #roomStudioStageMount .roomStageHeader {
   justify-content: flex-start;
-  padding-bottom: 6px;
   min-height: 34px;
+}
+.roomStageToolbars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding-bottom: 6px;
+}
+.roomStageToolbars .roomStageHeader {
+  flex: 1 1 365px;
+  align-items: center;
 }
 .roomStageHeader > .actions {
   margin: 0;
@@ -626,60 +588,16 @@
   padding: 4px 7px;
   min-height: 31px;
 }
-.roomPlaybackShelf {
-  display: grid;
-  grid-template-columns: minmax(170px, 0.75fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 7px 14px;
-  padding: 8px 0 7px;
-  border-top: 1px solid var(--edge);
-}
 #roomStudioStageMount .roomStudioTransport {
   justify-content: flex-start;
   align-items: center;
-  margin: 0 0 5px;
+  margin: 0;
   gap: 5px;
-  padding: 0 0 6px;
-  border-bottom: 1px solid var(--edge);
+  padding: 0;
 }
 #roomStudioStageMount .roomStudioTransport button {
   min-height: 33px;
   padding: 4px 7px;
-}
-#roomStudioStageMount #roomPreviewTools {
-  margin-top: 2px;
-}
-#roomAnimationTracks {
-  grid-column: 1 / -1;
-}
-#roomStepTimeline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 5px 9px;
-  margin: 8px 0 3px;
-  padding: 8px;
-  min-width: 0;
-}
-#roomStepTimeline .sectionHead {
-  flex: 1 1 120px;
-  align-items: baseline;
-  gap: 7px;
-  margin: 0;
-}
-#roomStepTimeline .sectionHead h3 {
-  font-size: 15px;
-}
-#roomStepTimeline .sectionHead output {
-  color: var(--muted);
-  white-space: nowrap;
-  font-size: 12px;
-}
-#roomStepTimeline .roomStepList {
-  flex: 1 1 100%;
-  order: 1;
-  padding: 2px 1px 4px;
-  min-width: 0;
 }
 #roomStepAdd {
   min-height: 32px;
@@ -793,11 +711,6 @@
 #roomStripCalibration p {
   margin: 7px 0;
 }
-@media (max-width: 1000px) {
-  .roomPlaybackShelf {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 @media (max-width: 820px) {
   .roomStudioGrid {
     grid-template-columns: minmax(0, 1fr);
@@ -810,6 +723,532 @@
     height: clamp(200px, 35vh, 300px);
   }
 }
+
+.roomStudioGrid {
+  grid-template-areas: "timeline timeline timeline" "stage divider inspector";
+  grid-template-rows: auto auto;
+  row-gap: 8px;
+}
+#roomStudioStageMount {
+  grid-area: stage;
+}
+#roomStudioDivider {
+  grid-area: divider;
+}
+.roomStudioInspector {
+  grid-area: inspector;
+}
+.roomEditorTimeline {
+  grid-area: timeline;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.roomEditorTimeline .roomTimeLabel {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.roomTimelineControls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 9px;
+}
+.roomTimelineControls .roomPlaybackTuning {
+  order: 1;
+}
+.roomStripMonitor {
+  margin-top: 8px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.roomStripMonitorHead,
+#roomStripGrouping {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.roomStripMonitorHead {
+  justify-content: space-between;
+}
+#roomStripGrouping input {
+  width: min(120px, 30vw);
+}
+#roomStudioStageMount .roomStudioStage #roomStripPreview {
+  height: 22px;
+  margin-top: 6px;
+  cursor: default;
+}
+.roomSequenceSegments {
+  max-height: 135px;
+  overflow: auto;
+}
+.roomTracksHeader,
+.roomAddClip,
+.roomInspectorSlider > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.roomTracksHeader {
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.roomTracksHeader h3,
+#roomLayersPanel h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.roomTimelineHelp {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.roomAddClip select {
+  max-width: 190px;
+}
+.roomAddClip button {
+  white-space: nowrap;
+}
+.roomTrackScroll {
+  overflow: auto;
+  max-height: min(36vh, 300px);
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--panel);
+}
+.roomTrackSurface {
+  --room-track-label: clamp(110px, 22%, 188px);
+  position: relative;
+  margin-inline: 8px;
+  min-width: 210px;
+  touch-action: pan-y;
+}
+.roomTrackRuler {
+  position: relative;
+  height: 30px;
+  cursor: crosshair;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  margin-left: var(--room-track-label);
+}
+.roomTrackRuler span {
+  position: absolute;
+  top: 4px;
+}
+.roomTrackTick::after {
+  content: "";
+  position: absolute;
+  height: 6px;
+  width: 1px;
+  left: 0;
+  top: 19px;
+  background: var(--edge);
+}
+.roomTrackEnd {
+  right: 0;
+}
+.roomTimelineLane {
+  display: grid;
+  grid-template-columns: var(--room-track-label) minmax(0, 1fr);
+  position: relative;
+  min-height: 36px;
+  border-top: 1px solid var(--edge);
+}
+.roomTimelineLaneBody {
+  position: relative;
+  background-image: linear-gradient(90deg, transparent 99%, var(--edge) 99%);
+  background-size: 12.5% 100%;
+}
+.roomTimelineLabel {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: start;
+  gap: 2px;
+  min-width: 0;
+  border-right: 1px solid var(--edge);
+  padding: 3px 4px 3px 0;
+}
+.roomTimelineLabel button {
+  min-height: 28px;
+  padding: 3px 5px;
+  font-size: 11px;
+  border-color: transparent;
+  border-radius: 4px;
+}
+.roomLaneName {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.roomLaneMute {
+  color: var(--muted);
+}
+.roomLaneName[aria-pressed="true"],
+.roomLaneMute[aria-pressed="true"] {
+  color: var(--text);
+  border-color: var(--edge);
+}
+.roomTimelineClip {
+  position: absolute;
+  top: 3px;
+  height: 29px;
+  min-width: 2px;
+  border-radius: 5px;
+  isolation: isolate;
+  touch-action: none;
+}
+.roomTimelineClip.selected {
+  box-shadow: inset 0 0 0 2px #d1ebff;
+}
+.roomTimelineClip.muted {
+  opacity: 0.43;
+}
+.roomClipName {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: inherit;
+  background: #101520bc;
+  text-align: start;
+  color: #fff;
+  font-size: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: grab;
+}
+.roomTimelineClip.selected .roomClipName {
+  background: #10152087;
+}
+.roomClipHandle {
+  position: absolute;
+  inset: 3px auto 3px 0;
+  width: min(8px, 20%);
+  border-inline-start: 2px solid #fff9;
+  cursor: ew-resize;
+}
+.roomClipHandle[data-edge="end"] {
+  inset: 3px 0 3px auto;
+  border: 0;
+  border-inline-end: 2px solid #fff9;
+}
+.roomTrackKeyframe {
+  position: absolute;
+  z-index: 1;
+  bottom: 1px;
+  width: 10px;
+  height: 10px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #0e1624;
+  border-radius: 2px;
+  background: var(--key-color, #edf4ff);
+  box-shadow: 0 0 0 1px #e2eeff;
+  cursor: ew-resize;
+  transform: translateX(-50%) rotate(45deg);
+}
+.roomTrackKeyframe.atPlayhead {
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 7px #8cdcff;
+}
+.keyframesExpanded {
+  min-height: 91px;
+}
+.keyframesExpanded .roomTimelineClip {
+  height: calc(100% - 6px);
+  background-blend-mode: color;
+  background-color: #121b2c;
+}
+.keyframesExpanded .roomClipName {
+  height: 27px;
+  vertical-align: top;
+}
+.keyframesExpanded .roomTrackKeyframe {
+  bottom: auto;
+  transform: translate(-50%, -50%) rotate(45deg);
+  cursor: move;
+}
+.roomBrightnessScale {
+  display: grid;
+  justify-items: end;
+  position: absolute;
+  inset: 30px 6px 6px auto;
+  align-content: space-between;
+  color: var(--muted);
+  font-size: 10px;
+}
+.roomBrightnessGraph {
+  position: absolute;
+  inset: 29px 0 6px;
+  width: 100%;
+  height: calc(100% - 35px);
+  background: #0c1524bb;
+  pointer-events: none;
+}
+.roomBrightnessGraph polyline {
+  fill: none;
+  stroke: #95d7ff;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.roomTrackOverlay {
+  position: absolute;
+  inset: 0 0 0 var(--room-track-label);
+  pointer-events: none;
+}
+.roomTrackPlayhead {
+  position: absolute;
+  top: 24px;
+  bottom: 0;
+  z-index: 2;
+  width: 1px;
+  background: #88d9ff;
+  pointer-events: none;
+}
+.roomTrackPlayhead::before {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  top: -3px;
+  left: -3px;
+  border-radius: 2px;
+  background: inherit;
+}
+.roomInspectorSlider output,
+.roomStepSettings output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.roomClipTiming .roomLayerGrid {
+  margin-top: 8px;
+}
+#roomLayerFields h4 {
+  margin: 12px 0 6px;
+}
+.roomPalette > span {
+  display: inline-flex;
+  gap: 2px;
+}
+.roomPalette button {
+  min-height: 28px;
+}
+.roomKeyframe {
+  grid-template-columns: auto minmax(0, 1fr) 32px minmax(0, 1fr) auto;
+}
+.roomKeyframeTools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 7px;
+}
+.roomKeyframeTools button,
+.roomKeyframeJump {
+  min-height: 30px;
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.roomKeyframe:focus-within {
+  outline: 1px solid #78bde1;
+  border-radius: 5px;
+}
+.roomStageFooter:has(p:empty):has(output:empty) {
+  display: none;
+}
+.roomAuthorHint {
+  margin: 0 0 9px;
+  min-height: 1.35em;
+  color: var(--muted);
+  font-size: 13px;
+}
+.roomTimelineTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 9px;
+}
+.roomStepTrack {
+  display: grid;
+  grid-template-columns: var(--room-track-label) minmax(0, 1fr);
+  min-height: 48px;
+  border-top: 1px solid var(--edge);
+}
+.roomBaseTrackLabel {
+  padding: 7px 5px 6px 0;
+  border-right: 1px solid var(--edge);
+  color: var(--muted);
+  font-size: 12px;
+}
+.roomStepTrack .roomStepList {
+  overflow: clip;
+  padding: 3px 0;
+  gap: 0;
+}
+.roomStepTrack .roomStepCard {
+  position: relative;
+  flex: 0 0 var(--step-width);
+  min-width: 0;
+  min-height: 38px;
+  gap: 5px;
+  padding: 5px;
+  overflow: clip;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--step-color, var(--edge)) 8%, var(--panel)),
+    color-mix(in srgb, var(--step-color, var(--edge)) 30%, var(--panel)) var(--step-fade)
+  );
+}
+.roomStepTrack .roomStepCard strong,
+.roomStepTrack .roomStepText > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roomEmptySteps {
+  padding: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.roomStepCard.atPlayhead {
+  box-shadow: inset 0 -2px #87c6ee;
+}
+.roomPaintTarget {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  justify-content: stretch;
+  gap: 9px;
+  margin-bottom: 8px;
+}
+.roomTimingBasics {
+  margin: 0 0 6px;
+}
+.roomTrackTargets {
+  padding: 7px 0 0;
+}
+.roomTrackTargets summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+}
+.roomGuide {
+  max-width: 1050px;
+  margin: 0 auto;
+  padding-block: 4px 20px;
+}
+.roomGuideHeader {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.roomGuideHeader h3 {
+  margin: 0;
+  font-size: clamp(22px, 3vw, 29px);
+}
+.roomGuideHeader p {
+  margin: 7px 0 0;
+}
+.roomGuide p {
+  max-width: 68ch;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.roomGuide h4 {
+  margin: 22px 0 10px;
+  font-size: 18px;
+}
+.roomGuide ol {
+  padding-inline-start: 1.65rem;
+  margin: 0;
+}
+.roomGuide li {
+  padding: 10px 0 17px 3px;
+  border-bottom: 1px solid var(--edge);
+}
+.roomGuide li::marker {
+  color: #8edafa;
+  font-weight: 700;
+}
+.roomGuide h5 {
+  margin: 0;
+  font-size: 16px;
+}
+.roomGuide li p {
+  margin: 5px 0 10px;
+}
+.roomGuidePicture {
+  display: block;
+  padding: 0;
+  max-width: 100%;
+  overflow: hidden;
+  border-radius: 9px;
+  cursor: zoom-in;
+}
+.roomGuidePicture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+.roomGuideImageDialog {
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: 0;
+  max-width: min(calc(100vw - 24px), 1450px);
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+}
+.roomGuideImageDialog::backdrop {
+  background: #070a10cf;
+}
+.roomGuideImageDialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+}
+.roomGuideImageScroll {
+  max-height: calc(100dvh - 86px);
+  overflow: auto;
+}
+.roomGuideImageScroll img {
+  display: block;
+  max-width: none;
+}
+@media (max-width: 820px) {
+  .roomStudioGrid {
+    grid-template-areas: "timeline" "inspector" "stage";
+    grid-template-rows: auto;
+  }
+}
+@media (max-width: 480px) {
+  .roomTimelineControls {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
 @media (max-width: 520px) {
   .roomStudioTop {
     display: grid;
@@ -819,10 +1258,6 @@
   .roomStudioTop .roomAnimationName {
     grid-column: 1 / -1;
     grid-row: 1;
-  }
-  .roomStudioTop .roomAuthorMode {
-    grid-row: 3;
-    grid-column: 1;
   }
   .roomStudioTop button {
     padding-inline: 7px;
@@ -837,5 +1272,9 @@
   #roomAnimationSave {
     grid-column: 2;
     grid-row: 2;
+  }
+  #roomStudioLibraryMenu {
+    grid-column: 1;
+    grid-row: 3;
   }
 }

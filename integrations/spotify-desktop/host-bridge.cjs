@@ -19,6 +19,7 @@ module.exports = function createSpotifyHostBridge(options = {}) {
   const timeoutMs = Math.max(50, Math.min(30000, options.timeoutMs || 10000));
   const historyLimit = options.historyLimit ?? 2048;
   const jobs = new Map();
+  const playlistReceipts = require("./playlist-receipts.cjs")(options.playlistReceiptPath);
   let clientId = "",
     lastSeen = 0,
     closed = false,
@@ -120,6 +121,7 @@ module.exports = function createSpotifyHostBridge(options = {}) {
     const normalized = normalize(kind, payload);
     if (typeof requestId !== "string" || !ID.test(requestId) || !normalized)
       return Promise.resolve({ ok: false, error: "spotify_command_invalid" });
+    const playlistWrite = kind === "playlist" && ["create", "append"].includes(normalized.action);
     const signature = JSON.stringify([kind, normalized]),
       old = jobs.get(requestId);
     if (old) {
@@ -130,6 +132,23 @@ module.exports = function createSpotifyHostBridge(options = {}) {
         });
       if (old.done && old.result?.safeToRetry === true) jobs.delete(requestId);
       else return old.promise;
+    }
+    if (playlistWrite) {
+      try {
+        const completed = playlistReceipts.get(requestId);
+        if (completed)
+          return Promise.resolve(
+            completed.signature === signature
+              ? completed.result
+              : { ok: false, error: "spotify_request_id_conflict" },
+          );
+      } catch {
+        return Promise.resolve({
+          ok: false,
+          error: "spotify_playlist_receipts_unavailable",
+          safeToRetry: true,
+        });
+      }
     }
     if (!status().connected)
       return Promise.resolve({
@@ -152,7 +171,8 @@ module.exports = function createSpotifyHostBridge(options = {}) {
       lease: crypto.randomBytes(16).toString("hex"),
       issued: false,
       done: false,
-      oneShot,
+      oneShot: oneShot || playlistWrite,
+      playlistWrite,
     };
     job.promise = new Promise((resolve) => {
       job.resolve = resolve;
@@ -373,6 +393,14 @@ module.exports = function createSpotifyHostBridge(options = {}) {
           retrySafe: false,
         });
         return res.status(400).json({ ok: false, error: "spotify_result_invalid" });
+      }
+      if (job.playlistWrite && result.ok) {
+        try {
+          playlistReceipts.store(job.id, job.signature, result);
+        } catch {
+          finish(job, { ok: false, error: "spotify_delivery_unconfirmed" });
+          return res.json({ ok: true, reviewRequired: true });
+        }
       }
       finish(job, result);
       res.json({ ok: true });

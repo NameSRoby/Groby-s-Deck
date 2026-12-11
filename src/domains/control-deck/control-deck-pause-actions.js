@@ -47,19 +47,14 @@ module.exports = function pauseActions({ feature, getRewards, activeFeature }) {
     const selected = await reader("song.player.preferences.v1", "status", null);
     if (!selected.ok) throw fault("song_player_unavailable");
     const value = selected.value;
-    const native =
-      ["tidal", "spotify"].includes(value?.player) ||
-      (value?.player === "youtube" && value.youtubePlayback === "browser");
+    const native = ["tidal", "spotify"].includes(value?.player);
     const playback = await reader("song.playback.read.v1", "status", null);
     if (!playback.ok) throw fault("song_playback_state_unknown");
     if (!native && typeof playback.value?.control?.paused === "boolean")
       return { paused: playback.value.control.paused };
+    if (!native) throw fault("song_playback_state_unknown");
     const capability =
-      value.player === "tidal"
-        ? "song.tidal.experimental.v1"
-        : value.player === "spotify"
-          ? "song.spotify.player.v1"
-          : "song.youtube.browser.v1";
+      value.player === "tidal" ? "song.tidal.experimental.v1" : "song.spotify.player.v1";
     const actual = await reader(capability, "status", null);
     const current = actual.ok && actual.value?.current;
     if (

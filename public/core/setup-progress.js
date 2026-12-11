@@ -60,12 +60,22 @@ export function createSetupGuide() {
     const included = state.features.filter((f) => !f.skipped);
     progress.textContent = state.completed
       ? "Complete"
-      : `${included.filter((f) => f.done).length} of ${included.length} ready`;
+      : `${included.filter((f) => f.done).length} of ${included.length} complete`;
     let pending;
     for (const row of rows) {
       const value = state.features.find((f) => f.id === row.id);
       row.row.dataset.state = value.skipped ? "skipped" : value.done ? "done" : "pending";
-      row.status.textContent = value.skipped ? "Skipped" : value.done ? "Ready" : "Pending";
+      row.status.textContent = value.skipped
+        ? "Skipped"
+        : value.ready && row.id === "lights"
+          ? value.verified
+            ? "Hardware verified"
+            : "Configured"
+          : value.ready
+            ? "Ready"
+            : value.done
+              ? "Completed earlier"
+              : "Pending";
       row.go.textContent = value.done || value.skipped ? "Open" : "Set up";
       row.skip.textContent = value.skipped ? "Restore" : "Skip";
       row.skip.setAttribute(

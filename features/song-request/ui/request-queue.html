@@ -257,7 +257,10 @@
           page = state.page || {},
           total = state.counts?.queued || 0;
         if (!rows.length && offset > 0) {
-          offset = Math.max(0, offset - PAGE_SIZE);
+          offset = Math.max(
+            0,
+            Math.min(offset - PAGE_SIZE, Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE),
+          );
           void refresh();
           return;
         }
@@ -317,12 +320,14 @@
           return;
         }
         refreshing = true;
+        const requestedOffset = offset;
         try {
           const state = await call("song.queue.read.v1", "status", {
-            offset,
+            offset: requestedOffset,
             limit: PAGE_SIZE,
             playlistLimit: 1,
           });
+          if (requestedOffset !== offset) return;
           render(state);
           $("connection").textContent = "CONNECTED";
           $("connection").className = "status ok";
@@ -354,14 +359,15 @@
         if (confirm("Clear every pending song request?"))
           void moderate({ action: "clear" }, "Request queue cleared.");
       };
-      $("previous").onclick = () => {
-        offset = Math.max(0, offset - PAGE_SIZE);
+      function turnPage(nextOffset) {
+        offset = nextOffset;
+        $("queue").replaceChildren();
+        $("previous").disabled = $("next").disabled = true;
+        $("page").textContent = "LOADING PAGE";
         void refresh();
-      };
-      $("next").onclick = () => {
-        offset += PAGE_SIZE;
-        void refresh();
-      };
+      }
+      $("previous").onclick = () => turnPage(Math.max(0, offset - PAGE_SIZE));
+      $("next").onclick = () => turnPage(offset + PAGE_SIZE);
       listeners.add(() => void refresh());
       void refresh();
     </script>

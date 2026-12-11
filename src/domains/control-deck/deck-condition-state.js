@@ -1,9 +1,23 @@
 /** Read the selected owner's feedback before deciding, rather than awaiting a UI poll. */
 module.exports =
-  ({ catalog, getMods, rememberFeedback, feedbackEpoch, obs, desktop, refreshSong, fault }) =>
+  ({
+    catalog,
+    getMods,
+    rememberFeedback,
+    feedbackEpoch,
+    obs,
+    desktop,
+    refreshSong,
+    readTwitch,
+    readLiveSplit,
+    fault,
+  }) =>
   async (rule) => {
-    const { actionId, field } = rule,
-      before = catalog().find((row) => row.id === actionId);
+    const { actionId, field } = rule;
+    if (actionId.startsWith("twitch.counter:") || actionId.startsWith("twitch.timer-state:"))
+      return readTwitch?.(actionId) || { available: false };
+    if (actionId === "livesplit.phase") return (await readLiveSplit?.()) || { available: false };
+    const before = catalog().find((row) => row.id === actionId);
     if (field === "available" && !before) return before;
     if (actionId.startsWith("mod:")) {
       const [, modId, id] = actionId.split(":"),

@@ -8,14 +8,17 @@ module.exports = (now) => {
     catalogAfter = 0,
     truncated = false;
   const revisions = new Map();
-  let sequence = 0;
+  let sequence = 0,
+    epoch = 0;
   return {
     reset(next) {
       owner = next;
+      epoch++;
       rows = [];
       ids = [];
       cursor = 0;
       after = catalogAfter = 0;
+      truncated = false;
       revisions.clear();
     },
     receive(type, event) {
@@ -42,11 +45,11 @@ module.exports = (now) => {
     async refresh(provider) {
       if (now() < after || !provider?.overlayRedemptions) return;
       after = now() + 2000;
-      const generation = owner;
+      const generation = epoch;
       if (now() >= catalogAfter) {
-        catalogAfter = now() + 600000;
         const result = await provider.listRewards();
-        if (generation !== owner || !result.ok) return;
+        if (generation !== epoch || !result.ok) return;
+        catalogAfter = now() + 600000;
         ids = result.rewards
           .filter((row) => row.manageable)
           .map((row) => row.id)
@@ -57,7 +60,7 @@ module.exports = (now) => {
         started = now(),
         revision = revisions.get(id),
         r = await provider.overlayRedemptions({ rewardId: id });
-      if (generation !== owner || !r.ok || revisions.get(id) !== revision) return;
+      if (generation !== epoch || !r.ok || revisions.get(id) !== revision) return;
       rows = rows
         .filter((row) => row.rewardId !== id)
         .concat(r.entries)

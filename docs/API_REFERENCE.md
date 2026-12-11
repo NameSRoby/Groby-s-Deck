@@ -273,7 +273,6 @@ cover these capabilities:
 | `song.soundcloud.player.v1`                            | `submit`, `start`, `release`, `import-start`, `import-append`, `import-save`, `submit-query`            |
 | `song.spotify.player.v1`                               | `status`, `flush`, `monitor`, `submit`, `setup`, `control`, `lookup`, `review`                          |
 | `song.chat.commands.v1`                                | `status`, `configure`, `query`                                                                          |
-| `song.youtube.browser.v1`                              | `status`, `setup`, `control`, `review`, `moderate`, `flush`, `monitor`                                  |
 
 The [Twitch Integration contracts](../features/twitch-integration/contracts/twitch-integration-v1.contracts.json)
 cover:

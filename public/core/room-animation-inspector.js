@@ -18,6 +18,21 @@ function number(text, value, min, max, step, update) {
   };
   return label(text, input);
 }
+function slider(text, value, min, max, update, commit) {
+  const input = node("input", { type: "range", min, max, value });
+  input.setAttribute("aria-label", text);
+  const output = node("output", { value: value + "%" });
+  const header = node("span");
+  header.append(text, output);
+  const field = node("label", { className: "roomInspectorSlider" });
+  field.append(header, input);
+  input.oninput = () => {
+    output.value = input.value + "%";
+    update(input.valueAsNumber);
+  };
+  input.onchange = commit;
+  return field;
+}
 function choose(text, value, options, update) {
   return label(text, chooseInput(value, options, update));
 }
@@ -48,13 +63,39 @@ export function fixtureChecks(root, fixtures, checked, onChange, keepOne = false
   sync();
 }
 
-export function renderInspector(root, { animation, layer, model, fixtures, change, rebuild }) {
+export function renderInspector(
+  root,
+  { animation, layer, model, fixtures, change, rebuild, getTime, previewEdit, seek },
+) {
   const grid = node("div", { className: "roomLayerGrid" });
   const update = (key) => (value) => {
     layer[key] = value;
     change();
   };
+  const control = (label, key, min, max) =>
+    slider(
+      label,
+      layer[key],
+      min,
+      max,
+      (value) => {
+        layer[key] = value;
+        previewEdit();
+      },
+      () => change(false),
+    );
   const name = node("input", { value: layer.name, maxLength: 48 });
+  const pattern = model.effect(layer.type);
+  const timing = node("details", { className: "roomClipTiming" });
+  const timingGrid = node("div", { className: "roomLayerGrid" });
+  timing.open = root.querySelector(".roomClipTiming")?.open ?? false;
+  const duration = layer.end - layer.start;
+  const editTiming = (key) => (value) => {
+    layer[key] = value;
+    model.fitLayerFades(layer);
+    change();
+    rebuild();
+  };
   name.onchange = () => {
     name.value = name.value.trim() || layer.name;
     update("name")(name.value);
@@ -62,36 +103,51 @@ export function renderInspector(root, { animation, layer, model, fixtures, chang
   grid.append(
     label("Layer name", name),
     choose("Effect", layer.type, model.types, (type) => {
+      const effect = model.effect(type);
       if (layer.name === model.types[layer.type]) layer.name = model.types[type];
-      update("type")(type);
+      if (effect) {
+        Object.assign(layer, { type, colors: [...effect.colors], direction: "left-right" });
+      } else {
+        layer.type = type;
+        layer.colors = layer.colors.slice(0, 6);
+        if (!(layer.direction in model.directions)) layer.direction = "right";
+      }
+      change();
       rebuild();
     }),
-    label("Blend", chooseInput(layer.blend, model.blends, update("blend"))),
-    toggle("Layer enabled", layer.enabled, update("enabled")),
-    number("Start (s)", layer.start, 0, Math.max(0, layer.end - 0.1), 0.1, (value) => {
-      update("start")(value);
-      rebuild();
-    }),
-    number("End (s)", layer.end, layer.start + 0.1, animation.length, 0.1, (value) => {
-      update("end")(value);
-      rebuild();
-    }),
-    number("Opacity (%)", layer.opacity, 0, 100, 1, update("opacity")),
   );
-  if (layer.type !== "keyframes")
-    grid.append(number("Brightness (%)", layer.brightness, 0, 100, 1, update("brightness")));
+  if (layer.type !== "keyframes") grid.append(control("Brightness", "brightness", 0, 100));
   if (layer.type !== "keyframes") {
-    grid.append(number("Speed (%)", layer.speed, 10, 300, 1, update("speed")));
+    grid.append(control("Speed", "speed", 10, 300));
+    if (pattern?.directional) {
+      grid.append(
+        choose("Direction", layer.direction, model.patterns.directions, update("direction")),
+      );
+      if (pattern.variableWidth) grid.append(control("Width", "width", 5, 100));
+    }
     if (["wave", "chase", "burst"].includes(layer.type)) {
       grid.append(choose("Direction", layer.direction, model.directions, update("direction")));
-      grid.append(number("Width (%)", layer.width, 5, 100, 1, update("width")));
+      grid.append(control("Width", "width", 5, 100));
     }
     if (layer.type === "stars" || layer.type === "confetti")
-      grid.append(number("Density (%)", layer.width, 5, 100, 1, update("width")));
+      grid.append(control("Density", "width", 5, 100));
   }
   root.replaceChildren(grid);
-  if (layer.type === "keyframes") renderKeyframes(root, layer, change, rebuild);
-  else renderPalette(root, layer, change, rebuild);
+  if (layer.type === "keyframes")
+    renderKeyframes(root, layer, change, rebuild, getTime, seek, model.keyframe);
+  else
+    renderPalette(root, layer, change, rebuild, pattern ? (pattern.id === "breathe" ? 1 : 8) : 6);
+  timingGrid.append(
+    number("Start (s)", layer.start, 0, layer.end - 0.01, "any", editTiming("start")),
+    number("End (s)", layer.end, layer.start + 0.01, animation.length, "any", editTiming("end")),
+    number("Fade in (s)", layer.fadeIn || 0, 0, duration, "any", editTiming("fadeIn")),
+    number("Fade out (s)", layer.fadeOut || 0, 0, duration, "any", editTiming("fadeOut")),
+    choose("Blend", layer.blend, model.blends, update("blend")),
+    control("Opacity", "opacity", 0, 100),
+    toggle("Layer enabled", layer.enabled, update("enabled")),
+  );
+  timing.append(node("summary", { textContent: "Timing & blend" }), timingGrid);
+  root.append(timing);
   const selected = fixtures.filter((fixture) => animation.targets.includes(fixture.id));
   const targets = node("details");
   targets.append(node("summary", { textContent: "Layer fixtures" }));
@@ -146,7 +202,7 @@ function chooseInput(value, options, update) {
   input.onchange = () => update(input.value);
   return input;
 }
-function renderPalette(root, layer, change, rebuild) {
+function renderPalette(root, layer, change, rebuild, maxColors) {
   const area = node("div", { className: "roomPalette" });
   for (const [index, color] of layer.colors.entries()) {
     const swatch = node("input", { type: "color", value: color });
@@ -170,26 +226,56 @@ function renderPalette(root, layer, change, rebuild) {
     row.append(swatch, remove);
     area.append(row);
   }
-  const add = node("button", {
-    type: "button",
-    textContent: "Add color",
-    disabled: layer.colors.length >= 6,
-  });
-  add.onclick = () => {
-    layer.colors.push("#ffffff");
-    change();
-    rebuild();
-  };
-  area.append(add);
+  if (maxColors > 1) {
+    const add = node("button", {
+      type: "button",
+      textContent: "Add color",
+      disabled: layer.colors.length >= maxColors,
+    });
+    add.onclick = () => {
+      layer.colors.push("#ffffff");
+      change();
+      rebuild();
+    };
+    area.append(add);
+  }
   root.append(node("h4", { textContent: "Palette" }), area);
 }
-function renderKeyframes(root, layer, change, rebuild) {
+function renderKeyframes(root, layer, change, rebuild, getTime, seek, sample) {
+  const duration = layer.end - layer.start;
+  const actions = node("div", { className: "roomKeyframeTools" });
+  const add = node("button", {
+    type: "button",
+    textContent: "Add keyframe at playhead",
+  });
+  const focusAt = (time) =>
+    root.querySelector(`[data-keyframe="${time}"] input[type=color]`)?.focus();
+  for (const [direction, name] of [
+    [-1, "Previous"],
+    [1, "Next"],
+  ]) {
+    const button = node("button", { type: "button", textContent: name });
+    button.setAttribute("aria-label", `${name} keyframe`);
+    button.onclick = () => {
+      const at = (getTime() - layer.start) / duration;
+      const frame =
+        direction === -1
+          ? layer.frames.findLast(({ time }) => time < at - 0.0005)
+          : layer.frames.find(({ time }) => time > at + 0.0005);
+      if (!frame) return;
+      seek(layer.start + frame.time * duration);
+      focusAt(frame.time);
+    };
+    actions.append(button);
+  }
+  actions.append(add);
   root.append(
     node("h4", { textContent: "Keyframes" }),
+    actions,
     choose(
       "Interpolation",
       layer.interpolation,
-      { linear: "Smooth", step: "Hold then jump" },
+      { ease: "Ease in and out", linear: "Linear", step: "Hold then jump" },
       (value) => {
         layer.interpolation = value;
         change();
@@ -198,6 +284,16 @@ function renderKeyframes(root, layer, change, rebuild) {
   );
   for (const [index, frame] of layer.frames.entries()) {
     const row = node("div", { className: "roomKeyframe" });
+    row.dataset.keyframe = frame.time;
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", `Keyframe ${index + 1}`);
+    const jump = node("button", {
+      type: "button",
+      className: "roomKeyframeJump",
+      textContent: "◆",
+    });
+    jump.setAttribute("aria-label", `Go to keyframe ${index + 1}`);
+    jump.onclick = () => seek(layer.start + frame.time * duration);
     const color = node("input", { type: "color", value: frame.color });
     color.setAttribute("aria-label", `Keyframe ${index + 1} color`);
     color.oninput = () => {
@@ -216,13 +312,21 @@ function renderKeyframes(root, layer, change, rebuild) {
       rebuild();
     };
     row.append(
-      number("At (%)", Math.round(frame.time * 100), 0, 100, 1, (value) => {
-        if (!layer.frames.some((item) => item !== frame && item.time === value / 100))
-          frame.time = value / 100;
-        layer.frames.sort((a, b) => a.time - b.time);
-        change();
-        rebuild();
-      }),
+      jump,
+      number(
+        "At (s)",
+        Number((layer.start + frame.time * (layer.end - layer.start)).toFixed(3)),
+        layer.start,
+        layer.end,
+        "any",
+        (value) => {
+          const time = (value - layer.start) / (layer.end - layer.start);
+          if (!layer.frames.some((item) => item !== frame && item.time === time)) frame.time = time;
+          layer.frames.sort((a, b) => a.time - b.time);
+          change();
+          rebuild();
+        },
+      ),
       color,
       number("Light (%)", frame.brightness, 0, 100, 1, (value) => {
         frame.brightness = value;
@@ -232,27 +336,21 @@ function renderKeyframes(root, layer, change, rebuild) {
     );
     root.append(row);
   }
-  const add = node("button", {
-    type: "button",
-    textContent: "Add keyframe",
-    disabled: layer.frames.length >= 24,
-  });
   add.onclick = () => {
-    const cuts = [...new Set([0, ...layer.frames.map((frame) => frame.time), 1])].sort(
-      (a, b) => a - b,
-    );
-    const gaps = cuts.slice(1).map((value, i) => ({
-      span: value - cuts[i],
-      time: Math.round(50 * (value + cuts[i])) / 100,
-    }));
-    const gap = gaps
-      .filter(({ time }) => !layer.frames.some((frame) => frame.time === time))
-      .sort((a, b) => b.span - a.span)[0];
-    if (!gap) return;
-    layer.frames.push({ time: gap.time, color: layer.frames.at(-1).color, brightness: 70 });
+    const time = Math.max(0, Math.min(1, (getTime() - layer.start) / (layer.end - layer.start)));
+    const existing = layer.frames.find((frame) => Math.abs(frame.time - time) < 0.0005);
+    if (existing) {
+      focusAt(existing.time);
+      return;
+    }
+    if (layer.frames.length >= 24) return;
+    const { rgb, level } = sample(layer, time);
+    const color =
+      "#" + rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("");
+    layer.frames.push({ color, brightness: Math.round(level * 100), time });
     layer.frames.sort((a, b) => a.time - b.time);
     change();
     rebuild();
+    focusAt(time);
   };
-  root.append(add);
 }

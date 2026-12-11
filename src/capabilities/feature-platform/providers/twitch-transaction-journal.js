@@ -17,6 +17,7 @@ module.exports = function createTransactionJournal(options = {}) {
   const filename = options.filename || "";
   const now = options.now || Date.now;
   const maximum = options.maximum || 1000;
+  const confirmed = require("./twitch-confirmed-settlements")(filename, now);
   const flights = new Map();
   let blocked = false;
   let state = { schemaVersion: 1, entries: [] };
@@ -43,7 +44,7 @@ module.exports = function createTransactionJournal(options = {}) {
         throw new Error("invalid");
       if (new Set(loaded.entries.map(keyOf)).size !== loaded.entries.length)
         throw new Error("invalid");
-      state = { schemaVersion: 1, entries: loaded.entries };
+      state = { schemaVersion: 1, entries: confirmed.excludeArchived(loaded.entries) };
       for (const row of state.entries)
         if (["executing", "sending"].includes(row.phase)) {
           row.phase = "review";
@@ -60,6 +61,13 @@ module.exports = function createTransactionJournal(options = {}) {
   }
   function persist() {
     if (blocked) throw new Error("twitch_journal_unavailable");
+    try {
+      confirmed.store(state.entries.filter((row) => row.phase === "confirmed"));
+      state.entries = state.entries.filter((row) => row.phase !== "confirmed");
+    } catch {
+      blocked = true;
+      throw new Error("twitch_journal_unavailable");
+    }
     if (!filename) return;
     const temporary = `${filename}.${process.pid}.tmp`;
     let fd;
@@ -84,16 +92,18 @@ module.exports = function createTransactionJournal(options = {}) {
     }
   }
   function find(input) {
-    return state.entries.find((row) => keyOf(row) === keyOf(input));
+    try {
+      return confirmed.get(input) || state.entries.find((row) => keyOf(row) === keyOf(input));
+    } catch {
+      blocked = true;
+      throw new Error("twitch_journal_unavailable");
+    }
   }
   function create(input, phase) {
     if (blocked) throw new Error("twitch_journal_unavailable");
     if (!identity(input)) throw new Error("twitch_settlement_invalid");
-    // Never evict an unresolved transaction to make room for a new action.
-    state.entries = state.entries.filter(
-      (row) => row.phase !== "confirmed" || now() - row.updatedAt < 7 * 86400000,
-    );
-    if (state.entries.length >= maximum) throw new Error("twitch_journal_full");
+    if (state.entries.filter((row) => row.phase !== "confirmed").length >= maximum)
+      throw new Error("twitch_journal_full");
     const row = {
       broadcasterId: input.broadcasterId,
       rewardId: input.rewardId,
@@ -111,9 +121,9 @@ module.exports = function createTransactionJournal(options = {}) {
   function begin(input) {
     if (blocked) return failure("twitch_journal_unavailable");
     if (!identity(input)) return failure("twitch_settlement_invalid");
-    const row = find(input);
-    if (row) return { ok: true, duplicate: true, phase: row.phase };
     try {
+      const row = find(input);
+      if (row) return { ok: true, duplicate: true, phase: row.phase };
       create(input, "executing");
       persist();
       return { ok: true, duplicate: false };
@@ -130,6 +140,13 @@ module.exports = function createTransactionJournal(options = {}) {
       throw new Error("twitch_settlement_conflict");
     if (!row.desiredStatus) {
       row.desiredStatus = input.status;
+      if (
+        row.songRequest &&
+        input.status === "CANCELED" &&
+        typeof input.reason === "string" &&
+        /^[a-z][a-z0-9_]{2,79}$/.test(input.reason)
+      )
+        row.failureCode = input.reason;
       row.phase = "decided";
       row.updatedAt = now();
       persist();
@@ -192,7 +209,12 @@ module.exports = function createTransactionJournal(options = {}) {
   }
   async function reconcile(input, inspect, operation) {
     if (blocked) return failure("twitch_journal_unavailable");
-    const row = find(input);
+    let row;
+    try {
+      row = find(input);
+    } catch {
+      return failure("twitch_journal_unavailable");
+    }
     if (!row) return failure("twitch_transaction_not_found");
     const key = keyOf(row);
     if (flights.has(key) || row.phase === "executing") return failure("twitch_transaction_busy");
@@ -233,31 +255,41 @@ module.exports = function createTransactionJournal(options = {}) {
     return flight;
   }
   function reviewExecution(input, error = "twitch_action_outcome_review_required") {
-    const row = find(input);
+    const row = state.entries.find((item) => keyOf(item) === keyOf(input));
     if (!row || row.phase !== "executing") return;
     row.phase = "review";
     row.error = error;
     row.updatedAt = now();
     persist();
   }
-  function list(broadcasterId) {
+  function list(broadcasterId, offset = 0) {
     const entries = state.entries.filter(
       (row) => row.broadcasterId === broadcasterId && row.phase !== "confirmed",
+    );
+    const page = Math.max(
+      0,
+      Math.min(
+        Number.isSafeInteger(offset) ? offset : 0,
+        Math.floor(Math.max(0, entries.length - 1) / 50) * 50,
+      ),
     );
     return {
       ok: !blocked,
       error: blocked ? "twitch_journal_unavailable" : "",
       total: entries.length,
-      entries: entries.slice(0, 50).map(({ songRequest, ...row }) => row),
+      offset: page,
+      entries: entries.slice(page, page + 50).map(({ songRequest, failureCode, ...row }) => row),
     };
   }
   function song(broadcasterId, requestId) {
-    const row = state.entries.find(
-      (entry) =>
-        entry.songRequest === true &&
-        entry.broadcasterId === broadcasterId &&
-        entry.redemptionId === requestId,
-    );
+    const row =
+      confirmed.song(broadcasterId, requestId) ||
+      state.entries.find(
+        (entry) =>
+          entry.songRequest === true &&
+          entry.broadcasterId === broadcasterId &&
+          entry.redemptionId === requestId,
+      );
     return row ? { ...row } : null;
   }
   return Object.freeze({ begin, settle, reconcile, reviewExecution, list, song });

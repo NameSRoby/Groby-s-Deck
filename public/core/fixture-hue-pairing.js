@@ -117,7 +117,7 @@ globalThis.initFixtureHuePairing = ({
         fixturePairing.identifyButton("Identify light", incoming, identifyStatus),
         identifyStatus,
       );
-      if (fixtures().some((fixture) => fixture.brand === "hue")) {
+      if (fixtures().length) {
         const replace = document.createElement("button");
         replace.type = "button";
         replace.textContent = "Replace";

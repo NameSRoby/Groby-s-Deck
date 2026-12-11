@@ -5,7 +5,7 @@ const test = require("node:test"),
   path = require("node:path"),
   express = require("express"),
   { chromium } = require("playwright");
-async function setup(t, getRecords) {
+async function setup(t, getRecords, services = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "groby-widgets-ui-")),
     app = express();
   const replies = [];
@@ -29,6 +29,7 @@ async function setup(t, getRecords) {
     runtimeDir: root,
     getProvider: () => provider,
     ...(getRecords ? { getRecords } : {}),
+    ...services,
   });
   app.use(express.json({ limit: "256kb" }));
   require("../src/app/core/register-stream-overlays.routes")(app, {
@@ -65,6 +66,138 @@ async function setup(t, getRecords) {
   };
   return { page, service, add, base, browser, provider, replies };
 }
+test("chat, Button Deck and the published overlay share grouped and separate counters", async (t) => {
+  const fixture = require("./support/twitch-automation-fixture.cjs");
+  const f = fixture(t);
+  const old = fixture.flow("9".repeat(24), { type: "command", command: "!addloss" });
+  old.role = "moderator";
+  old.steps = [{ actionId: "twitch.action.recipe", params: { message: "${countaddloss}" } }];
+  await f.automations.save({ revision: 0, automation: old });
+  const input = { revision: 1, preset: "record", recapMinutes: 20, enabled: true };
+  const preview = await f.automations.counterWorkflow({ ...input, apply: false });
+  assert.ok(
+    preview.actions.some((entry) => entry.trigger.command === "!addloss" && entry.existing),
+  );
+  assert.equal(f.automations.status().revision, 1);
+  f.setOwner("222");
+  await assert.rejects(
+    f.automations.counterWorkflow({ ...input, apply: true, reviewToken: preview.reviewToken }),
+    /twitch_counter_workflow_review_required/,
+  );
+  f.setOwner("123");
+  const created = await f.automations.counterWorkflow({
+    ...input,
+    apply: true,
+    reviewToken: preview.reviewToken,
+  });
+  assert.equal(created.revision, 2);
+  const fresh = await f.automations.counterWorkflow({ ...input, revision: 2, apply: false });
+  const repeated = await f.automations.counterWorkflow({
+    ...input,
+    revision: 2,
+    apply: true,
+    reviewToken: fresh.reviewToken,
+  });
+  assert.equal(repeated.revision, 2);
+  assert.equal(
+    f.automations.status().rows.find((row) => row.trigger.command === "!addloss").id,
+    old.id,
+  );
+
+  const { page, add, service, base, browser } = await setup(t, f.automations.overlayRecords, {
+    getCounters: f.automations.counterCatalog,
+    getTimers: f.automations.overlayTimers,
+    liveSplit: {
+      supported: true,
+      snapshot: async () => ({
+        phase: "Running",
+        time: "00:02:34.120",
+        split: "Checkpoint 1",
+        delta: "-00:00:00.500",
+      }),
+    },
+  });
+  await add("Counter");
+  await page.getByLabel("Add a saved counter").selectOption("addwin");
+  await page.getByLabel("Add a saved counter").selectOption("addloss");
+  await page.getByLabel("Counter layout").selectOption("row");
+  await add("Counter");
+  await page.getByLabel("Add a saved counter").selectOption("addloss");
+  await add("Automation timer");
+  const timer = f.automations.overlayTimers()[0];
+  await page.getByLabel("Saved automation timer").selectOption(timer.id);
+  await add("LiveSplit timer");
+  await add("Nuzlocke encounter board");
+  await page.locator("#save").click();
+  await page.getByText("Overlay saved. OBS will receive the saved changes.").waitFor();
+  const doc = service.store.snapshot().documents[0];
+  assert.equal(doc.widgets.filter((row) => row.type === "counter").length, 2);
+  assert.deepEqual(
+    doc.widgets.find((row) => row.type === "challenge-board").customConditions.map((row) => row.id),
+    ["caught", "fainted", "missed", "skipped"],
+  );
+  const output = await browser.newPage();
+  output.setDefaultTimeout(7500);
+  await output.goto(base + "/stream-overlay.html?id=" + doc.id);
+  const counterRows = output.locator("#output .counterValues");
+  await counterRows.nth(1).waitFor();
+  await output.locator("#output .speedrunTimer").getByText("Win / loss chat recap").waitFor();
+  await output.locator("#output .speedrunTimer").getByText("00:02:34.120").waitFor();
+  await output.locator("#output .speedrunTimer").getByText("Checkpoint 1").waitFor();
+  const encounterBoard = doc.widgets.find((row) => row.type === "challenge-board");
+  await output.locator(".encounterTotals").getByText("Pending 9").waitFor();
+  const encounter = { widget: doc.id + "/" + encounterBoard.id, cell: 1 };
+  await service.execute("overlay.game.condition", { ...encounter, condition: "caught" });
+  await output.locator(".encounterTotals").getByText("Alive 1").waitFor();
+  await service.execute("overlay.game.condition", { ...encounter, condition: "fainted" });
+  await output.locator(".encounterTotals").getByText("Fainted 1").waitFor();
+  await output.locator(".encounterTotals").getByText("Alive 0").waitFor();
+  assert.deepEqual(
+    service.bingoDeck({ documentId: doc.id, widgetId: encounterBoard.id }).board.encounterTotals,
+    [
+      { label: "Alive", count: 0 },
+      { label: "Fainted", count: 1 },
+      { label: "Missed", count: 0 },
+      { label: "Skipped", count: 0 },
+      { label: "Pending", count: 8 },
+    ],
+  );
+  let message = 0;
+  const send = async (text, role = "moderator") => {
+    const result = await f.automations.chat({
+      broadcaster_user_id: "123",
+      chatter_user_id: role === "broadcaster" ? "123" : "456",
+      message_id: "counter-workflow-" + ++message,
+      message: { text },
+      badges: role === "viewer" ? [] : [{ set_id: role }],
+    });
+    if (result.accepted) await fixture.until(() => f.automations.status().running.length === 0);
+    return result;
+  };
+  assert.equal((await send("!addwin", "viewer")).code, "twitch_automation_role_required");
+  assert.equal((await send("!addloss")).accepted, true);
+  const preset = f.deck.catalog().presets.find((row) => row.id === "counter:add:addwin");
+  assert.ok(preset?.available);
+  const { config, revision } = f.deck.snapshot();
+  const button = {
+    id: "counter-win",
+    title: "Win",
+    kind: "macro",
+    steps: preset.steps,
+  };
+  config.pages[0].buttons.push(button);
+  f.deck.save(config, revision);
+  await f.deck.execute(button.id);
+  await counterRows.first().getByText("1", { exact: true }).nth(1).waitFor();
+  await counterRows.nth(1).getByText("1", { exact: true }).waitFor();
+  await send("!deleteloss");
+  await send("!deleteloss");
+  await counterRows.nth(1).getByText("0", { exact: true }).waitFor();
+  await send("!resetrecord", "broadcaster");
+  assert.equal(await f.automations.renderMessage("${readcountaddwin}"), "1");
+  await send("!resetrecord confirm", "broadcaster");
+  await counterRows.first().getByText("0", { exact: true }).nth(1).waitFor();
+});
 
 test("static scenes stay idle and a burst of pointer events keeps the final widget position", async (t) => {
   const { page, service, base, browser } = await setup(t);
@@ -961,7 +1094,7 @@ test("widget category and search filters keep the picker compact and preserve ac
   const { page } = await setup(t);
   await page.locator("#add").click();
   await page.locator("#widgetGroup").selectOption("Games");
-  assert.equal(await page.locator("#widgetCatalog button").count(), 5);
+  assert.equal(await page.locator("#widgetCatalog button").count(), 6);
   await page.locator("#widgetSearch").fill("wheel");
   assert.equal(await page.locator("#widgetCatalog button").count(), 1);
   await page.locator("#widgetSearch").fill("");
@@ -980,11 +1113,28 @@ test("widget category and search filters keep the picker compact and preserve ac
 
 test("keyboard widget search and shared frames work across widget types and OBS", async (t) => {
   const { page, service, base, browser } = await setup(t);
+  let releaseRefresh;
+  const delayedRefresh = new Promise((resolve) => {
+    releaseRefresh = resolve;
+  });
+  await page.route(
+    "**/api/stream-overlays",
+    async (route) => {
+      await delayedRefresh;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   const search = page.locator("#widgetSearch");
   await page.locator("#add").click();
   await search.fill("static  panel");
   await search.press("ArrowDown");
-  assert.equal(await page.locator("#widgetCatalog button:focus").textContent(), "Shape / panel");
+  const focused = page.locator("#widgetCatalog button:focus");
+  assert.equal(await focused.textContent(), "Shape / panel");
+  const original = await focused.elementHandle();
+  releaseRefresh();
+  await page.waitForFunction((node) => !node.isConnected, original);
+  assert.equal(await focused.textContent(), "Shape / panel");
   await page.keyboard.press("Enter");
   await page.locator("#add").click();
   await search.fill("static image");

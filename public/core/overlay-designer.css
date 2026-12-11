@@ -243,10 +243,8 @@ h3 {
 }
 #canvas {
   transform-origin: top left;
-  background: repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%) 50%/32px 32px;
-  outline: 1px solid #536982;
 }
-#canvas.showGrid {
+#canvas.overlayStudioSurface.showGrid {
   background-image:
     radial-gradient(#66758f 1px, transparent 1px),
     repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%);

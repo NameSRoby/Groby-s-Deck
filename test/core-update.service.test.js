@@ -92,6 +92,11 @@ test("release checks remain opt-in and expose only bounded public status", async
   );
   assert.equal(fs.readFileSync(internal.archivePath).toString(), archive.toString());
   assert.equal(internal.sha256, checksum);
+  fs.writeFileSync(internal.archivePath, "truncated");
+  assert.equal(service.status().staged, null);
+  assert.equal(service.status().stagedInvalid, true);
+  assert.equal((await service.download()).staged.verified, true);
+  assert.deepEqual(fs.readFileSync(internal.archivePath), archive);
 });
 
 test("release metadata rejects assets outside the fixed GitHub repository", async (t) => {
@@ -120,6 +125,30 @@ test("release metadata rejects assets outside the fixed GitHub repository", asyn
       ),
   });
   await assert.rejects(service.check(), /release_asset_origin_invalid/);
+});
+
+test("launch checks honor an opt-out or shutdown before the startup delay elapses", async (t) => {
+  const root = temporaryRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let requests = 0;
+  const service = createCoreUpdateService({
+    rootDir: root,
+    launchDelayMs: 15,
+    fetch: async () => {
+      requests++;
+      throw Error("offline fixture");
+    },
+  });
+  service.configure({ checkOnLaunch: true });
+  service.startLaunchCheck();
+  service.configure({ checkOnLaunch: false });
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(requests, 0);
+  service.configure({ checkOnLaunch: true });
+  service.startLaunchCheck();
+  service.stopLaunchCheck();
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(requests, 0);
 });
 
 test(

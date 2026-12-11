@@ -35,11 +35,23 @@ function presentation() {
     profile: document.documentElement.dataset.workspaceProfile || "normal",
   };
 }
-function present(frame, message, signature = JSON.stringify(message)) {
+function present(frame, message) {
+  const visible = !frame.hidden && !frame.closest("[data-panel]")?.hidden;
+  const data = { ...message, visible };
+  const signature = JSON.stringify(data);
   if (presentations.get(frame) === signature) return;
   presentations.set(frame, signature);
-  frame.contentWindow?.postMessage(message, location.origin);
+  frame.contentWindow?.postMessage(data, location.origin);
 }
+function fitSongOverlayEditor() {
+  const frame = views
+    .get("song-request")
+    ?.panel.querySelector('iframe[data-page-id="overlay-editor"]:not([hidden])');
+  if (!frame?.offsetWidth) return;
+  const top = frame.getBoundingClientRect().top + window.scrollY;
+  frame.style.height = Math.max(460, Math.floor(window.innerHeight - top - 12)) + "px";
+}
+window.addEventListener("resize", fitSongOverlayEditor);
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin || event.data?.channel !== "ravelink-feature-ui-v1") return;
   for (const [id, view] of views) {
@@ -49,9 +61,14 @@ window.addEventListener("message", (event) => {
     if (!frame) continue;
     if (
       event.data.type === "feature-setup-link" &&
-      ["twitch", "songs", "presets", "deck", "lights"].includes(event.data.destination)
+      ["twitch", "songs", "presets", "deck", "lights", "overlays"].includes(event.data.destination)
     ) {
-      openSetupDestination(event.data.destination);
+      openSetupDestination(
+        event.data.destination,
+        id === "twitch-integration" && frame.dataset.pageId === "automations"
+          ? event.data.workflow
+          : undefined,
+      );
       return;
     }
     if (event.data.type === "feature-ready") {
@@ -107,10 +124,9 @@ new MutationObserver(() => {
   presentationFrame = requestAnimationFrame(() => {
     presentationFrame = null;
     const message = presentation();
-    const signature = JSON.stringify(message);
     for (const view of views.values())
       for (const frame of view.panel.querySelectorAll(".featurePageFrame[data-ready]"))
-        present(frame, message, signature);
+        present(frame, message);
   });
 }).observe(document.documentElement, {
   attributes: true,
@@ -125,7 +141,7 @@ export function openFeaturePage(featureId, pageId, setupTarget = "") {
   return true;
 }
 
-export function openSetupDestination(destination) {
+export function openSetupDestination(destination, workflow) {
   if (destination === "fixtures") {
     selectMainTab("fixtures");
     document.getElementById("light-tab-fixtures")?.focus();
@@ -133,12 +149,24 @@ export function openSetupDestination(destination) {
   }
   if (destination === "deck") {
     selectMainTab("dashboard");
-    document.getElementById("deckButtonMode")?.click();
-    document.getElementById("controlDeck")?.scrollIntoView({ block: "start" });
+    if (workflow) {
+      document
+        .getElementById("controlDeck")
+        ?.dispatchEvent(new CustomEvent("ravelink:counter-button-draft", { detail: workflow }));
+    } else {
+      document.getElementById("deckButtonMode")?.click();
+      document.getElementById("controlDeck")?.scrollIntoView({ block: "start" });
+    }
     return;
   }
   if (destination === "lights") {
     selectMainTab("lights");
+    return;
+  }
+  if (destination === "overlays") {
+    selectMainTab("overlays");
+    if (workflow)
+      window.dispatchEvent(new CustomEvent("ravelink:counter-widget-draft", { detail: workflow }));
     return;
   }
   const targets = {
@@ -172,6 +200,15 @@ export function selectMainTab(key) {
     document.querySelector('[data-maintenance="packages"]')?.click();
     document.getElementById("coreUpdates")?.scrollIntoView({ block: "start" });
   }
+  const message = presentation();
+  for (const frame of document.querySelectorAll(".featurePageFrame[data-ready]"))
+    present(frame, message);
+  fitSongOverlayEditor();
+  window.dispatchEvent(new CustomEvent("ravelink:main-tab", { detail: key }));
+}
+
+for (const button of document.querySelectorAll("[data-tab]")) {
+  button.addEventListener("click", () => selectMainTab(button.dataset.tab));
 }
 
 export function syncFeatureNavigation(features) {
@@ -316,16 +353,20 @@ export function syncFeatureNavigation(features) {
         surface.append(frame);
         frames.set(page.id, frame);
       }
+      const message = presentation();
       frames.forEach((item, id) => {
         item.hidden = id !== page.id;
+        if (item.dataset.ready) present(item, message);
       });
       [...tabs.children].forEach((button) => {
         const active = button.dataset.page === page.id;
         button.classList.toggle("active", active);
         button.setAttribute("aria-selected", String(active));
       });
+      if (feature.id === "song-request" && page.id === "overlay-editor") fitSongOverlayEditor();
     };
-    const pages = feature.uiContributions || [];
+    const pages = (feature.uiContributions || []).filter((page) =>
+      feature.id !== "song-request" || page.id !== "obs-overlay");
     tabs.hidden = pages.length < 2;
     for (const page of pages) {
       const button = document.createElement("button");

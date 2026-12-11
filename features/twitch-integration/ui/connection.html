@@ -593,6 +593,8 @@
         </p>
         <div class="actions">
           <button id="refreshTransactions">REFRESH REVIEW</button>
+          <button id="previousTransactions" type="button" disabled>Previous</button>
+          <button id="nextTransactions" type="button" disabled>Next</button>
         </div>
         <div id="transactions"></div>
         <div id="transactionNotice" role="status"></div>
@@ -657,6 +659,16 @@
       function message(id, value, bad = false) {
         $(id).textContent = value || "";
         $(id).className = bad ? "bad" : "";
+      }
+      function authorizationError(error) {
+        const messages = {
+          twitch_request_timeout: "Twitch took too long to respond. Wait a moment and try again.",
+          twitch_network_unavailable:
+            "Core could not reach Twitch. Check your connection and try again.",
+          twitch_poll_too_fast: "Wait a few seconds before checking authorization again.",
+          twitch_device_session_expired: "This device code expired. Start device login again.",
+        };
+        return messages[error.message] || error.message;
       }
       function syncChoiceCards() {
         for (const grid of document.querySelectorAll("[data-choice-for]")) {
@@ -1157,7 +1169,7 @@
           if (popup && url) message("notice", "TWITCH AUTHORIZATION OPENED");
         } catch (error) {
           popup?.close();
-          message("notice", error.message, true);
+          message("notice", authorizationError(error), true);
         } finally {
           authBusy = false;
           render(last);
@@ -1226,7 +1238,7 @@
                 : "NOT CONNECTED",
           );
         } catch (error) {
-          message("notice", error.message, true);
+          message("notice", authorizationError(error), true);
         } finally {
           authBusy = false;
           render(last);
@@ -1319,19 +1331,23 @@
           render(last);
         }
       };
-      async function refreshTransactions() {
+      let transactionOffset = 0;
+      async function refreshTransactions(offset = transactionOffset) {
         try {
-          const result = await call("twitch.redemptions.v1", "review", {});
+          const result = await call("twitch.redemptions.v1", "review", { offset });
           const box = $("transactions");
           box.replaceChildren();
           if (!result.ok) {
             message("transactionNotice", result.error, true);
             return;
           }
+          transactionOffset = result.offset || 0;
+          $("previousTransactions").disabled = transactionOffset === 0;
+          $("nextTransactions").disabled = transactionOffset + 50 >= result.total;
           message(
             "transactionNotice",
             result.total
-              ? `${result.total} redemption(s) need review. Showing up to 50.`
+              ? `Showing ${transactionOffset + 1}–${transactionOffset + result.entries.length} of ${result.total} redemptions needing review.`
               : "No redemptions need review.",
           );
           for (const row of result.entries) {
@@ -1383,7 +1399,9 @@
           message("transactionNotice", error.message, true);
         }
       }
-      $("refreshTransactions").onclick = refreshTransactions;
+      $("refreshTransactions").onclick = () => refreshTransactions();
+      $("previousTransactions").onclick = () => refreshTransactions(transactionOffset - 50);
+      $("nextTransactions").onclick = () => refreshTransactions(transactionOffset + 50);
       syncClientControls();
       void refresh();
       void refreshTransactions();

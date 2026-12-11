@@ -78,7 +78,13 @@ module.exports = function createFeatureStateStore(options = {}) {
     if (current?.enabled === next.enabled && current.reason === next.reason)
       return { ok: true, changed: false, featureId: id, ...current };
     states.set(id, next);
-    writeJsonFile(storePath, snapshot(), { mode: 0o600 });
+    try {
+      writeJsonFile(storePath, snapshot(), { mode: 0o600 });
+    } catch (error) {
+      if (current) states.set(id, current);
+      else states.delete(id);
+      throw error;
+    }
     return { ok: true, changed: true, featureId: id, ...next };
   }
 
@@ -91,3 +97,21 @@ module.exports = function createFeatureStateStore(options = {}) {
 };
 
 module.exports.MAX_FEATURES = MAX_FEATURES;
+module.exports.persistEnabled = async function persistEnabled(
+  store,
+  featureId,
+  enabled,
+  config,
+  onFailure,
+) {
+  if (config.persist === false) return null;
+  let saved;
+  try {
+    saved = store.setEnabled(featureId, enabled, config.reason || "operator");
+  } catch {
+    saved = { ok: false, error: "feature_state_write_failed" };
+  }
+  if (saved?.ok !== false) return null;
+  await onFailure?.();
+  return { ok: false, featureId, error: saved.error };
+};

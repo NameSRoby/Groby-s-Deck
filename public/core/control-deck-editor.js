@@ -157,7 +157,7 @@ export function createDeckEditor({
     show();
     name.focus();
   }
-  function button(current, pageId) {
+  function button(current, pageId, initialPreset) {
     const sendKey = (shortcut) => request("/api/control-deck/windows/hotkey", "POST", { shortcut });
     const config = clone(getConfig()),
       catalog = getCatalog(),
@@ -600,6 +600,7 @@ export function createDeckEditor({
     }
     profileColors.onchange = redrawPreview;
     const publicPresets = getPresets();
+    let applyInitialPreset;
     if (!current && publicPresets.length) {
       const presets = node("select");
       presets.setAttribute("aria-label", "Public button preset");
@@ -645,6 +646,11 @@ export function createDeckEditor({
       const presetField = field("Public button presets", presets);
       presetField.classList.add("deckPresetField");
       actionsPanel.prepend(presetField);
+      if (initialPreset)
+        applyInitialPreset = () => {
+          presets.value = initialPreset;
+          presets.onchange();
+        };
     }
     color.addEventListener("input", () => {
       profileColors.checked = false;
@@ -779,6 +785,7 @@ export function createDeckEditor({
       void commit(async () => {
         parent.buttons = parent.buttons.filter((b) => b.id !== draft.id);
         parent.buttons.splice(Number(order.value), 0, value);
+        if (initialPreset) config.mode = "deck";
         await save(config);
       }, status);
     };
@@ -805,6 +812,7 @@ export function createDeckEditor({
     visibility();
     redrawPreview();
     show();
+    applyInitialPreset?.();
     title.focus();
     title.select();
   }

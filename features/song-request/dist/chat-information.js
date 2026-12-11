@@ -9,22 +9,17 @@ const { songLabel } = require("./chat-public-song");
 const { queueView, currentReceipt, managedCurrent, nativeReady } = require("./chat-queue-view");
 const describe = (row, length = 180) => songLabel(row, length) || "Untitled song";
 module.exports = async function chatInformation(
-  { queue, preferences, tidal, spotify, youtubeBrowser },
+  { queue, preferences, tidal, spotify },
   payload,
 ) {
   const reply = (message) => ({ ok: true, message });
   const selection = await preferences("status", null);
   if (!selection.ok) return { ok: false, message: "Song information is temporarily unavailable." };
   const provider = selection.player,
-    native =
-      ["tidal", "spotify"].includes(provider) ||
-      (provider === "youtube" && selection.youtubePlayback === "browser");
+    native = ["tidal", "spotify"].includes(provider);
   const playback = queue.playbackStatus();
   const state = native
-    ? await (provider === "tidal" ? tidal : provider === "youtube" ? youtubeBrowser : spotify)(
-        "status",
-        null,
-      )
+    ? await (provider === "tidal" ? tidal : spotify)("status", null)
     : null;
   const receipt = currentReceipt(state);
   const current = native

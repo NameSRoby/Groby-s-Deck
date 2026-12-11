@@ -443,6 +443,7 @@ test("duplicate registry aliases cannot open independent lanes for one physical 
 
 test("unprepared fixture-scoped Hue stays on REST until Entertainment preheat", async () => {
   let streams = 0;
+  let stops = 0;
   const adapter = createHue({
     dryRun: false,
     fixtureScoped: true,
@@ -460,6 +461,9 @@ test("unprepared fixture-scoped Hue stays on REST until Entertainment preheat", 
         return { ok: true };
       },
       stopAll: async () => {},
+      stopConfig: async () => {
+        stops++;
+      },
       getStatus: () => ({ available: true }),
       reconcileConfigs: async () => {},
     }),
@@ -484,6 +488,7 @@ test("unprepared fixture-scoped Hue stays on REST until Entertainment preheat", 
   );
   assert.equal((await adapter.sendState(rows, { on: false, bri: 80, ct: 350 })).sent, 1);
   assert.equal(streams, 0);
+  assert.equal(stops, 0, "a fixture REST command cannot shut down a shared area");
   assert.equal(adapter.getTelemetry().transportActive, "rest");
   await adapter.shutdown();
 });

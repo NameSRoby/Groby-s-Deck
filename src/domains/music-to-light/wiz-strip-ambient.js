@@ -46,7 +46,9 @@ module.exports = function createWizStripAmbient({ ownership, getDesign, isAllowe
 
   async function start(id, getOptions, probe, { calibrate = false } = {}) {
     if (closed || !isAllowed(id)) throw fault("music_strip_not_available");
-    if (playing) throw fault("music_strip_already_playing");
+    const playbackOrder = calibrate ? undefined : ownership.beginPlayback?.();
+    if (playing && playbackOrder === undefined) throw fault("music_strip_already_playing");
+    if (playing) await stop();
     const run = { id, calibrate, stopping: false };
     const began = performance.now();
     playing = run;
@@ -108,6 +110,7 @@ module.exports = function createWizStripAmbient({ ownership, getDesign, isAllowe
         fixtureId: id,
         owner: "music.wiz-strip-ambient",
         kind: "effect",
+        playbackOrder,
         ttlMs: 1500,
       });
       run.token = lease.token;

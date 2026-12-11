@@ -404,8 +404,19 @@ export function createWindowsPanel({
     all.hidden = !selected;
     filter();
   }
-  async function change(card, command) {
-    if (card.pending) return;
+  function change(card, command) {
+    if (card.inFlight) {
+      const current = revision;
+      return card.inFlight.then(() =>
+        current === revision && dialog.open ? change(card, command) : false,
+      );
+    }
+    card.inFlight = sendChange(card, command).finally(() => {
+      card.inFlight = null;
+    });
+    return card.inFlight;
+  }
+  async function sendChange(card, command) {
     card.pending = true;
     saving++;
     clearTimeout(timer);

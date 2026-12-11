@@ -4442,6 +4442,21 @@ dialog::backdrop {
     white-space: normal;
   }
 }
+#counterWorkflowRows {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.counterWorkflowRow {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#counterWorkflowPreview {
+  max-height: 18rem;
+  overflow: auto;
+  padding-inline-start: 24px;
+}
 
 </style>
 <!-- AUTOMATION_LAYOUT_STYLE_END --></head>
@@ -4454,6 +4469,37 @@ dialog::backdrop {
       
 
 <details class="automationExamples" open><summary>Public presets &amp; starter recipes</summary><div class="toolbar"><span>Start with:</span><button id="presetTimer">Chat timer</button><button id="presetSub">Subscriber thank-you</button><button id="presetRaid">Native raid shoutout</button></div><p>Choose a preset, customize it and save when ready. Selecting a preset never runs it.</p><div class="toolbar presetActions"><label>Preset<select id="commandExamples"></select></label><button id="useCommandExample">Use preset as a draft</button></div><p id="commandExampleHelp"></p></details>
+<details class="automationExamples" id="counterWorkflow" hidden>
+  <summary>Set up a workflow</summary>
+  <form id="counterWorkflowForm">
+    <div class="fields">
+      <label>Workflow<select id="counterWorkflowPreset"></select></label>
+      <label>Command prefix (optional)<input id="counterWorkflowPrefix" pattern="[a-z0-9_]{0,16}" maxlength="16" placeholder="e.g. team_"></label>
+      <label>Summary command (optional)<input id="counterWorkflowSummary" pattern="[a-z0-9][a-z0-9_]{0,20}" maxlength="21" placeholder="e.g. record"></label>
+      <label>Live chat recap (minutes)<input id="counterWorkflowRecap" type="number" min="0" max="240" value="0"></label>
+    </div>
+    <div id="counterWorkflowRows"></div>
+    <datalist id="counterWorkflowSavedKeys"></datalist>
+    <div class="toolbar">
+      <button id="counterWorkflowAdd" type="button">Add counter</button>
+      <label class="check"><input type="checkbox" id="counterWorkflowEnable" checked> Enable commands and recap</label>
+      <button id="counterWorkflowReview" type="button">Review workflow</button>
+    </div>
+    <p id="counterWorkflowStatus" role="status"></p>
+    <ul id="counterWorkflowPreview" hidden></ul>
+    <div class="toolbar">
+      <button id="counterWorkflowApply" class="primary" type="button" hidden>Create workflow</button>
+      <div id="counterWorkflowDestinations" class="fields" hidden>
+        <label>Overlay widgets<select id="counterWorkflowWidgetLayout"><option value="grouped">One widget with all counters</option><option value="separate">A widget for each counter</option></select></label>
+        <label id="counterWorkflowTimerOption" class="check" hidden><input type="checkbox" id="counterWorkflowIncludeTimer" /> Include the recap countdown</label>
+        <button id="counterWorkflowOverlay" type="button">Draft overlay widgets</button>
+        <label>Button counter<select id="counterWorkflowButtonCounter"></select></label>
+        <label>Button action<select id="counterWorkflowButtonOperation"><option value="add">Add 1</option><option value="subtract">Subtract 1</option><option value="reset">Reset</option></select></label>
+        <button id="counterWorkflowDeck" type="button">Draft deck button</button>
+      </div>
+    </div>
+  </form>
+</details>
 <div id="notice" role="status" aria-live="polite"></div>
       <div id="runs" aria-live="polite"></div>
       <div class="workspace">
@@ -4469,6 +4515,7 @@ dialog::backdrop {
               <label id="rewardChoice">Reward<select id="rewardId"></select></label>
               
 <label id="commandField" hidden>Chat command<input id="command" value="!studiochange" maxlength="41" pattern="![a-z0-9][a-z0-9_]{0,39}" /></label>
+              <button type="button" id="counterWorkflowFromCommand" hidden>Build a counter workflow from this command</button>
               <label id="roleField" hidden>Who can use it?<select id="role"><option value="broadcaster">Broadcaster only</option><option value="moderator">Broadcaster &amp; moderators</option><option value="vip">VIPs &amp; moderators</option><option value="subscriber">Subscribers, VIPs &amp; moderators</option><option value="viewer">Everyone</option></select></label>
 <label id="commandOfflineField" class="check wide" hidden><input type="checkbox" id="commandOffline" checked /> Allow this command while offline</label>
               <details id="commandExtras" class="wide automationTriggers" hidden>
@@ -4517,7 +4564,7 @@ dialog::backdrop {
 </div>
       </div>
       <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText"><div class="visibleDialogContent"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div><div class="toolbar"><button id="confirmCancel" autofocus>Cancel</button><button id="confirmProceed" class="danger">Delete</button></div></dialog>
-<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.71</span></p>
+<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.75</span></p>
     </main>
     
 <!-- TWITCH_FLOW_SCRIPT_START -->
@@ -6024,11 +6071,19 @@ function choice(label, rows, value) {
   return { field, select };
 }
 function conditionEditor(host, initial, catalog) {
-  const source = choice(
-    "If this action",
-    catalog.filter((a) => a.id !== "deck.wait").map((a) => [a.id, a.label]),
-    initial.actionId,
-  );
+  const source = choice("If this action", [], initial.actionId);
+  const groups = new Map();
+  for (const action of catalog) {
+    if (action.id === "deck.wait") continue;
+    const name = action.group || "Actions";
+    if (!groups.has(name)) {
+      const group = el("optgroup");
+      group.label = name;
+      source.select.append(group);
+      groups.set(name, group);
+    }
+    groups.get(name).append(new Option(action.label, action.id));
+  }
   if (!catalog.some((a) => a.id === initial.actionId))
     source.select.add(new Option("Missing action", initial.actionId));
   source.select.value = initial.actionId;
@@ -6062,15 +6117,18 @@ function conditionEditor(host, initial, catalog) {
       ],
       String(initial.value),
     ),
-    valueField = el("label", "deckField");
+    valueField = el("label", "deckField"),
+    statusChoice = choice("Expected state", [], "");
   value.setAttribute("aria-label", "Expected value");
   value.maxLength = 160;
   value.value = String(initial.value);
   valueField.append(el("span", "", "Expected value"), value);
   function sync() {
     const binary = ["available", "active", "muted"].includes(field.select.value);
+    const knownStatus = field.select.value === "status" && statusChoice.select.options.length > 0;
     boolean.field.hidden = !binary;
-    valueField.hidden = binary;
+    statusChoice.field.hidden = !knownStatus;
+    valueField.hidden = binary || knownStatus;
     value.type = field.select.value === "value" ? "number" : "text";
     value.step = "any";
     for (const option of operator.select.options)
@@ -6083,33 +6141,59 @@ function conditionEditor(host, initial, catalog) {
   const help = el("p", "deckEditorHint");
   function supported(explicit = false) {
     const action = catalog.find((a) => a.id === source.select.value),
-      state = action?.state;
+      state = action?.state,
+      fields = action?.conditionFields || [];
     const has = {
       available: true,
-      active: typeof state === "boolean" || typeof state?.active === "boolean",
-      muted: typeof state?.muted === "boolean",
-      value: typeof state === "number" || typeof (state?.value ?? state?.level) === "number",
+      active:
+        fields.includes("active") ||
+        typeof state === "boolean" ||
+        typeof state?.active === "boolean",
+      muted: fields.includes("muted") || typeof state?.muted === "boolean",
+      value:
+        fields.includes("value") ||
+        typeof state === "number" ||
+        typeof (state?.value ?? state?.level) === "number",
       status:
+        fields.includes("status") ||
         typeof state === "string" ||
         typeof (state?.status ?? state?.state ?? state?.tone) === "string",
     };
+    const statuses = action?.conditionStatuses || [];
+    statusChoice.select.replaceChildren(...statuses.map(([id, label]) => new Option(label, id)));
+    if (!explicit && initial.field === "status" && statuses.length) {
+      if (!statuses.some(([id]) => id === initial.value))
+        statusChoice.select.add(new Option(String(initial.value), String(initial.value)));
+      statusChoice.select.value = String(initial.value);
+    }
     for (const option of field.select.options) option.disabled = !has[option.value];
-    if (explicit && !has[field.select.value]) field.select.value = "available";
+    if (explicit && fields.length === 1) field.select.value = fields[0];
+    else if (explicit && !has[field.select.value]) field.select.value = "available";
     help.textContent =
-      Object.values(has).filter(Boolean).length === 1
+      action?.conditionHint ||
+      (Object.values(has).filter(Boolean).length === 1
         ? "This action currently reports availability only."
-        : "Checks use the current state reported by this action.";
+        : "Checks use the current state reported by this action.");
     sync();
   }
   source.select.onchange = () => supported(true);
   supported();
   sync();
-  host.append(source.field, field.field, operator.field, boolean.field, valueField, help);
+  host.append(
+    source.field,
+    field.field,
+    operator.field,
+    boolean.field,
+    statusChoice.field,
+    valueField,
+    help,
+  );
   return (validate = true) => {
     const binary = ["available", "active", "muted"].includes(field.select.value);
+    const input = statusChoice.field.hidden ? value : statusChoice.select;
     if (
       validate &&
-      (!source.select.value || (!binary && (!value.value.trim() || !value.reportValidity())))
+      (!source.select.value || (!binary && (!input.value.trim() || !input.reportValidity())))
     )
       throw Error("Complete the condition.");
     return {
@@ -6119,8 +6203,8 @@ function conditionEditor(host, initial, catalog) {
       value: binary
         ? boolean.select.value === "true"
         : field.select.value === "value"
-          ? Number(value.value)
-          : value.value,
+          ? Number(input.value)
+          : input.value,
     };
   };
 }
@@ -6451,7 +6535,9 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       card.dataset.stepKind = waiting ? "wait" : "action";
       choice.setAttribute("aria-label", `${title}, action ${index + 1}`);
       const groups = new Map();
-      for (const action of catalog) {
+      for (const action of catalog.filter(
+        (entry) => entry.kind !== "condition" || entry.id === step.actionId,
+      )) {
         if (!groups.has(action.group)) {
           const group = el("optgroup");
           group.label = action.group;
@@ -6610,6 +6696,304 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
 
 Object.assign(DeckFlow,{buildActionSteps});
 })();
+window.createAutomationStatusPolling = ({ busy, read, current, apply }) => {
+  let visible = true;
+  let checking = false;
+  let epoch = 0;
+  const invalidate = () => {
+    ++epoch;
+  };
+
+  async function poll() {
+    if (busy() || checking || !visible || document.hidden) return;
+    checking = true;
+    const revision = epoch;
+    try {
+      const value = await read();
+      const previous = current();
+      if (busy() || !visible || revision !== epoch || value.revision < previous.revision) return;
+      if (JSON.stringify(value) !== JSON.stringify(previous)) apply(value);
+    } catch {
+      // The next visible poll can recover the status.
+    } finally {
+      checking = false;
+    }
+  }
+
+  const timer = setInterval(poll, 2000);
+  return {
+    invalidate,
+    present(value) {
+      if (typeof value !== "boolean" || value === visible) return;
+      visible = value;
+      invalidate();
+      if (visible) void poll();
+    },
+    stop() {
+      clearInterval(timer);
+      visible = false;
+      invalidate();
+    },
+  };
+};
+
+function createCounterWorkflowEditor($, { call, current, onApplied }) {
+  const form = $("counterWorkflowForm"),
+    list = $("counterWorkflowRows"),
+    preset = $("counterWorkflowPreset"),
+    preview = $("counterWorkflowPreview"),
+    apply = $("counterWorkflowApply"),
+    status = $("counterWorkflowStatus"),
+    add = $("counterWorkflowAdd"),
+    details = $("counterWorkflow"),
+    destinations = $("counterWorkflowDestinations"),
+    buttonCounter = $("counterWorkflowButtonCounter");
+  let definitions = {},
+    saved = [],
+    pending = null,
+    busy = false,
+    reviewedCounters = [],
+    reviewedTimer;
+  const link = (target, workflow) =>
+    parent.postMessage(
+      {
+        channel: "ravelink-feature-ui-v1",
+        type: "setup-link",
+        destination: target,
+        workflow,
+      },
+      "*",
+    );
+  $("counterWorkflowOverlay").onclick = () =>
+    link("overlays", {
+      counters: reviewedCounters.map(({ key, label }) => ({ key, label })),
+      separate: $("counterWorkflowWidgetLayout").value === "separate",
+      ...(reviewedTimer && $("counterWorkflowIncludeTimer").checked
+        ? { timer: reviewedTimer }
+        : {}),
+    });
+  $("counterWorkflowDeck").onclick = () =>
+    link("deck", {
+      key: buttonCounter.value,
+      operation: $("counterWorkflowButtonOperation").value,
+    });
+  function showDestinations(counters, actions = []) {
+    reviewedCounters = counters;
+    const timer = actions.find(({ trigger }) => trigger.type === "timer");
+    reviewedTimer = timer ? { id: timer.id, name: timer.existing || timer.name } : undefined;
+    $("counterWorkflowTimerOption").hidden = !reviewedTimer;
+    $("counterWorkflowIncludeTimer").checked = false;
+    buttonCounter.replaceChildren(...counters.map(({ key, label }) => new Option(label, key)));
+    destinations.hidden = !counters.length;
+  }
+  function invalidate() {
+    pending = null;
+    preview.hidden = apply.hidden = true;
+    showDestinations([]);
+    status.textContent = "";
+  }
+  function addRow(key = "", label = "", suffix = "") {
+    const row = document.createElement("div");
+    row.className = "fields counterWorkflowRow";
+    for (const [field, title, value, maxLength, pattern] of [
+      ["label", "Display label", label, 32, ""],
+      ["key", "Counter name", key, 64, "[a-z0-9][a-z0-9 _\\-]{0,63}"],
+      ["command", "Command ending", suffix, 17, "[a-z0-9][a-z0-9_]{0,16}"],
+    ]) {
+      const wrapper = document.createElement("label"),
+        input = document.createElement("input");
+      input.dataset.counterField = field;
+      input.required = true;
+      input.value = value;
+      input.maxLength = maxLength;
+      if (pattern) input.pattern = pattern;
+      if (field === "key") input.setAttribute("list", "counterWorkflowSavedKeys");
+      wrapper.append(title, input);
+      row.append(wrapper);
+    }
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove counter";
+    remove.onclick = () => {
+      if (list.childElementCount === 1) return;
+      row.remove();
+      add.disabled = false;
+      invalidate();
+    };
+    row.append(remove);
+    list.append(row);
+    add.disabled = list.childElementCount >= 6;
+  }
+  function load() {
+    invalidate();
+    list.replaceChildren();
+    for (const [key, label, suffix] of definitions[preset.value]?.counters || []) {
+      const existing =
+        saved.find((row) => row.command === "!add" + suffix) ||
+        (preset.value === "record" ? saved.find((row) => row.command === "!" + suffix) : null);
+      addRow(existing?.key || key, label, suffix);
+    }
+  }
+  preset.onchange = load;
+  form.oninput = (event) => {
+    if (!destinations.contains(event.target)) invalidate();
+  };
+  add.onclick = () => {
+    addRow();
+    invalidate();
+  };
+  function payload() {
+    return {
+      revision: current().revision,
+      preset: preset.value,
+      prefix: $("counterWorkflowPrefix").value,
+      summary: $("counterWorkflowSummary").value,
+      recapMinutes: Number($("counterWorkflowRecap").value),
+      enabled: $("counterWorkflowEnable").checked,
+      counters: [...list.children].map((row) =>
+        Object.fromEntries(
+          [...row.querySelectorAll("input")].map((input) => [
+            input.dataset.counterField,
+            input.value,
+          ]),
+        ),
+      ),
+    };
+  }
+  function present(result) {
+    preview.replaceChildren(
+      ...result.actions.map(({ name, trigger, role, existing, conflict }) => {
+        const row = document.createElement("li");
+        const triggerLabel =
+          trigger.command || "Every " + trigger.intervalMs / 60000 + " minutes while live";
+        const reset = !existing && role === "broadcaster" && trigger.command ? " confirm" : "";
+        row.textContent =
+          triggerLabel +
+          reset +
+          " · " +
+          (existing
+            ? (conflict ? "Already used: " : "Keep existing: ") + existing
+            : name + " · " + role);
+        return row;
+      }),
+    );
+    preview.hidden = false;
+  }
+  const review = $("counterWorkflowReview");
+  form.addEventListener("keydown", (event) => {
+    if (
+      event.key !== "Enter" ||
+      event.isComposing ||
+      !event.target.matches("input:not([type=checkbox])")
+    )
+      return;
+    event.preventDefault();
+    review.click();
+  });
+  review.onclick = async () => {
+    if (busy || !form.reportValidity()) return;
+    invalidate();
+    const input = payload();
+    busy = true;
+    try {
+      const result = await call("counter-workflow", { ...input, apply: false });
+      if (JSON.stringify(input) !== JSON.stringify(payload())) return;
+      present(result);
+      if (result.actions.some((row) => row.conflict)) {
+        status.textContent =
+          "An existing trigger uses different counters. Choose its counter name, use a command prefix, or change the summary command.";
+        return;
+      }
+      pending = { ...input, reviewToken: result.reviewToken };
+      apply.hidden = !result.actions.some((row) => !row.existing);
+      if (apply.hidden) showDestinations(result.counters, result.actions);
+      status.textContent = apply.hidden
+        ? "This workflow is already set up."
+        : "Review the commands, roles and any existing triggers before creating.";
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+    }
+  };
+  apply.onclick = async () => {
+    if (busy || !pending) return;
+    busy = true;
+    const input = pending;
+    try {
+      const result = await call("counter-workflow", { ...input, apply: true });
+      await onApplied();
+      present(result);
+      pending = null;
+      apply.hidden = true;
+      showDestinations(result.counters, result.actions);
+      status.textContent = "Workflow saved. Draft the widgets or a deck button below.";
+    } catch (error) {
+      pending = null;
+      apply.hidden = true;
+      status.textContent = error.message;
+    } finally {
+      busy = false;
+    }
+  };
+  return {
+    configure(choices, connected) {
+      const first = !preset.options.length;
+      definitions = choices.counterPresets || {};
+      saved = choices.counters || [];
+      details.hidden = !connected || !Object.keys(definitions).length;
+      $("counterWorkflowSavedKeys").replaceChildren(
+        ...saved.map(({ key, label }) => new Option(label, key)),
+      );
+      if (first) {
+        preset.replaceChildren(
+          ...Object.entries(definitions).map(([id, row]) => new Option(row.name, id)),
+        );
+        load();
+      }
+    },
+    available: () => !details.hidden,
+    suggest(command, steps) {
+      if (details.hidden) return;
+      const source = steps.map((step) => step.params?.message || "").join("\n");
+      const reference = (
+        /\$\{count([a-z0-9][a-z0-9 _-]{0,63})\}/i.exec(source)?.[1] ||
+        /\$\{addcount\s+(?:"([a-z0-9][a-z0-9 _-]{0,63})"|([a-z0-9][a-z0-9_-]{0,63}))\s+1\}/i
+          .exec(source)
+          ?.slice(1)
+          .find(Boolean)
+      )
+        ?.trim()
+        .toLowerCase();
+      if (!reference) {
+        details.open = true;
+        status.textContent = "Choose a counter or select a workflow to start from.";
+        details.scrollIntoView({ block: "start" });
+        return;
+      }
+      const suffix =
+        /^!(win|loss)$/i.exec(command)?.[1] ||
+        /^!add([a-z0-9][a-z0-9_]{0,16})$/i.exec(command)?.[1] ||
+        reference.replace(/[^a-z0-9_]/g, "").slice(0, 17);
+      if (!suffix) return;
+      preset.value = ["win", "loss"].includes(suffix) ? "record" : "custom";
+      load();
+      if (preset.value === "record") {
+        const row = [...list.children].find(
+          (item) => item.querySelector('[data-counter-field="command"]').value === suffix,
+        );
+        row.querySelector('[data-counter-field="key"]').value = reference;
+      } else {
+        list.replaceChildren();
+        addRow(reference, reference, suffix);
+      }
+      details.open = true;
+      details.scrollIntoView({ block: "start" });
+      preset.focus({ preventScroll: true });
+    },
+  };
+}
+
 /** Operator UI. Capabilities cross the sandbox bridge; credentials never enter it. */
 /* global DeckFlow, GrobyVariablePresets, GrobyAutomationPresets, GrobyBuiltinPresets, createDurationInput, createPillInput, createVisibleDialog, calendarDateAfter */
 (() => {
@@ -6694,6 +7078,28 @@ Object.assign(DeckFlow,{buildActionSteps});
       ? "var(--bad,#ef7489)"
       : "var(--muted)";
   };
+  const counterWorkflow = createCounterWorkflowEditor($, {
+    call,
+    current: () => snapshot,
+    onApplied: refresh,
+  });
+  $("counterWorkflowFromCommand").onclick = () => {
+    const saved = snapshot.rows.find((row) => row.id === selected?.id);
+    if (!saved) {
+      notice("Save this command first to use its counter in a workflow.");
+      return;
+    }
+    counterWorkflow.suggest(saved.trigger.command, saved.steps);
+  };
+  const polling = window.createAutomationStatusPolling({
+    busy: () => busy,
+    current: () => snapshot,
+    read: () => call("status"),
+    apply(value) {
+      snapshot = value;
+      render();
+    },
+  });
   function closeEditor() {
     selected = null;
     $("editor").hidden = true;
@@ -6708,6 +7114,7 @@ Object.assign(DeckFlow,{buildActionSteps});
   window.addEventListener("message", (event) => {
     if (event.source !== parent || event.data?.channel !== CHANNEL) return;
     if (event.data.type === "presentation") {
+      polling.present(event.data.visible);
       for (const [key, value] of Object.entries(event.data.theme || {}))
         if (/^#[0-9a-f]{3,8}$/i.test(value))
           document.documentElement.style.setProperty("--" + key, value);
@@ -6745,6 +7152,12 @@ Object.assign(DeckFlow,{buildActionSteps});
     });
   }
   const messages = {
+    twitch_counter_workflow_invalid:
+      "Use unique counter names and command endings. Check the prefix and summary command for a duplicate or invalid name.",
+    twitch_counter_workflow_review_required:
+      "The account or workflow changed. Review the workflow again before creating it.",
+    twitch_counter_workflow_conflict:
+      "An existing trigger uses different counters. Change the prefix, summary, or counter names and review again.",
     twitch_automation_revision_conflict:
       "The automation list changed. Reopen this automation before saving again.",
     twitch_automation_trigger_exists:
@@ -6775,6 +7188,7 @@ Object.assign(DeckFlow,{buildActionSteps});
   };
   async function task(fn) {
     if (busy) return;
+    polling.invalidate();
     busy = true;
     document
       .querySelectorAll("#save,#remove,#deleteReward,#newAutomation,#refresh")
@@ -7023,6 +7437,7 @@ Object.assign(DeckFlow,{buildActionSteps});
           throw error;
       }
     }
+    counterWorkflow.configure(choices, connected);
     if (selected?.id === rewardResultUnknown) {
       const saved = snapshot.rows.find((row) => row.id === selected.id);
       const recovered =
@@ -7139,6 +7554,7 @@ Object.assign(DeckFlow,{buildActionSteps});
       feature = builtin();
     for (const id of ["commandField", "roleField", "commandExtras", "commandOfflineField"])
       $(id).hidden = !chat;
+    $("counterWorkflowFromCommand").hidden = !chat || !counterWorkflow.available();
     $("userCooldownField").hidden = !chat;
     $("roleField").hidden = !chat && !feature;
     $("roleField").firstChild.textContent = feature ? "Chat command access" : "Who can use it?";
@@ -7498,17 +7914,8 @@ Object.assign(DeckFlow,{buildActionSteps});
   initializeExamples();
   render();
   void task(refresh);
-  const poll = setInterval(() => {
-    if (busy) return;
-    void call("status")
-      .then((value) => {
-        snapshot = value;
-        render();
-      })
-      .catch(() => {});
-  }, 2000);
   window.addEventListener("pagehide", () => {
-    clearInterval(poll);
+    polling.stop();
     for (const item of pending.values()) clearTimeout(item.timer);
     pending.clear();
   });

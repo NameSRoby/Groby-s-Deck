@@ -15,11 +15,19 @@ function choice(label, rows, value) {
   return { field, select };
 }
 export function conditionEditor(host, initial, catalog) {
-  const source = choice(
-    "If this action",
-    catalog.filter((a) => a.id !== "deck.wait").map((a) => [a.id, a.label]),
-    initial.actionId,
-  );
+  const source = choice("If this action", [], initial.actionId);
+  const groups = new Map();
+  for (const action of catalog) {
+    if (action.id === "deck.wait") continue;
+    const name = action.group || "Actions";
+    if (!groups.has(name)) {
+      const group = el("optgroup");
+      group.label = name;
+      source.select.append(group);
+      groups.set(name, group);
+    }
+    groups.get(name).append(new Option(action.label, action.id));
+  }
   if (!catalog.some((a) => a.id === initial.actionId))
     source.select.add(new Option("Missing action", initial.actionId));
   source.select.value = initial.actionId;
@@ -53,15 +61,18 @@ export function conditionEditor(host, initial, catalog) {
       ],
       String(initial.value),
     ),
-    valueField = el("label", "deckField");
+    valueField = el("label", "deckField"),
+    statusChoice = choice("Expected state", [], "");
   value.setAttribute("aria-label", "Expected value");
   value.maxLength = 160;
   value.value = String(initial.value);
   valueField.append(el("span", "", "Expected value"), value);
   function sync() {
     const binary = ["available", "active", "muted"].includes(field.select.value);
+    const knownStatus = field.select.value === "status" && statusChoice.select.options.length > 0;
     boolean.field.hidden = !binary;
-    valueField.hidden = binary;
+    statusChoice.field.hidden = !knownStatus;
+    valueField.hidden = binary || knownStatus;
     value.type = field.select.value === "value" ? "number" : "text";
     value.step = "any";
     for (const option of operator.select.options)
@@ -74,33 +85,59 @@ export function conditionEditor(host, initial, catalog) {
   const help = el("p", "deckEditorHint");
   function supported(explicit = false) {
     const action = catalog.find((a) => a.id === source.select.value),
-      state = action?.state;
+      state = action?.state,
+      fields = action?.conditionFields || [];
     const has = {
       available: true,
-      active: typeof state === "boolean" || typeof state?.active === "boolean",
-      muted: typeof state?.muted === "boolean",
-      value: typeof state === "number" || typeof (state?.value ?? state?.level) === "number",
+      active:
+        fields.includes("active") ||
+        typeof state === "boolean" ||
+        typeof state?.active === "boolean",
+      muted: fields.includes("muted") || typeof state?.muted === "boolean",
+      value:
+        fields.includes("value") ||
+        typeof state === "number" ||
+        typeof (state?.value ?? state?.level) === "number",
       status:
+        fields.includes("status") ||
         typeof state === "string" ||
         typeof (state?.status ?? state?.state ?? state?.tone) === "string",
     };
+    const statuses = action?.conditionStatuses || [];
+    statusChoice.select.replaceChildren(...statuses.map(([id, label]) => new Option(label, id)));
+    if (!explicit && initial.field === "status" && statuses.length) {
+      if (!statuses.some(([id]) => id === initial.value))
+        statusChoice.select.add(new Option(String(initial.value), String(initial.value)));
+      statusChoice.select.value = String(initial.value);
+    }
     for (const option of field.select.options) option.disabled = !has[option.value];
-    if (explicit && !has[field.select.value]) field.select.value = "available";
+    if (explicit && fields.length === 1) field.select.value = fields[0];
+    else if (explicit && !has[field.select.value]) field.select.value = "available";
     help.textContent =
-      Object.values(has).filter(Boolean).length === 1
+      action?.conditionHint ||
+      (Object.values(has).filter(Boolean).length === 1
         ? "This action currently reports availability only."
-        : "Checks use the current state reported by this action.";
+        : "Checks use the current state reported by this action.");
     sync();
   }
   source.select.onchange = () => supported(true);
   supported();
   sync();
-  host.append(source.field, field.field, operator.field, boolean.field, valueField, help);
+  host.append(
+    source.field,
+    field.field,
+    operator.field,
+    boolean.field,
+    statusChoice.field,
+    valueField,
+    help,
+  );
   return (validate = true) => {
     const binary = ["available", "active", "muted"].includes(field.select.value);
+    const input = statusChoice.field.hidden ? value : statusChoice.select;
     if (
       validate &&
-      (!source.select.value || (!binary && (!value.value.trim() || !value.reportValidity())))
+      (!source.select.value || (!binary && (!input.value.trim() || !input.reportValidity())))
     )
       throw Error("Complete the condition.");
     return {
@@ -110,8 +147,8 @@ export function conditionEditor(host, initial, catalog) {
       value: binary
         ? boolean.select.value === "true"
         : field.select.value === "value"
-          ? Number(value.value)
-          : value.value,
+          ? Number(input.value)
+          : input.value,
     };
   };
 }

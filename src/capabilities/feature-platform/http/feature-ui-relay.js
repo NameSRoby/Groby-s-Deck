@@ -17,10 +17,15 @@ module.exports = function installFeatureRelay(config) {
     "song.playlist.transfer.v1": 55000,
     "song.soundcloud.player.v1": 30000,
     "song.spotify.player.v1": 30000,
-    "song.youtube.browser.v1": 30000,
     "song.queue.submit.v1": 30000,
     "song.catalog.admin.v1": 30000,
     "song.tidal.experimental.v1": 30000,
+  };
+  const methodTimeouts = {
+    "song.queue.admin.v1/moderate": 20000,
+    "twitch.oauth.admin.v1/begin": 12000,
+    "twitch.oauth.admin.v1/poll": 15000,
+    "twitch.redemptions.v1/reconcile": 30000,
   };
   let preview = null;
   let standaloneProfile = null;
@@ -165,13 +170,101 @@ module.exports = function installFeatureRelay(config) {
     if (
       message.type === "setup-link" &&
       ["song-request", "twitch-integration"].includes(config.featureId) &&
-      ["twitch", "songs", "presets", "deck", "lights"].includes(message.destination)
+      ["twitch", "songs", "presets", "deck", "lights", "overlays"].includes(message.destination)
     ) {
+      let workflow;
+      if (
+        config.featureId === "twitch-integration" &&
+        config.pageId === "automations" &&
+        message.workflow
+      ) {
+        const validKey = (key) =>
+          typeof key === "string" &&
+          /^[a-z0-9][a-z0-9 _-]{0,63}$/.test(key) &&
+          !key.startsWith("player ");
+        const { counters, key, operation, separate, timer } = message.workflow;
+        if (
+          message.destination === "overlays" &&
+          Array.isArray(counters) &&
+          counters.length > 0 &&
+          counters.length <= 6 &&
+          counters.every(
+            (row) =>
+              row &&
+              validKey(row.key) &&
+              typeof row.label === "string" &&
+              row.label.length > 0 &&
+              row.label.length <= 32,
+          )
+        ) {
+          workflow = {
+            counters: counters.map(({ key, label }) => ({ key, label })),
+            separate: separate === true,
+            ...(timer &&
+            typeof timer.id === "string" &&
+            /^[a-f0-9]{24}$/.test(timer.id) &&
+            typeof timer.name === "string" &&
+            timer.name.length <= 80
+              ? { timer: { id: timer.id, name: timer.name } }
+              : {}),
+          };
+        } else if (
+          message.destination === "deck" &&
+          validKey(key) &&
+          ["add", "subtract", "reset"].includes(operation)
+        ) {
+          workflow = { key, operation };
+        }
+      }
       if (window.parent !== window)
         window.parent.postMessage(
-          { channel, type: "feature-setup-link", destination: message.destination },
+          { channel, type: "feature-setup-link", destination: message.destination, workflow },
           location.origin,
         );
+      return;
+    }
+    const songOverlayEditor =
+      config.featureId === "song-request" && config.pageId === "overlay-editor";
+    if (songOverlayEditor && message.type === "overlay-settings-width") {
+      const key = "groby.song-overlay.settings-width";
+      if (message.width !== undefined) {
+        try {
+          if (message.width === null) localStorage.removeItem(key);
+          else if (Number.isInteger(message.width) && message.width >= 300 && message.width <= 740)
+            localStorage.setItem(key, String(message.width));
+        } catch {
+          // Resizing still works when browser storage is unavailable.
+        }
+      } else {
+        let width;
+        try {
+          width = Number(localStorage.getItem(key));
+        } catch {}
+        frame.contentWindow.postMessage({ channel, type: message.type, width }, "*");
+      }
+      return;
+    }
+    if (
+      songOverlayEditor &&
+      ["overlay-source-url", "overlay-source-copy"].includes(message.type) &&
+      config.pageIds.includes("obs-overlay")
+    ) {
+      const source = new URL("/features-ui/song-request/obs-overlay", location.origin);
+      if (/^[a-zA-Z0-9-]{1,64}$/.test(message.overlayId || ""))
+        source.searchParams.set("id", message.overlayId);
+      const url = source.href;
+      if (message.type === "overlay-source-url")
+        frame.contentWindow.postMessage({ channel, type: message.type, url }, "*");
+      else {
+        let ok = false;
+        if (navigator.userActivation?.isActive && frame.getBoundingClientRect().width > 0) {
+          try {
+            await navigator.clipboard.writeText(url);
+            ok = true;
+          } catch {}
+        }
+        frame.contentWindow.postMessage({ channel, type: "overlay-source-copied", ok }, "*");
+      }
       return;
     }
     if (message.type === "open" && config.pageIds.includes(message.pageId)) {
@@ -197,6 +290,10 @@ module.exports = function installFeatureRelay(config) {
         location.assign(
           "/features-ui/song-request/player?startPlayback=1&provider=" + message.provider,
         );
+        return;
+      }
+      if (config.featureId === "song-request" && message.pageId === "overlay-editor") {
+        location.assign("/features-ui/song-request/" + message.pageId);
         return;
       }
       window.open(
@@ -226,21 +323,25 @@ module.exports = function installFeatureRelay(config) {
         "*",
       );
     const callTimeoutMs =
-      message.capability === "song.queue.admin.v1" && message.method === "moderate"
-        ? 20000
-        : message.capability === "twitch.redemptions.v1" && message.method === "reconcile"
-          ? 30000
-          : callTimeouts[message.capability] || 2500;
+      methodTimeouts[`${message.capability}/${message.method}`] ||
+      callTimeouts[message.capability] ||
+      2500;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), callTimeoutMs + 750);
     try {
+      let payload = message.payload;
+      if (config.featureId === "song-request" && config.pageId === "obs-overlay" &&
+          message.capability === "song.overlay.read.v1" && message.method === "status") {
+        const source = new URLSearchParams(location.search);
+        if (source.has("id")) payload = { overlayId: (source.get("id") || "invalid").slice(0, 64) };
+      }
       const response = await fetch("/api/features/" + config.featureId + "/call", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           capability: message.capability,
           method: message.method,
-          payload: message.payload,
+          payload,
           timeoutMs: callTimeoutMs,
         }),
         signal: controller.signal,

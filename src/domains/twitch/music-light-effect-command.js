@@ -7,6 +7,7 @@ module.exports = async function runMusicEffect({
   command,
   fixtures,
   settings,
+  playbackOrder,
   isCurrent,
   stopFixtures,
   setCooldown,
@@ -28,7 +29,7 @@ module.exports = async function runMusicEffect({
     await handler.check?.(request);
     if (!isCurrent()) return { matched: true, ok: false, error: "music_request_superseded" };
     stopFixtures(request.fixtureIds, { force: true, animate: false });
-    const result = await handler.start(request);
+    const result = await handler.start(request, playbackOrder);
     if (settings.cooldownSeconds > 0)
       for (const id of result.targets)
         if (request.fixtureIds.includes(id))
@@ -46,7 +47,7 @@ module.exports = async function runMusicEffect({
 };
 module.exports.stopRouted = async function stopRouted(handler, ids, preview) {
   const selected = (handler?.ids() || []).filter((id) => ids.includes(id));
-  if (!preview) await handler?.stop(ids);
+  if (!preview && selected.length) await handler?.stop(selected);
   return selected;
 };
 module.exports.cancelRemoved = function cancelRemoved(handler, next, supervise) {
