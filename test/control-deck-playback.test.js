@@ -129,7 +129,7 @@ test("deck pause toggles read current owners, serialize competing buttons and ke
   assert.equal(changes.length, 3);
 });
 test("operator playback routes every selected player without changing request intake or posting chat", async () => {
-  for (const player of ["youtube", "soundcloud", "tidal", "spotify", "youtube-browser"]) {
+  for (const player of ["youtube", "soundcloud", "tidal", "spotify"]) {
     const calls = [],
       queue = {
         status: () => ({ volume: { floorPercent: 0, ceilingPercent: 40 } }),
@@ -150,12 +150,11 @@ test("operator playback routes every selected player without changing request in
       queue,
       preferences: async () => ({
         ok: true,
-        player: player === "youtube-browser" ? "youtube" : player,
-        youtubePlayback: player === "youtube-browser" ? "browser" : "embed",
+        player,
+        youtubePlayback: "embed",
       }),
       tidal: native,
       spotify: native,
-      youtubeBrowser: native,
       context: {
         callCapability: async (...args) => {
           calls.push(args);
@@ -198,6 +197,7 @@ test("operator playback flag passes the real supervised contract and keeps intak
     {
       featureId: "song-request",
       providers: {
+        "ravelink.storage.v1/set": async () => ({ ok: true }),
         "twitch.chat.send.v1/send": async (payload) => {
           sent.push(payload);
           return { ok: true };

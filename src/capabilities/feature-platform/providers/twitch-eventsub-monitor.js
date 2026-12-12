@@ -10,6 +10,9 @@ const MAX_SEEN_MESSAGES = 512;
 const SEEN_MESSAGE_TTL_MS = 10 * 60 * 1000;
 const MAX_IN_FLIGHT = 4;
 const MAX_CHAT_OVERFLOW = 100;
+const REDEMPTION_EVENT = "channel.channel_points_custom_reward_redemption.add";
+const MAX_ACTIVE_REDEMPTIONS = 2;
+const MAX_WAITING_REDEMPTIONS = 32;
 
 function createTwitchEventSubMonitor(options = {}) {
   const WebSocketImpl = options.WebSocket || globalThis.WebSocket;
@@ -24,6 +27,7 @@ function createTwitchEventSubMonitor(options = {}) {
   const onEvent = options.onEvent || (async () => {});
   const now = options.now || Date.now;
   const random = options.random || Math.random;
+  const welcomeTimeoutMs = options.welcomeTimeoutMs ?? 15000;
   let socket = null;
   let pendingSocket = null;
   let timer = null;
@@ -37,10 +41,13 @@ function createTwitchEventSubMonitor(options = {}) {
   let sessionId = "";
   let subscriptions = [];
   let inFlight = 0;
+  let activeRedemptions = 0;
   let chatOverflow = 0;
   let chatOrder = 0;
   const seen = new Map();
   const revoked = new Map();
+  const welcomeTimers = new Map();
+  const redemptionQueue = [];
   const counters = {
     connections: 0,
     reconnects: 0,
@@ -55,6 +62,10 @@ function createTwitchEventSubMonitor(options = {}) {
   function clearTimer() {
     if (timer) clearTimeout(timer);
     timer = null;
+  }
+  function clearWelcome(candidate) {
+    clearTimeout(welcomeTimers.get(candidate));
+    return welcomeTimers.delete(candidate);
   }
   function safeUrl(value) {
     try {
@@ -110,9 +121,7 @@ function createTwitchEventSubMonitor(options = {}) {
         if (!desired || myGeneration !== generation) return;
         if (now() - lastMessageAt > keepaliveTimeoutMs + 2500) {
           lastError = "twitch_eventsub_keepalive_timeout";
-          try {
-            socket?.close();
-          } catch {}
+          disconnectSocket(socket, myGeneration);
         } else scheduleWatchdog(myGeneration);
       },
       Math.max(1000, keepaliveTimeoutMs),
@@ -134,6 +143,7 @@ function createTwitchEventSubMonitor(options = {}) {
     if (revoked.size >= 16) revoked.delete(revoked.keys().next().value);
     revoked.set(`${row.type}:${row.version}`, row);
     subscriptions = subscriptions.filter((value) => value !== row.type);
+    if (row.type === REDEMPTION_EVENT) redemptionQueue.length = 0;
     lifecycle = "degraded";
     lastError = "twitch_eventsub_subscription_revoked";
     try {
@@ -143,7 +153,8 @@ function createTwitchEventSubMonitor(options = {}) {
     }
     if (["authorization_revoked", "user_removed"].includes(row.reason)) stop();
   }
-  async function subscribeAll(id, myGeneration) {
+  async function subscribeAll(candidate, id, myGeneration) {
+    const current = () => candidate === socket && desired && myGeneration === generation;
     const credentials = getCredentials?.() || {};
     const config = getSubscriptionConfig?.() || {
       redemptions: true,
@@ -152,7 +163,7 @@ function createTwitchEventSubMonitor(options = {}) {
     const definitions = [
       config.redemptions !== false
         ? {
-            type: "channel.channel_points_custom_reward_redemption.add",
+            type: REDEMPTION_EVENT,
             version: "1",
             condition: { broadcaster_user_id: credentials.userId },
           }
@@ -171,13 +182,13 @@ function createTwitchEventSubMonitor(options = {}) {
     ].filter(Boolean);
     const active = [];
     for (const definition of definitions) {
-      if (!desired || myGeneration !== generation) return;
+      if (!current()) return;
       if (revoked.has(`${definition.type}:${definition.version}`)) continue;
       const result = await createSubscription?.({
         ...definition,
         sessionId: id,
       });
-      if (!desired || myGeneration !== generation) return;
+      if (!current()) return;
       if (revoked.has(`${definition.type}:${definition.version}`)) continue;
       if (
         !result?.ok &&
@@ -189,7 +200,7 @@ function createTwitchEventSubMonitor(options = {}) {
           version: definition.version,
           reason: result.status === 401 ? "authorization_revoked" : "unknown",
         });
-        if (!desired || myGeneration !== generation) return;
+        if (!current()) return;
         continue;
       }
       if (!result?.ok) throw new Error(result?.error || "twitch_eventsub_subscription_failed");
@@ -211,6 +222,7 @@ function createTwitchEventSubMonitor(options = {}) {
       return;
     }
     const order = ++chatOrder;
+    if (type === REDEMPTION_EVENT) return enqueueRedemption(event, metadata.message_id);
     const chatMetadata = type.startsWith("channel.chat.")
       ? { ...metadata, chatOrder: order }
       : metadata;
@@ -233,15 +245,37 @@ function createTwitchEventSubMonitor(options = {}) {
     }
     inFlight += 1;
     counters.notifications += 1;
-    if (type === "channel.channel_points_custom_reward_redemption.add") counters.redemptions += 1;
     if (type === "channel.chat.message") counters.chatMessages += 1;
     const handler =
-      type === "channel.channel_points_custom_reward_redemption.add"
-        ? () => onRedemption(event)
-        : type === "channel.chat.message"
-          ? () => onChat(event, order)
-          : () => onEvent(type, event, chatMetadata);
+      type === "channel.chat.message"
+        ? () => onChat(event, order)
+        : () => onEvent(type, event, chatMetadata);
     void handle(handler, () => inFlight--);
+  }
+  function enqueueRedemption(event, id) {
+    if (redemptionQueue.length >= MAX_WAITING_REDEMPTIONS) {
+      counters.dropped += 1;
+      lastError = "twitch_redemption_queue_full";
+      seen.delete(String(id || "").slice(0, 160));
+      return;
+    }
+    redemptionQueue.push({ event, id });
+    drainRedemptions();
+  }
+  function drainRedemptions() {
+    while (desired && activeRedemptions < MAX_ACTIVE_REDEMPTIONS && redemptionQueue.length) {
+      const { event } = redemptionQueue.shift();
+      activeRedemptions += 1;
+      counters.notifications += 1;
+      counters.redemptions += 1;
+      void handle(
+        () => onRedemption(event),
+        () => {
+          activeRedemptions -= 1;
+          drainRedemptions();
+        },
+      );
+    }
   }
   async function handle(handler, finished) {
     try {
@@ -256,6 +290,27 @@ function createTwitchEventSubMonitor(options = {}) {
       finished?.();
     }
   }
+  function socketClosed(candidate, myGeneration) {
+    clearWelcome(candidate);
+    if (candidate === pendingSocket) {
+      pendingSocket = null;
+      if (!socket) scheduleReconnect(myGeneration);
+    } else if (candidate === socket) {
+      socket = null;
+      clearTimer();
+      if (!pendingSocket) {
+        subscriptions = [];
+        scheduleReconnect(myGeneration);
+      } else lifecycle = "connecting";
+    }
+  }
+  function disconnectSocket(candidate, myGeneration) {
+    if (!candidate) return;
+    socketClosed(candidate, myGeneration);
+    try {
+      candidate.close();
+    } catch {}
+  }
   function connect(rawUrl, myGeneration, replacement = false) {
     const url = safeUrl(rawUrl);
     if (!url || !desired || myGeneration !== generation) return;
@@ -264,16 +319,30 @@ function createTwitchEventSubMonitor(options = {}) {
       lastError = "websocket_unavailable";
       return;
     }
-    clearTimer();
-    lifecycle = "connecting";
-    if (!replacement) subscriptions = [];
-    const candidate = new WebSocketImpl(url);
+    if (!replacement) {
+      clearTimer();
+      lifecycle = "connecting";
+      subscriptions = [];
+    }
+    let candidate;
+    try {
+      candidate = new WebSocketImpl(url);
+    } catch {
+      lastError = "twitch_eventsub_socket_error";
+      if (!replacement) scheduleReconnect(myGeneration);
+      return;
+    }
     if (replacement) pendingSocket = candidate;
     else socket = candidate;
+    const welcomeTimer = setTimeout(() => {
+      lastError = "twitch_eventsub_welcome_timeout";
+      disconnectSocket(candidate, myGeneration);
+    }, welcomeTimeoutMs);
+    welcomeTimer.unref?.();
+    welcomeTimers.set(candidate, welcomeTimer);
     candidate.onmessage = async (message) => {
       if (myGeneration !== generation || (candidate !== socket && candidate !== pendingSocket))
         return;
-      lastMessageAt = now();
       let payload;
       try {
         payload = JSON.parse(String(message.data || ""));
@@ -281,6 +350,8 @@ function createTwitchEventSubMonitor(options = {}) {
         return;
       }
       const metadata = payload?.metadata || {};
+      if (candidate !== socket && metadata.message_type !== "session_welcome") return;
+      lastMessageAt = now();
       if (metadata.message_type !== "revocation") {
         try {
           onSessionActivity();
@@ -291,6 +362,7 @@ function createTwitchEventSubMonitor(options = {}) {
         return;
       }
       if (metadata.message_type === "session_welcome") {
+        if (!clearWelcome(candidate)) return;
         const session = payload?.payload?.session || {};
         sessionId = String(session.id || "").slice(0, 160);
         keepaliveTimeoutMs = Math.max(
@@ -298,11 +370,11 @@ function createTwitchEventSubMonitor(options = {}) {
           Math.min(120000, Number(session.keepalive_timeout_seconds || 10) * 1000),
         );
         counters.connections += 1;
-        scheduleWatchdog(myGeneration);
         if (replacement) {
           const previous = socket;
           socket = candidate;
           pendingSocket = null;
+          scheduleWatchdog(myGeneration);
           lifecycle = revoked.size ? "degraded" : "connected";
           reconnectAttempts = 0;
           lastError = revoked.size ? "twitch_eventsub_subscription_revoked" : "";
@@ -311,14 +383,13 @@ function createTwitchEventSubMonitor(options = {}) {
           } catch {}
           return;
         }
+        scheduleWatchdog(myGeneration);
         try {
-          await subscribeAll(sessionId, myGeneration);
+          await subscribeAll(candidate, sessionId, myGeneration);
         } catch (error) {
-          if (!desired || myGeneration !== generation) return;
+          if (candidate !== socket || !desired || myGeneration !== generation) return;
           lastError = String(error?.message || "twitch_eventsub_subscription_failed").slice(0, 120);
-          try {
-            candidate.close();
-          } catch {}
+          disconnectSocket(candidate, myGeneration);
         }
         return;
       }
@@ -356,19 +427,10 @@ function createTwitchEventSubMonitor(options = {}) {
         dispatch(payload?.payload?.subscription?.type, payload?.payload?.event || {}, metadata);
     };
     candidate.onerror = () => {
-      lastError = "twitch_eventsub_socket_error";
+      if (candidate === socket || candidate === pendingSocket)
+        lastError = "twitch_eventsub_socket_error";
     };
-    candidate.onclose = () => {
-      if (candidate === pendingSocket) {
-        pendingSocket = null;
-        return;
-      }
-      if (candidate !== socket) return;
-      socket = null;
-      subscriptions = [];
-      clearTimer();
-      scheduleReconnect(myGeneration);
-    };
+    candidate.onclose = () => socketClosed(candidate, myGeneration);
   }
   function start() {
     if (desired) return snapshot();
@@ -381,10 +443,14 @@ function createTwitchEventSubMonitor(options = {}) {
     desired = false;
     generation += 1;
     clearTimer();
+    for (const welcomeTimer of welcomeTimers.values()) clearTimeout(welcomeTimer);
+    welcomeTimers.clear();
     const current = socket;
     const pending = pendingSocket;
     socket = null;
     pendingSocket = null;
+    for (const { id } of redemptionQueue) seen.delete(String(id || "").slice(0, 160));
+    redemptionQueue.length = 0;
     subscriptions = [];
     sessionId = "";
     lifecycle = "stopped";

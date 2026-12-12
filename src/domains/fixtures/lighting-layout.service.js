@@ -42,11 +42,15 @@ module.exports = function createLightingLayoutService(options = {}) {
       ...(raw.tilt !== undefined && { tilt: clamp(raw.tilt, -90, 90, 0) }),
       ...(Number.isInteger(raw.visibleSegments) &&
         raw.visibleSegments > 0 && {
-          visibleSegments: Math.min(128, raw.visibleSegments),
+          visibleSegments: Math.min(490, raw.visibleSegments),
         }),
       ...(Number.isInteger(raw.expectedSegments) &&
         raw.expectedSegments > 0 && {
-          expectedSegments: Math.min(128, raw.expectedSegments),
+          expectedSegments: Math.min(490, raw.expectedSegments),
+        }),
+      ...(Number.isInteger(raw.unitsPerColor) &&
+        raw.unitsPerColor > 1 && {
+          unitsPerColor: Math.min(490, raw.unitsPerColor),
         }),
       ...(Number.isInteger(raw.stripSegments) &&
         (raw.stripSegments === 0 || (raw.stripSegments >= 2 && raw.stripSegments <= 128)) && {

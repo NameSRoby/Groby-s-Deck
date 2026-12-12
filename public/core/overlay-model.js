@@ -22,6 +22,8 @@
     ["rotating-text", "Rotating text", "Static", 480, 100],
     ["clock", "Clock", "Tools", 320, 90],
     ["countdown", "Countdown", "Tools", 320, 90],
+    ["automation-timer", "Automation timer", "Records", 360, 105],
+    ["speedrun", "LiveSplit timer", "Tools", 360, 115],
     ["goal", "Goal", "Tools", 480, 120],
     ["now-playing", "Now playing", "Music", 520, 120],
     ["queue", "Song request queue", "Music", 480, 260],
@@ -42,7 +44,7 @@
     ["redemptions", "Redemption queue", "Twitch", 480, 360],
     ["leaderboard", "Leaderboard", "Records", 480, 420],
     ["player-card", "Player card", "Records", 480, 360],
-    ["counter", "Custom counter", "Records", 320, 100],
+    ["counter", "Counter", "Records", 320, 100],
     ["schedule", "Stream schedule", "Tools", 640, 360],
     ["chat-vote", "Chat voting", "Games", 560, 320],
     ["wheel", "Wheel of names", "Games", 500, 560],
@@ -218,6 +220,7 @@
       ...(challenge
         ? {
             challengeLayout,
+            showEncounterTotals: raw.showEncounterTotals === true,
             challengeTileWidth: number(raw.challengeTileWidth, 1, 100, 90),
             challengeTileHeight: number(raw.challengeTileHeight, 1, 100, 90),
           }
@@ -458,6 +461,24 @@
         .replace(/[^a-z0-9_]/g, "")
         .slice(0, 25),
       counterName: text(raw.counterName, 80).trim() || "deaths",
+      counterRows: (Array.isArray(raw.counterRows) ? raw.counterRows : [])
+        .slice(0, 12)
+        .map((row) => ({
+          key: text(row?.key, 64).trim().toLowerCase(),
+          label: text(row?.label, 32).trim(),
+        }))
+        .filter(
+          (row, index, list) =>
+            /^[a-z0-9][a-z0-9 _-]{0,63}$/.test(row.key) &&
+            !row.key.startsWith("player ") &&
+            list.findIndex((other) => other.key === row.key) === index,
+        ),
+      counterLayout: raw.counterLayout === "row" ? "row" : "list",
+      speedrunSplit: raw.speedrunSplit !== false,
+      speedrunDelta: raw.speedrunDelta !== false,
+      automationTimerId: /^[a-f0-9]{24}$/.test(raw.automationTimerId || "")
+        ? raw.automationTimerId
+        : "",
       votePrefix: /^![a-z0-9_]{1,23}$/i.test(raw.votePrefix || "")
         ? raw.votePrefix.toLowerCase()
         : "!vote",
@@ -586,15 +607,19 @@
   const recordKey = (w) =>
     w.type === "goal"
       ? JSON.stringify(["goal", w.goalCounter, w.goalTargetCounter])
-      : JSON.stringify([
-          w.type,
-          w.statSource,
-          w.statField,
-          w.player,
-          w.counterName,
-          w.maxItems,
-          w.items,
-        ]);
+      : w.type === "automation-timer"
+        ? JSON.stringify(["automation-timer", w.automationTimerId])
+        : w.type === "counter" && w.counterRows?.length
+          ? JSON.stringify(["counters", ...w.counterRows.map((row) => row.key)])
+          : JSON.stringify([
+              w.type,
+              w.statSource,
+              w.statField,
+              w.player,
+              w.counterName,
+              w.maxItems,
+              w.items,
+            ]);
   const localTypes = new Set([
     "text",
     "shape",
@@ -619,6 +644,8 @@
     statField: w.statField,
     player: w.player,
     counterName: w.counterName,
+    ...(w.type === "automation-timer" ? { automationTimerId: w.automationTimerId } : {}),
+    ...(w.type === "counter" && w.counterRows?.length ? { counterRows: w.counterRows } : {}),
     ...(w.type === "goal"
       ? {
           goalSource: w.goalSource,

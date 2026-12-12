@@ -54,6 +54,7 @@ module.exports = function createCoreServer(options = {}) {
     rootDir,
     axios: options.axios || axios,
     dryRun: options.dryRun === true,
+    wizPort: options.wizPort,
     log: options.log || console,
     egressGovernor,
     fixtureSecretVaultOptions: options.fixtureSecretVaultOptions,
@@ -189,6 +190,7 @@ module.exports = function createCoreServer(options = {}) {
     stop: () => obsControl.close(),
   });
   let controlDeckActions, streamOverlays;
+  const liveSplit = require("../../domains/control-deck/livesplit")();
   const deckWidgets = require("../../domains/control-deck/deck-widgets.service")({
     runtimeDir,
     getMedia: () => controlDeckActions?.mediaSnapshot(),
@@ -204,6 +206,7 @@ module.exports = function createCoreServer(options = {}) {
     stop: () => deckWidgets.close(),
   });
   controlDeckActions = require("../../domains/control-deck/control-deck-actions")({
+    liveSplit,
     getOverlays: () => streamOverlays,
     getTwitchActions: () => extension?.twitchFlowActions || extension?.features?.twitchFlowActions,
     core,
@@ -347,11 +350,15 @@ module.exports = function createCoreServer(options = {}) {
     getRegistry: () => extension?.registry || extension?.features?.registry,
   });
   streamOverlays = require("../../domains/overlays/stream-overlays.service")({
+    liveSplit,
     runtimeDir,
     getProvider: () => (extension?.twitchDashboard || extension?.features?.twitchDashboard)?.(),
     getRegistry: () => extension?.registry || extension?.features?.registry,
     getRecords: (widgets) =>
       (extension?.overlayRecords || extension?.features?.overlayRecords)?.(widgets) || {},
+    getCounters: () =>
+      (extension?.overlayCounters || extension?.features?.overlayCounters)?.() || [],
+    getTimers: () => (extension?.overlayTimers || extension?.features?.overlayTimers)?.() || [],
     getSoundboard: async () => {
       if (!desktopActions.soundboard.library.list().length) return [];
       await desktopActions.soundboard.refresh();
@@ -418,6 +425,12 @@ module.exports = function createCoreServer(options = {}) {
         })
       : null;
   coreUpdates.startLaunchCheck();
+  lifecycle.register({
+    owner: "core",
+    id: "update-launch-check",
+    type: "timer",
+    stop: coreUpdates.stopLaunchCheck,
+  });
   if (typeof extension?.shutdown === "function") {
     lifecycle.register({
       owner: extension.owner || "optional-platform",

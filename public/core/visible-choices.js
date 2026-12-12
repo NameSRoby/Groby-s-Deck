@@ -15,7 +15,6 @@ function installVisibleChoices() {
     "transferBatchMode",
     "transferGrouping",
     "matchReviewFilter",
-    "preview-mode",
     "font",
     "titleMode",
     "anchor",
@@ -203,7 +202,7 @@ function installVisibleChoices() {
   }
   function scan() {
     scheduled = false;
-    for (const select of document.querySelectorAll("select")) {
+    for (const select of document.querySelectorAll("select:not([data-native-choice])")) {
       const record = records.get(select);
       if (record) {
         record.render();

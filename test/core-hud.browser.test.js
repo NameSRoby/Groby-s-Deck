@@ -99,7 +99,12 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
       .waitFor();
     await page.locator('[data-tab="lights"]').click();
     await page.getByRole("tab", { name: "FIXTURES", exact: true }).click();
-    assert.equal(await page.locator("[data-fixture-brand]").count(), 3);
+    assert.deepEqual(
+      await page
+        .locator("[data-fixture-brand]")
+        .evaluateAll((buttons) => buttons.map((button) => button.dataset.fixtureBrand).sort()),
+      ["govee", "hue", "wiz", "wled"],
+    );
     assert.equal(await page.locator(".goveeSetup").isVisible(), false);
     assert.equal(await page.locator("#discoverHue").isVisible(), true);
     await page.locator('[data-fixture-brand="wiz"]').click();
@@ -169,7 +174,7 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
     assert.equal(await fixtures.getAttribute("aria-selected"), "true");
     assert.equal(
       await fixtures.locator("xpath=preceding-sibling::button[1]").textContent(),
-      "LIGHT COMMANDS",
+      "EFFECT TIMING & LIMITS",
     );
     assert.equal(await page.locator('[data-tab="lights"]').getAttribute("aria-selected"), "true");
     assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);

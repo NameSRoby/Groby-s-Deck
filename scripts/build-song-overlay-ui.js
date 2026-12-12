@@ -20,13 +20,18 @@ for (const page of ["overlay-editor.html", "obs-overlay.html"]) {
         groups.push([
           "SONG_DESIGNER",
           [
-            ["style", "designer.css"],
+            [
+              "style",
+              ["designer.css", path.resolve(__dirname, "../public/core/overlay-studio-chrome.css")],
+            ],
             [
               "script",
               [
                 "designer-controls.js",
                 "designer-canvas.js",
                 "designer-editing.js",
+                "designer-chains.js",
+                "designer-hierarchy.js",
                 "designer-layer-tools.js",
                 "designer-gestures.js",
               ],
@@ -38,7 +43,7 @@ for (const page of ["overlay-editor.html", "obs-overlay.html"]) {
           const marker = `${group}_${tag.toUpperCase()}`;
           const contentSources = Array.isArray(source) ? source : [source];
           const embedded = contentSources
-            .map((file) => read(path.join(root, file)).trim())
+            .map((file) => read(path.resolve(root, file)).trim())
             .join("\n\n");
           content = replaceBlock(
             content,

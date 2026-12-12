@@ -14,6 +14,8 @@ module.exports = function registerLedEffects(app, service) {
     ["/tuning", (input) => ({ playback: service.adjustEffect(input) })],
     ["/animation", async (input) => ({ playback: await service.playAnimation(input) })],
     ["/animation/tuning", (input) => ({ playback: service.adjustAnimation(input) })],
+    ["/device/list", async (input) => ({ device: await service.listDeviceEffects(input) })],
+    ["/device/play", service.playDeviceEffect],
     ["/stop", async () => ({ playback: await service.stop() })],
   ]) {
     app.post(api + suffix, async (req, res) => {

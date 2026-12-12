@@ -21,6 +21,9 @@ const kinds = [
   "record-toggle",
   "stream-toggle",
   "virtualcam-toggle",
+  "replay-start",
+  "replay-stop",
+  "replay-toggle",
   "replay-save",
 ];
 const text = (value) =>
@@ -116,6 +119,9 @@ const title = (t) =>
     "stream-toggle": "Streaming",
     "virtualcam-toggle": "Virtual camera",
     "replay-save": "Save replay",
+    "replay-start": "Start replay buffer",
+    "replay-stop": "Stop replay buffer",
+    "replay-toggle": "Toggle replay buffer",
   })[t.kind] || "OBS") +
   (t.filterName
     ? t.sourceName + " / " + t.filterName

@@ -135,6 +135,26 @@ module.exports = (file) => {
   }
   return {
     commit,
+    names(owner, limit) {
+      return read(
+        (db) =>
+          db
+            .prepare(
+              "SELECT name FROM values_store WHERE owner=? AND player IS NULL ORDER BY name LIMIT ?",
+            )
+            .all(owner, limit)
+            .map((row) => row.name),
+        () => {
+          const prefix = owner + ":";
+          return Object.keys(legacy.values)
+            .filter((key) => key.startsWith(prefix))
+            .map((key) => key.slice(prefix.length))
+            .filter((name) => !parts(name))
+            .sort()
+            .slice(0, limit);
+        },
+      );
+    },
     version: (owner) =>
       read(
         (db) => db.prepare("SELECT version FROM revisions WHERE owner=?").get(owner)?.version || 0,

@@ -1,10 +1,14 @@
 /** Private macro configuration and cancellable, single-flight button lifetimes. */
-const fs = require("node:fs"),
-  path = require("node:path"),
+const path = require("node:path"),
   crypto = require("node:crypto");
 const { validate, defaults, fault } = require("./control-deck-config");
 const { validateValue } = require("../../shared/contracts/bounded-json-schema");
 const { waitAction } = require("./deck-sequence");
+const {
+  readValidatedJson,
+  recoverJsonFile,
+  writeJsonFile,
+} = require("../../shared/fs/json-file-store");
 module.exports = function createControlDeck({ runtimeDir, actions, widgets, now = Date.now }) {
   const file = path.join(runtimeDir, "system", "control-deck.json");
   const styles = require("./deck-style-profiles")(runtimeDir);
@@ -22,16 +26,23 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     refresh: refreshLive,
     subscribe: actions.subscribe,
   });
-  try {
-    const stat = fs.lstatSync(file);
-    if (stat.isFile() && !stat.isSymbolicLink() && stat.size <= 300000) {
-      const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-      config = validate(saved.config);
-      audioPageAdded = saved.audioPageAdded === true;
-      revision = Number.isSafeInteger(saved.revision) && saved.revision >= 0 ? saved.revision : 0;
-    }
-  } catch {
-    /* A new or corrupt local layout starts with usable controls. */
+  const read = () =>
+    readValidatedJson(
+      file,
+      (saved) => {
+        if (!Number.isSafeInteger(saved?.revision) || saved.revision < 0)
+          throw fault("control_deck_storage_invalid");
+        return { ...saved, config: validate(saved.config) };
+      },
+      { maxBytes: 300000 },
+    );
+  const load = read();
+  let storageInvalid = load.invalid;
+  let recovered = load.recovered;
+  if (load.value) {
+    config = load.value.config;
+    audioPageAdded = load.value.audioPageAdded === true;
+    revision = load.value.revision;
   }
   let migrated = require("./retire-discord-controls")(config);
   try {
@@ -48,13 +59,15 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     migrated.pages = require("./audio-mixer-page").ensure(migrated.pages);
     audioPageAdded = true;
   }
-  if (JSON.stringify(migrated) !== JSON.stringify(config)) save(migrated, revision);
+  if (!storageInvalid && JSON.stringify(migrated) !== JSON.stringify(config))
+    save(migrated, revision);
   function refreshLive() {
     void widgets?.refresh(config);
     return actions.refreshLive?.() || actions.refresh?.();
   }
   function snapshot() {
     return {
+      ...(storageInvalid ? { storageError: "control_deck_storage_invalid" } : {}),
       revision,
       config: structuredClone(config),
       running: [...running.values()].map(
@@ -90,6 +103,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
   }
   function save(value, expected) {
     if (closed) throw fault("control_deck_closed");
+    if (storageInvalid) throw fault("control_deck_storage_invalid");
     if (expected !== revision) throw fault("control_deck_revision_conflict");
     const next = validate(
       require("../twitch/command-source-fields").messages(
@@ -99,13 +113,15 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     if (running.size) throw fault("control_deck_busy");
     if (JSON.stringify(styles.capture(config)) !== JSON.stringify(styles.capture(next)))
       styles.backup(config);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(
-      file + ".tmp",
-      JSON.stringify({ version: 1, revision: revision + 1, audioPageAdded, config: next }) + "\n",
-      { mode: 0o600 },
+    writeJsonFile(
+      file,
+      { version: 1, revision: revision + 1, audioPageAdded, config: next },
+      {
+        mode: 0o600,
+        backup: !recovered,
+      },
     );
-    fs.renameSync(file + ".tmp", file);
+    recovered = false;
     const prior = new Map(
       config.pages.flatMap((page) =>
         page.buttons.map((button) => [
@@ -304,6 +320,30 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
   return Object.freeze({
     snapshot,
     save,
+    recover(input) {
+      if (closed) throw fault("control_deck_closed");
+      if (!storageInvalid) return snapshot();
+      if (running.size) throw fault("control_deck_busy");
+      const { value, reset } = recoverJsonFile(
+        file,
+        read,
+        {
+          version: 1,
+          revision: 1,
+          audioPageAdded: true,
+          config: defaults(),
+        },
+        input,
+      );
+      config = value.config;
+      revision = value.revision;
+      audioPageAdded = value.audioPageAdded === true;
+      storageInvalid = false;
+      recovered = false;
+      states.clear();
+      live.changed();
+      return { ...snapshot(), reset };
+    },
     styleProfiles: styles.list,
     saveStyleProfile(input) {
       if (input.revision !== revision) throw fault("control_deck_revision_conflict");

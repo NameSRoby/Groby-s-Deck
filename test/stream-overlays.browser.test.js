@@ -159,8 +159,21 @@ test("editor and OBS mirror moderated chat and apply each cosmetic toggle indepe
     await view.getByText("Chatter: Single message", { exact: true }).waitFor();
     await view.getByText("Chatter: Second banned message", { exact: true }).waitFor();
   }
+  const chat = await service.data({ fast: true });
+  const cursor = { session: chat.session, version: chat.chatVersion };
+  const unchanged = await service.presentation(doc.id, undefined, cursor);
+  assert.equal(
+    unchanged.data.events.some((row) => row.type === "channel.chat.message"),
+    false,
+  );
+  const reconnect = await service.presentation(doc.id, undefined, { ...cursor, session: "old" });
+  assert.ok(reconnect.data.events.some((row) => row.type === "channel.chat.message"));
   service.receive("channel.chat.message_delete", { message_id: "delete" });
   service.receive("channel.chat.clear_user_messages", { target_user_id: "banned" });
+  const moderated = await service.presentation(doc.id, undefined, cursor);
+  assert.ok(
+    moderated.data.events.some((row) => row.type === "channel.chat.message" && row.id === "stay"),
+  );
   for (const view of [editor, output.locator("#output")]) {
     await view.getByText("Chatter: Single message", { exact: true }).waitFor({ state: "detached" });
     assert.doesNotMatch(await view.textContent(), /banned message/);
@@ -726,6 +739,11 @@ test("custom code runs in an opaque frame with data fields, and the picker expla
         events: [
           { id: "a", name: "First", type: "channel.follow", message: "followed", at: 10000 },
           { id: "b", name: "Second", type: "channel.follow", message: "followed", at: 10000 },
+          ...Array.from({ length: 100 }, (_, id) => ({
+            id: "chat-" + id,
+            type: "channel.chat.message",
+            at: 10000,
+          })),
         ],
       };
     return [10000, 11001, 12002, 13003].map((now) => {

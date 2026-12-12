@@ -374,15 +374,17 @@
       }
       let view = { ...data, game: data.games?.[doc.id]?.[w.id] };
       if (w.type === "alerts") {
-        if (!queue.has(w.id)) queue.set(w.id, { seen: [], pending: [], current: null, started: 0 });
+        if (!queue.has(w.id))
+          queue.set(w.id, { seen: new Map(), pending: [], current: null, started: 0 });
         const state = queue.get(w.id);
+        for (const [id, at] of state.seen) if (now - at >= 30000) state.seen.delete(id);
         for (const row of data.events || []) {
-          if (state.seen.includes(row.id)) continue;
-          state.seen.push(row.id);
-          if (w.events.includes(row.type) && now - row.at < 30000) state.pending.push(row);
+          if (state.seen.has(row.id) || !w.events.includes(row.type) || now - row.at >= 30000)
+            continue;
+          state.seen.set(row.id, row.at);
+          state.pending.push(row);
         }
-        state.seen = state.seen.slice(-100);
-        state.pending = state.pending.slice(0, 20);
+        state.pending.length = Math.min(20, state.pending.length);
         const duration = state.current
           ? root.OverlayAlertRules.select(w, state.current).lifetime
           : w.lifetime;

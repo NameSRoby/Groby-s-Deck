@@ -241,6 +241,53 @@
     if (entries.length > 40) body.append(el("small", entries.length + " entries"));
   }
   function render(w, data, now) {
+    if (w.type === "automation-timer") {
+      const body = el("div"),
+        timer =
+          data.records?.[OverlayModel.recordKey(w)] ||
+          (data.sample
+            ? { name: "Chat reminder", phase: "counting", remaining: 125000, sampledAt: now }
+            : null);
+      body.className = "extraWidget speedrunTimer";
+      body.append(el("small", w.label || timer?.name || "Automation timer"));
+      if (!timer) body.append(el("strong", "—"));
+      else if (["paused", "counting"].includes(timer.phase)) {
+        const seconds = Math.ceil(
+          Math.max(
+            0,
+            timer.remaining - (timer.phase === "counting" ? Math.max(0, now - timer.sampledAt) : 0),
+          ) / 1000,
+        );
+        body.append(
+          el("strong", Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")),
+        );
+        if (timer.phase === "paused") body.append(el("small", "Paused"));
+      } else
+        body.append(
+          el(
+            "strong",
+            {
+              completed: "Complete",
+              waiting_chat: "Waiting for chat",
+              waiting_live: "Waiting for stream",
+              live_unknown: "Checking stream",
+            }[timer.phase] || "Waiting",
+          ),
+        );
+      return body;
+    }
+    if (w.type === "speedrun") {
+      const body = el("div"),
+        timer =
+          data.speedrun ||
+          (data.sample ? { time: "12:34.56", split: "Final checkpoint", delta: "-8.24" } : null);
+      body.className = "extraWidget speedrunTimer";
+      if (w.label) body.append(el("small", w.label));
+      body.append(el("strong", timer?.time || "—"));
+      if (timer && (w.speedrunSplit || w.speedrunDelta))
+        item(body, w.speedrunSplit ? timer.split : "", w.speedrunDelta ? timer.delta : "");
+      return body;
+    }
     if (w.type === "goal") return goal(w, data);
     if (w.type === "now-playing") return music(w, data, now);
     if (!types.has(w.type)) return null;
@@ -249,8 +296,16 @@
     const s = state(w, data),
       r = data.records?.[OverlayModel.recordKey(w)];
     if (w.label) body.append(el("strong", w.label));
-    if (w.type === "counter")
-      item(body, r?.value ?? (data.sample ? 12 : "Waiting for saved counter"));
+    if (w.type === "counter") {
+      if (w.counterRows?.length && (r || data.sample)) {
+        const values = el("div");
+        values.className = "counterValues counter-" + w.counterLayout;
+        w.counterRows.forEach(({ key, label }, index) =>
+          item(values, label || key, r?.entries?.[index] ?? (data.sample ? (index + 1) * 3 : 0)),
+        );
+        body.append(values);
+      } else item(body, r?.value ?? (data.sample ? 12 : "Waiting for saved counter"));
+    }
     if (w.type === "leaderboard") {
       const entries =
         r?.entries ||
@@ -397,6 +452,13 @@
     const board = OverlayGameRules.board(w, s, now),
       grid = el("div"),
       conditions = new Map(OverlayGameRules.conditions(w).map((style) => [style.id, style]));
+    if (board.encounterTotals) {
+      const summary = el("div");
+      summary.className = "encounterTotals";
+      for (const { label, count } of board.encounterTotals)
+        summary.append(el("span", label + " " + count));
+      body.append(summary);
+    }
     const alpha = (color, opacity) =>
       color +
       Math.round((opacity / 100) * 255)

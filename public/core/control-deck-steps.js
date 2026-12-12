@@ -243,7 +243,9 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       card.dataset.stepKind = waiting ? "wait" : "action";
       choice.setAttribute("aria-label", `${title}, action ${index + 1}`);
       const groups = new Map();
-      for (const action of catalog) {
+      for (const action of catalog.filter(
+        (entry) => entry.kind !== "condition" || entry.id === step.actionId,
+      )) {
         if (!groups.has(action.group)) {
           const group = el("optgroup");
           group.label = action.group;

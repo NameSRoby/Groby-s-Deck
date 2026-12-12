@@ -52,7 +52,7 @@ function environment(
         : { ok: true, state: structuredClone(states.get(id)) };
     },
     writeState: async (id, state, { realtime }) => {
-      if (writeFailure && id === "h") throw Error("offline");
+      if (writeFailure === "all" || (writeFailure && id === "h")) throw Error("offline");
       writes.push({ id, state, at, realtime });
       states.set(id, structuredClone(state));
       return { sent: 1, failed: 0 };
@@ -189,6 +189,51 @@ test("Hue Auto fallback keeps the mixed room running when Entertainment is busy"
   await rig.session.stop();
   assert.deepEqual(rig.states, rig.initial);
 });
+test("lost Hue transport replans a mixed room while the remaining fixtures continue", async (t) => {
+  const rig = environment(t, {
+    planFixtures: (fixtures) =>
+      fixtures.map((f) => ({ ...f, entertainmentActive: f.brand === "hue" })),
+    prepare: async () => ({
+      ok: false,
+      error: "hue_entertainment_start_failed",
+      unavailableIds: ["h"],
+    }),
+  });
+  rig.session.start(rig.probe);
+  await rig.pump(300);
+  assert.equal(rig.session.snapshot().reason, "music_partial_transport");
+  assert.equal(rig.session.snapshot().state, "running");
+  assert.deepEqual([...new Set(rig.writes.map(({ id }) => id))], ["w"]);
+  await rig.session.stop();
+  assert.deepEqual(rig.states, rig.initial);
+});
+
+test("fallback applies only to the affected Hue fixtures and keeps the healthy stream active", async (t) => {
+  const reason = "music_hue_local_rest_fallback";
+  const rig = environment(t, {
+    extraHue: true,
+    planFixtures: (fixtures) =>
+      fixtures.map((f) => ({ ...f, entertainmentActive: f.brand === "hue" })),
+    prepare: async () => ({
+      ok: true,
+      activeIds: ["h2"],
+      hueRestFallbackIds: new Map([["h", reason]]),
+    }),
+  });
+  rig.session.start(rig.probe);
+  await rig.pump(600);
+  assert.equal(rig.session.snapshot().reason, reason);
+  assert.equal(rig.session.snapshot().state, "running");
+  assert.ok(
+    rig.writes.some(({ id, state }) => id === "h" && state.__forceRest && !state.__entertainment),
+  );
+  assert.ok(
+    rig.writes.some(({ id, state }) => id === "h2" && state.__entertainment && !state.__forceRest),
+  );
+  await rig.session.stop();
+  assert.deepEqual(rig.states, rig.initial);
+});
+
 test("mixed fixture effects keep one capture listener, one writer per route and exact restoration", async (t) => {
   const e = environment(t, {
     extraHue: true,
@@ -733,8 +778,26 @@ test("one offline fixture cannot stall other targets or renew its failed lease f
   assert.equal(e.states.get("w").on, true);
   assert.equal(e.states.get("h").on, false);
   assert.equal(e.session.snapshot().ownedFixtures, 1);
+  assert.equal(e.session.snapshot().pausedFixtures, 1);
   await e.session.stop();
   assert.deepEqual(e.states, e.initial);
+});
+test("the last fixture delivery failure is reported separately from a takeover", async (t) => {
+  const failed = environment(t, { writeFailure: "all" });
+  failed.session.start(failed.probe);
+  await failed.pump(300);
+  const status = await failed.session.done;
+  assert.equal(status.state, "failed");
+  assert.equal(status.reason, "music_fixture_output_failed");
+  assert.equal(status.ownedFixtures, 0);
+
+  const manual = environment(t);
+  manual.session.start(manual.probe);
+  await manual.pump(300);
+  await manual.broker.manualWrite("h", { on: true, bri: 80 });
+  await manual.broker.manualWrite("w", { on: true, dimming: 50 });
+  await manual.pump(300);
+  assert.equal((await manual.session.done).reason, "music_ownership_lost");
 });
 test("preview callback exceptions stop capture and restore; invalid edits retain the preset", async (t) => {
   const e = environment(t, {

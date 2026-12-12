@@ -529,7 +529,8 @@ module.exports = function createProcessSupervisor(options = {}) {
     if (expectedStop) {
       state.lifecycle = "installed-disabled";
       state.lastStoppedAt = Number(now());
-      state.lastError = signal === "forced" ? "shutdown_timeout" : "";
+      state.lastError =
+        signal === "forced" ? "shutdown_timeout" : signal || code !== 0 ? "shutdown_failed" : "";
     } else if (state.lifecycle !== "quarantined") {
       state.crashes += 1;
       const at = Number(now());

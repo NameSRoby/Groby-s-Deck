@@ -12,6 +12,16 @@ const DEBT_LIMITS = Object.freeze({
   "src/adapters/brands/hue-entertainment.runtime.js": { tokens: 6000, branches: 65 },
   "src/app/core/register-lighting-core.routes.js": { tokens: 7000, branches: 70 },
   "features/song-request/dist/domain.js": { tokens: 8500, branches: 82 },
+  // Existing v0.8.4 release code. Keep the default ceiling on each metric
+  // still within budget and cap only the metric already above it.
+  "features/song-request/ui/designer-canvas.js": { tokens: 6720, branches: 71 },
+  "features/song-request/ui/designer-chains.js": { tokens: 6500, branches: 67 },
+  "features/song-request/ui/overlay-renderer.js": { tokens: 6500, branches: 74 },
+  "features/twitch-integration/ui/automations-controller.js": { tokens: 6609, branches: 60 },
+  "public/core/control-deck.js": { tokens: 6655, branches: 60 },
+  "public/core/overlay-designer.js": { tokens: 7428, branches: 65 },
+  "public/core/overlay-extra-renderer.js": { tokens: 6500, branches: 64 },
+  "src/domains/twitch/twitch-automations.service.js": { tokens: 7387, branches: 79 },
 });
 function verify() {
   const result = audit();

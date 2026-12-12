@@ -30,7 +30,8 @@ module.exports =
         throw fault("control_deck_restore_target_changed");
     };
     const leaseKey = `obs:${cache.collection}:${kind}:${t.sourceName || kind}`;
-    return {
+    const receipt = {
+      verifyCurrent: true,
       leaseKey,
       key:
         leaseKey +
@@ -78,8 +79,10 @@ module.exports =
         await refresh(true);
         return { scene: kind === "scene" ? cache.program : cache.preview };
       },
-      async restore(saved, signal) {
+      async restore(saved, signal, expected) {
         check(signal);
+        if (expected && JSON.stringify(await receipt.capture(signal)) !== JSON.stringify(expected))
+          return { ok: true, superseded: true };
         if (kind === "source") {
           const rows = await visibility.read(t, true);
           for (const row of saved.rows) {
@@ -149,4 +152,5 @@ module.exports =
         return { ok: true };
       },
     };
+    return receipt;
   };

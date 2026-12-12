@@ -310,7 +310,9 @@ async function shutdown(deadlineAt) {
         ),
       ]);
     }
-  } catch {}
+  } catch {
+    process.exitCode = 1;
+  }
   process.exit(process.exitCode || 0);
 }
 

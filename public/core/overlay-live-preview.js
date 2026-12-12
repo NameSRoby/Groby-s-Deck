@@ -50,6 +50,7 @@ globalThis.setupOverlayLivePreview = (a) => {
         clientId: client.id,
         widgets: JSON.parse(client.interests),
         fast: true,
+        chatCursor: chat.cursor(),
       });
       if (session === client) {
         live = next;

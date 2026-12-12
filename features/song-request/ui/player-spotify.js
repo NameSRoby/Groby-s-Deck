@@ -269,14 +269,10 @@ function installSpotifyPlayer({ showView, volumeControls }) {
     for (const row of state?.handoffs || [])
       if (["pending", "unknown", "appended", "playing", "failed"].includes(row.phase))
         rows.set(row.entryId, { ...row, id: row.entryId });
+    const ordered = orderPlayerQueue(rows.values(), state?.queueOrder);
     $("queueHeading").textContent =
       `Spotify requests · ${state?.capacity?.queued || 0} / 10 in Spotify · ${state?.queue?.length || 0} waiting`;
-    const signature = JSON.stringify([
-      [...rows.values()],
-      state?.current?.uid,
-      state?.ready,
-      state?.mode,
-    ]);
+    const signature = JSON.stringify([ordered, state?.current?.uid, state?.ready, state?.mode]);
     if (
       rendered === signature ||
       ($("queue").contains(document.activeElement) && document.activeElement.tagName === "SELECT")
@@ -293,7 +289,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
       playing: "Now playing",
       failed: "Not delivered · check Setup",
     };
-    for (const item of rows.values()) {
+    for (const item of ordered) {
       const row = body.insertRow();
       row.insertCell().textContent = item.candidate?.title || "Spotify track";
       row.insertCell().textContent = item.requesterLabel || "Requester not recorded";

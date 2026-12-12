@@ -82,6 +82,28 @@
       ? "var(--bad,#ef7489)"
       : "var(--muted)";
   };
+  const counterWorkflow = createCounterWorkflowEditor($, {
+    call,
+    current: () => snapshot,
+    onApplied: refresh,
+  });
+  $("counterWorkflowFromCommand").onclick = () => {
+    const saved = snapshot.rows.find((row) => row.id === selected?.id);
+    if (!saved) {
+      notice("Save this command first to use its counter in a workflow.");
+      return;
+    }
+    counterWorkflow.suggest(saved.trigger.command, saved.steps);
+  };
+  const polling = window.createAutomationStatusPolling({
+    busy: () => busy,
+    current: () => snapshot,
+    read: () => call("status"),
+    apply(value) {
+      snapshot = value;
+      render();
+    },
+  });
   function closeEditor() {
     selected = null;
     $("editor").hidden = true;
@@ -96,6 +118,7 @@
   window.addEventListener("message", (event) => {
     if (event.source !== parent || event.data?.channel !== CHANNEL) return;
     if (event.data.type === "presentation") {
+      polling.present(event.data.visible);
       for (const [key, value] of Object.entries(event.data.theme || {}))
         if (/^#[0-9a-f]{3,8}$/i.test(value))
           document.documentElement.style.setProperty("--" + key, value);
@@ -133,6 +156,12 @@
     });
   }
   const messages = {
+    twitch_counter_workflow_invalid:
+      "Use unique counter names and command endings. Check the prefix and summary command for a duplicate or invalid name.",
+    twitch_counter_workflow_review_required:
+      "The account or workflow changed. Review the workflow again before creating it.",
+    twitch_counter_workflow_conflict:
+      "An existing trigger uses different counters. Change the prefix, summary, or counter names and review again.",
     twitch_automation_revision_conflict:
       "The automation list changed. Reopen this automation before saving again.",
     twitch_automation_trigger_exists:
@@ -163,6 +192,7 @@
   };
   async function task(fn) {
     if (busy) return;
+    polling.invalidate();
     busy = true;
     document
       .querySelectorAll("#save,#remove,#deleteReward,#newAutomation,#refresh")
@@ -411,6 +441,7 @@
           throw error;
       }
     }
+    counterWorkflow.configure(choices, connected);
     if (selected?.id === rewardResultUnknown) {
       const saved = snapshot.rows.find((row) => row.id === selected.id);
       const recovered =
@@ -527,6 +558,7 @@
       feature = builtin();
     for (const id of ["commandField", "roleField", "commandExtras", "commandOfflineField"])
       $(id).hidden = !chat;
+    $("counterWorkflowFromCommand").hidden = !chat || !counterWorkflow.available();
     $("userCooldownField").hidden = !chat;
     $("roleField").hidden = !chat && !feature;
     $("roleField").firstChild.textContent = feature ? "Chat command access" : "Who can use it?";
@@ -886,17 +918,8 @@
   initializeExamples();
   render();
   void task(refresh);
-  const poll = setInterval(() => {
-    if (busy) return;
-    void call("status")
-      .then((value) => {
-        snapshot = value;
-        render();
-      })
-      .catch(() => {});
-  }, 2000);
   window.addEventListener("pagehide", () => {
-    clearInterval(poll);
+    polling.stop();
     for (const item of pending.values()) clearTimeout(item.timer);
     pending.clear();
   });

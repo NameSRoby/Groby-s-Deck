@@ -94,11 +94,7 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
     return node;
   }
   function canReplace(row) {
-    return (
-      replacement &&
-      row.brand === replacement.kind &&
-      (!replacement.ownerId || replacement.ownerId === row.id)
-    );
+    return replacement && (!replacement.ownerId || replacement.ownerId === row.id);
   }
   function refreshReplacement() {
     banner.hidden = !replacement;
@@ -108,10 +104,10 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
       const brand = brands[replacement.kind] || "Hue";
       const selected = fixtures().find(({ id }) => id === replacement.selectedId);
       summary.textContent = selected
-        ? `Replace ${redact(selected.name)} with ${redact(replacement.label)}? The saved name, groups and routing stay with ${redact(selected.name)}.`
+        ? `Replace ${redact(selected.name)} with ${redact(replacement.label)}? The saved name, groups and routing settings carry over.${selected.brand !== replacement.kind ? " Check strip calibration and device-specific effects after changing brands." : ""}`
         : fixtures().some(canReplace)
-          ? `Choose which saved ${brand} fixture should use ${redact(replacement.label)}. Its name, zone, and routing settings carry over.`
-          : `There are no eligible ${brand} fixtures in the saved list.`;
+          ? `Choose which saved fixture should use ${redact(replacement.label)} (${brand}). Its name, zone and routing settings carry over.`
+          : "There are no eligible fixtures in the saved list.";
     }
     for (const row of fixtureRows.querySelectorAll("[data-fixture-row]")) {
       const current = saved?.get(row.dataset.fixtureRow);

@@ -40,6 +40,12 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
         }),
       }),
       "twitch.host.v1/automation-control": (input) => ({ ok: true, operation: input.operation }),
+      "twitch.host.v1/automation-counter-workflow": (input) => ({
+        ok: true,
+        revision: input.revision,
+        actions: [],
+        counters: input.counters,
+      }),
       "twitch.host.v1/automation-community-tracking": ({ mode }) => ({ ok: true, mode }),
       "twitch.host.v1/automation-community-quotes": ({ enabled }) => ({ ok: true, enabled }),
     },
@@ -59,6 +65,19 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
   );
   assert.equal(catalog.ok, true, JSON.stringify(catalog.error));
   assert.equal(catalog.value.actions.length, 500);
+  const workflow = await registry.request(
+    "twitch-integration",
+    "twitch.automations.v1",
+    "counter-workflow",
+    {
+      revision: 1,
+      preset: "custom",
+      apply: false,
+      counters: [{ key: "attempts", label: "Attempts", command: "attempt" }],
+    },
+  );
+  assert.equal(workflow.ok, true, JSON.stringify(workflow.error));
+  assert.equal(workflow.value.counters[0].key, "attempts");
   const variablePreview = await registry.request(
     "twitch-integration",
     "twitch.automations.v1",

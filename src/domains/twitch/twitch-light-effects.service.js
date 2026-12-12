@@ -9,11 +9,11 @@
 // [TITLE] Purpose: bounded, fixture-scoped channel-point lighting effects
 
 const { loadConfig, validConfig } = require("./animated-effect-settings");
-const createLightEffectCommand = require("./light-effect-command");
-const resolveEffectRoute = require("./resolve-effect-route");
+const { supportedCommands } = require("./light-effect-command");
 const { writeJsonFile } = require("../../shared/fs/json-file-store");
 const { createHueStateFromRgb, createWizStateFromRgb } = require("../colors/color-space");
 const effects = require("./animated-effect-catalog");
+const { createEffectResolution } = require("./effect-name-matching");
 const { isStrip } = require("../../../integrations/music-to-light/wiz-strip.cjs");
 const renderEffectFrame = require("./effect-frame");
 const roomEffects = effects.filter((effect) => !effect.strip).map((effect) => effect.id);
@@ -107,7 +107,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
           ...(viewerAnimations?.active()?.ids || []),
         ]),
       ].sort(),
-      supportedCommands: [...createLightEffectCommand.supportedCommands],
+      supportedCommands: [...supportedCommands],
       diagnostics: { faultCount, lastFault },
       ...(invalid ? { error: "twitch_effects_storage_invalid" } : {}),
     };
@@ -157,20 +157,12 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     return snapshot();
   }
 
-  const parseEffect = createLightEffectCommand(directiveService);
-  const parse = (text) => viewerAnimations?.parse(String(text || "").trim()) || parseEffect(text);
-
-  const resolve = (text) => resolveEffectRoute(text, config, parse);
-  const resolveAnimationAlias = (text) =>
-    viewerAnimations && resolveEffectRoute(text, config, viewerAnimations.parseAlias);
-  const resolveChat = (text, standalone) =>
-    require("./resolve-chat-light-effect")(
-      text,
-      config,
-      parse,
-      standalone,
-      viewerAnimations?.parseAlias,
-    );
+  const { parse, resolve, resolveAnimationAlias, resolveChat } = createEffectResolution({
+    directiveService,
+    viewerAnimations,
+    getConfig: () => config,
+    allowFuzzy: options.allowFuzzy,
+  });
 
   function selectedFixtures(fixtureIds) {
     const routed = new Set(Array.isArray(fixtureIds) ? fixtureIds : []);
@@ -183,7 +175,8 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         routed.has(row.id) &&
         allowed.has(row.id) &&
         !lightingLab?.isExcluded?.(row.id) &&
-        ["hue", "wiz", "govee"].includes(String(row.brand).toLowerCase()),
+        (["hue", "wiz", "govee"].includes(String(row.brand).toLowerCase()) ||
+          Boolean(adapters[row.brand]?.probeAddressable)),
     );
   }
   function invalidateRestore(id) {
@@ -380,12 +373,14 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       createWizStateFromRgb(frame.rgb, {
         dimming: frame.brightness,
       });
+    const realtime = brand === "govee" || !!frame.state;
     return outputOwnership
       ? outputOwnership.write(entry?.leaseToken, state, {
-          realtime: !!frame.state,
-          holdUnchanged: !!frame.state,
+          realtime,
+          holdUnchanged: realtime,
+          exactFrames: realtime,
         })
-      : adapters[brand]?.sendState?.([fixture], state, { realtime: !!frame.state });
+      : adapters[brand]?.sendState?.([fixture], state, { realtime });
   }
   async function tick() {
     if (ticking) return;
@@ -465,18 +460,19 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     if (!command.matched || !command.ok || libraryResult) return libraryResult || command;
     // Admission precedes revision changes: a rejected redemption must not
     // invalidate the in-flight Rave that it was refused permission to replace.
-    if (command.type !== "stop" && isRaveActive())
+    const latest = lightingLab?.playbackPriority?.() === "latest";
+    if (!latest && command.type !== "stop" && isRaveActive())
       return { matched: true, ok: false, error: "music_rave_active", refundRecommended: true };
-    const requestRevision = context.preview ? effectRevision : ++effectRevision;
     const routedIds = Array.isArray(context.fixtureIds) ? context.fixtureIds : [];
     if (command.type === "stop") {
+      if (!context.preview) ++effectRevision;
       const relevant = command.raveOnly ? [] : routedIds.filter((id) => active.has(id));
       const animationIds = command.raveOnly
         ? []
         : (await viewerAnimations?.stopRouted(routedIds, context.preview)) || [];
       const musicIds = await require("./music-light-effect-command").stopRouted(
         musicHandler,
-        command.raveOnly ? musicHandler?.ids() || [] : routedIds,
+        routedIds,
         context.preview,
       );
       return {
@@ -525,7 +521,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       .filter(
         (row) => !command.animation?.fixtureIds || command.animation.fixtureIds.includes(row.id),
       )
-      .filter((row) => !command.strip || isStrip(row))
+      .filter((row) => !command.strip || isStrip(row) || adapters[row.brand]?.probeAddressable)
       .sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (!fixtures.length)
       return {
@@ -545,6 +541,8 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         sent: 0,
         failed: 0,
       };
+    const requestRevision = ++effectRevision;
+    const playbackOrder = context.test ? undefined : outputOwnership?.beginPlayback?.();
     const stripCapabilities = new Map();
     if (command.animation)
       return viewerAnimations.play(
@@ -553,8 +551,10 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         {
           test: context.test === true,
           settings,
+          playbackOrder,
           isCurrent: () => !shuttingDown && requestRevision === effectRevision,
           releaseEffects: async (ids) => {
+            if (playbackOrder !== undefined) return;
             stopFixtures(ids, { force: true, animate: false });
             await Promise.allSettled([...pendingTasks]);
           },
@@ -569,15 +569,20 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     const strips = fixtures.filter(
       (fixture) =>
         isStrip(fixture) ||
+        adapters[fixture.brand]?.probeAddressable ||
         (fixture.brand === "wiz" && lightingLayout?.placement?.(fixture.id)?.kind === "strip"),
     );
     if (command.type !== "rave" && strips.length) {
       await Promise.all(
         strips.map(async (fixture) => {
           const result = await Promise.resolve()
-            .then(() => adapters.wiz?.probeSegments?.(fixture))
+            .then(
+              () =>
+                adapters[fixture.brand]?.probeAddressable?.(fixture) ??
+                adapters[fixture.brand]?.probeSegments?.(fixture),
+            )
             .catch(() => null);
-          if (result?.segments > 1) stripCapabilities.set(fixture.id, result);
+          if (result?.units || result?.segments > 1) stripCapabilities.set(fixture.id, result);
         }),
       );
       if (requestRevision !== effectRevision)
@@ -589,7 +594,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         return { matched: true, ok: false, error: "wiz_strip_segments_unavailable" };
     }
     const released =
-      !context.test && viewerIds.length
+      playbackOrder === undefined && !context.test && viewerIds.length
         ? await viewerAnimations.stopRouted(fixtures.map(({ id }) => id))
         : [];
     if (released.length && requestRevision !== effectRevision)
@@ -602,8 +607,9 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
           command,
           fixtures,
           settings,
+          playbackOrder,
           isCurrent: () => requestRevision === effectRevision,
-          stopFixtures,
+          stopFixtures: playbackOrder === undefined ? stopFixtures : () => {},
           setCooldown: (id, until) => cooldownUntil.set(id, until),
           now,
         });
@@ -646,6 +652,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
                 fixtureId: fixture.id,
                 owner: "core.effects",
                 kind: "effect",
+                playbackOrder,
                 ttlMs: 15000,
               })
               .then((grant) => {
@@ -700,6 +707,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     const conflicts = candidates.filter(
       (entry) =>
         command.strip &&
+        !entry.stripCapabilities?.units &&
         entry.previousState?.value.sceneId === (entry.stripGeometry?.sceneId ?? 258),
     );
     stopFixtures(

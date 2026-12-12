@@ -17,6 +17,7 @@ module.exports = function actions({
   getRewards = () => null,
   getTwitchActions = () => null,
   getOverlays = () => null,
+  liveSplit,
   desktop,
   obs,
   widgets,
@@ -298,6 +299,7 @@ module.exports = function actions({
       ...(obs?.catalog() || []),
       ...(widgets?.catalog() || []),
       ...(getOverlays()?.actionCatalog() || []),
+      ...(liveSplit?.catalog() || []),
       ...(getTwitchActions()?.catalog() || []),
     );
     list.push(
@@ -358,6 +360,7 @@ module.exports = function actions({
   }
   async function execute(id, params, signal) {
     if (id.startsWith("overlay.game.")) return getOverlays()?.execute(id, params, signal);
+    if (id.startsWith("livesplit.")) return liveSplit?.execute(id, signal);
     if (id.startsWith("twitch.action.") || id.startsWith("twitch.automation."))
       return (
         getTwitchActions()?.execute(id, params, signal) || {
@@ -454,9 +457,7 @@ module.exports = function actions({
           ? "song.tidal.experimental.v1"
           : provider === "spotify"
             ? "song.spotify.player.v1"
-            : provider === "youtube" && selected.value?.youtubePlayback === "browser"
-              ? "song.youtube.browser.v1"
-              : null;
+            : null;
       const state = await feature(capability || "song.playback.read.v1", "status", null);
       const current = capability ? state.value?.current : state.value?.managed;
       if (!state.ok || !current || (capability && !current.uid))
@@ -679,6 +680,11 @@ module.exports = function actions({
     conditionState: require("./deck-condition-state")({
       catalog,
       getMods,
+      readTwitch: (id) => getTwitchActions()?.conditionState?.(id),
+      readLiveSplit: async () => {
+        const state = await liveSplit?.snapshot(true);
+        return state ? { available: true, state: { status: state.phase } } : { available: false };
+      },
       rememberFeedback,
       feedbackEpoch,
       obs,

@@ -94,7 +94,57 @@ module.exports = (actions) => {
   const musicLooks = actions
     .filter(({ id }) => id.startsWith("music.effect:") || id.startsWith("music.strip:"))
     .map(({ id, label, symbol }) => single(id, label, "Music-to-Light effects", id, symbol));
-  return [...presets, ...led, ...musicLooks].map((preset) => ({
+  const counterAction = available.get("twitch.action.adjust-counter");
+  const counters = (counterAction?.counterPresets || []).flatMap(({ key, label }) =>
+    [
+      ["add", "+1", "+"],
+      ["subtract", "−1", "−"],
+      ["reset", "Reset", "↺"],
+    ].map(([operation, title, symbol]) =>
+      single(
+        "counter:" + operation + ":" + key,
+        title + " " + label,
+        "Saved counters",
+        counterAction.id,
+        symbol,
+        { counter: key, operation },
+      ),
+    ),
+  );
+  const speedrun = actions
+    .filter(({ group, kind }) => group === "LiveSplit" && kind !== "condition")
+    .map(({ id, label, symbol }) => single(id, label, "LiveSplit", id, symbol));
+  const timers = actions
+    .filter(({ timerPreset }) => timerPreset)
+    .map(({ id, label, symbol }) => single(id, label, "Automation timers", id, symbol));
+  const quietWorkflows = actions
+    .filter(({ id }) => id.startsWith("twitch.automation.run-quietly:"))
+    .map(({ id, label, symbol }) => single(id, label, "Saved Twitch workflows", id, symbol));
+  const replay = actions.find(({ group, label }) => group === "OBS" && label === "Save replay");
+  const highlights = replay
+    ? [
+        {
+          id: "save-and-bookmark-replay",
+          name: "Save replay and mark stream moment",
+          group: "Stream moments",
+          symbol: "⚑",
+          steps: [
+            action(replay.id),
+            action("stream.timestamp", { description: "Replay highlight" }),
+          ],
+        },
+      ]
+    : [];
+  return [
+    ...presets,
+    ...led,
+    ...musicLooks,
+    ...counters,
+    ...speedrun,
+    ...timers,
+    ...quietWorkflows,
+    ...highlights,
+  ].map((preset) => ({
     ...structuredClone(preset),
     public: true,
     configurable: preset.steps.every((step) => available.has(step.actionId)),

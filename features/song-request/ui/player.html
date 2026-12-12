@@ -385,8 +385,8 @@ else globalThis.GrobyRandomId = browserRandomId;
             SKIP</button
           ><button id="refresh" type="button" title="Refresh queue and playback state">
             REFRESH</button
-          ><button id="openOverlay" type="button" title="Open the OBS overlay in a separate view">
-            OPEN OBS OVERLAY
+          ><button id="openOverlay" type="button" title="Open the designer and OBS setup">
+            OVERLAY DESIGNER
           </button>
         </div>
         <label class="volumeControl"
@@ -1250,7 +1250,7 @@ else globalThis.GrobyRandomId = browserRandomId;
             onStateChange: (event) => {
               if (
                 document.getElementById("songPlayerProvider")?.value &&
-                (document.getElementById("songPlayerProvider").value !== "youtube" || window.grobyYouTubeBrowserActive?.())
+                document.getElementById("songPlayerProvider").value !== "youtube"
               ) {
                 if (event.data === YT.PlayerState.PLAYING) player?.pauseVideo?.();
                 return;
@@ -1412,7 +1412,7 @@ else globalThis.GrobyRandomId = browserRandomId;
       };
       $("openOverlay").onclick = () =>
         parent.postMessage(
-          { channel: CHANNEL, type: "open", pageId: "obs-overlay" },
+          { channel: CHANNEL, type: "open", pageId: "overlay-editor" },
           PARENT_ORIGIN,
         );
       eventListeners.add(() => {
@@ -2245,27 +2245,6 @@ main {
   color: var(--muted);
 }
 
-#youtubeBrowserSetup .youtube-connection-step {
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  padding: 16px;
-  margin: 16px 0;
-}
-#youtubeBrowserSetup .youtube-connection-step h3 {
-  margin-top: 0;
-}
-#youtubeBrowserSetup p {
-  max-width: 76ch;
-  line-height: 1.5;
-}
-#youtubeBrowserSetup pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-#youtubeBrowserSetup details {
-  margin-top: 20px;
-}
-
 /**
  * Player now playing.
  * Developer context and change constraints:
@@ -2634,262 +2613,6 @@ function createYoutubePlaybackGuard({
   };
 }
 
-/** Optional playback in one explicitly paired tab. Never transfer cookies or stream URLs. */
-/* exported installYoutubeBrowserPlayer */
-function installYoutubeBrowserPlayer({
-  selected,
-  view,
-  setupPage,
-  playbackPage,
-  choosePlayer,
-  warning,
-}) {
-  let mode = "embed",
-    state = null,
-    timer = null,
-    stopped = false,
-    busy = false,
-    refreshing = false;
-  const setup = document.createElement("section");
-  setup.id = "youtubeBrowserSetup";
-  setup.innerHTML = `<h2>YouTube playback</h2><label>Playback connection<select id="youtubePlaybackMode"><option value="embed">Embedded player</option><option value="browser">YouTube Music browser extension (experimental)</option></select></label>
-    <div id="youtubeBrowserInstructions" hidden>
-      <p>Play requests in your YouTube Music tab. Your personal queue stays in place; requests are inserted after the current song in request order.</p>
-      <section class="youtube-connection-step"><h3>1. Load the Firefox extension</h3>
-      <p>Open the extension folder, then paste <strong>about:debugging#/runtime/this-firefox</strong> into Firefox's address bar. Choose <strong>Load Temporary Add-on</strong> and select <strong>manifest.json</strong> in that folder.</p>
-      <button id="youtubeOpenFolder" type="button">Open Firefox extension folder</button> <button id="youtubeCopySetup" type="button">Copy Firefox setup address</button>
-      <p>You only repeat this step after restarting Firefox while the extension is unsigned.</p></section>
-      <section class="youtube-connection-step"><h3>2. Connect your music tab</h3>
-      <p>Open <a href="https://music.youtube.com/" target="_blank" rel="noopener noreferrer">YouTube Music</a> in Firefox and play a song once. Then connect below and select that tab. Keep it open while using requests.</p>
-      <button id="enableYoutubeBrowser" type="button">Connect YouTube Music</button> <button id="disableYoutubeBrowser" type="button">Disconnect</button>
-      <p id="youtubeSetupStatus" role="status"></p><a id="youtubeConnectLink" hidden target="_blank" rel="noopener noreferrer">Open connection page</a></section>
-      <p>Account, region, ads and subscription restrictions still apply. Reloading the music tab can require a delivery review.</p>
-      <details><summary>Advanced / other browsers</summary><p>Chromium: load the Chromium folder using Load unpacked in your browser's extensions manager with Developer mode enabled.</p><button id="youtubeOpenChromiumFolder" type="button">Open Chromium extension folder</button><pre id="youtubeExtensionFolders"></pre>
-      <div id="youtubePairing" hidden><label>Port<input id="youtubeBrowserPort" readonly></label><label>Private pairing code ? do not share<input id="youtubeBrowserCode" type="password" readonly autocomplete="off" spellcheck="false"></label></div></details>
-    </div>`;
-  setupPage.prepend(setup);
-  const panel = document.createElement("section");
-  panel.id = "youtubeBrowserPlayback";
-  panel.innerHTML = `<h2>YouTube Music browser</h2><p id="youtubeBrowserStatus" role="status"></p><div class="actions"><button id="youtubeBrowserPlay" type="button">Play / resume</button><button id="youtubeBrowserPause" type="button">Pause</button><button id="youtubeBrowserSkip" type="button">Skip current</button><button id="youtubeBrowserRefresh" type="button">Refresh connection</button></div><p id="youtubeBrowserSong"></p><h3>Delivered requests</h3><div id="youtubeBrowserRequests"></div>`;
-  playbackPage.prepend(panel);
-  const active = () => selected() === "youtube" && mode === "browser";
-  window.grobyYouTubeBrowserActive = active;
-  const originalActive = window.grobyPlayerActive;
-  window.grobyPlayerActive = (provider) =>
-    originalActive(provider) && !(provider === "youtube" && active());
-  async function request(method, payload) {
-    const result = await call("song.youtube.browser.v1", method, payload || {});
-    if (!result.ok)
-      throw Error(
-        result.error || result.reason || result.code || "Browser action could not be confirmed.",
-      );
-    return result;
-  }
-  async function action(method, payload) {
-    if (busy) return;
-    busy = true;
-    try {
-      await request(method, payload);
-      await refreshState();
-    } catch (error) {
-      setNotice(error.message, true);
-    } finally {
-      busy = false;
-      await refresh();
-    }
-  }
-  function render() {
-    const current = state?.current;
-    $("youtubeBrowserStatus").textContent = state?.ready
-      ? "Connected. Requests are delivered automatically in order."
-      : state?.connected
-        ? "Connected; queue editing is unavailable. Check the music tab and disable shuffle before retrying."
-        : state?.enabled
-          ? "Waiting for your music tab. Choose Connect YouTube Music under Setup."
-          : "Connect the YouTube Music extension under Setup.";
-    $("youtubeBrowserSong").textContent = current
-      ? `${current.title} — ${(current.artists || []).join(", ")}${current.paused ? " (paused)" : ""}`
-      : "No confirmed browser playback.";
-    for (const id of ["youtubeBrowserPlay", "youtubeBrowserPause", "youtubeBrowserSkip"])
-      $(id).disabled = !state?.connected || !current;
-    const rows = (state?.handoffs || []).filter((row) =>
-      ["appended", "playing", "unknown", "pending"].includes(row.phase),
-    );
-    const list = $("youtubeBrowserRequests");
-    list.replaceChildren();
-    if (!rows.length)
-      list.textContent =
-        "No delivered requests. Pending requests appear in the normal request queue.";
-    for (const row of rows) {
-      const item = document.createElement("div"),
-        label = document.createElement("p");
-      label.textContent = `${row.title || "Requested song"}${row.requesterLabel ? " · " + row.requesterLabel : ""} · ${{ appended: "Queued in YouTube Music", playing: "Playing", unknown: "Needs delivery review", pending: "Sending" }[row.phase]}`;
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent =
-        row.phase === "unknown"
-          ? (state.queue || []).some((item) => item.id === row.entryId)
-            ? "Checked absent: allow one retry"
-            : "Checked absent: clear held record"
-          : row.phase === "playing"
-            ? "Skip this request"
-            : "Remove this request";
-      button.title =
-        row.phase === "unknown"
-          ? "Check the music queue and playback history first. Use only if this request was not delivered."
-          : "Remove only this verified request occurrence";
-      button.disabled = busy || row.phase === "pending";
-      button.onclick = () =>
-        action(row.phase === "unknown" ? "review" : "moderate", {
-          entryId: row.entryId,
-          ...(row.phase === "unknown"
-            ? { confirmAbsent: true }
-            : { action: row.phase === "playing" ? "skip" : "remove" }),
-        });
-      item.append(label, button);
-      list.append(item);
-    }
-    if (state?.delivery?.lastError)
-      $("youtubeBrowserStatus").textContent +=
-        " Delivery is held: " + state.delivery.lastError.replaceAll("_", " ") + ".";
-  }
-  async function refresh() {
-    if (refreshing) return;
-    clearTimeout(timer);
-    timer = null;
-    if (stopped || !active()) return;
-    refreshing = true;
-    try {
-      state = await request("status");
-      render();
-    } catch {
-      $("youtubeBrowserStatus").textContent =
-        "Connection status is unavailable. Refresh or check Core.";
-    } finally {
-      refreshing = false;
-      if (!stopped && active()) timer = setTimeout(() => void refresh(), 4000);
-    }
-  }
-  function update() {
-    setup.hidden = selected() !== "youtube" || view() !== "setup";
-    panel.hidden = !active() || view() !== "player";
-    $("youtubeBrowserInstructions").hidden = mode !== "browser";
-    if (selected() === "youtube") {
-      $("playerFrame").hidden = active();
-      startPlayer.hidden = active();
-      $("skip").hidden = active();
-      warning.hidden = active() || view() !== "player";
-      if (active()) {
-        player?.pauseVideo?.();
-        $("playerProviderHint").textContent = "Requests play in your paired YouTube Music tab";
-      }
-    }
-    if (active()) void refresh();
-    else {
-      clearTimeout(timer);
-      timer = null;
-    }
-  }
-  $("youtubePlaybackMode").onchange = async () => {
-    const picker = $("youtubePlaybackMode");
-    picker.disabled = true;
-    try {
-      const result = await call("song.player.preferences.v1", "select", {
-        player: "youtube",
-        youtubePlayback: picker.value,
-      });
-      if (!result.ok) throw Error("Could not save YouTube playback connection.");
-      mode = result.youtubePlayback;
-      choosePlayer();
-      update();
-    } catch (error) {
-      picker.value = mode;
-      setNotice(error.message, true);
-    } finally {
-      picker.disabled = false;
-    }
-  };
-  $("youtubeOpenFolder").onclick = () =>
-    action("setup", { action: "open-folder", browser: "firefox" });
-  $("youtubeOpenChromiumFolder").onclick = () =>
-    action("setup", { action: "open-folder", browser: "chromium" });
-  $("youtubeCopySetup").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText("about:debugging#/runtime/this-firefox");
-      $("youtubeSetupStatus").textContent = "Copied. Paste the address into Firefox's address bar.";
-    } catch {
-      $("youtubeSetupStatus").textContent =
-        "Paste about:debugging#/runtime/this-firefox into Firefox's address bar.";
-    }
-  };
-  $("enableYoutubeBrowser").onclick = async () => {
-    const popup = window.open("about:blank", "_blank");
-    if (popup) popup.opener = null;
-    $("enableYoutubeBrowser").disabled = true;
-    try {
-      const result = await request("setup", { action: "start", port: 0 });
-      const url = new URL(result.pairingUrl);
-      if (
-        url.protocol !== "http:" ||
-        url.hostname !== "127.0.0.1" ||
-        url.pathname !== "/connect.html" ||
-        !/^#[a-f0-9]{64}$/.test(url.hash)
-      )
-        throw Error("Invalid connection address. Check Core and try again.");
-      $("youtubeExtensionFolders").textContent = (result.extensionFolders || []).join("\n");
-      $("youtubeBrowserPort").value = result.port || "";
-      $("youtubeBrowserCode").value = result.pairingCode || "";
-      $("youtubePairing").hidden = false;
-      $("youtubeConnectLink").href = url.href;
-      $("youtubeConnectLink").hidden = false;
-      $("youtubeSetupStatus").textContent =
-        "Choose your music tab on the connection page. Open that page in Firefox if another browser opened it.";
-      if (popup) popup.location.replace(url.href);
-      await refresh();
-    } catch (error) {
-      popup?.close();
-      setNotice(error.message, true);
-    } finally {
-      $("enableYoutubeBrowser").disabled = false;
-    }
-  };
-  $("disableYoutubeBrowser").onclick = async () => {
-    await action("setup", { action: "stop" });
-    $("youtubeBrowserCode").value = "";
-    $("youtubeConnectLink").removeAttribute("href");
-    $("youtubeConnectLink").hidden = true;
-    $("youtubePairing").hidden = true;
-  };
-  $("youtubeBrowserPlay").onclick = async () => {
-    await action("monitor", {});
-    await action("control", { action: "resume" });
-  };
-  $("youtubeBrowserPause").onclick = () => action("control", { action: "pause" });
-  $("youtubeBrowserSkip").onclick = () =>
-    state?.current?.entryId
-      ? action("moderate", {
-          action: "skip",
-          entryId: state.current.entryId,
-          currentUid: state.current.uid,
-        })
-      : action("control", { action: "skip", currentUid: state?.current?.uid });
-  $("youtubeBrowserRefresh").onclick = () => void refresh();
-  window.addEventListener("pagehide", () => {
-    $("youtubeConnectLink").removeAttribute("href");
-    stopped = true;
-    clearTimeout(timer);
-    $("youtubeBrowserCode").value = "";
-  });
-  return {
-    update,
-    restore(saved) {
-      mode = saved.youtubePlayback || "embed";
-      $("youtubePlaybackMode").value = mode;
-    },
-    active,
-  };
-}
-
 /**
  * Provider marks.
  * Developer context and change constraints:
@@ -3046,6 +2769,10 @@ function tidalErrorMessage(error) {
     return "TIDAL cannot skip or remove this request in its current playback state. Check the desktop player.";
   if (code === "tidal_native_queue_full")
     return "TIDAL already has 10 upcoming requests. This song will be sent automatically when a slot opens.";
+  if (code === "tidal_handoff_history_full")
+    return "Groby’s Deck cannot record another delivery yet. The song will wait until a finished delivery can be retired.";
+  if (code === "tidal_journal_write_failed")
+    return "Groby’s Deck could not save the delivery record. Check access to the settings folder, then retry.";
   if (code === "tidal_delivery_retry_required")
     return "This request is held. Check its delivery status before choosing Retry in TIDAL.";
   if (code === "tidal_handoff_needs_review")
@@ -3121,6 +2848,25 @@ function installProviderNotices() {
       }
     },
   };
+}
+
+/* exported orderPlayerQueue */
+function orderPlayerQueue(rows, queueOrder = []) {
+  const positions = new Map(queueOrder.map((id, index) => [id, index]));
+  const phaseOf = (row) => row.receipt?.phase || row.phase;
+  const rank = (row) => {
+    const phase = phaseOf(row);
+    if (phase === "playing") return 0;
+    if (phase === "appended") return 1;
+    if (row.pending || phase === "waiting") return 2;
+    return 3;
+  };
+  return [...rows].sort(
+    (left, right) =>
+      rank(left) - rank(right) ||
+      (positions.get(left.id) ?? queueOrder.length) -
+        (positions.get(right.id) ?? queueOrder.length),
+  );
 }
 
 /**
@@ -3288,7 +3034,7 @@ function renderTidalNowPlaying({ state, requesters, moderate, refresh }) {
       node.disabled = true;
     });
 }
-function renderTidalRequests({ state, installation, requesters, refresh, refreshState, moderate }) {
+function renderTidalRequests({ state, requesters, refresh, refreshState, moderate, page }) {
   const heading = $("queueHeading"),
     body = $("queue");
   if (body.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
@@ -3298,21 +3044,30 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
     tools.id = "tidalQueueTools";
     tools.className = "tidalQueueTools";
     tools.innerHTML =
-      '<span id="tidalCapacity" class="status"></span><label><input id="tidalShowRecent" type="checkbox"> Show recent deliveries</label>';
+      '<span id="tidalCapacity" class="status"></span><label><input id="tidalShowRecent" type="checkbox"> Show recent deliveries</label><span id="tidalWaitingPages"><button type="button" id="tidalWaitingPrevious">Previous waiting requests</button> <span id="tidalWaitingRange" role="status"></span> <button type="button" id="tidalWaitingNext">Next waiting requests</button></span>';
     heading.after(tools);
   }
   tools.hidden = false;
   $("tidalShowRecent").onchange = () =>
     renderTidalRequests({
       state,
-      installation,
       requesters,
       refresh,
       refreshState,
       moderate,
+      page,
     });
   const capacity = state?.capacity,
     waiting = state?.waiting ?? state?.queue?.length ?? 0;
+  const offset = state?.queueOffset || 0;
+  $("tidalWaitingPages").hidden = waiting <= 10;
+  $("tidalWaitingPrevious").disabled = offset === 0;
+  $("tidalWaitingNext").disabled = offset + 10 >= waiting;
+  $("tidalWaitingRange").textContent = waiting
+    ? `${offset + 1}–${Math.min(offset + 10, waiting)} of ${waiting}`
+    : "";
+  $("tidalWaitingPrevious").onclick = () => page(offset - 10);
+  $("tidalWaitingNext").onclick = () => page(offset + 10);
   heading.textContent = `Requests · ${capacity?.queued || 0} / 10 in TIDAL · ${waiting} waiting`;
   $("tidalCapacity").textContent =
     state?.controlsAvailable === false
@@ -3337,16 +3092,9 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
         receipt,
       })),
   ];
-  const rank = (row) =>
-    row.receipt?.phase === "playing"
-      ? 0
-      : row.receipt?.phase === "appended"
-        ? 1
-        : row.pending
-          ? 2
-          : 3;
+  const ordered = orderPlayerQueue(rows, state?.queueOrder);
   const signature = JSON.stringify([
-    rows.map((row) => [
+    ordered.map((row) => [
       row.id,
       row.candidate,
       row.requesterKey,
@@ -3361,17 +3109,15 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
     state?.connected,
     state?.ready,
     state?.delivery?.processing,
-    installation?.version,
     $("tidalShowRecent").checked,
     [...tidalModerationPending],
   ]);
   if (body.dataset.signature === signature) return;
   body.dataset.signature = signature;
   body.replaceChildren();
-  for (const entry of rows
-    .filter((row) => row.receipt?.phase !== "finished" || $("tidalShowRecent").checked)
-    .sort((a, b) => rank(a) - rank(b))
-    .slice(0, 25)) {
+  for (const entry of ordered.filter(
+    (row) => row.receipt?.phase !== "finished" || $("tidalShowRecent").checked,
+  )) {
     const receipt = entry.receipt,
       phase = receipt?.phase;
     const row = body.insertRow();
@@ -3468,14 +3214,12 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
           } catch (error) {
             setNotice(tidalErrorMessage(error), true);
             await refresh();
+          } finally {
+            if (retry.isConnected && !tidalModerationPending.has(entry.id)) retry.disabled = false;
           }
         },
       );
-      retry.disabled =
-        !state?.connected ||
-        !state?.ready ||
-        state.delivery?.processing ||
-        (installation?.installed && installation.version !== "0.1.6");
+      retry.disabled = !state?.connected || !state?.ready || state.delivery?.processing;
       actions.append(retry);
       const error = document.createElement("div");
       error.className = "requesterMeta";
@@ -3745,7 +3489,7 @@ function installChatCommandPermissions(container) {
   const commands = {
     request: "!sr / !songrequest",
     song: "!song (now playing)",
-    songqueue: "!songqueue (next 5)",
+    songqueue: "!songqueue / !sr list (next 5)",
     queue: "!queue (your position)",
     volume: "!volume 0-100",
     skip: "!skip",
@@ -4483,7 +4227,6 @@ function installNowPlayingDetails() {
         : 0);
     if (
       playback.candidate?.provider === "youtube" &&
-      !window.grobyYouTubeBrowserActive?.() &&
       playerReady &&
       typeof player?.getCurrentTime === "function"
     )
@@ -4574,16 +4317,7 @@ function installPlayerVolumeControls(soundcloud) {
     volumePointer = false,
     volumeProtectUntil = 0;
   const selected = () => $("songPlayerProvider").value;
-  const youtubeBrowser = () => selected() === "youtube" && window.grobyYouTubeBrowserActive?.();
   async function native() {
-    if (youtubeBrowser()) {
-      const reply = await call("song.youtube.browser.v1", "control", {
-        action: "volume",
-        value: outputVolume(),
-      });
-      if (!reply.ok) throw Error(reply.error || "YouTube Music volume could not be confirmed.");
-      return;
-    }
     if (selected() === "spotify") {
       if (!nativeAvailable) throw Error("Choose an active Premium playback device in Setup first.");
       const reply = await call("song.spotify.player.v1", "control", {
@@ -4607,7 +4341,7 @@ function installPlayerVolumeControls(soundcloud) {
   function preview() {
     const output = outputVolume();
     $("volumeOut").textContent = $("volume").value + " // OUTPUT " + output + "%";
-    if (selected() === "youtube" && !youtubeBrowser()) player?.setVolume?.(output);
+    if (selected() === "youtube") player?.setVolume?.(output);
     if (selected() === "soundcloud") soundcloud.setVolume(output);
   }
   async function applyRange() {
@@ -4632,8 +4366,7 @@ function installPlayerVolumeControls(soundcloud) {
       volumeDraftDirty = false;
       preview();
       note.textContent = "Output range saved.";
-      if ((["tidal", "spotify"].includes(selected()) && nativeAvailable) || youtubeBrowser())
-        await native();
+      if (["tidal", "spotify"].includes(selected()) && nativeAvailable) await native();
       await refreshState();
     } catch (error) {
       note.textContent = error.message;
@@ -5199,14 +4932,10 @@ function installSpotifyPlayer({ showView, volumeControls }) {
     for (const row of state?.handoffs || [])
       if (["pending", "unknown", "appended", "playing", "failed"].includes(row.phase))
         rows.set(row.entryId, { ...row, id: row.entryId });
+    const ordered = orderPlayerQueue(rows.values(), state?.queueOrder);
     $("queueHeading").textContent =
       `Spotify requests · ${state?.capacity?.queued || 0} / 10 in Spotify · ${state?.queue?.length || 0} waiting`;
-    const signature = JSON.stringify([
-      [...rows.values()],
-      state?.current?.uid,
-      state?.ready,
-      state?.mode,
-    ]);
+    const signature = JSON.stringify([ordered, state?.current?.uid, state?.ready, state?.mode]);
     if (
       rendered === signature ||
       ($("queue").contains(document.activeElement) && document.activeElement.tagName === "SELECT")
@@ -5223,7 +4952,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
       playing: "Now playing",
       failed: "Not delivered · check Setup",
     };
-    for (const item of rows.values()) {
+    for (const item of ordered) {
       const row = body.insertRow();
       row.insertCell().textContent = item.candidate?.title || "Spotify track";
       row.insertCell().textContent = item.requesterLabel || "Requester not recorded";
@@ -5459,7 +5188,6 @@ function installPlayerFavorites({ selected }) {
   let view = "player",
     providerReady = false,
     savedPlayer = "youtube";
-  let youtubeBrowserUi;
   const picker = document.createElement("div");
   picker.className = "playerProviderPicker";
   picker.innerHTML =
@@ -5697,6 +5425,7 @@ function installPlayerFavorites({ selected }) {
     node.setAttribute("role", "tabpanel");
     node.setAttribute("aria-labelledby", `playerTab-${id}`);
   }
+  let tidalQueueOffset = 0;
   let tidalState = null,
     refreshingTidal = false,
     tidalRefreshQueued = false,
@@ -5743,14 +5472,7 @@ function installPlayerFavorites({ selected }) {
     }
     if (view === "moderation" || (view === "setup" && selected() === "youtube"))
       void refreshCatalog();
-    if (
-      providerReady &&
-      view === "player" &&
-      selected() === "youtube" &&
-      !youtubeBrowserUi?.active()
-    )
-      ensureYoutubePlayer();
-    youtubeBrowserUi?.update();
+    if (providerReady && view === "player" && selected() === "youtube") ensureYoutubePlayer();
     void refreshTidal();
     void spotify.refresh();
     void refreshState();
@@ -5824,7 +5546,10 @@ function installPlayerFavorites({ selected }) {
     if (selected() === "tidal")
       renderTidalRequests({
         state: tidalState,
-        installation: companionInstall,
+        page: (offset) => {
+          tidalQueueOffset = offset;
+          void refreshTidal();
+        },
         requesters: recentRequesters,
         refresh: refreshTidal,
         refreshState,
@@ -5845,11 +5570,12 @@ function installPlayerFavorites({ selected }) {
     }
     refreshingTidal = true;
     try {
-      tidalState = await call("song.tidal.experimental.v1", "status", null);
+      tidalState = await call("song.tidal.experimental.v1", "status", { offset: tidalQueueOffset });
       if (!tidalState.enabled) {
         await call("song.tidal.experimental.v1", "enable", {});
         tidalState = await call("song.tidal.experimental.v1", "status", null);
       }
+      tidalQueueOffset = tidalState.queueOffset || 0;
       $("tidalConnection").textContent =
         tidalState.connected && tidalState.ready
           ? "Desktop connected · ready to queue songs"
@@ -5877,7 +5603,6 @@ function installPlayerFavorites({ selected }) {
         !tidalState.delivery?.processing &&
         !tidalState.delivery?.lastError &&
         tidalState.capacity?.available > 0 &&
-        !(companionInstall?.installed && !["0.1.10"].includes(companionInstall.version)) &&
         tidalState.queue?.some(
           (entry) =>
             !entry.deliveryError &&
@@ -6174,14 +5899,12 @@ function installPlayerFavorites({ selected }) {
 
     if (view === "moderation" || (view === "setup" && !tidal)) void refreshCatalog();
     if (tidal) void refreshTidal();
-    else if (selected() === "youtube" && view === "player" && !youtubeBrowserUi?.active())
-      ensureYoutubePlayer();
+    else if (selected() === "youtube" && view === "player") ensureYoutubePlayer();
     const staleControls = $("tidalNowControls");
     if (staleControls) staleControls.hidden = !tidal;
     void soundcloud.select();
     void volumeControls.select();
     spotify.select();
-    youtubeBrowserUi?.update();
     void refreshState();
   }
   $("songPlayerProvider").onchange = async () => {
@@ -6271,14 +5994,6 @@ function installPlayerFavorites({ selected }) {
     }
   });
   $("songPlayerProvider").disabled = true;
-  youtubeBrowserUi = installYoutubeBrowserPlayer({
-    selected,
-    view: () => view,
-    setupPage,
-    playbackPage,
-    choosePlayer,
-    warning: embedWarning,
-  });
   $("playerProviderHint").textContent = "Restoring your player selection...";
   const playerRestored = (async () => {
     try {
@@ -6286,7 +6001,6 @@ function installPlayerFavorites({ selected }) {
       if (!saved.ok)
         throw new Error("Could not restore your player selection. Choose a player to retry.");
       savedPlayer = saved.player;
-      youtubeBrowserUi.restore(saved);
       $("songPlayerProvider").value = saved.player;
       providerReady = true;
       choosePlayer();
@@ -6322,9 +6036,9 @@ function installPlayerFavorites({ selected }) {
       if (event.data.provider === "soundcloud") await $("soundcloudStart").onclick();
       else {
         const deadline = Date.now() + 12000;
-        while (!youtubeBrowserUi.active() && !playerReady && Date.now() < deadline)
+        while (!playerReady && Date.now() < deadline)
           await new Promise((resolve) => setTimeout(resolve, 100));
-        await (youtubeBrowserUi.active() ? $("youtubeBrowserPlay") : startPlayer).onclick();
+        await startPlayer.onclick();
       }
     } catch (error) {
       setNotice(error.message, true);

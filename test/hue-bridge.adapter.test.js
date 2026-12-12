@@ -46,8 +46,17 @@ test("Hue snapshot restoration preserves native power and color through REST", a
 
 test("Hue effect baseline reads preserve off, white and XY modes without read-only fields", async () => {
   let raw = { on: false, bri: 0, ct: 350, colormode: "ct", reachable: true, alert: "none" };
+  const requests = [];
+  const id = "001788fffe001122";
   const adapter = createHueBridgeAdapter({
-    axios: { get: async () => ({ data: { state: raw } }) },
+    axios: {
+      get: async (url, options) => {
+        requests.push(url);
+        if (url.endsWith("/api/config")) return { data: { bridgeid: id } };
+        if (url.startsWith("https:")) assert.equal(options.httpsAgent.options.servername, id);
+        return { data: { state: raw } };
+      },
+    },
   });
   const fixture = { bridgeIp: "192.0.2.5", username: "fixture-user", lightId: 1 };
   assert.deepEqual((await adapter.readState(fixture)).state, {
@@ -65,6 +74,10 @@ test("Hue effect baseline reads preserve off, white and XY modes without read-on
   });
   raw.reachable = false;
   assert.equal((await adapter.readState(fixture)).ok, false);
+  assert.equal(requests.filter((url) => url.endsWith("/api/config")).length, 1);
+  assert.ok(requests.slice(1).every((url) => url.startsWith("https://")));
+  await adapter.readState({ ...fixture, extras: { hueBridgeCapabilities: { forceHttp: true } } });
+  assert.match(requests.at(-1), /^http:\/\//);
   await adapter.shutdown();
 });
 

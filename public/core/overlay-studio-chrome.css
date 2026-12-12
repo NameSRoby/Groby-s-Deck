@@ -1,0 +1,48 @@
+.studioHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel);
+}
+.studioHeader .headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.studioHeader h1 {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0;
+}
+.canvasToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg);
+}
+.canvasToolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.canvasToolbar select {
+  margin: 0;
+}
+.overlayStudioSurface {
+  background: repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%) 50% /
+    var(--studio-cell, 32px) var(--studio-cell, 32px);
+  outline: 1px solid #536982;
+}
+@media (max-width: 760px) {
+  .studioHeader,
+  .canvasToolbar {
+    gap: 6px;
+  }
+}

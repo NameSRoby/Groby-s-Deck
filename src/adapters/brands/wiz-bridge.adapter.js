@@ -189,6 +189,7 @@ module.exports = function createWizBridgeAdapter(options = {}) {
       };
     } else if (includeMode && Number.isInteger(source.sceneId) && source.sceneId > 0) {
       params.sceneId = source.sceneId;
+      if (Number.isFinite(source.speed)) params.speed = toRoundedInt(source.speed, 20, 200, 80);
     } else if (includeMode && Number.isFinite(Number(source.temp))) {
       params.temp = toRoundedInt(source.temp, 2200, 6500, 3500);
     } else if (
@@ -604,6 +605,7 @@ module.exports = function createWizBridgeAdapter(options = {}) {
   }
 
   return {
+    ...require("./wiz-device-effects")({ sendState, probeDevice }),
     sendState,
     restoreState: (fixtures, state) => sendState(fixtures, { ...state, __restoreNative: true }),
     discoverDevices,

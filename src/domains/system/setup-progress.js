@@ -76,6 +76,8 @@ module.exports = ({ runtimeDir, readFacts }) => {
           features: features.map((id) => ({
             id,
             done: state.done.includes(id),
+            ready: facts[id] === true,
+            ...(id === "lights" && { verified: facts.lightsVerified === true }),
             skipped: state.skipped.includes(id),
           })),
         };

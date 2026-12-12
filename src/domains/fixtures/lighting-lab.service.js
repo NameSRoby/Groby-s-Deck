@@ -17,6 +17,7 @@ const DEFAULT = Object.freeze({
   repeatCount: 0,
   cooldownSeconds: 0,
   restorePrevious: false,
+  playbackPriority: "latest",
   spatialDirection: "left-right",
   spatialOriginFixtureId: "",
   chaseGapMs: 250,
@@ -111,6 +112,7 @@ module.exports = function createLightingLabService(options = {}) {
       repeatCount: Math.round(clamp(raw.repeatCount, 0, 100, 0)),
       cooldownSeconds: Math.round(clamp(raw.cooldownSeconds, 0, 600, 0)),
       restorePrevious: raw.restorePrevious === true,
+      playbackPriority: raw.playbackPriority === "program" ? "program" : "latest",
       spatialDirection: DIRECTIONS.has(raw.spatialDirection) ? raw.spatialDirection : "left-right",
       spatialOriginFixtureId,
       chaseGapMs: Math.round(clamp(raw.chaseGapMs, 50, 2000, 250)),
@@ -138,7 +140,7 @@ module.exports = function createLightingLabService(options = {}) {
   }
   function save(input = {}) {
     if (input.revision !== state.revision) return { ok: false, error: "lighting_lab_conflict" };
-    const next = normalize({ ...input, revision: state.revision + 1 });
+    const next = normalize({ ...state, ...input, revision: state.revision + 1 });
     try {
       writeJsonFile(storePath, next, { mode: 0o600 });
     } catch {
@@ -202,6 +204,7 @@ module.exports = function createLightingLabService(options = {}) {
       );
     if (!route) return null;
     return {
+      playbackPriority: () => state.playbackPriority,
       managed: true,
       prefix: route.prefix,
       text: source

@@ -112,12 +112,20 @@ module.exports = function createExperimentalTidal({
     }
     if (method === "status") {
       const waiting = entries();
+      const requestedOffset = Number(payload?.offset);
+      const offset = Number.isSafeInteger(requestedOffset)
+        ? Math.max(
+            0,
+            Math.min(requestedOffset, Math.floor(Math.max(0, waiting.length - 1) / 10) * 10),
+          )
+        : 0;
       return {
         ...status,
         waiting: waiting.length,
+        queueOffset: offset,
         delivery: delivery.status(),
         queue: waiting
-          .slice(0, 10)
+          .slice(offset, offset + 10)
           .map((row) => ({ ...row, deliveryError: delivery.error(row.id) })),
       };
     }

@@ -28,8 +28,10 @@ module.exports = function createTwitchTransactions({
       return fail("twitch_broadcaster_mismatch");
     return journal.settle({ ...input, broadcasterId: profile.userId }, send);
   }
-  function reviewTransactions() {
-    return journal.list(getProfile().userId);
+  function reviewTransactions(input) {
+    const result = journal.list(getProfile().userId, input?.offset);
+    if (input?.offset === undefined) delete result.offset;
+    return result;
   }
   function reconcileTransaction(input = {}) {
     const profile = getProfile();

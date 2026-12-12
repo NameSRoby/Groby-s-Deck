@@ -2,7 +2,7 @@ const { randomUUID } = require("node:crypto");
 const model = require("../../../public/core/room-animation-model");
 const { readJsonFileWithMetadata, writeJsonFile } = require("../../shared/fs/json-file-store");
 const { isStrip, stripState } = require("../../../integrations/music-to-light/wiz-strip.cjs");
-const { frameState, makeTarget } = require("./room-animation-output");
+const { frameState, makeTarget, stripCapacity } = require("./room-animation-output");
 const { nextDeadline } = require("../twitch/fixture-effect-dispatch");
 const fault = (code) => Object.assign(Error(code), { code });
 const empty = { version: 1, revision: 0, animations: [] };
@@ -12,6 +12,7 @@ module.exports = function createRoomAnimations({
   registry,
   ownership,
   wiz,
+  adapters = {},
   layout,
   lab,
   playbackKind = "ambient",
@@ -20,6 +21,8 @@ module.exports = function createRoomAnimations({
 }) {
   const stored = storePath ? readJsonFileWithMetadata(storePath, empty).value : empty;
   let state = empty;
+  let latestStart = 0;
+  const beginPlayback = () => ownership.beginPlayback?.();
   try {
     if (
       stored.version === 1 &&
@@ -29,11 +32,15 @@ module.exports = function createRoomAnimations({
       stored.animations.length <= 48
     ) {
       const seen = new Set();
-      const animations = stored.animations.map(({ id, animation }) => {
+      const animations = stored.animations.map(({ id, animation, viewerName }) => {
         if (typeof id !== "string" || !/^[a-f\d-]{36}$/.test(id) || seen.has(id))
           throw fault("invalid_room_animation");
         seen.add(id);
-        return { id, animation: model.normalize(animation) };
+        return {
+          id,
+          animation: model.normalize(animation),
+          ...(typeof viewerName === "string" && viewerName.length <= 72 && { viewerName }),
+        };
       });
       state = { version: 1, revision: stored.revision, animations };
     }
@@ -53,7 +60,7 @@ module.exports = function createRoomAnimations({
   }
   const detections = new Map();
   async function probe(fixture, force = false) {
-    const key = fixture.id + ":" + fixture.ip;
+    const key = fixture.brand + ":" + fixture.id + ":" + fixture.ip;
     const stored = detections.get(key);
     if (stored?.expires > Date.now() && (!force || stored.pending)) return stored.value;
     if (detections.size >= 256) detections.clear();
@@ -61,32 +68,41 @@ module.exports = function createRoomAnimations({
       expires: Date.now() + 120000,
       pending: true,
       value: Promise.resolve()
-        .then(() => wiz?.probeSegments?.(fixture))
+        .then(() =>
+          adapters[fixture.brand]?.probeAddressable
+            ? adapters[fixture.brand].probeAddressable(fixture)
+            : fixture.brand === "wiz"
+              ? wiz?.probeSegments?.(fixture)
+              : null,
+        )
         .catch(() => null),
     };
     detections.set(key, record);
     const capability = await record.value;
     record.pending = false;
-    record.expires = Date.now() + (capability?.segments > 1 ? 120000 : 5000);
+    record.expires = Date.now() + (capability?.units || capability?.segments > 1 ? 120000 : 5000);
     return capability;
   }
   async function segments(input) {
-    const fixture = registry
-      .listConfigured()
-      .find(({ id, brand }) => id === input?.id && brand === "wiz");
+    const fixture = registry.listConfigured().find(({ id }) => id === input?.id);
     if (!fixture) throw fault("room_animation_fixture_unavailable");
     const result = await probe(fixture, input.refresh === true);
-    const detected = result?.segments > 1 ? result.segments : 0;
+    const perPixel = result?.kind === "pixel";
+    const detected = result?.units || (result?.segments > 1 ? result.segments : 0);
     const geometry = geometryFor(fixture.id);
-    const transport = detected ? (geometry.segments ?? detected) : 0;
+    const transport = detected ? result?.units || geometry.segments || detected : 0;
     const pilot =
-      input.refresh === true
+      fixture.brand === "wiz" && input.refresh === true
         ? await wiz?.probeDevice?.(fixture, { timeoutMs: 1500, forRestore: true })
         : null;
     return {
       id: fixture.id,
       detected,
       transport,
+      unit: detected ? (perPixel ? "pixel" : "segment") : null,
+      addressable: detected > 0,
+      supported: Boolean(fixture.brand === "wiz" || adapters[fixture.brand]?.probeAddressable),
+      ...(result?.overLimit && { overLimit: result.overLimit }),
       configuredSegments: geometry.segments || 0,
       sceneId: geometry.sceneId,
       reachable: Boolean(result?.reachable || pilot?.reachable || detected),
@@ -98,6 +114,11 @@ module.exports = function createRoomAnimations({
   }
 
   function status() {
+    const fixtures =
+      playing?.targets.map((target) => ({
+        id: target.fixture.id,
+        segments: target.segments,
+      })) || [];
     return {
       active: !!playing,
       starting: !!playing && playing.started === undefined,
@@ -107,9 +128,13 @@ module.exports = function createRoomAnimations({
       animationId: playing?.animationId ?? null,
       playbackId: playing?.playbackId ?? null,
       tuning: playing?.tuning ?? null,
-      fixtures:
-        playing?.targets.map((target) => ({ id: target.fixture.id, segments: target.segments })) ||
-        [],
+      fixtures,
+      ...(playing?.started !== undefined &&
+        reason && {
+          unavailableFixtureIds: playing.plannedIds.filter(
+            (id) => !fixtures.some((row) => row.id === id),
+          ),
+        }),
       reason,
     };
   }
@@ -130,7 +155,11 @@ module.exports = function createRoomAnimations({
       throw fault("room_animation_library_limit");
     persist(
       exists
-        ? state.animations.map((item) => (item.id === id ? { id, animation } : item))
+        ? state.animations.map((item) =>
+            item.id === id
+              ? { id, animation, viewerName: item.viewerName || item.animation.name }
+              : item,
+          )
         : [...state.animations, { id, animation }],
     );
     return { ...snapshot(), id };
@@ -250,7 +279,7 @@ module.exports = function createRoomAnimations({
       run.animation = { ...draft, targets: run.animation.targets };
       run.render = render;
       run.glideHue =
-        draft.mode !== "steps" &&
+        !model.activeSteps(draft).length &&
         !draft.layers.some((layer) => layer.type === "keyframes" && layer.interpolation === "step");
     }
     run.tuning = tuning;
@@ -308,23 +337,29 @@ module.exports = function createRoomAnimations({
       if (target.hueTransition && run.glideHue && output.on !== false)
         output.transitiontime = target.hueTransition;
       const result = await ownership.write(target.token, output, {
-        realtime: target.fixture.brand === "wiz",
+        realtime: target.fixture.brand !== "hue",
         holdUnchanged: true,
+        exactFrames: true,
       });
-      if (run.program?.requiresSegments && (result.suspended || result.suppressed))
-        throw fault("room_animation_strip_busy");
+      if (
+        (run.program?.requiresSegments || (run.confirm && !target.confirmed)) &&
+        (result.suspended || result.suppressed)
+      )
+        throw fault(
+          run.program?.requiresSegments ? "room_animation_strip_busy" : "room_animation_superseded",
+        );
+      target.confirmed = true;
     } catch (error) {
-      reason =
-        error.code === "room_animation_strip_busy"
-          ? error.code
-          : "room_animation_fixture_unavailable";
+      reason = ["room_animation_strip_busy", "room_animation_superseded"].includes(error.code)
+        ? error.code
+        : "room_animation_fixture_unavailable";
       await ownership.release(target.token);
       if (run.program?.requiresSegments) throw fault(reason);
     }
   }
 
-  async function start(input, program = null, onFinished) {
-    if (closed || playing) throw fault("room_animation_busy");
+  async function start(input, program = null, onFinished, playbackOrder = beginPlayback()) {
+    if (closed || (playing && playbackOrder === null)) throw fault("room_animation_busy");
     const animation = model.normalize(input?.animation);
     const previewSeconds = input.previewSeconds ?? Infinity;
     if (
@@ -336,18 +371,16 @@ module.exports = function createRoomAnimations({
     if (limitSeconds !== Infinity && (!Number.isFinite(limitSeconds) || limitSeconds <= 0))
       throw fault("invalid_room_animation_duration");
     const configured = registry.listConfigured();
-    const steps = animation.mode === "steps" ? animation.steps : null;
-    const lights = steps?.flatMap((step) => step.lights);
-    const layers = animation.layers.filter((layer) => layer.enabled && layer.opacity > 0);
+    const steps = model.activeSteps(animation);
+    const layers = model.activeLayers(animation);
+    const plan = model.targetPlan(animation);
     const fixtures = configured.filter(
-      (fixture) =>
-        animation.targets.includes(fixture.id) &&
-        !lab.isExcluded(fixture.id) &&
-        (lights
-          ? lights.some(({ fixtureId }) => fixtureId === fixture.id)
-          : layers.some((layer) => !layer.targets.length || layer.targets.includes(fixture.id))),
+      (fixture) => plan.targets.includes(fixture.id) && !lab.isExcluded(fixture.id),
     );
     if (!fixtures.length) throw fault("room_animation_targets_required");
+    const attempt = ++latestStart;
+    if (playing) await stop();
+    if (attempt !== latestStart || closed) throw fault("room_animation_superseded");
     const saved = layout.snapshot().placements;
     const supplied = input.placements || {};
     const placementFor = (id) => {
@@ -367,7 +400,13 @@ module.exports = function createRoomAnimations({
               Math.abs(position.tilt) <= 90 && { tilt: position.tilt }),
             ...(Number.isInteger(position.visibleSegments) &&
               position.visibleSegments >= 1 &&
-              position.visibleSegments <= 128 && { visibleSegments: position.visibleSegments }),
+              position.visibleSegments <= model.maxStripUnits && {
+                visibleSegments: position.visibleSegments,
+              }),
+            ...(Number.isInteger(position.unitsPerColor) &&
+              position.unitsPerColor > 1 && {
+                unitsPerColor: Math.min(model.maxStripUnits, position.unitsPerColor),
+              }),
             ...(Number.isInteger(position.stripSegments) && {
               stripSegments: position.stripSegments,
             }),
@@ -379,6 +418,7 @@ module.exports = function createRoomAnimations({
     const run = {
       animation,
       animationId: input.animationId ?? null,
+      confirm: input.confirm === true,
       liveDraft: input.liveDraft === true,
       playbackId: randomUUID(),
       tuning: model.tuning(input.options ?? animation.playback),
@@ -393,7 +433,7 @@ module.exports = function createRoomAnimations({
       writes: new Set(),
       glideHue: program
         ? !program.requiresSegments
-        : !steps &&
+        : !steps.length &&
           !layers.some((layer) => layer.type === "keyframes" && layer.interpolation === "step"),
     };
     playing = run;
@@ -403,23 +443,30 @@ module.exports = function createRoomAnimations({
       await Promise.allSettled(
         fixtures.map(async (fixture, index) => {
           const position = placementFor(fixture.id);
-          const requiredIndex =
-            lights?.reduce(
-              (max, light) => (light.fixtureId === fixture.id ? Math.max(max, light.segment) : max),
-              0,
-            ) || 0;
+          const requiredIndex = plan.requiredIndex(fixture.id);
           const capability =
-            fixture.brand === "wiz" &&
-            (isStrip(fixture) || position?.kind === "strip" || requiredIndex)
+            adapters[fixture.brand]?.probeAddressable ||
+            (fixture.brand === "wiz" &&
+              (isStrip(fixture) || position?.kind === "strip" || requiredIndex))
               ? await probe(fixture)
               : null;
           if (run.stopping || run.blocked.has(fixture.id)) return;
+          const geometry = geometryFor(fixture.id, position);
+          if (program?.requiresSegments || requiredIndex) {
+            const capacity = stripCapacity(position, capability, geometry);
+            if (!capacity.addressable || requiredIndex > capacity.segments) {
+              reason ||= "room_animation_segment_unavailable";
+              return;
+            }
+          }
           let lease;
           try {
             lease = await ownership.acquire({
               fixtureId: fixture.id,
               kind: playbackKind,
               owner: playbackOwner,
+              playbackOrder,
+              confirmTakeover: run.confirm,
               ttlMs: Math.max(2000, hueCount * 125 + 1500),
             });
           } catch (error) {
@@ -433,7 +480,6 @@ module.exports = function createRoomAnimations({
             await ownership.release(lease.token);
             return;
           }
-          const geometry = geometryFor(fixture.id, position);
           const target = makeTarget(
             fixture,
             position,
@@ -448,7 +494,7 @@ module.exports = function createRoomAnimations({
             (requiredIndex && (!target.zones || requiredIndex > target.segments))
           ) {
             reason =
-              lease.baseline?.sceneId === geometry.sceneId
+              lease.baseline?.sceneId === geometry.sceneId && !target.nativeAddressable
                 ? "room_animation_strip_scene_in_use"
                 : "room_animation_segment_unavailable";
             await ownership.release(lease.token);
@@ -539,9 +585,12 @@ module.exports = function createRoomAnimations({
           });
         },
       },
+      undefined,
+      null,
     );
   }
   return {
+    beginPlayback,
     snapshot,
     save,
     remove,
@@ -556,6 +605,7 @@ module.exports = function createRoomAnimations({
         registry,
         ownership,
         wiz,
+        adapters,
         layout,
         lab,
         playbackKind: "effect",

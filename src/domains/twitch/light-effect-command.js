@@ -3,6 +3,7 @@
  * changes cannot silently change the accepted chat language.
  */
 const { hsvToRgb255 } = require("../colors/color-space");
+const { byId } = require("../../../public/core/light-effect-patterns");
 const stripCommands = new Map(
   require("./animated-effect-catalog")
     .filter((effect) => effect.strip)
@@ -64,11 +65,7 @@ module.exports = function createLightEffectCommand(directiveService) {
       return { matched: true, ok: false, error: "effect_speed_invalid" };
     let colors = [];
     if (stripType && !remainder) {
-      colors = [
-        { r: 0, g: 96, b: 255 },
-        { r: 0, g: 239, b: 190 },
-        { r: 181, g: 26, b: 255 },
-      ];
+      colors = byId[stripType].colors.map(rgbFromHex);
     } else if (first === "rainbow") {
       if (remainder)
         return {

@@ -5,10 +5,17 @@ module.exports = function createRewardOutcomes({ context }) {
   const storage = require("./reward-outcome-storage")(context, "song-reward-outcomes-v1");
   let timer,
     work,
+    loading,
+    loaded = false,
+    lastAttempted,
     stopped = false;
   const store = () => storage.store(entries);
   function schedule() {
-    if (!stopped && !timer && [...entries.values()].some((row) => row.status && !row.delivered)) {
+    if (
+      !stopped &&
+      !timer &&
+      (!loaded || [...entries.values()].some((row) => row.status && !row.delivered))
+    ) {
       timer = setTimeout(() => {
         timer = null;
         void flush();
@@ -19,12 +26,18 @@ module.exports = function createRewardOutcomes({ context }) {
   async function flush() {
     if (stopped || work) return work;
     work = (async () => {
+      await ensureLoaded();
+      const rows = [...entries.values()];
+      const start = rows.findIndex((row) => row.id === lastAttempted) + 1;
+      const pending = rows
+        .slice(start)
+        .concat(rows.slice(0, start))
+        .filter((row) => row.status && !row.delivered);
+      if (!pending.length) return;
       await store();
-      let sent = 0;
-      for (const row of entries.values()) {
-        if (stopped || sent >= 8) break;
-        if (!row.status || row.delivered) continue;
-        sent++;
+      for (const row of pending.slice(0, 8)) {
+        if (stopped) break;
+        lastAttempted = row.id;
         try {
           const result = await context.callCapability(
             "twitch.rewards.manage.v1",
@@ -50,20 +63,36 @@ module.exports = function createRewardOutcomes({ context }) {
       });
     return work;
   }
+  function ensureLoaded() {
+    if (loaded) return;
+    if (!loading)
+      loading = storage
+        .load()
+        .then((rows) => {
+          for (const row of rows)
+            if (
+              typeof row.id === "string" &&
+              typeof row.requestId === "string" &&
+              ["", "FULFILLED", "CANCELED"].includes(row.status)
+            )
+              entries.set(row.id, row);
+          loaded = true;
+        })
+        .finally(() => {
+          loading = null;
+        });
+    return loading;
+  }
   async function load() {
     try {
-      for (const row of await storage.load())
-        if (
-          typeof row.id === "string" &&
-          typeof row.requestId === "string" &&
-          ["", "FULFILLED", "CANCELED"].includes(row.status)
-        )
-          entries.set(row.id, row);
+      await ensureLoaded();
     } catch {}
     schedule();
   }
   async function record(entry) {
-    if (!entry?.id || !entry.requestId || entries.has(entry.id)) return;
+    if (!entry?.id || !entry.requestId) return;
+    await ensureLoaded();
+    if (entries.has(entry.id)) return;
     if (entries.size >= 1000) {
       const old = [...entries.values()].find((row) => row.delivered);
       if (!old) throw Error("reward_outcome_capacity");
@@ -93,6 +122,7 @@ module.exports = function createRewardOutcomes({ context }) {
     }
   }
   async function decide(entry, status) {
+    await ensureLoaded();
     if (mark(entry, status)) await commit();
   }
   function before(request, queue) {
@@ -102,7 +132,8 @@ module.exports = function createRewardOutcomes({ context }) {
   }
   async function capture(request, result, previous, queue) {
     if (!result?.ok || result.nativeError || /_partial$/.test(result.code || "")) return;
-    if (Array.isArray(result.nativeEntryIds)) {
+    if (result.nativeEntryIds?.length) {
+      await ensureLoaded();
       let changed = false;
       for (const id of result.nativeEntryIds) changed = mark({ id }, "CANCELED") || changed;
       if (changed) await commit();
@@ -126,6 +157,7 @@ module.exports = function createRewardOutcomes({ context }) {
         )) ||
       (request.method === "acknowledge" && ["ended", "failed", "skipped"].includes(payload.state));
     if (!removal) return;
+    await ensureLoaded();
     const remaining = new Set(
       queue.exportSnapshot({ includePlaylist: false }).queue.map((row) => row.id),
     );
@@ -160,5 +192,9 @@ module.exports = function createRewardOutcomes({ context }) {
     timer = null;
     await work;
   }
-  return { load, record, decide, before, capture, stop, flush };
+  function awaitingPlayback(id) {
+    if (id) return entries.get(id)?.status === "";
+    return [...entries.values()].some((row) => row.status === "");
+  }
+  return { load, record, decide, before, capture, stop, flush, awaitingPlayback };
 };

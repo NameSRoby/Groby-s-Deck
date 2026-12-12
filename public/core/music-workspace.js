@@ -362,6 +362,12 @@
         "These limits leave no compatible composition. Allow another color style or pace, or widen the ranges in Color & assignment rules.",
       music_transport_changed:
         "The planned Hue stream was unavailable at start. Start again to choose a composition for the current transport.",
+      music_partial_transport:
+        "Playback continued with the available fixtures. The unavailable Hue fixtures were skipped.",
+      music_ownership_lost: "The selected lights were taken over by another lighting action.",
+      music_output_permission_changed:
+        "The selected lights are no longer available to this session.",
+      music_fixture_output_failed: "The remaining lights could not apply the lighting output.",
       music_strip_segments_unavailable:
         "The strip did not report addressable segments. Check the WiZ connection and try the end marker again.",
       music_strip_scene_in_use:

@@ -229,10 +229,16 @@ module.exports = function createFeatureHostRegistry(options = {}) {
         };
       }
       const currentTime = Number(typeof options.now === "function" ? options.now() : Date.now());
-      const deadlineAt = Number(callOptions?.deadlineAt || 0);
-      const remainingMs = deadlineAt > currentTime ? deadlineAt - currentTime : 5000;
+      const deadlineAt = callOptions?.deadlineAt;
+      const remainingMs = Number.isFinite(deadlineAt) ? deadlineAt - currentTime : 5000;
+      if (remainingMs <= 0)
+        return {
+          ok: false,
+          error: { code: "request_timeout", message: "Request deadline elapsed", retryable: true },
+        };
       return request(candidates[0].id, capability, method, payload, {
-        timeoutMs: Math.min(60000, remainingMs),
+        signal: callOptions?.signal,
+        timeoutMs: Math.min(60000, Math.max(1, Math.ceil(remainingMs))),
       });
     }
     try {
@@ -428,15 +434,22 @@ module.exports = function createFeatureHostRegistry(options = {}) {
       });
       supervisors.set(row.id, supervisor);
     }
+    const wasActive = supervisor.getStatus()?.lifecycle === "active";
     const started = await supervisor.start();
     if (started.lifecycle === "active") {
+      const persistenceError = await createFeatureStateStore.persistEnabled(
+        stateStore,
+        row.id,
+        true,
+        activationOptions,
+        wasActive ? undefined : () => disable(row.id, { persist: false }),
+      );
+      if (persistenceError) return persistenceError;
       lastActivity.set(
         row.id,
         Number(typeof options.now === "function" ? options.now() : Date.now()),
       );
       resourceMonitor.register(row.id, started.pid, row.manifest);
-      if (activationOptions.persist !== false)
-        stateStore.setEnabled(row.id, true, activationOptions.reason || "operator");
     }
     notifyLifecycle();
     return started;
@@ -450,8 +463,16 @@ module.exports = function createFeatureHostRegistry(options = {}) {
     );
     await discover();
     let restoredDefaults = false;
+    const verifiedVersions = new Map(
+      [...catalog.values()]
+        .filter(({ id, rootPath }) => rootPath === path.join(featuresRoot, id))
+        .map(({ id, manifest }) => [id, manifest.version]),
+    );
     const bundled = defaultFeatureIds.length
-      ? await packageManager.listAvailable({ bundledOnly: true, featureIds: defaultFeatureIds })
+      ? await packageManager.listAvailable(
+          { bundledOnly: true, featureIds: defaultFeatureIds },
+          verifiedVersions,
+        )
       : { features: [] };
     for (const { id, updateAvailable } of bundled.features) {
       await serialize(async () => {
@@ -484,8 +505,13 @@ module.exports = function createFeatureHostRegistry(options = {}) {
     const id = String(featureId || "");
     if (!catalog.has(id)) return { ok: false, error: "feature_not_found", featureId: id };
     const supervisor = supervisors.get(id);
-    if (disableOptions.persist !== false)
-      stateStore.setEnabled(id, false, disableOptions.reason || "operator");
+    const persistenceError = await createFeatureStateStore.persistEnabled(
+      stateStore,
+      id,
+      false,
+      disableOptions,
+    );
+    if (persistenceError) return persistenceError;
     if (!supervisor) {
       notifyLifecycle();
       return { ok: true, featureId: id, lifecycle: "installed-disabled" };
@@ -655,7 +681,15 @@ module.exports = function createFeatureHostRegistry(options = {}) {
   async function shutdown() {
     closing = true;
     await Promise.allSettled([...mutations.values()]);
-    await Promise.allSettled([...supervisors.values()].map((supervisor) => supervisor.stop()));
+    const active = [...supervisors.values()]
+      .map((supervisor) => ({ supervisor, before: supervisor.getStatus() }))
+      .filter(({ before }) => before.pid);
+    const outcomes = await Promise.allSettled(
+      active.map(async ({ supervisor, before }) => {
+        const stopped = await supervisor.stop();
+        return ["active", "enabling", "draining"].includes(before.lifecycle) ? stopped : null;
+      }),
+    );
     resourceMonitor.shutdown();
     lastActivity.clear();
     eventSubscribers.clear();
@@ -671,6 +705,7 @@ module.exports = function createFeatureHostRegistry(options = {}) {
       } catch {}
     }
     streamSubscribers.clear();
+    createFeatureProcessSupervisor.assertCleanShutdown(outcomes);
     return list();
   }
 

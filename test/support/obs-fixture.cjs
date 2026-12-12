@@ -10,6 +10,7 @@ module.exports = function obsFixture() {
     streaming: false,
     recording: false,
     virtualCamera: false,
+    replayActive: false,
     requests: [],
     sockets: [],
     items: [
@@ -60,7 +61,7 @@ module.exports = function obsFixture() {
     GetStreamStatus: () => ({ outputActive: model.streaming }),
     GetRecordStatus: () => ({ outputActive: model.recording }),
     GetVirtualCamStatus: () => ({ outputActive: model.virtualCamera }),
-    GetReplayBufferStatus: () => ({ outputActive: true }),
+    GetReplayBufferStatus: () => ({ outputActive: model.replayActive }),
     GetSceneTransitionList: () => ({
       transitions: [{ transitionName: "Fade" }, { transitionName: "Cut" }],
     }),
@@ -127,8 +128,19 @@ module.exports = function obsFixture() {
       model.virtualCamera = !model.virtualCamera;
       return {};
     },
-    SaveReplayBuffer: () => ({}),
+    StartReplayBuffer: () => setReplay(true),
+    StopReplayBuffer: () => setReplay(false),
+    ToggleReplayBuffer: () => setReplay(!model.replayActive),
+    SaveReplayBuffer: () => {
+      if (!model.replayActive) throw Error();
+      return {};
+    },
   };
+  function setReplay(active) {
+    model.replayActive = active;
+    model.emit("ReplayBufferStateChanged", { outputActive: active });
+    return {};
+  }
   class Socket extends EventTarget {
     constructor(url, protocol) {
       super();
@@ -187,17 +199,19 @@ module.exports = function obsFixture() {
         this.close(1006);
         return;
       }
-      queueMicrotask(() =>
-        this.deliver({
-          op: 7,
-          d: {
-            requestType: d.requestType,
-            requestId: d.requestId,
-            requestStatus: { result: ok, code: ok ? 100 : 600 },
-            responseData: data || {},
-          },
-        }),
-      );
+      const response = {
+        op: 7,
+        d: {
+          requestType: d.requestType,
+          requestId: d.requestId,
+          requestStatus: { result: ok, code: ok ? 100 : 600 },
+          responseData: structuredClone(data || {}),
+        },
+      };
+      if (model.deferNext === d.requestType) {
+        model.deferNext = null;
+        model.deliverDeferred = () => this.deliver(response);
+      } else queueMicrotask(() => this.deliver(response));
     }
     close(code = 1000) {
       if (this.closed) return;

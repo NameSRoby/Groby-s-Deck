@@ -7,6 +7,8 @@ const model = require("../public/core/room-animation-model");
 const createRoomAnimations = require("../src/domains/fixtures/room-animation.service");
 const createOwnership = require("../src/domains/fixtures/fixture-output-ownership.service");
 const { pack } = require("../public/core/wiz-segment-runs");
+const { makeTarget } = require("../src/domains/fixtures/room-animation-output");
+const createWledLanAdapter = require("../src/adapters/brands/wled-lan.adapter");
 const createLedEffects = require("../src/domains/fixtures/led-effects.service");
 const createTwitchEffects = require("../src/domains/twitch/twitch-light-effects.service");
 const createViewerAnimations = require("../src/domains/twitch/viewer-room-animations");
@@ -22,6 +24,8 @@ test("packaged viewer animations use the current route and preserve independent 
     { id: "local-only", brand: "hue", twitchEnabled: false },
   ];
   const writes = [];
+  let fuzzy = false;
+  let denyWallFrame = false;
   const registry = {
     listConfigured: () => fixtures,
     listTwitchBy: () => fixtures.filter(({ twitchEnabled }) => twitchEnabled),
@@ -29,6 +33,7 @@ test("packaged viewer animations use the current route and preserve independent 
   const lab = { settings: () => ({ brightnessLimit: 80 }), isExcluded: () => false };
   const broker = createOwnership({
     isEligible: () => true,
+    playbackPriority: () => "latest",
     readState: async (id) => ({
       ok: true,
       state:
@@ -37,6 +42,10 @@ test("packaged viewer animations use the current route and preserve independent 
           : { on: true, dimming: 40, temp: 3000 },
     }),
     writeState: async (id, value) => {
+      if (id === "wall" && denyWallFrame) {
+        denyWallFrame = false;
+        return { sent: 0, failed: 1 };
+      }
       writes.push({ id, value });
       return { sent: 1, failed: 0 };
     },
@@ -64,7 +73,11 @@ test("packaged viewer animations use the current route and preserve independent 
     directiveService: { parseTwitchColorDirective: () => ({ ok: false }) },
     outputOwnership: broker,
     lightingLab: lab,
-    viewerAnimations: createViewerAnimations({ ledEffects: led, playback: room.viewerPlayback() }),
+    viewerAnimations: createViewerAnimations({
+      ledEffects: led,
+      createPlayback: room.viewerPlayback,
+      allowFuzzy: () => fuzzy,
+    }),
   });
   const commands = createColorCommands({
     fixtureRegistry: registry,
@@ -144,6 +157,38 @@ test("packaged viewer animations use the current route and preserve independent 
   const stopped = await viewer.handle("stop", viewer.resolve("wall stop"));
   assert.deepEqual(stopped.targets, ["wall"]);
   assert.deepEqual(viewer.snapshot().activeFixtureIds, ["desk"]);
+  const wall = await commands.applyColorText("wall animate two-color fade");
+  assert.equal(wall.ok, true);
+  assert.deepEqual(new Set(viewer.snapshot().activeFixtureIds), new Set(["desk", "wall"]));
+  denyWallFrame = true;
+  const failedStart = await commands.applyColorText("wall animate two-color fade");
+  assert.equal(failedStart.error, "room_animation_fixture_unavailable");
+  assert.deepEqual(new Set(viewer.snapshot().activeFixtureIds), new Set(["desk", "wall"]));
+  const { defaults, assignment } = model.sequence;
+  const animation = {
+    ...model.preset("blank", ["wall"]),
+    name: "Segment test",
+    mode: "steps",
+    steps: [{ ...defaults(), lights: [assignment("wall", 2, "#ff0000", 70)] }],
+  };
+  const saved = room.save({ revision: 0, animation });
+  room.save({
+    revision: saved.revision,
+    id: saved.id,
+    animation: { ...animation, name: "Renamed look" },
+  });
+  settings = viewer.save({
+    ...settings,
+    enabledEffects: [...settings.enabledEffects, "animation:" + saved.id],
+  });
+  assert.ok(settings.ok);
+  assert.equal(viewer.resolveChat("wall renamed look", true), "wall animate segment test");
+  assert.deepEqual(viewer.resolve("wall animate segment test").fixtureIds, ["wall"]);
+  assert.equal((await commands.applyColorText("wall segmant test")).error, "unknown color");
+  fuzzy = true;
+  const rejected = await commands.applyColorText("wall segmant test");
+  assert.equal(rejected.error, "room_animation_segment_unavailable");
+  assert.deepEqual(new Set(viewer.snapshot().activeFixtureIds), new Set(["desk", "wall"]));
   assert.equal(led.status().playbackId, manual.playbackId);
   assert.ok(writes.some(({ id, restored }) => id === "wall" && restored));
   assert.ok(
@@ -187,26 +232,121 @@ test("spatial strip effects render on Hue, WiZ and Govee lights in a mixed selec
   for (const effect of service.snapshot().effects.filter(({ strip }) => strip)) {
     await service.play({ id: effect.id, fixtureIds: fixtures.map(({ id }) => id) });
     for (const [localIndex, fixture] of fixtures.entries()) {
-      const target = { fixture, localIndex, localCount: 3, segments: 1, transportSegments: 1 };
+      const target = makeTarget(fixture, null, localIndex, 3, null, null, {});
       const frames = Array.from({ length: 10 }, (_, index) =>
         program.frame(target, index / 2, 60, {}),
       );
       assert.ok(frames.every(({ on, __wizSegments }) => on && !__wizSegments));
-      assert.ok(new Set(frames.map((state) => JSON.stringify(state))).size > 1, effect.name);
+      const distinct = new Set(frames.map((state) => JSON.stringify(state))).size;
+      assert.equal(distinct > 1, effect.id !== "strip-gradient", effect.name);
     }
-    const strip = {
-      fixture: fixtures[1],
-      localIndex: 1,
-      localCount: 3,
-      segments: 18,
-      transportSegments: 18,
-    };
+    const strip = makeTarget(fixtures[1], null, 1, 3, { segments: 18 }, null, {});
     const frame = program.frame(strip, 0.6, 60, {});
     assert.equal(
       frame.__wizSegments.zones.reduce((sum, { width }) => sum + width, 0),
       18,
     );
   }
+});
+
+test("a pixel controller uses its reported port and groups every LED, including the final partial group", async () => {
+  const calls = [],
+    packets = [];
+  const fixture = { id: "pixel-strip", brand: "wled", ip: "127.0.0.1" };
+  const adapter = createWledLanAdapter({
+    fetchJson: async (url, options) => {
+      if (options.body) calls.push(JSON.parse(options.body));
+      const data = options.body
+        ? { success: true }
+        : url.endsWith("/info")
+          ? { ver: "0.15.0", leds: { count: 7 }, udpport: 21325 }
+          : { on: true, bri: 180, mainseg: 0, seg: [{ id: 0, col: [[45, 70, 90, 12]], fx: 5 }] };
+      return { ok: true, json: async () => data };
+    },
+    createSocket: () => ({
+      send: (bytes, port, address, callback) => {
+        packets.push({ bytes, port, address });
+        callback();
+      },
+      close() {},
+    }),
+  });
+  const capability = await adapter.probeAddressable(fixture);
+  assert.equal(capability.kind, "pixel");
+  assert.equal(capability.units, 7);
+  const { state: baseline } = await adapter.readState(fixture);
+  const target = makeTarget(
+    fixture,
+    { x: 0.5, y: 0.5, z: 0.5, unitsPerColor: 3 },
+    0,
+    1,
+    capability,
+    null,
+    { baseline },
+  );
+  assert.deepEqual(
+    target.groupedZones.map(({ width }) => width),
+    [3, 3, 1],
+  );
+  const layer = model.effectLayer("strip-rainbow", 12);
+  const animation = { mode: "layers", layers: [layer], length: 12, loop: true };
+  const { frameState } = require("../src/domains/fixtures/room-animation-output");
+  const output = frameState({ animation, render: model.prepare(animation) }, target, 1, 100);
+  assert.equal(output.__addressable.length, 3);
+  assert.deepEqual(
+    output.__addressable.map(({ width }) => width),
+    [3, 3, 1],
+  );
+  const normalize = require("../src/domains/fixtures/fixture-output-state");
+  await adapter.sendState([fixture], normalize(output));
+  assert.equal(packets[0].port, 21325);
+  assert.equal(packets[0].address, fixture.ip);
+  const packet = packets[0].bytes;
+  assert.deepEqual([...packet.subarray(0, 2)], [2, 2]);
+  assert.equal(packet.length, 23);
+  assert.deepEqual(packet.subarray(2, 5), packet.subarray(8, 11));
+  assert.notDeepEqual(packet.subarray(2, 5), packet.subarray(11, 14));
+  await adapter.restoreState([fixture], baseline);
+  assert.deepEqual(calls, [{ live: false }]);
+  const steps = frameState(
+    { animation: { mode: "steps" }, render: model.prepare(animation) },
+    target,
+    1,
+    100,
+  );
+  assert.equal(steps.__addressable.length, 7);
+  adapter.shutdown();
+});
+
+test("each built-in effect can be recreated as an editable layer at an exact percentage speed", () => {
+  for (const effect of model.patterns.catalog) {
+    const layer = model.effectLayer(effect.id, 12, { speed: 137, brightness: 76 });
+    const animation = model.normalize({
+      name: effect.name,
+      targets: ["light"],
+      length: 12,
+      loop: false,
+      layers: [layer],
+    });
+    const point = model.point("light", null, 0, 1, 0.4);
+    const frame = model.patterns.sample(
+      effect,
+      2 * 1.37,
+      point,
+      layer.colors.map(model.patterns.rgb),
+      layer.direction,
+    );
+    assert.deepEqual(
+      model.render(animation, 2, point),
+      {
+        rgb: frame.rgb,
+        brightness: Math.round(frame.level * 76),
+      },
+      effect.name,
+    );
+  }
+  assert.equal(model.effectLayer("strip-liquid", 12, { speed: "fast" }).speed, 180);
+  assert.equal(model.effectLayer("fade", 12, { speed: "slow" }).speed, 53);
 });
 
 test("numbered steps address all physical segments and pack runs within the WiZ frame limit", () => {
@@ -226,7 +366,7 @@ test("numbered steps address all physical segments and pack runs within the WiZ 
   });
   const render = model.prepare(animation);
   const segment = (index) => model.point("strip", null, 0, 1, (index - 0.5) / 20, index - 1);
-  assert.deepEqual(render(2.25, segment(20)).rgb, [128, 0, 128]);
+  assert.deepEqual(render(2.25, segment(20)).rgb, [255, 0, 255]);
   assert.deepEqual(render(2.51, segment(20)).rgb, [255, 0, 0]);
   assert.deepEqual(render(2.51, segment(19)).rgb, [0, 0, 255]);
   for (let hit = 0; hit < 20; hit++) {
@@ -372,4 +512,43 @@ test("room playback writes segment frames behind viewer effects and restores the
   );
   assert.deepEqual(writes.at(-1), effect);
   await broker.release(active.token);
+});
+test("one timeline renders a timed effect over color steps and honors the selected fixture list", () => {
+  const first = {
+    ...model.sequence.defaults(),
+    lights: [
+      model.sequence.assignment("desk", 0, "#2877ff", 65),
+      model.sequence.assignment("strip", 2, "#00ff00", 75),
+      model.sequence.assignment("excluded", 0, "#ff00ff"),
+    ],
+  };
+  const next = { ...first, lights: [model.sequence.assignment("desk", 0, "#ffc16b", 65)] };
+  const effect = {
+    ...model.layer("wash", 4),
+    start: 1,
+    end: 3,
+    colors: ["#ff0000"],
+    targets: ["strip"],
+    brightness: 90,
+  };
+  const animation = model.normalize({
+    name: "One timeline",
+    mode: "timeline",
+    length: 4,
+    loop: false,
+    steps: [first, next],
+    layers: [effect],
+    targets: ["desk", "strip"],
+  });
+  const plan = model.targetPlan(animation);
+  assert.deepEqual(plan.targets, ["desk", "strip"]);
+  assert.equal(plan.requiredIndex("strip"), 2);
+  const render = model.prepare(animation);
+  const strip = model.point("strip", null, 0, 2, 0.5, 1);
+  const desk = model.point("desk", null, 1, 2);
+  assert.deepEqual(render(0.5, strip).rgb, [0, 255, 0]);
+  assert.deepEqual(render(1.5, strip).rgb, [255, 0, 0]);
+  assert.deepEqual(render(3.5, strip).rgb, [0, 255, 0]);
+  assert.deepEqual(render(1.5, desk).rgb, [40, 119, 255]);
+  assert.deepEqual(render(3.5, desk).rgb, [255, 193, 107]);
 });

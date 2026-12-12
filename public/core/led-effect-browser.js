@@ -1,6 +1,7 @@
+import { ledDeviceEffects } from "./led-device-effects.js";
+
 const $ = (id) => document.getElementById(id);
 const make = (tag, values) => Object.assign(document.createElement(tag), values);
-const effectSpeeds = ["slow", "normal", "fast"];
 const directions = {
   "left-right": "Left to right",
   "right-left": "Right to left",
@@ -39,11 +40,13 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
       api + path,
       body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
     );
+  const syncDeviceEffects = ledDeviceEffects(request);
   let state,
     selected,
     draft,
     filter = "all",
     busy = false,
+    polling = false,
     revision = 0;
   const notice = $("ledEffectNotice");
   const drafts = new Map();
@@ -52,7 +55,10 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     async ({ path, playbackId, options }) => {
       if (state.playback?.playbackId !== playbackId || !isPlayingSelection()) return;
       const { playback } = await request(path, { playbackId, options });
-      if (state.playback?.playbackId === playbackId) state.playback = playback;
+      if (state.playback?.playbackId === playbackId) {
+        ++revision;
+        state.playback = playback;
+      }
     },
     {
       merge: (previous, next) =>
@@ -119,12 +125,26 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
         : "Effect";
 
   function showLibrary() {
+    const device = filter === "device";
+    $("ledDeviceEffects").hidden = !device;
+    $("ledEffectWorkspace").hidden = device;
+    $("ledEffectSearch").disabled = device;
+    if (device) {
+      const ids = targetIds() || [];
+      syncDeviceEffects(
+        (state?.fixtures || []).filter(
+          ({ id, deviceEffects }) => deviceEffects && ids.includes(id),
+        ),
+      );
+      return;
+    }
     const search = $("ledEffectSearch").value.trim().toLowerCase();
     const root = $("ledEffectLibrary");
     const ordered = items().filter(
       (item) =>
         (filter === "all" ||
           filter === item.kind ||
+          (filter === "strip" && item.strip) ||
           (filter === "favorites" && pins().includes(item.key))) &&
         `${item.name} ${item.description || ""}`.toLowerCase().includes(search),
     );
@@ -213,12 +233,10 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     $("ledEffectEditor").hidden = !selected;
     if (!selected) return;
     $("ledEffectName").textContent = selected.name;
-    $("ledEffectDescription").textContent = selected.strip
-      ? "Motion travels across lights and through addressable strips."
-      : selected.description || "";
+    $("ledEffectDescription").textContent = selected.description || "";
     $("ledEffectForm").hidden = !draft;
     $("ledAnimationTuning").hidden = selected.kind !== "animations";
-    $("ledEditSavedAnimation").hidden = selected.kind !== "animations";
+    $("ledEditSavedAnimation").hidden = false;
     $("ledEffectFavorite").setAttribute("aria-pressed", String(pins().includes(selected.key)));
     $("ledEffectFavorite").textContent = pins().includes(selected.key)
       ? "Unpin shortcut"
@@ -237,8 +255,9 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     if (draft.fixtureId && !state.fixtures.some(({ id }) => id === draft.fixtureId))
       targets.add(new Option("Saved light unavailable", draft.fixtureId));
     targets.value = draft.fixtureId;
-    $("ledEffectSpeed").value = effectSpeeds.indexOf(draft.speed);
-    $("ledEffectSpeedValue").value = draft.speed;
+    const speed = globalThis.GrobyLightEffects.speedPercent(draft.speed, selected.strip);
+    $("ledEffectSpeed").value = speed;
+    $("ledEffectSpeedValue").value = speed + "%";
     $("ledEffectLevel").value = draft.brightness;
     $("ledEffectLevelValue").value = draft.brightness + "%";
     $("ledEffectDuration").value = draft.seconds;
@@ -262,7 +281,7 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     $("ledAnimationBrightness").value = tuning.brightness;
     $("ledAnimationSpeed").value = tuning.speed;
     $("ledAnimationBrightnessValue").value = tuning.brightness + "%";
-    $("ledAnimationSpeedValue").value = tuning.speed / 100 + "×";
+    $("ledAnimationSpeedValue").value = tuning.speed + "%";
   }
   for (const [id, setting] of [
     ["ledAnimationBrightness", "brightness"],
@@ -308,9 +327,16 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
   }
   function showPlayback() {
     const active = state?.playback;
+    const skipped = active?.unavailableFixtureIds?.map(
+      (id) => state.fixtures.find((fixture) => fixture.id === id)?.name || id,
+    );
+    const detail =
+      skipped?.length && active.reason === "room_animation_fixture_unavailable"
+        ? "Couldn’t reach " + skipped.join(", ")
+        : active?.reason && message(active.reason);
     $("ledEffectPlayback").closest(".ledPlaybackBar").hidden = !active?.active;
     $("ledEffectPlayback").textContent = active?.active
-      ? `${active.starting ? "Connecting" : "Playing"} ${active.name}${active.reason ? " · " + message(active.reason) : ""}`
+      ? `${active.starting ? "Connecting" : "Playing"} ${active.name}${detail ? " · " + detail : ""}`
       : "";
     $("ledEffectPlay").disabled = $("ledEffectTest").disabled = busy || !available(selected);
     $("ledEffectStop").disabled = busy;
@@ -359,8 +385,8 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     ledEffectLevel: "brightness",
   };
   $("ledEffectSpeed").oninput = ({ target }) => {
-    draft.speed = effectSpeeds[target.valueAsNumber];
-    $("ledEffectSpeedValue").value = draft.speed;
+    draft.speed = target.valueAsNumber;
+    $("ledEffectSpeedValue").value = draft.speed + "%";
     tunePlaying({ speed: draft.speed });
   };
   for (const [id, key] of Object.entries(fields))
@@ -380,7 +406,12 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     };
   $("ledEffectPlay").onclick = () => playSelected(false);
   $("ledEffectTest").onclick = () => playSelected(true);
-  $("ledEditSavedAnimation").onclick = () => openAnimation(selected.id);
+  $("ledEditSavedAnimation").onclick = () =>
+    openAnimation(
+      selected.id,
+      undefined,
+      draft ? { effectOptions: structuredClone(draft) } : { playback: getTuning() },
+    );
   $("ledEffectStop").onclick = () =>
     perform(async () => {
       tuning.cancel();
@@ -441,18 +472,24 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     }
   }
   async function poll() {
-    if (!state || busy) return;
+    if (!state || busy || polling) return;
+    polling = true;
     const token = revision;
     try {
       const { playback } = await request("/status");
       if (token !== revision || busy) return;
+      if (JSON.stringify(playback) === JSON.stringify(state.playback)) return;
       if (state.playback?.active && !playback?.active && playback.reason)
         notice.textContent = message(playback.reason);
       const changed = state.playback?.playbackId !== playback?.playbackId;
       state.playback = playback;
       if (changed) syncPlayingEditor();
       showPlayback();
-    } catch {}
+    } catch {
+      // The next poll can recover the status after a connection error.
+    } finally {
+      polling = false;
+    }
   }
   return {
     refresh,

@@ -82,36 +82,45 @@ module.exports = function createMusicSession({
   const planned = output?.planFixtures
     ? { ...output, fixtures: output.planFixtures(output.fixtures) }
     : output;
-  const routed = targets(planned, previewFixtures),
-    baseMapper = createMapper(settings, { history: recipeHistory, fixtures: routed }),
-    transitionPlan = chooseTransitions(
-      baseMapper.settings().behaviors,
+  const routed = targets(planned, previewFixtures);
+  function planComposition(routes) {
+    const base = createMapper(settings, { history: recipeHistory, fixtures: routes });
+    const transitions = chooseTransitions(
+      base.settings().behaviors,
       Math.random,
-      baseMapper.settings().behaviors.shuffleChoicesEnabled ? recipeHistory : null,
-    ),
-    selected = require("./fixture-contrast.cjs").plan(
+      base.settings().behaviors.shuffleChoicesEnabled ? recipeHistory : null,
+    );
+    const fixtures = require("./fixture-contrast.cjs").plan(
       recipe.fixtures(
-        routed,
-        baseMapper.inspect(now()).effective,
+        routes,
+        base.inspect(now()).effective,
         output?.kind === "effect",
         Math.random,
         recipeHistory,
-        baseMapper.inspect(now()).recipe.palette,
+        base.inspect(now()).recipe.palette,
       ),
-    ),
-    mapper = require("./profile-renderer.cjs")(
-      require("./fixture-renderers.cjs")(baseMapper, selected),
-      selected,
-    ),
-    cadence = createCadence(selected),
-    motion = createOutputMotion(),
+    );
+    const mapper = require("./profile-renderer.cjs")(
+      require("./fixture-renderers.cjs")(base, fixtures),
+      fixtures,
+    );
+    mapper.setPositions(require("./composition.cjs").reactivePositions(fixtures));
+    return {
+      selected: fixtures,
+      transitionPlan: transitions,
+      mapper,
+      cadence: createCadence(fixtures),
+      wizSlots: new Map(
+        fixtures
+          .filter((f) => f.brand === "wiz" && (!f.raveBehavior || f.raveBehavior === "reactive"))
+          .sort((a, b) => a.position - b.position)
+          .map((f, index) => [f.id, index]),
+      ),
+    };
+  }
+  let { selected, transitionPlan, mapper, cadence, wizSlots } = planComposition(routed);
+  const motion = createOutputMotion(),
     lanResponse = createLanResponse(),
-    wizSlots = new Map(
-      selected
-        .filter((f) => f.brand === "wiz" && (!f.raveBehavior || f.raveBehavior === "reactive"))
-        .sort((a, b) => a.position - b.position)
-        .map((f, index) => [f.id, index]),
-    ),
     deliveries = new Map(
       selected.map((f) => [
         f.id,
@@ -137,7 +146,6 @@ module.exports = function createMusicSession({
     baselines = new Map(),
     admittedAt = new Map(),
     writing = new Map();
-  mapper.setPositions(require("./composition.cjs").reactivePositions(selected));
   const owner = "music." + crypto.randomBytes(12).toString("hex");
   function outputSettings(config) {
     if (!output) return;
@@ -223,11 +231,13 @@ module.exports = function createMusicSession({
       }
       await acquiring;
       await Promise.allSettled([...writing.values()]);
-      try {
-        await output?.stopTransport?.(owner);
-      } catch {
-        failed++;
-      }
+      let closingTransport;
+      const stopTransport = () =>
+        (closingTransport ??= Promise.resolve()
+          .then(() => output?.stopTransport?.(owner))
+          .catch(() => {
+            failed++;
+          }));
       if (output) {
         try {
           const graceful =
@@ -240,20 +250,25 @@ module.exports = function createMusicSession({
               "music_playback_stopped",
             ].includes(code);
           if (graceful && transitionPlan.endingStyle) endingAt = now();
-          const results = await output.ownership.releaseOwner(owner, {
-            fadeMs:
-              graceful && transitionPlan.endingStyle ? Math.round(transitionPlan.endingMs) : 0,
-            style: transitionPlan.endingStyle || 1,
-            maxHz: mapper.settings().outputHz,
-            fixtureOrder: [...selected]
-              .sort((a, b) => a.position - b.position)
-              .map((fixture) => fixture.id),
-          });
+          const results = await output.ownership.releaseOwner(
+            owner,
+            {
+              fadeMs:
+                graceful && transitionPlan.endingStyle ? Math.round(transitionPlan.endingMs) : 0,
+              style: transitionPlan.endingStyle || 1,
+              maxHz: mapper.settings().outputHz,
+              fixtureOrder: [...selected]
+                .sort((a, b) => a.position - b.position)
+                .map((fixture) => fixture.id),
+            },
+            stopTransport,
+          );
           failed += results.filter((r) => r.failed > 0).length;
         } catch {
           failed++;
         }
       }
+      await stopTransport();
       if (probe) {
         let timeout;
         try {
@@ -285,17 +300,40 @@ module.exports = function createMusicSession({
       .then(async () => {
         const prepared = await output.prepare?.(selected, owner);
         if (closed) return [];
-        if (prepared && !prepared.ok)
+        if (prepared && !prepared.ok && !prepared.unavailableIds?.length)
           throw fault(prepared.error || "music_transport_preheat_failed");
+        const unavailable = new Set(prepared?.unavailableIds || []);
+        const fallbackFor = (id) =>
+          prepared?.hueRestFallbackIds?.get(id) ||
+          (prepared?.hueRestFallback === true ? "music_hue_rest_fallback" : "");
+        const streamActive = (id) => prepared?.activeIds?.includes(id) === true;
+        if (output.planFixtures)
+          for (const fixture of selected)
+            if (
+              fixture.entertainmentActive &&
+              !streamActive(fixture.id) &&
+              !fallbackFor(fixture.id)
+            )
+              unavailable.add(fixture.id);
         if (
-          output.planFixtures &&
-          !prepared?.hueRestFallback &&
-          selected.some((f) => f.entertainmentActive && !prepared?.activeIds?.includes(f.id))
-        )
-          throw fault("music_transport_changed");
+          unavailable.size ||
+          (output.planFixtures &&
+            selected.some((f) => !!f.entertainmentActive !== streamActive(f.id)))
+        ) {
+          const remaining = routed
+            .filter((fixture) => !unavailable.has(fixture.id))
+            .map((fixture) => ({
+              ...fixture,
+              entertainmentActive: streamActive(fixture.id),
+            }));
+          if (!remaining.length) throw fault(prepared?.error || "music_transport_changed");
+          ({ selected, transitionPlan, mapper, cadence, wizSlots } = planComposition(remaining));
+          paused += unavailable.size;
+          if (unavailable.size) reason = "music_partial_transport";
+        }
         for (const f of selected) {
-          f.entertainmentActive = prepared?.activeIds?.includes(f.id) === true;
-          f.hueRestFallback = f.brand === "hue" && prepared?.hueRestFallback === true;
+          f.entertainmentActive = streamActive(f.id);
+          f.hueRestFallback = f.brand === "hue" && fallbackFor(f.id);
           f.stripCapabilities = prepared?.stripCapabilities?.get(f.id);
         }
         state = "acquiring";
@@ -305,6 +343,8 @@ module.exports = function createMusicSession({
               fixtureId: f.id,
               owner,
               kind: output.kind || "music",
+              playbackOrder: output.playbackOrder,
+              passive: output.passive,
               ttlMs: 1500,
             }),
           ),
@@ -317,11 +357,16 @@ module.exports = function createMusicSession({
           results.some(
             (r, i) =>
               r.status === "rejected" &&
+              r.reason?.code !== "fixture_playback_superseded" &&
               selected[i].brand !== "wiz" &&
               !selected[i].hueRestFallback,
           )
         )
-          throw fault("music_fixture_admission_failed");
+          throw fault(
+            results.every((r) => r.reason?.code === "fixture_playback_superseded")
+              ? "music_ownership_lost"
+              : "music_fixture_admission_failed",
+          );
         results.forEach((r, i) => {
           const { id } = selected[i];
           if (r.status === "rejected") {
@@ -333,12 +378,17 @@ module.exports = function createMusicSession({
           baselines.set(id, r.value.startingState || r.value.baseline);
           admittedAt.set(id, now());
         });
-        if (selected.some((f) => f.hueRestFallback && leases.has(f.id)))
-          reason = "music_hue_rest_fallback";
+        const fallbackReason = selected.find(
+          (f) => f.hueRestFallback && leases.has(f.id),
+        )?.hueRestFallback;
+        if (!reason && fallbackReason) reason = fallbackReason;
         state = "running";
       })
       .catch((error) => {
-        void stop(error.code || "music_fixture_admission_failed", true);
+        void stop(
+          error.code || "music_fixture_admission_failed",
+          error.code !== "music_ownership_lost",
+        );
       });
   }
   function update(event) {
@@ -374,6 +424,11 @@ module.exports = function createMusicSession({
       void stop(error.code || "music_input_failed", true);
     }
   }
+  function retireFixture(id, reason = "music_ownership_lost") {
+    if (!leases.delete(id)) return;
+    paused++;
+    if (!closed && !leases.size) void stop(reason, reason === "music_fixture_output_failed");
+  }
   function dispatch(fixture, frame) {
     if (closed || !leases.has(fixture.id)) return;
     const delivery = deliveries.get(fixture.id);
@@ -386,8 +441,7 @@ module.exports = function createMusicSession({
     }
     const token = leases.get(fixture.id);
     if (output.allowed && !output.allowed(fixture.id)) {
-      leases.delete(fixture.id);
-      paused++;
+      retireFixture(fixture.id, "music_output_permission_changed");
       const release = output.ownership
         .release(token)
         .catch(() => {
@@ -398,8 +452,7 @@ module.exports = function createMusicSession({
       return;
     }
     if (!output.ownership.has(token)) {
-      leases.delete(fixture.id);
-      paused++;
+      retireFixture(fixture.id);
       return;
     }
     const config = mapper.settings();
@@ -506,12 +559,16 @@ module.exports = function createMusicSession({
         } else if (result.held) delivery.held++;
         else delivery.suppressed++;
       })
-      .catch(async () => {
+      .catch(async (error) => {
         // Isolate an offline fixture. Do not stall another brand or silently
         // reacquire a manual takeover; a new explicit session is required.
+        if (error.code === "fixture_lease_expired_or_replaced") {
+          retireFixture(fixture.id);
+          return;
+        }
         failed++;
         delivery.failed++;
-        leases.delete(fixture.id);
+        retireFixture(fixture.id, "music_fixture_output_failed");
         const result = await output.ownership.release(token);
         if (result.failed) failed++;
       })

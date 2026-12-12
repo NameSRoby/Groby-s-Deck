@@ -80,3 +80,12 @@ test("a rejected shutdown hook still closes the listener", async () => {
   await f.runtime.stop("test");
   assert.deepEqual(f.calls.slice(1), [["close"], ["exit", 1]]);
 });
+
+test("a reported owner shutdown failure exits nonzero after HTTP closes", async () => {
+  const f = fixture(async () => [
+    { owner: "fixture-output", ok: false, error: "restore failed" },
+    { owner: "optional-platforms", ok: true },
+  ]);
+  await f.runtime.stop("test");
+  assert.deepEqual(f.calls.slice(1), [["close"], ["exit", 1]]);
+});

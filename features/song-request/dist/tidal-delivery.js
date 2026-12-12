@@ -16,6 +16,7 @@ module.exports = function createTidalDelivery({
 }) {
   const held = new Map();
   let work = null,
+    rerun = false,
     stopped = false,
     lastError = "";
   const errorCode = (value) =>
@@ -40,9 +41,12 @@ module.exports = function createTidalDelivery({
         if (isPaused()) return;
         if (!(await isSelected())) return;
         const status = await provider("status", null);
+        if (stopped || isPaused()) return;
         if (!status.enabled || !status.connected || !status.ready) return;
         if (!status.capacity?.reported || status.capacity.available < 1) return;
-        const entry = entries().find((row) => !held.has(row.id));
+        const entry = entries().find(
+          (row) => !held.has(row.id) || held.get(row.id) === "tidal_handoff_history_full",
+        );
         if (!entry) return;
         const previous = status.handoffs?.find((row) => row.entryId === entry.id);
         const waitingForSlot =
@@ -76,6 +80,10 @@ module.exports = function createTidalDelivery({
           held.delete(entry.id);
           return;
         }
+        if (result.error === "tidal_handoff_history_full") {
+          held.set(entry.id, result.error);
+          return;
+        }
         if (result.ok && result.removedFromDeckQueue) held.delete(entry.id);
         else held.set(entry.id, errorCode(result.error));
       }
@@ -87,19 +95,28 @@ module.exports = function createTidalDelivery({
     status: () => ({ automatic: true, processing: Boolean(work), lastError }),
     error: (id) => held.get(id) || "",
     release: (id) => held.delete(id),
-    hold: (id, error) => held.set(id, errorCode(error)),
+    hold(id, error) {
+      if (error === "tidal_native_queue_full") held.delete(id);
+      else held.set(id, errorCode(error));
+    },
     trigger() {
       if (isPaused()) return { ok: true, ...this.status() };
-      if (!stopped && !work) {
+      if (work) rerun = true;
+      else if (!stopped) {
         const active = new Set(entries().map((row) => row.id));
         for (const id of held.keys()) if (!active.has(id)) held.delete(id);
         if (!active.size) return { ok: true, ...this.status() };
-        work = Promise.resolve()
-          .then(run)
-          .finally(() => {
+        work = Promise.resolve().then(async () => {
+          try {
+            do {
+              rerun = false;
+              await run();
+            } while (rerun && !stopped && !isPaused());
+          } finally {
             work = null;
             if (!stopped) updated?.();
-          });
+          }
+        });
       }
       return { ok: true, ...this.status() };
     },

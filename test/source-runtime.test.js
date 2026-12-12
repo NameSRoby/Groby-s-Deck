@@ -46,6 +46,9 @@ test("source setup rejects a different runtime graph and missing production depe
   write(runtime, installer, "short");
   assert.throws(() => verify(source, runtime), /offline WebView2 installer/);
   write(runtime, installer, "fixture");
+  assert.throws(() => verify(source, runtime), /offline feature package.*song-request/);
+  for (const id of ["song-request", "twitch-integration"])
+    write(runtime, `optional-components/feature-packages/${id}/groby.feature.json`, { id });
   assert.doesNotThrow(() => verify(source, runtime));
   const loader = "runtime/desktop/WebView2Loader.dll";
   fs.unlinkSync(path.join(runtime, loader));

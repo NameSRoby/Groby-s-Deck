@@ -44,6 +44,7 @@ module.exports = (file) => {
       return next;
     };
     counter.readMany = (names) => store.readMany(owner, names);
+    counter.names = (limit) => store.names(owner, limit);
     counter.has = (name) => read(name) !== undefined;
     function leaders(field, limit) {
       const base = store.leaders(

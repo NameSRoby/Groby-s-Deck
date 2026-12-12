@@ -3,7 +3,8 @@ module.exports = ({ snapshot }) => {
   const clients = new Map();
   let timer;
   let version = 0;
-  const frame = () => ({ version, ...snapshot() });
+  const frame = (knownVersion) =>
+    knownVersion === version ? { version, rows: [] } : { version, ...snapshot() };
   const event = () => "data: " + JSON.stringify(frame()) + "\n\n";
   function write(client, message) {
     const state = clients.get(client);

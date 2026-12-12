@@ -311,8 +311,7 @@
           ></progress>
         </div>
         <div class="actions">
-          <button id="overlay" type="button">OPEN OBS OVERLAY</button
-          ><button id="designer" type="button">OPEN OVERLAY DESIGNER</button>
+          <button id="designer" type="button">OPEN OVERLAY DESIGNER</button>
         </div>
       </section>
     </main>
@@ -484,11 +483,6 @@
       $("start").onclick = () => void control("start");
       $("stop").onclick = () => void control("stop");
       $("refresh").onclick = () => void refresh();
-      $("overlay").onclick = () =>
-        parent.postMessage(
-          { channel: CHANNEL, type: "open", pageId: "obs-overlay" },
-          location.origin,
-        );
       $("designer").onclick = () =>
         parent.postMessage(
           { channel: CHANNEL, type: "open", pageId: "overlay-editor" },

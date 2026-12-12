@@ -52,6 +52,13 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
     timeoutMs,
     rootDir: options.rootDir || process.cwd(),
   });
+  async function ownsUnconfirmedStart(session) {
+    const data = await request(session.config, session.version, session.resource);
+    if (session.version === 1)
+      return data?.stream?.active === true && data.stream.owner === session.identity;
+    const area = data?.data?.find(({ id }) => id === session.areaId);
+    return area?.status === "active" && area.active_streamer?.rid === session.identity;
+  }
   async function stop(session) {
     if (!session || session.stopping) return session?.stopping;
     session.active = false;
@@ -63,8 +70,9 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
         try {
           session.socket?.close();
         } catch {}
-        if (session.claimed) {
+        if (session.claimed || session.claimUnconfirmed) {
           try {
+            if (!session.claimed && !(await ownsUnconfirmedStart(session))) return;
             await request(
               session.config,
               session.version,
@@ -82,21 +90,23 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
     const requested = String(c.entertainmentAreaId || "");
     // Pairing via API v1 returns numeric group IDs. UUIDs select v2 directly.
     const version = /^\d+$/.test(requested) ? 1 : 2;
-    async function readIdleArea(read, busy) {
+    async function readIdleArea(read, active) {
       let area = await read();
-      if (busy(area)) {
+      if (area && active(area) !== false) {
         await delay(Math.min(350, timeoutMs / 3), undefined, { signal });
         area = await read();
       }
-      if (busy(area)) throw fault("hue_entertainment_area_busy");
+      const state = active(area);
+      if (state === true) throw fault("hue_entertainment_area_busy");
+      if (area && state !== false) throw fault("hue_entertainment_area_status_unknown");
       return area;
     }
     if (version === 1) {
       const area = await readIdleArea(
         () => request(c, 1, `groups/${requested}`, null, signal),
-        (value) => value?.stream?.active === true,
+        (value) => value?.stream?.active,
       );
-      if (area.type !== "Entertainment" || !Array.isArray(area.lights) || !area.lights.length)
+      if (area?.type !== "Entertainment" || !Array.isArray(area.lights) || !area.lights.length)
         throw fault("hue_entertainment_area_unavailable");
       return {
         version,
@@ -117,9 +127,7 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
         );
         return result.data?.find((item) => item.id === requested);
       },
-      (value) =>
-        value?.status === "active" ||
-        (value?.status !== "inactive" && !!value?.active_streamer?.rid),
+      (value) => ({ active: true, inactive: false })[value?.status],
     );
     if (!area?.channels?.length) throw fault("hue_entertainment_area_unavailable");
     const lights = (await request(c, 2, "clip/v2/resource/light", null, signal)).data || [];
@@ -161,11 +169,19 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
     )
       return { ok: false, error: "hue_entertainment_config_incomplete" };
     const key = keyFor(c);
-    await stopping.get(key);
+    const closing = [...stopping.entries()]
+      .filter(([id]) => id.startsWith(`${c.bridgeIp}|`))
+      .map(([, task]) => task);
+    if (closing.length) await Promise.all(closing);
     if (closed) return { ok: false, error: "hue_entertainment_closed" };
     const existing = sessions.get(key);
     if (existing?.active) return { ok: true, session: existing };
-    if (pending.has(key)) return pending.get(key);
+    const opening = pending.get(key);
+    if (opening) {
+      if (!opening.session.controller.signal.aborted) return opening.work;
+      await opening.work;
+      return ensureSession(c);
+    }
     if (sessions.size + pending.size >= 64)
       return { ok: false, error: "hue_entertainment_session_limit" };
     const generation = epoch;
@@ -193,7 +209,7 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
             )
               throw fault("hue_entertainment_bridge_busy");
             sessions.set(key, session);
-            session.claimed = true;
+            session.claimUnconfirmed = true;
             try {
               await request(
                 c,
@@ -203,9 +219,12 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
                 controller.signal,
               );
             } catch (error) {
-              if (error.code === "hue_entertainment_bridge_rejected") session.claimed = false;
+              if (error.code === "hue_entertainment_bridge_rejected")
+                session.claimUnconfirmed = false;
               throw error;
             }
+            session.claimed = true;
+            session.claimUnconfirmed = false;
             if (controller.signal.aborted) throw fault("hue_entertainment_cancelled");
             // The bridge acknowledges activation before its UDP listener is
             // necessarily ready. Do not lose the first DTLS ClientHello there.
@@ -248,15 +267,16 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
         ]);
         return { ok: true, session };
       } catch (error) {
-        lastError = error.code?.startsWith("hue_") ? error.code : "hue_entertainment_start_failed";
+        const code = error.code?.startsWith("hue_") ? error.code : "hue_entertainment_start_failed";
+        lastError = code;
         await stop(session);
-        return { ok: false, error: lastError };
+        return { ok: false, error: code };
       } finally {
         clearTimeout(timer);
         pending.delete(key);
       }
     })();
-    pending.set(key, work);
+    pending.set(key, { session, work });
     return work;
   }
   function armIdle(session) {
@@ -317,7 +337,7 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
     } catch {
       lastError = "hue_entertainment_send_failed";
       await stop(session);
-      return { ok: false, error: lastError };
+      return { ok: false, error: "hue_entertainment_send_failed" };
     } finally {
       clearTimeout(timer);
     }
@@ -325,8 +345,12 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
   async function stopAll(reason = "shutdown") {
     epoch++;
     if (reason === "shutdown") closed = true;
-    await Promise.allSettled([...sessions.values()].map(stop));
-    await Promise.allSettled([...pending.values()]);
+    await Promise.allSettled(
+      [
+        ...new Set([...sessions.values(), ...[...pending.values()].map(({ session }) => session)]),
+      ].map(stop),
+    );
+    await Promise.allSettled([...pending.values()].map(({ work }) => work));
     await Promise.allSettled([...sessions.values()].map(stop));
     return { ok: true };
   }
@@ -335,7 +359,14 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
     sendFrame,
     stopAll,
     async stopConfig(c) {
-      await stop(sessions.get(keyFor(c)));
+      const key = keyFor(c);
+      const opening = pending.get(key);
+      await (stopping.get(key) || stop(sessions.get(key) || opening?.session));
+      await opening?.work;
+    },
+    hasSession: (c) => {
+      const key = keyFor(c);
+      return sessions.has(key) || pending.has(key);
     },
     async reconcileConfigs(configs = []) {
       const keep = new Set(configs.map(keyFor));
@@ -362,3 +393,4 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
   };
 };
 module.exports.packet = packet;
+module.exports.keyFor = keyFor;

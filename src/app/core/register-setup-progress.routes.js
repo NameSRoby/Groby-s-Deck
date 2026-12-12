@@ -27,21 +27,18 @@ module.exports = (app, { runtimeDir, core, getRegistry, getTwitch, getDeck, getO
             const status = await registry.request("song-request", cap, "status", null, {
               timeoutMs: 2000,
             });
-            music =
-              status.ok &&
-              (status.value?.ready === true ||
-                status.value?.connected === true ||
-                status.value?.connection?.connected === true);
+            music = status.ok && status.value?.ready === true;
           }
         } catch {
           /* Unverified reads remain pending. */
         }
       }
-      const ready = core.fixtureRegistry
+      const configured = core.fixtureRegistry
         .getConnectivitySnapshot()
-        .rows.some((row) => row.configured && row.enabled !== false);
+        .rows.filter((row) => row.configured && row.enabled !== false);
       return {
-        lights: ready,
+        lights: configured.length > 0,
+        lightsVerified: configured.some((row) => row.reachable === true),
         twitch: active("twitch-integration") && getTwitch()?.status().connected === true,
         music,
         deck: getDeck().config.pages.some((page) => page.buttons.length > 0),

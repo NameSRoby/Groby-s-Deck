@@ -418,6 +418,11 @@
   width: 100%;
   min-width: 0;
 }
+.ledEffectOptions output {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  float: inline-end;
+}
 .ledEffectFilters {
   margin: 8px 0 13px;
   gap: 5px;
@@ -456,7 +461,7 @@
   height: 25px;
   border-radius: 7px 7px 0 0;
   background: var(--look-color);
-  mask-image: linear-gradient(black, #000b 65%, transparent);
+  mask-image: linear-gradient(black 25%, #000a 68%, transparent);
 }
 .ledLookName {
   display: grid;
@@ -495,6 +500,23 @@
   border-radius: 9px;
   padding: 12px;
   background: var(--panel);
+}
+#ledDeviceEffects {
+  max-width: 720px;
+}
+#ledDeviceEffects h3 {
+  margin: 0;
+}
+#ledDeviceEffects form:not([hidden]) {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+}
+#ledDeviceEffects .actions {
+  align-items: end;
+}
+#ledDeviceEffects select {
+  min-width: min(230px, 100%);
 }
 .ledInspectorHead {
   align-items: start;

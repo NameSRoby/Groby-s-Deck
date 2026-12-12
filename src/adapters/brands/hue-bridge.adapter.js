@@ -1,5 +1,4 @@
 const clampNumber = require("../../shared/validation/clamp-number");
-const resolveSignifyPemPath = require("./hue-ca-path");
 // [TITLE] Module: adapters/brands/hue-bridge.adapter.js
 // [TITLE] Purpose: Hue transport adapter boundary
 // [TITLE] Functionality Index:
@@ -8,9 +7,6 @@ const resolveSignifyPemPath = require("./hue-ca-path");
 // [TITLE] - support dry-run behavior for safe bring-up
 // [TITLE] - aggregate send success/failure telemetry
 
-const fs = require("node:fs");
-const tls = require("node:tls");
-const https = require("node:https");
 const createHueEntertainmentRuntime = require("./hue-entertainment.runtime");
 let DefaultBonjour;
 
@@ -34,6 +30,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
   // Core opts into fixture scope; standalone adapter callers retain their API.
   const fixtureScoped = options.fixtureScoped === true;
   const now = typeof options.now === "function" ? options.now : Date.now;
+  const bridgeIdentity = require("./hue-bridge-identity")({ axios, now });
   const setTimeoutFn = typeof options.setTimeout === "function" ? options.setTimeout : setTimeout;
   const clearTimeoutFn =
     typeof options.clearTimeout === "function" ? options.clearTimeout : clearTimeout;
@@ -44,6 +41,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
       ? options.egressGovernor
       : null;
   const rootDir = String(options.rootDir || process.cwd()).trim();
+  const createRestAgent = require("./hue-rest-agent")(rootDir);
   const createHueEntertainment =
     typeof options.createHueEntertainmentRuntime === "function"
       ? options.createHueEntertainmentRuntime
@@ -56,7 +54,6 @@ module.exports = function createHueBridgeAdapter(options = {}) {
   });
   const TRANSPORT_MODES = new Set(["auto", "rest", "entertainment"]);
   let transportMode = "auto";
-  let hueRestCaPem = "";
   const hueRestHttpsAgentByBridge = new Map();
   let transportTelemetry = {
     transportDesired: "auto",
@@ -599,41 +596,25 @@ module.exports = function createHueBridgeAdapter(options = {}) {
     };
   }
 
-  function ensureHueRestCaLoaded() {
-    if (hueRestCaPem) return;
-    const caPath = resolveSignifyPemPath(rootDir);
-    if (!caPath) return;
-    try {
-      hueRestCaPem = fs.readFileSync(caPath, "utf8");
-    } catch {
-      hueRestCaPem = "";
-    }
-  }
-
   function getHueRestHttpsAgent(target = {}) {
-    ensureHueRestCaLoaded();
     const bridgeIp = sanitizeBridgeHost(target?.bridgeIp || "");
     const bridgeId = sanitizeBridgeIdToken(target?.bridgeId || "");
     const cacheKey = bridgeId || bridgeIp || "default";
     if (hueRestHttpsAgentByBridge.has(cacheKey)) {
       return hueRestHttpsAgentByBridge.get(cacheKey);
     }
-    const options = {
-      keepAlive: true,
-      maxSockets: 24,
-      keepAliveMsecs: 1000,
-      rejectUnauthorized: true,
-    };
-    if (hueRestCaPem) {
-      options.ca = hueRestCaPem;
-    }
-    if (bridgeId) {
-      options.servername = bridgeId;
-      options.checkServerIdentity = (_host, cert) => tls.checkServerIdentity(bridgeId, cert);
-    }
-    const agent = new https.Agent(options);
+    const agent = createRestAgent(bridgeId);
     setBoundedMap(hueRestHttpsAgentByBridge, cacheKey, agent, (previous) => previous?.destroy?.());
     return agent;
+  }
+
+  async function getTrustedRestAgent(fixture) {
+    const agent = getHttpsAgent(fixture);
+    if (agent) return agent;
+    const host = sanitizeBridgeHost(fixture?.bridgeIp);
+    const bridgeId =
+      sanitizeBridgeIdToken(fixture?.bridgeId) || (host && (await bridgeIdentity.resolve(host)));
+    return getHueRestHttpsAgent({ ...fixture, bridgeId });
   }
 
   async function sleep(ms) {
@@ -817,6 +798,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
           productName: String(rawLight?.productname || "").trim(),
           uniqueId: String(rawLight?.uniqueid || "").trim(),
           swVersion: String(rawLight?.swversion || "").trim(),
+          reachable: rawLight?.state?.reachable === true,
           colorTemperatureMired: {
             minimum: clampNumber(rawLight?.capabilities?.control?.ct?.min, 100, 1000, 153),
             maximum: clampNumber(rawLight?.capabilities?.control?.ct?.max, 100, 1000, 500),
@@ -1042,7 +1024,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
       }
     }
 
-    if (!entertainmentEnabled) {
+    if (!fixtureScoped && !entertainmentEnabled) {
       await Promise.all(targets.map((f) => hueEntertainment.stopConfig?.(f)));
     }
     if (state?.__entertainment === true && restTargets.length)
@@ -1131,7 +1113,6 @@ module.exports = function createHueBridgeAdapter(options = {}) {
         }
       }
 
-      const httpsAgent = getHttpsAgent(target) || getHueRestHttpsAgent(target);
       const httpsUrl = `https://${bridgeIp}/api/${username}/lights/${lightId}/state`;
       const httpUrl = `http://${bridgeIp}/api/${username}/lights/${lightId}/state`;
       const transportHint = getHueBridgeTransportHint(bridgeIp, username);
@@ -1192,7 +1173,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
       try {
         const response = await axios.put(httpsUrl, restStatePayload, {
           timeout: HUE_REQUEST_TIMEOUT_MS,
-          httpsAgent,
+          httpsAgent: await getTrustedRestAgent(target),
         });
         confirmStateResponse(response);
         setHueBridgeTransportHint(bridgeIp, username, "https", 0);
@@ -1490,6 +1471,12 @@ module.exports = function createHueBridgeAdapter(options = {}) {
         .map((row) => sanitizeBridgeIdToken(row.bridgeId) || sanitizeBridgeHost(row.bridgeIp))
         .filter(Boolean),
     );
+    const hosts = new Set(rows.map((row) => sanitizeBridgeHost(row.bridgeIp)).filter(Boolean));
+    bridgeIdentity.retain(hosts);
+    for (const host of hosts) {
+      const id = bridgeIdentity.cached(host);
+      if (id) bridgeKeys.add(id);
+    }
     const authKeys = new Set(
       rows.map((row) => buildHueBridgeFailureKey(row.bridgeIp, row.username)).filter(Boolean),
     );
@@ -1527,6 +1514,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
       } catch {}
     }
     hueRestHttpsAgentByBridge.clear();
+    bridgeIdentity.clear();
     hueBridgeFailureState.clear();
     hueBridgeTransportHints.clear();
     hueEntertainmentSuppressionByBridge.clear();
@@ -1544,13 +1532,38 @@ module.exports = function createHueBridgeAdapter(options = {}) {
       fixtureSupportsHueEntertainment,
     });
 
+  const nativeEffects = require("./hue-device-effects")({
+    axios,
+    dryRun,
+    async connection(fixture) {
+      const host = sanitizeBridgeHost(fixture.bridgeIp);
+      const key = sanitizeUsername(fixture.username);
+      if (!host || !key || fixtureForcesHueHttp(fixture)) return null;
+      return { host, key, httpsAgent: await getTrustedRestAgent(fixture) };
+    },
+  });
+
   return {
+    ...nativeEffects,
     prepareEntertainment,
     stopEntertainment,
     sendState,
     // Snapshots include power and native color mode, which RGB streaming cannot restore.
     restoreState: (fixtures, state) => sendState(fixtures, { ...state, __forceRest: true }),
-    readState: require("./hue-light-state")({ axios, sanitizeBridgeHost, sanitizeUsername }),
+    readState: require("./hue-light-state")({
+      axios,
+      sanitizeBridgeHost,
+      sanitizeUsername,
+      async connection(fixture) {
+        const hint = getHueBridgeTransportHint(fixture.bridgeIp, fixture.username);
+        if (fixtureForcesHueHttp(fixture) || (hint.mode === "http" && hint.until > now()))
+          return { protocol: "http" };
+        return {
+          protocol: "https",
+          httpsAgent: await getTrustedRestAgent(fixture),
+        };
+      },
+    }),
     discoverBridges,
     pairBridge,
     listLights,

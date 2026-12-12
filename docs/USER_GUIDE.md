@@ -421,18 +421,32 @@ Update the Twitch Integration package to **0.12.6** for this chooser.
 
 Frequent choices such as player, transfer grouping and overlay layout appear as visible option buttons. Saved lighting profiles use selectable cards; overlay profiles use a searchable list. Countries, timeout durations and detailed match candidates keep compact dropdowns.
 
-The **Overlay designer** keeps an object list beside the canvas and places selection
-controls on the right. Select a shape or information piece to move, resize, align,
-rename or duplicate it. Shapes can also be hidden without deleting them. Use Zoom
-for fine placement; measurements always refer to overlay pixels. On desktop, the
-canvas stays visible while you scroll through longer settings.
+Open **Song Request > Overlay Designer** and choose a **Preset** as a starting
+point. Click artwork, a background shape, text, or a progress bar on the canvas
+or in **Layers**. Its settings open directly under its row, and the previous
+row collapses. Use **Add layer** to add another widget or shape.
+**Overlay settings** holds canvas dimensions, shared appearance,
+playback behavior, and saved profiles.
+
+Shift-click the layers you want to move or resize together, then choose
+**Chain layers** or press Ctrl+G. Select the chain by name in **Layers** to move
+or resize it on the canvas. Click an individual member to edit its settings.
+Press Ctrl+Shift+G to unchain the selection. **Snap** aligns layers to nearby
+edges and centers. Hold Alt while dragging to bypass it, or turn off **Guides**
+to hide the alignment lines.
+The left pane scrolls independently of the preview. Drag the divider to resize
+it, or use **Widen** and **Restore width**. Your chosen width is remembered in the
+browser.
+Use **Preview** to check the design without editing guides and **OBS setup** to
+copy its Browser Source URL. Use the Song Request tabs to switch back to Player
+or another view.
 
 **Undo / Redo** restore individual edits, including a whole drag as one step.
 Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, Ctrl+D duplicates, and Escape cancels
 an active drag. Arrow keys move the selection 1 px; Shift moves it 10 px. Input
 fields keep their normal text-editing shortcuts. **Discard draft** reloads the
-latest saved design. Changes remain local until **Save overlay** publishes them
-to OBS; the header shows whether you have unsaved edits.
+latest saved design. The canvas shows whether you have unsaved edits. Choose
+**Save overlay** to publish the current design to OBS.
 
 - **TIDAL:** sign in with your own account for catalog lookup and reviewed account-playlist transfers. The bundled desktop companion delivers requests in FIFO order, preserving your playlist. Ten upcoming requests enter native TIDAL at a time; additional requests wait locally. Close TIDAL before updating the companion. Account tokens remain encrypted locally; no developer client secret is bundled.
 - **SoundCloud:** public song-name search, links and playlist import require no developer credentials. Playback uses the visible official widget. Public search can break with site changes; availability, ads and preview limits remain controlled by SoundCloud. Direct SoundCloud account-library writes are unavailable.
@@ -446,6 +460,55 @@ to OBS; the header shows whether you have unsaved edits.
 **Mods:** drop a mod folder or ZIP directly into `mods`, then confirm **Activate** in **Updates & packages > Mods**. Discovery is built into normal startup. Buttons appear in the deck action library, and HTML/CSS/JavaScript panels appear in that Mods subdivision. Review the requested access before activating third-party code. The old `mod` folder remains recognized for existing installations.
 
 **TTS, Alerts / TTS and Lighting Automation have been removed in 0.7.0.** No speech runtime or voice asset is shipped.
+
+### Stream workflows and run tools
+
+Open **Twitch Integration > Rewards & automations > Set up a workflow**.
+Choose **Win / loss**, **Challenge tally**, **Speedrun attempts**, **Nuzlocke
+tally**, or **Custom counters**. You can also open a saved chat command and
+choose **Build a counter workflow from this command**. For example,
+`!addloss` with `${countaddloss}` uses the counter named `addloss`.
+
+Review the command names and roles before creating the workflow. Existing
+triggers are kept. Add and delete commands adjust the same saved value, and
+delete stops at zero. A broadcaster can use `!resetrecord confirm` to reset
+the whole record, or `!resetloss confirm` to reset only losses. Enter a recap
+interval to post the current totals while live after five new chat messages.
+Leave the interval at zero to skip the recap.
+
+After saving, choose **Draft overlay widgets** to open the designer with the
+counters already selected. Choose one widget or a widget for each counter.
+If the workflow includes a recap, you can draft its countdown at the same time.
+**Draft deck button** opens a button for the selected counter and operation.
+Save each draft when it is ready.
+
+- In **Overlay Designer**, add **Counter** and select the values you want.
+  You can show them together or create separate widgets with different styles.
+  Add **Automation timer** to show the status and countdown of a saved timer.
+- In **Button Deck**, open **Public button presets > Saved counters** for
+  increment, decrement and reset buttons. **Automation timers** has start,
+  pause and restart controls for saved timers.
+- Choose **Saved Twitch workflows > Run quietly** to run a saved command,
+  automation or timer once, including inside the **Then** or **Otherwise** side
+  of an If condition. You can pass command arguments such as `confirm`.
+  The flow still updates variables and runs studio actions. Twitch chat replies,
+  announcements and shoutouts are suppressed.
+- In an **If** block, **Saved counter values** compares the current number
+  without changing it. **Automation timer state** supports phase, seconds
+  remaining, and whether the timer is enabled. **LiveSplit timer phase**
+  distinguishes Ready, Running, Paused, and Finished.
+- Open **LiveSplit Desktop** on the same Windows PC. Choose **LiveSplit**
+  presets in Button Deck for start/split, undo, skip, pause, resume and reset.
+  Add **LiveSplit timer** in Overlay Designer to show the current time, split
+  and comparison delta. The integration uses [LiveSplit's local named pipe](https://github.com/LiveSplit/LiveSplit#livesplit-server).
+- Add **Nuzlocke encounter board** and rename the tiles to your locations.
+  Mark encounters **Caught**, **Fainted**, **Missed**, or **Skipped** using the
+  board controls. You can also bind those controls to Button Deck. Use the
+  encounter totals in the overlay and Game Boards for counts that update as you mark the board, or the
+  Nuzlocke tally workflow for independently managed counters.
+- With **Save replay** configured in the OBS controls, the **Save replay and
+  mark stream moment** preset saves the current Replay Buffer and adds a local
+  stream timestamp. Start the OBS Replay Buffer before using it.
 
 ## Playlists and transfers
 
@@ -465,8 +528,8 @@ Uninstall through Windows **Installed apps** or the Start menu; the uninstaller 
 
 ### YouTube playback
 
-Use the embedded YouTube player in **Song Request > Player**. An extension or
-YouTube Music browser companion is not part of this release. Provider account,
+Use the embedded YouTube player in **Song Request > Player**. Paste a YouTube
+or YouTube Music track link to queue its video ID. Provider account,
 region, advertising and embedding restrictions still apply. Repeated playback
 errors pause automatic queue pulls; requests without confirmed playback remain
 available for review instead of being silently advanced. Resume after resolving

@@ -52,6 +52,42 @@ const savePreset = async (f, name, id) => {
   });
 };
 
+test("guided counter workflows generate valid editable commands across all starter presets", () => {
+  const {
+    presets: starters,
+    plan,
+    references,
+  } = require("../src/domains/twitch/counter-workflows");
+  const { normalize } = require("../src/domains/twitch/twitch-automation-config");
+  const { compile } = require("../src/domains/twitch/command-variables");
+  for (const preset of Object.keys(starters)) {
+    const result = plan("123", { preset, enabled: true, recapMinutes: 20 }, []);
+    assert.ok(result.rows.some(({ row }) => row.trigger.type === "timer"));
+    for (const { row } of result.rows) {
+      const saved = normalize(row, "123");
+      for (const step of saved.steps) assert.doesNotThrow(() => compile(step.params.message));
+    }
+  }
+  const existing = {
+    name: "Different loss",
+    trigger: { type: "command", command: "!addloss" },
+    steps: [
+      {
+        type: "sequence",
+        steps: [{ actionId: "twitch.action.chat", params: { message: "${countotherloss}" } }],
+      },
+    ],
+  };
+  assert.deepEqual(
+    references([existing]).map((row) => row.key),
+    ["otherloss"],
+  );
+  const collision = plan("123", { preset: "record" }, [existing]).rows.find(
+    ({ row }) => row.trigger.command === "!addloss",
+  );
+  assert.equal(collision.conflict, true);
+});
+
 test("stream record presets enforce roles, share counters and require reset confirmation", async (t) => {
   const f = fixture(t);
   for (const [i, name] of ["win", "loss", "record", "resetrecord"].entries())

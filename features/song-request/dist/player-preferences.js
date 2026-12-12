@@ -5,7 +5,6 @@
  */
 module.exports = function playerPreferences(context) {
   let player = "youtube",
-    youtubePlayback = "embed",
     loaded = false,
     configured = false,
     serial = Promise.resolve();
@@ -30,9 +29,9 @@ module.exports = function playerPreferences(context) {
         configured = ["youtube", "tidal", "soundcloud", "spotify"].includes(saved?.value?.player);
         if (configured) player = saved.value.player;
         loaded = true;
-        if (saved?.value?.youtubePlayback === "browser") youtubePlayback = "browser";
       }
       if (method === "select") {
+        // Older clients can send their saved mode. YouTube always uses the embed.
         if (
           input?.youtubePlayback !== undefined &&
           !["embed", "browser"].includes(input.youtubePlayback)
@@ -48,7 +47,7 @@ module.exports = function playerPreferences(context) {
             value: {
               version: 1,
               player: input.player,
-              youtubePlayback: input.youtubePlayback || youtubePlayback,
+              youtubePlayback: "embed",
             },
           },
           { timeoutMs: 5000 },
@@ -56,10 +55,9 @@ module.exports = function playerPreferences(context) {
         if (saved?.ok === false) throw new Error("player_preferences_unavailable");
         player = input.player;
         configured = true;
-        youtubePlayback = input.youtubePlayback || youtubePlayback;
       } else if (method !== "status")
         return { ok: false, code: "player_preferences_method_invalid" };
-      return { ok: true, player, youtubePlayback, configured };
+      return { ok: true, player, youtubePlayback: "embed", configured };
     } catch {
       return { ok: false, code: "player_preferences_unavailable" };
     }

@@ -10,11 +10,11 @@ const browserId = read(path.resolve(__dirname, "../public/core/browser-random-id
 const liveInput = read(path.resolve(__dirname, "../public/core/live-input.js"));
 const scripts = [
   "player-youtube.js",
-  "player-youtube-browser.js",
   "provider-marks.js",
   "player-branding.js",
   "player-provider-errors.js",
   "player-provider-notices.js",
+  "player-queue-order.js",
   "player-tidal-queue.js",
   "player-moderation.js",
   "player-chat-commands.js",

@@ -131,14 +131,18 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
   };
   select.addEventListener("change", render);
   const observer = new MutationObserver(render);
-  observer.observe(select, {
+  const observeOptions = {
     childList: true,
     subtree: true,
     characterData: true,
     attributes: true,
-  });
-  window.addEventListener("pagehide", () => observer.disconnect(), {
-    once: true,
+  };
+  observer.observe(select, observeOptions);
+  window.addEventListener("pagehide", () => observer.disconnect());
+  window.addEventListener("pageshow", ({ persisted }) => {
+    if (!persisted) return;
+    observer.observe(select, observeOptions);
+    render();
   });
   render();
   return {

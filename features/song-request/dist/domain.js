@@ -393,7 +393,6 @@ function createSongQueue(options = {}) {
   }
 
   function trimState() {
-    queue = queue.slice(0, limits.maxQueue);
     recent = recent.slice(-limits.maxRecent);
     seenRequests = seenRequests.slice(-limits.maxRecent);
   }

@@ -9,7 +9,6 @@
   let view = "player",
     providerReady = false,
     savedPlayer = "youtube";
-  let youtubeBrowserUi;
   const picker = document.createElement("div");
   picker.className = "playerProviderPicker";
   picker.innerHTML =
@@ -247,6 +246,7 @@
     node.setAttribute("role", "tabpanel");
     node.setAttribute("aria-labelledby", `playerTab-${id}`);
   }
+  let tidalQueueOffset = 0;
   let tidalState = null,
     refreshingTidal = false,
     tidalRefreshQueued = false,
@@ -293,14 +293,7 @@
     }
     if (view === "moderation" || (view === "setup" && selected() === "youtube"))
       void refreshCatalog();
-    if (
-      providerReady &&
-      view === "player" &&
-      selected() === "youtube" &&
-      !youtubeBrowserUi?.active()
-    )
-      ensureYoutubePlayer();
-    youtubeBrowserUi?.update();
+    if (providerReady && view === "player" && selected() === "youtube") ensureYoutubePlayer();
     void refreshTidal();
     void spotify.refresh();
     void refreshState();
@@ -374,7 +367,10 @@
     if (selected() === "tidal")
       renderTidalRequests({
         state: tidalState,
-        installation: companionInstall,
+        page: (offset) => {
+          tidalQueueOffset = offset;
+          void refreshTidal();
+        },
         requesters: recentRequesters,
         refresh: refreshTidal,
         refreshState,
@@ -395,11 +391,12 @@
     }
     refreshingTidal = true;
     try {
-      tidalState = await call("song.tidal.experimental.v1", "status", null);
+      tidalState = await call("song.tidal.experimental.v1", "status", { offset: tidalQueueOffset });
       if (!tidalState.enabled) {
         await call("song.tidal.experimental.v1", "enable", {});
         tidalState = await call("song.tidal.experimental.v1", "status", null);
       }
+      tidalQueueOffset = tidalState.queueOffset || 0;
       $("tidalConnection").textContent =
         tidalState.connected && tidalState.ready
           ? "Desktop connected · ready to queue songs"
@@ -427,7 +424,6 @@
         !tidalState.delivery?.processing &&
         !tidalState.delivery?.lastError &&
         tidalState.capacity?.available > 0 &&
-        !(companionInstall?.installed && !["0.1.10"].includes(companionInstall.version)) &&
         tidalState.queue?.some(
           (entry) =>
             !entry.deliveryError &&
@@ -724,14 +720,12 @@
 
     if (view === "moderation" || (view === "setup" && !tidal)) void refreshCatalog();
     if (tidal) void refreshTidal();
-    else if (selected() === "youtube" && view === "player" && !youtubeBrowserUi?.active())
-      ensureYoutubePlayer();
+    else if (selected() === "youtube" && view === "player") ensureYoutubePlayer();
     const staleControls = $("tidalNowControls");
     if (staleControls) staleControls.hidden = !tidal;
     void soundcloud.select();
     void volumeControls.select();
     spotify.select();
-    youtubeBrowserUi?.update();
     void refreshState();
   }
   $("songPlayerProvider").onchange = async () => {
@@ -821,14 +815,6 @@
     }
   });
   $("songPlayerProvider").disabled = true;
-  youtubeBrowserUi = installYoutubeBrowserPlayer({
-    selected,
-    view: () => view,
-    setupPage,
-    playbackPage,
-    choosePlayer,
-    warning: embedWarning,
-  });
   $("playerProviderHint").textContent = "Restoring your player selection...";
   const playerRestored = (async () => {
     try {
@@ -836,7 +822,6 @@
       if (!saved.ok)
         throw new Error("Could not restore your player selection. Choose a player to retry.");
       savedPlayer = saved.player;
-      youtubeBrowserUi.restore(saved);
       $("songPlayerProvider").value = saved.player;
       providerReady = true;
       choosePlayer();
@@ -872,9 +857,9 @@
       if (event.data.provider === "soundcloud") await $("soundcloudStart").onclick();
       else {
         const deadline = Date.now() + 12000;
-        while (!youtubeBrowserUi.active() && !playerReady && Date.now() < deadline)
+        while (!playerReady && Date.now() < deadline)
           await new Promise((resolve) => setTimeout(resolve, 100));
-        await (youtubeBrowserUi.active() ? $("youtubeBrowserPlay") : startPlayer).onclick();
+        await startPlayer.onclick();
       }
     } catch (error) {
       setNotice(error.message, true);

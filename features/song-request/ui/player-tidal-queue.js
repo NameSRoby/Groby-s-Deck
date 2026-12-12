@@ -163,7 +163,7 @@ function renderTidalNowPlaying({ state, requesters, moderate, refresh }) {
       node.disabled = true;
     });
 }
-function renderTidalRequests({ state, installation, requesters, refresh, refreshState, moderate }) {
+function renderTidalRequests({ state, requesters, refresh, refreshState, moderate, page }) {
   const heading = $("queueHeading"),
     body = $("queue");
   if (body.contains(document.activeElement) && document.activeElement.tagName === "SELECT") return;
@@ -173,21 +173,30 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
     tools.id = "tidalQueueTools";
     tools.className = "tidalQueueTools";
     tools.innerHTML =
-      '<span id="tidalCapacity" class="status"></span><label><input id="tidalShowRecent" type="checkbox"> Show recent deliveries</label>';
+      '<span id="tidalCapacity" class="status"></span><label><input id="tidalShowRecent" type="checkbox"> Show recent deliveries</label><span id="tidalWaitingPages"><button type="button" id="tidalWaitingPrevious">Previous waiting requests</button> <span id="tidalWaitingRange" role="status"></span> <button type="button" id="tidalWaitingNext">Next waiting requests</button></span>';
     heading.after(tools);
   }
   tools.hidden = false;
   $("tidalShowRecent").onchange = () =>
     renderTidalRequests({
       state,
-      installation,
       requesters,
       refresh,
       refreshState,
       moderate,
+      page,
     });
   const capacity = state?.capacity,
     waiting = state?.waiting ?? state?.queue?.length ?? 0;
+  const offset = state?.queueOffset || 0;
+  $("tidalWaitingPages").hidden = waiting <= 10;
+  $("tidalWaitingPrevious").disabled = offset === 0;
+  $("tidalWaitingNext").disabled = offset + 10 >= waiting;
+  $("tidalWaitingRange").textContent = waiting
+    ? `${offset + 1}–${Math.min(offset + 10, waiting)} of ${waiting}`
+    : "";
+  $("tidalWaitingPrevious").onclick = () => page(offset - 10);
+  $("tidalWaitingNext").onclick = () => page(offset + 10);
   heading.textContent = `Requests · ${capacity?.queued || 0} / 10 in TIDAL · ${waiting} waiting`;
   $("tidalCapacity").textContent =
     state?.controlsAvailable === false
@@ -212,16 +221,9 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
         receipt,
       })),
   ];
-  const rank = (row) =>
-    row.receipt?.phase === "playing"
-      ? 0
-      : row.receipt?.phase === "appended"
-        ? 1
-        : row.pending
-          ? 2
-          : 3;
+  const ordered = orderPlayerQueue(rows, state?.queueOrder);
   const signature = JSON.stringify([
-    rows.map((row) => [
+    ordered.map((row) => [
       row.id,
       row.candidate,
       row.requesterKey,
@@ -236,17 +238,15 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
     state?.connected,
     state?.ready,
     state?.delivery?.processing,
-    installation?.version,
     $("tidalShowRecent").checked,
     [...tidalModerationPending],
   ]);
   if (body.dataset.signature === signature) return;
   body.dataset.signature = signature;
   body.replaceChildren();
-  for (const entry of rows
-    .filter((row) => row.receipt?.phase !== "finished" || $("tidalShowRecent").checked)
-    .sort((a, b) => rank(a) - rank(b))
-    .slice(0, 25)) {
+  for (const entry of ordered.filter(
+    (row) => row.receipt?.phase !== "finished" || $("tidalShowRecent").checked,
+  )) {
     const receipt = entry.receipt,
       phase = receipt?.phase;
     const row = body.insertRow();
@@ -343,14 +343,12 @@ function renderTidalRequests({ state, installation, requesters, refresh, refresh
           } catch (error) {
             setNotice(tidalErrorMessage(error), true);
             await refresh();
+          } finally {
+            if (retry.isConnected && !tidalModerationPending.has(entry.id)) retry.disabled = false;
           }
         },
       );
-      retry.disabled =
-        !state?.connected ||
-        !state?.ready ||
-        state.delivery?.processing ||
-        (installation?.installed && installation.version !== "0.1.6");
+      retry.disabled = !state?.connected || !state?.ready || state.delivery?.processing;
       actions.append(retry);
       const error = document.createElement("div");
       error.className = "requesterMeta";

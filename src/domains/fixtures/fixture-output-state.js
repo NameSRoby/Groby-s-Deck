@@ -41,20 +41,20 @@ module.exports = function fixtureOutputState(value, baseline = false) {
       )
         return invalid();
       result.xy = [...item];
-    } else if (key === "__wizSegments" && !baseline) {
-      const { sceneId, zones } = item || {};
+    } else if ((key === "__wizSegments" || key === "__addressable") && !baseline) {
+      const pixels = key === "__addressable";
+      const { sceneId, zones } = pixels ? { zones: item } : item || {};
+      const maxUnits = pixels ? 490 : 128;
       if (
-        !Number.isInteger(sceneId) ||
-        sceneId < 256 ||
-        sceneId > 265 ||
+        (!pixels && (!Number.isInteger(sceneId) || sceneId < 256 || sceneId > 265)) ||
         !Array.isArray(zones) ||
-        zones.length < 2 ||
-        zones.length > 12
+        zones.length < (pixels ? 1 : 2) ||
+        zones.length > (pixels ? maxUnits : 12)
       )
         return invalid();
       const normalized = Array.from(zones, (zone) => {
         const fields = Object.fromEntries(
-          Object.entries({ r: 255, g: 255, b: 255, dimming: 100, width: 128 }).map(
+          Object.entries({ r: 255, g: 255, b: 255, dimming: 100, width: maxUnits }).map(
             ([field, max]) => {
               const value = zone?.[field];
               if (!Number.isInteger(value) || value < (field === "width" ? 1 : 0) || value > max)
@@ -65,8 +65,8 @@ module.exports = function fixtureOutputState(value, baseline = false) {
         );
         return fields;
       });
-      if (normalized.reduce((total, zone) => total + zone.width, 0) > 128) return invalid();
-      result.__wizSegments = { sceneId, zones: normalized };
+      if (normalized.reduce((total, zone) => total + zone.width, 0) > maxUnits) return invalid();
+      result[key] = pixels ? normalized : { sceneId, zones: normalized };
     } else if (key === "__rgb") {
       if (
         !item ||

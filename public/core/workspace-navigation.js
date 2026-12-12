@@ -16,6 +16,7 @@
     if (event.target.closest("[data-tab]")) sync();
     else if (!event.target.closest("#moreNav")) menu.open = false;
   });
+  window.addEventListener("ravelink:main-tab", sync);
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && menu.open) {
       menu.open = false;

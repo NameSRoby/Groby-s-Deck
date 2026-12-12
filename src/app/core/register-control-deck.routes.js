@@ -213,6 +213,11 @@ module.exports = function registerControlDeck(
     }),
   );
   app.post(
+    "/api/control-deck/recovery",
+    edit,
+    route((req) => service.recover(req.body)),
+  );
+  app.post(
     "/api/control-deck/buttons/:id/execute",
     execute,
     route((req) => {

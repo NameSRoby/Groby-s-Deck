@@ -2,6 +2,8 @@
 (() => {
   const frame = document.getElementById("overlayDesignerFrame");
   let scroll = 0;
+  let studioLoaded = false,
+    pendingCounters;
   const visibility = (visible) =>
     frame.contentWindow?.postMessage(
       {
@@ -17,9 +19,23 @@
     if (!frame.src) frame.src = "/overlay-designer.html";
     else visibility(true);
   };
-  frame.addEventListener("load", () =>
-    visibility(document.body.classList.contains("overlayStudioOpen")),
-  );
+  const deliverCounters = () => {
+    if (!studioLoaded || !pendingCounters) return;
+    frame.contentWindow.postMessage(
+      { type: "overlay-counter-draft", workflow: pendingCounters },
+      location.origin,
+    );
+    pendingCounters = undefined;
+  };
+  frame.addEventListener("load", () => {
+    studioLoaded = Boolean(frame.getAttribute("src"));
+    visibility(document.body.classList.contains("overlayStudioOpen"));
+    deliverCounters();
+  });
+  addEventListener("ravelink:counter-widget-draft", ({ detail }) => {
+    pendingCounters = detail;
+    deliverCounters();
+  });
   new MutationObserver(() => {
     if (frame.getAttribute("src"))
       visibility(document.body.classList.contains("overlayStudioOpen"));
@@ -27,13 +43,13 @@
     attributes: true,
     attributeFilter: ["data-workspace-profile"],
   });
-  document.querySelector('[data-tab="overlays"]')?.addEventListener("click", open);
-  document.querySelectorAll('[data-tab]:not([data-tab="overlays"])').forEach((button) =>
-    button.addEventListener("click", () => {
+  addEventListener("ravelink:main-tab", ({ detail }) => {
+    if (detail === "overlays") open();
+    else if (document.body.classList.contains("overlayStudioOpen")) {
       document.body.classList.remove("overlayStudioOpen");
       visibility(false);
-    }),
-  );
+    }
+  });
   addEventListener("message", (event) => {
     if (
       event.source !== frame.contentWindow ||

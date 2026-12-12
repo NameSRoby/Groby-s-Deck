@@ -354,7 +354,6 @@ module.exports = function createHardwareOnboardingService(options = {}) {
       return { ok: false, error: "select_one_device_to_replace" };
     const replace = replaceId ? current.find((row) => row.id === replaceId) : null;
     if (replaceId && !replace) return { ok: false, error: "fixture_not_found" };
-    if (replace && replace.brand !== "hue") return { ok: false, error: "fixture_brand_mismatch" };
     const existingIds = new Set(current.map((row) => row.id));
     const zone = slug(input.zone, "hue").slice(0, 64);
     const area =
@@ -374,14 +373,16 @@ module.exports = function createHardwareOnboardingService(options = {}) {
       existingIds.add(id);
       actions.set(id, replace ? "replaced" : existing ? "updated" : "added");
       fixtures.push({
-        ...(existing || {
-          name: light.name,
-          brand: "hue",
-          zone,
-          enabled: true,
-          engineEnabled: true,
-          twitchEnabled: input.twitchEnabled !== false,
-        }),
+        ...(existing
+          ? directPairing.replacementFields(existing, "hue")
+          : {
+              name: light.name,
+              brand: "hue",
+              zone,
+              enabled: true,
+              engineEnabled: true,
+              twitchEnabled: input.twitchEnabled !== false,
+            }),
         id,
         bridgeIp: setup.bridge.ip,
         bridgeId: setup.bridge.id,
@@ -390,7 +391,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
         entertainmentAreaId: area?.id || (sameBridge ? existing.entertainmentAreaId : ""),
         lightId: light.lightId,
         extras: {
-          ...existing?.extras,
+          ...(existing?.brand === "hue" ? existing.extras : {}),
           productName: light.productName,
           modelId: light.modelId,
           type: light.type,
@@ -454,7 +455,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     const fixture = fixtures.find((row) => row.id === id);
     if (!fixture) return { ok: false, error: "fixture_not_found" };
     const brand = input.brand;
-    if (fixture.brand !== brand || !["wiz", "govee", "hue"].includes(brand))
+    if (!["wiz", "govee", "hue"].includes(brand))
       return { ok: false, error: "fixture_brand_mismatch" };
     const ip = text(brand === "hue" ? input.bridgeIp : input.ip, 255);
     if (!isIPv4(ip)) return { ok: false, error: "fixture_address_required" };
@@ -480,7 +481,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     if (fixtures.some((row) => row.id !== id && sameHueLight(row, address, lightId)))
       return { ok: false, error: "fixture_device_already_assigned" };
     return core.fixtureRegistry.upsertFixture({
-      ...fixture,
+      ...directPairing.replacementFields(fixture, "hue"),
       bridgeIp: ip,
       bridgeId: bridge.bridgeId,
       username: bridge.username,
@@ -488,7 +489,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
       entertainmentAreaId: sameHueBridge(fixture, address) ? fixture.entertainmentAreaId : "",
       lightId,
       extras: {
-        ...fixture.extras,
+        ...(fixture.brand === "hue" ? fixture.extras : {}),
         productName: undefined,
         modelId: undefined,
         type: undefined,
@@ -533,7 +534,7 @@ module.exports = function createHardwareOnboardingService(options = {}) {
       const light = inventory?.lights?.find(
         (row) => Number(row.lightId) === Number(fixture.lightId),
       );
-      return light
+      return light?.reachable === true
         ? {
             ok: true,
             reachable: true,
@@ -547,9 +548,11 @@ module.exports = function createHardwareOnboardingService(options = {}) {
         : {
             ok: false,
             reachable: false,
-            error: inventory?.ok
-              ? "hue_light_not_found"
-              : text(inventory?.error || "hue_probe_failed", 96),
+            error: light
+              ? "hue_light_unreachable"
+              : inventory?.ok
+                ? "hue_light_not_found"
+                : text(inventory?.error || "hue_probe_failed", 96),
           };
     }
     if (fixture.brand === "wiz") {
@@ -585,7 +588,15 @@ module.exports = function createHardwareOnboardingService(options = {}) {
           }
         : probe;
     }
-    return { ok: false, reachable: false, error: "fixture_probe_unsupported" };
+    const look = core.fixtureOutput?.adapters?.[fixture.brand]?.probeAddressable;
+    const result = await look?.(fixture);
+    return result?.reachable
+      ? { ok: true, reachable: true, pixels: result.units }
+      : {
+          ok: false,
+          reachable: false,
+          error: look ? "fixture_probe_unreachable" : "fixture_probe_unsupported",
+        };
   }
 
   async function identify(input = {}) {

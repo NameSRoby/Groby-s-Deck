@@ -54,6 +54,7 @@ module.exports = function createMusicController({
     stopPromise = null,
     shutdownPromise = null,
     lastResult = null;
+  let latestManualOrder = 0;
   let raveRevision = 0,
     raveContext = null,
     pendingRave = null,
@@ -83,10 +84,13 @@ module.exports = function createMusicController({
       }
     }
   }
-  async function stop(reason = "operator_stop") {
-    raveRevision++;
-    const raveStop = stopRave(reason);
-    if (stopPromise) return stopPromise;
+  async function stop(reason = "operator_stop", includeRave = true) {
+    if (includeRave) raveRevision++;
+    const raveStop = includeRave ? stopRave(reason) : undefined;
+    if (stopPromise) {
+      await Promise.all([stopPromise, raveStop]);
+      return status();
+    }
     const ctx = context;
     if (!ctx) {
       await raveStop;
@@ -301,7 +305,7 @@ module.exports = function createMusicController({
       routedIds: routed.map((f) => f.id),
     };
   }
-  async function startRave(request, revision, command) {
+  async function startRave(request, revision, command, playbackOrder) {
     if (revision !== epoch || command !== raveRevision) throw fault("music_request_superseded");
     let { fixtures, config, routedIds } = prepareRave(request);
     const chosen = savedEffects?.choose(config, fixtures, request.effectPolicy);
@@ -380,6 +384,8 @@ module.exports = function createMusicController({
         stopTransport: output.stopTransport,
         fixtures,
         kind: "effect",
+        playbackOrder,
+        passive: request.origin === "auto" && output.ownership.usesLatestPlayback?.(),
         allowed:
           request.origin && request.origin !== "viewer"
             ? output.isAutoAllowed
@@ -435,7 +441,7 @@ module.exports = function createMusicController({
       duration: lifetime.snapshot(now()),
     };
   }
-  function start(request, renderDesign = design, look = null) {
+  function start(request, renderDesign = design, look = null, playbackOrder) {
     capturePermission();
     if (
       !look?.policy &&
@@ -451,7 +457,10 @@ module.exports = function createMusicController({
         (!Number.isInteger(request.seconds) || request.seconds < 1 || request.seconds > 120))
     )
       throw fault("invalid_music_start");
-    if (context || raveContext || stopPromise) throw fault("music_session_busy");
+    const replacing =
+      request.mode === "live" ? (playbackOrder ?? output?.ownership.beginPlayback?.()) : undefined;
+    if (replacing === undefined && (context || raveContext || stopPromise))
+      throw fault("music_session_busy");
     if (!source) throw fault("music_source_selection_required");
     if (request.mode === "live" && !grants.output) throw fault("music_output_permission_required");
     if (request.mode === "live" && !selection.length)
@@ -488,6 +497,14 @@ module.exports = function createMusicController({
           : fixture,
       );
     }
+    if (replacing !== undefined) {
+      if (replacing < latestManualOrder) throw fault("music_request_superseded");
+      latestManualOrder = replacing;
+    }
+    if (context || stopPromise)
+      return stop("music_replaced", false).then(() =>
+        start(request, renderDesign, look, replacing),
+      );
     const ctx = {
       session: null,
       epoch,
@@ -508,6 +525,7 @@ module.exports = function createMusicController({
             prepare: output.prepare,
             planFixtures: output.planFixtures,
             stopTransport: output.stopTransport,
+            playbackOrder: replacing,
           }
         : null,
       onFrame: (frame) => notify(frame, ctx),
@@ -823,12 +841,15 @@ module.exports = function createMusicController({
               timing: { remainingSeconds: null },
             }
           : null,
-    rave(request) {
+    rave(
+      request,
+      order = request.origin === "auto" ? undefined : output?.ownership.beginPlayback?.(),
+    ) {
       const revision = epoch;
       const command = ++raveRevision;
       pendingRave = { command, origin: request.origin || "viewer" };
       const task = raveQueue
-        .then(() => startRave(request, revision, command))
+        .then(() => startRave(request, revision, command, order))
         .finally(() => {
           if (pendingRave?.command === command) pendingRave = null;
         });

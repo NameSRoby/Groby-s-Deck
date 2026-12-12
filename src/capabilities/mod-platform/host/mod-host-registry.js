@@ -14,6 +14,7 @@ const createModResourceMonitor = require("./mod-resource-monitor");
 const { negotiateManifestCapabilities } = require("../contracts/capability-negotiation-v1");
 const { validateManifestV1 } = require("../contracts/mod-manifest-v1");
 const { verifyPackageDirectory } = require("../packages/mod-package-integrity");
+const fingerprintManifest = require("../packages/mod-content-fingerprint");
 const createModApprovalStore = require("../packages/mod-approval-store");
 
 const MANIFEST_NAME = "groby.mod.json";
@@ -128,6 +129,7 @@ module.exports = function createModHostRegistry(options = {}) {
   function publicRow(row) {
     const supervisor = supervisors.get(row.id);
     const status = supervisor?.getStatus?.() || null;
+    const packageFingerprint = row.valid ? fingerprintManifest(row.manifest) : "";
     return {
       id: row.id,
       name: row.name,
@@ -136,21 +138,15 @@ module.exports = function createModHostRegistry(options = {}) {
       license: row.license,
       valid: row.valid,
       lifecycle: status?.lifecycle || (row.valid ? "installed-disabled" : "incompatible"),
-      enabled: ["enabling", "active", "draining"].includes(status?.lifecycle),
+      enabled: activeLifecycle(status?.lifecycle),
       error: status?.lastError || row.error || "",
       permissions: row.valid ? { ...row.manifest.permissions } : null,
       resources: row.valid ? { ...row.manifest.resources } : null,
       provides: row.valid ? [...row.manifest.provides] : [],
       consumes: row.valid ? [...row.manifest.consumes] : [],
       runtimeApproved:
-        row.valid &&
-        options.hasRuntimeConsent?.(
-          row.id,
-          require("../packages/mod-content-fingerprint")(row.manifest),
-        ) === true,
-      packageFingerprint: row.valid
-        ? require("../packages/mod-content-fingerprint")(row.manifest)
-        : "",
+        row.valid && options.hasRuntimeConsent?.(row.id, packageFingerprint) === true,
+      packageFingerprint,
       actions: row.valid
         ? row.manifest.contributes.actions.map((action) => structuredClone(action))
         : [],
@@ -164,6 +160,8 @@ module.exports = function createModHostRegistry(options = {}) {
       resource: resourceMonitor.getStatus(row.id).mods[0] || null,
     };
   }
+
+  const activeLifecycle = (state) => ["enabling", "active", "draining"].includes(state);
 
   function list() {
     const mods = [...catalog.values()].sort((a, b) => a.id.localeCompare(b.id)).map(publicRow);
@@ -521,6 +519,7 @@ module.exports = function createModHostRegistry(options = {}) {
     disable,
     discover,
     enable,
+    isModActive: (id) => activeLifecycle(supervisors.get(id)?.getStatus()?.lifecycle),
     startInstalled,
     getBrokerStatus: broker.getStatus,
     getResourceStatus: resourceMonitor.getStatus,

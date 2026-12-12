@@ -309,9 +309,20 @@ test("WiZ setup shows already paired lights, keeps results open and replaces a s
   await page.locator('[data-fixture-brand="govee"]').click();
   await page.locator("#discoverGovee").click();
   await discovered.getByRole("button", { name: "Replace", exact: true }).click();
-  await page
-    .locator("#fixtureReplacement")
-    .getByText(/no eligible Govee fixtures/)
-    .waitFor();
-  assert.equal(await page.getByRole("button", { name: "Choose fixture", exact: true }).count(), 0);
+  const replacement = page.locator("#fixtureReplacement");
+  await wall.getByRole("button", { name: "Choose fixture", exact: true }).click();
+  await replacement.getByText(/check strip calibration/i).waitFor();
+  await page.locator("#fixtureReplacementConfirm").click();
+  await discovered.getByText("Replaced hardware for Wall fixture.").waitFor();
+  const changedBrand = fixtureRegistry.getFixtures().find(({ id }) => id === saved.id);
+  assert.deepEqual(
+    [
+      changedBrand.brand,
+      changedBrand.ip,
+      changedBrand.zone,
+      changedBrand.enabled,
+      changedBrand.twitchEnabled,
+    ],
+    ["govee", "192.0.2.6", "studio", false, true],
+  );
 });

@@ -100,8 +100,11 @@ export function lightBrowser(ui, selectionChanged) {
         fixture.enabled === false
           ? "Disabled"
           : fixture.strip
-            ? "WiZ strip"
-            : { wiz: "WiZ", hue: "Hue", govee: "Govee" }[fixture.brand] || fixture.brand,
+            ? { wiz: "WiZ strip", hue: "Hue strip", govee: "Govee strip", wled: "WLED strip" }[
+                fixture.brand
+              ] || "LED strip"
+            : { wiz: "WiZ", hue: "Hue", govee: "Govee", wled: "WLED" }[fixture.brand] ||
+              fixture.brand,
         fixture.id,
       ),
     );

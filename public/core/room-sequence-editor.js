@@ -4,7 +4,16 @@ const $ = (id) => document.getElementById(id);
 const make = (name, value) => Object.assign(document.createElement(name), value);
 const option = (title, value) => new Option(title, value);
 
-export function sequenceEditor({ model, geometry, animation, fixtures, changed, seek }) {
+export function sequenceEditor({
+  model,
+  geometry,
+  animation,
+  fixtures,
+  changed,
+  seek,
+  activate,
+  selectStep,
+}) {
   const sequence = model.sequence;
   const panel = $("roomSequencePanel");
   let index = 0,
@@ -15,8 +24,19 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
     picked = new Set(),
     lastFixture = null;
   let paintAll = true;
-  const selectedNumbers = () => (multi && picked.size ? [...picked] : [segment]);
-  const step = () => animation()?.steps?.[index];
+  function groupNumbers(number) {
+    if (!number) return [0];
+    const id = geometry.fixtureId();
+    const size = geometry.groupSize(id);
+    const start = Math.floor((number - 1) / size) * size + 1;
+    return Array.from(
+      { length: Math.min(size, geometry.counts(id) - start + 1) },
+      (_, index) => start + index,
+    );
+  }
+  const selectedNumbers = () => (multi && picked.size ? [...picked] : groupNumbers(segment));
+  const active = () => model.activeSteps(animation());
+  const step = () => active()[index];
   const fixture = () => fixtures().find(({ id }) => id === geometry.fixtureId());
   const onTarget = (id, number) =>
     step()?.lights.find(({ fixtureId, segment }) => fixtureId === id && segment === number);
@@ -30,22 +50,18 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
   };
   const colorInput = $("roomSequenceColor");
   const levelInput = $("roomSequenceBrightness");
+  const paintTarget = $("roomPaintFixture");
   const gradientPanel = $("roomStepGradient");
   const gradientDirection = $("roomGradientDirection");
   const gradientStatus = $("roomGradientStatus");
   const selects = [
     ["roomStepMotion", "motion", sequence.motions],
     ["roomStepDirection", "direction", model.directions],
-    ["roomStepTransition", "transition", { cut: "Switch immediately", fade: "Fade from previous" }],
   ];
   for (const [field, key, values] of selects) {
     $(field).replaceChildren(...Object.entries(values).map(([id, title]) => option(title, id)));
     $(field).onchange = ({ target }) => {
       step()[key] = target.value;
-      if (key === "transition" && target.value === "fade" && !step().fadeSeconds) {
-        step().fadeSeconds = Math.min(0.5, step().duration);
-        $("roomStepFade").value = step().fadeSeconds;
-      }
       changed();
       refreshSteps();
       showMotion();
@@ -63,14 +79,17 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
   for (const [field, key] of fields)
     $(field).oninput = ({ target }) => {
       if (!target.validity.valid) return;
-      const value = target.type === "number" ? target.valueAsNumber : target.value;
-      if (target.type === "number" && !Number.isFinite(value)) return;
+      const numeric = target.type === "number" || target.type === "range";
+      const value = numeric ? target.valueAsNumber : target.value;
+      if (numeric && !Number.isFinite(value)) return;
       if (
         key === "duration" &&
         sequence.duration(animation().steps) - step().duration + value > 300
       )
         return;
       step()[key] = value;
+      if (key === "fadeSeconds") step().transition = value > 0 ? "fade" : "cut";
+      if (key === "speed") $("roomStepSpeedValue").value = value + "%";
       if (key === "duration" && step().fadeSeconds > value) {
         step().fadeSeconds = value;
         $("roomStepFade").value = value;
@@ -95,11 +114,25 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
       "confetti",
     ].includes(motion);
     $("roomStepAccent").closest("label").hidden = ["hold", "pulse"].includes(motion);
-    $("roomStepFade").closest("label").hidden = step().transition !== "fade";
   }
   function refreshSteps() {
-    const steps = animation().steps;
+    const steps = active();
     const list = $("roomStepList");
+    if (!steps.length) {
+      list.replaceChildren(
+        make("span", {
+          className: "roomEmptySteps",
+          textContent: "Add a color step to give the effects a base.",
+        }),
+      );
+      $("roomStepTotal").value = "";
+      $("roomStepAdd").disabled = false;
+      $("roomStepActions").hidden = true;
+      return;
+    }
+    index = Math.min(index, steps.length - 1);
+    $("roomStepActions").hidden = false;
+    const length = animation().length;
     const scrollLeft = list.scrollLeft;
     const focusIndex = document.activeElement?.dataset?.step;
     list.replaceChildren(
@@ -110,7 +143,14 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
           draggable: true,
         });
         button.dataset.step = i;
-        button.setAttribute("aria-pressed", String(i === index));
+        button.setAttribute("aria-pressed", String(!panel.hidden && i === index));
+        button.style.setProperty("--step-width", (100 * value.duration) / length + "%");
+        button.style.setProperty(
+          "--step-fade",
+          value.transition === "fade"
+            ? (100 * (value.fadeSeconds || value.duration)) / value.duration + "%"
+            : "0%",
+        );
         const colors = [...new Set(value.lights.map(({ color }) => color))].slice(0, 7);
         if (colors.length) button.style.setProperty("--step-color", colors[0]);
         const order = make("i", { className: "roomStepNumber", textContent: String(i + 1) });
@@ -118,12 +158,18 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
         button.append(order, text);
         text.append(
           make("strong", {
-            textContent: value.name || sequence.motions[value.motion],
+            textContent:
+              value.name ||
+              (value.lights.length
+                ? sequence.motions[value.motion]
+                : i
+                  ? "Keep previous colors"
+                  : "Choose a color"),
           }),
           make("span", {
             textContent:
               value.transition === "fade"
-                ? `${value.duration} s · ${value.fadeSeconds} s fade`
+                ? `${value.duration} s · ${value.fadeSeconds || value.duration} s fade`
                 : `${value.duration} s`,
           }),
         );
@@ -140,6 +186,7 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
         button.onclick = () => {
           index = i;
           overrideColor = false;
+          selectStep();
           refresh();
           seekStep();
           list.querySelector(`[data-step="${i}"]`)?.focus();
@@ -174,7 +221,7 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
       assignmentCount() + step().lights.length > sequence.limits.assignments;
     $("roomStepBack").disabled = index === 0;
     $("roomStepForward").disabled = index === steps.length - 1;
-    $("roomStepDelete").disabled = steps.length === 1;
+    $("roomStepDelete").disabled = steps.length === 1 && !model.activeLayers(animation()).length;
     $("roomStepTotal").value = `${sequence.duration(steps)} s`;
     $("roomStepHeading").textContent = `Step ${index + 1}${step().name ? " · " + step().name : ""}`;
     $("roomStepFade").max = step().duration;
@@ -194,13 +241,18 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
   $("roomStepBack").onclick = () => move(index, index - 1);
   $("roomStepForward").onclick = () => move(index, index + 1);
   function add(value) {
-    animation().steps.splice(++index, 0, value);
+    const list = animation().steps;
+    index = Math.min(index + 1, list.length);
+    list.splice(index, 0, value);
+    selectStep();
     changed();
     refresh();
     seekStep();
+    $("roomStepList").querySelector(`[data-step="${index}"]`)?.focus({ preventScroll: true });
   }
   $("roomStepAdd").onclick = () => {
-    const previous = step();
+    activate();
+    const previous = step() || sequence.defaults();
     const value =
       assignmentCount() + previous.lights.length <= sequence.limits.assignments
         ? { ...structuredClone(previous), name: "" }
@@ -219,10 +271,10 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
   $("roomStepCopy").onclick = () => add(structuredClone(step()));
   $("roomStepDelete").onclick = () => {
     animation().steps.splice(index, 1);
-    index = Math.min(index, animation().steps.length - 1);
+    index = Math.max(0, Math.min(index, animation().steps.length - 1));
     changed();
-    refresh();
-    seekStep();
+    selectStep();
+    if (step()) seekStep();
   };
 
   function refreshTarget(fromSelection = false) {
@@ -239,12 +291,16 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
     if (gradientDirection.selectedOptions[0]?.hidden)
       gradientDirection.value = segmentGradient ? "segment" : "x";
     if (fromSelection) gradientStatus.textContent = "";
-    $("roomPaintAll").setAttribute("aria-pressed", String(paintAll));
-    $("roomSequenceTargetName").textContent = paintAll
-      ? "Room color"
-      : current
-        ? current.name
-        : "Choose a fixture in the room";
+    const available = fixtures();
+    const nextOptions = [
+      ["All lights", ""],
+      ...available.map(({ id, name, brand }) => [`${name || id} · ${brand.toUpperCase()}`, id]),
+    ];
+    if (JSON.stringify(nextOptions) !== paintTarget.dataset.options) {
+      paintTarget.replaceChildren(...nextOptions.map(([label, id]) => option(label, id)));
+      paintTarget.dataset.options = JSON.stringify(nextOptions);
+    }
+    paintTarget.value = paintAll ? "" : (current?.id ?? "");
     $("roomSequenceTargetFields").hidden = paintAll ? !fixtures().length : !current;
     root.replaceChildren();
     if (paintAll) {
@@ -272,10 +328,19 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
     segment = Math.min(geometry.segment(), count);
     picked = new Set([...picked].filter((number) => number <= count));
     const selection = selectedNumbers();
-    for (let number = 0; number <= count; number++) {
-      const label = number ? `Segment ${number}` : "Whole fixture";
+    const unit = geometry.unit(current.id) === "pixel" ? "LED" : "Segment";
+    $("roomSelectEverySegment").textContent = `Select all ${unit === "LED" ? "LEDs" : "segments"}`;
+    const size = geometry.groupSize(current.id);
+    for (const number of [0, ...model.stripZones(count, size).map(({ zone }) => zone + 1)]) {
+      const last = Math.min(count, number + size - 1);
+      const range = last > number ? `${number}–${last}` : String(number);
+      const label = number ? `${unit}${last > number ? "s" : ""} ${range}` : "Whole fixture";
       const value = onTarget(current.id, number);
-      const button = make("button", { type: "button", textContent: number || label, title: label });
+      const button = make("button", {
+        type: "button",
+        textContent: number ? range : label,
+        title: label,
+      });
       button.dataset.segment = number;
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-pressed", String(selection.includes(number)));
@@ -286,8 +351,12 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
       button.onclick = () => {
         overrideColor = false;
         if (multi && number) {
-          if (picked.has(number)) picked.delete(number);
-          else picked.add(number);
+          const group = groupNumbers(number);
+          const remove = group.every((member) => picked.has(member));
+          for (const member of group) {
+            if (remove) picked.delete(member);
+            else picked.add(member);
+          }
         } else picked.clear();
         geometry.select(current.id, number);
         root.querySelector(`[data-segment="${number}"]`)?.focus();
@@ -308,9 +377,9 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
     $("roomSequenceRemoveColor").disabled = !selection.some((n) => onTarget(current.id, n));
     $("roomSequenceSelection").textContent =
       selection.length > 1
-        ? `${selection.length} segments selected`
+        ? `${selection.length} ${unit === "LED" ? "LEDs" : "segments"} selected`
         : segment
-          ? `Segment ${segment}`
+          ? `${unit} ${segment}`
           : "Whole fixture";
     $("roomSequenceUseColor").textContent =
       selection.length > 1 ? "Set selected colors" : target ? "Update color" : "Set color";
@@ -322,7 +391,11 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
     overrideColor = true;
     $("roomSequenceUseColor").disabled = !levelInput.validity.valid;
   };
-  $("roomPaintAll").onclick = () => {
+  paintTarget.onchange = () => {
+    if (paintTarget.value) {
+      geometry.select(paintTarget.value);
+      return;
+    }
     paintAll = true;
     overrideColor = false;
     refreshTarget();
@@ -370,21 +443,31 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
       const segments = selection.includes(0)
         ? Array.from({ length: count }, (_, index) => index + 1)
         : selection;
-      return segments.map((segment) => ({ fixtureId, segment, position: sign * segment }));
+      const size = geometry.groupSize(fixtureId);
+      return segments.map((segment) => ({
+        fixtureId,
+        segment,
+        position: sign * Math.floor((segment - 1) / size),
+      }));
     }
     const placements = geometry.getPlacements();
     const lights = fixtures();
     return lights.flatMap(({ id }, index) => {
       const count = geometry.counts(id);
-      return model.stripZones(count || 1).map(({ zone, center }) => ({
-        fixtureId: id,
-        segment: count ? zone + 1 : 0,
-        position:
-          sign *
-          model.point(id, placements[id], index, lights.length, count ? center : null, zone)[
-            direction
-          ],
-      }));
+      return model
+        .stripZones(count || 1, geometry.groupSize(id))
+        .flatMap(({ zone, center, width }) => {
+          const position =
+            sign *
+            model.point(id, placements[id], index, lights.length, count ? center : null, zone)[
+              direction
+            ];
+          return Array.from({ length: width }, (_, offset) => ({
+            fixtureId: id,
+            segment: count ? zone + offset + 1 : 0,
+            position,
+          }));
+        });
     });
   }
   $("roomApplyGradient").onclick = () => {
@@ -411,7 +494,7 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
   levelInput.onchange = applyColor;
   $("roomPickMultipleSegments").onclick = () => {
     multi = !multi;
-    picked = new Set(multi && segment ? [segment] : []);
+    picked = new Set(multi && segment ? groupNumbers(segment) : []);
     $("roomPickMultipleSegments").setAttribute("aria-pressed", String(multi));
     refreshTarget();
   };
@@ -483,18 +566,49 @@ export function sequenceEditor({ model, geometry, animation, fixtures, changed, 
     );
   }
   function refresh(reset = false) {
-    if (panel.hidden || !animation()?.steps?.length) return;
+    if (panel.hidden || !active().length) return;
     gradientStatus.textContent = "";
     if (reset) {
       index = 0;
-      paintAll = !step().lights.length;
+      const { lights } = step();
+      paintAll =
+        !lights.length ||
+        (lights.length === fixtures().length &&
+          lights.every(
+            ({ segment, color, brightness }) =>
+              !segment && color === lights[0].color && brightness === lights[0].brightness,
+          ));
     }
     overrideColor = false;
     for (const [field, key] of [...fields, ...selects]) $(field).value = step()[key];
+    $("roomStepFade").value =
+      step().transition === "fade" ? step().fadeSeconds || step().duration : 0;
+    $("roomStepSpeedValue").value = step().speed + "%";
     showMotion();
     refreshTarget();
     refreshSteps();
     refreshAssignments();
   }
-  return { refresh, refreshTarget };
+  function followTime(time, select = false) {
+    const list = active();
+    if (!list.length) return;
+    let remaining = time;
+    const next = list.findIndex(({ duration }) => {
+      remaining -= duration;
+      return remaining < 0;
+    });
+    const visible = next === -1 ? list.length - 1 : next;
+    const cards = $("roomStepList");
+    const nextCard = cards.querySelector(`[data-step="${visible}"]`);
+    const old = cards.querySelector(".atPlayhead");
+    if (nextCard !== old) {
+      old?.classList.remove("atPlayhead");
+      nextCard?.classList.add("atPlayhead");
+    }
+    if (select && index !== visible) {
+      index = visible;
+      refresh();
+    }
+  }
+  return { refresh, refreshTarget, followTime, refreshSteps };
 }

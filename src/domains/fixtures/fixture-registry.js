@@ -124,6 +124,7 @@ module.exports = function createFixtureRegistry(options = {}) {
     fixtures: [],
   };
   let runtimeVersion = 0;
+  const hardwareTests = new Map();
   const changeListeners = new Set();
 
   function notifyChange() {
@@ -144,8 +145,7 @@ module.exports = function createFixtureRegistry(options = {}) {
       .toLowerCase();
     if (!VALID_FIXTURE_ID_RE.test(id) || !VALID_BRAND_RE.test(brand)) return null;
 
-    const zoneDefault =
-      brand === "hue" ? "hue" : brand === "wiz" ? "wiz" : brand === "govee" ? "govee" : "custom";
+    const zoneDefault = ["hue", "wiz", "govee", "wled"].includes(brand) ? brand : "custom";
     return {
       id,
       name: boundedText(raw.name || id, 96),
@@ -175,7 +175,7 @@ module.exports = function createFixtureRegistry(options = {}) {
         Number(fixture.lightId || 0) > 0,
       );
     }
-    if (fixture.brand === "wiz" || fixture.brand === "govee") {
+    if (["wiz", "govee", "wled"].includes(fixture.brand)) {
       return Boolean(String(fixture.ip || "").trim());
     }
     return true;
@@ -201,6 +201,7 @@ module.exports = function createFixtureRegistry(options = {}) {
       fixtures,
     };
     runtimeVersion += 1;
+    hardwareTests.clear();
     const normalized = {
       intentRoutes: runtime.intentRoutes,
       fixtures: externalizeSecrets ? runtime.fixtures.map(fixtureWithoutSecrets) : runtime.fixtures,
@@ -262,6 +263,7 @@ module.exports = function createFixtureRegistry(options = {}) {
     }
     runtime.fixtures = fixtures;
     runtimeVersion += 1;
+    hardwareTests.clear();
     notifyChange();
     return { ok: true };
   }
@@ -315,7 +317,7 @@ module.exports = function createFixtureRegistry(options = {}) {
     const ip = boundedText(source.ip);
     if (
       ["add", "edit"].includes(source.saveMode) &&
-      ["wiz", "govee"].includes(source.brand) &&
+      ["wiz", "govee", "wled"].includes(source.brand) &&
       ip &&
       ip !== existing?.ip &&
       runtime.fixtures.some(
@@ -368,7 +370,7 @@ module.exports = function createFixtureRegistry(options = {}) {
         };
       }
       const normalized = normalizeFixture({
-        ...(existing || {}),
+        ...(existing && (!source.brand || source.brand === existing.brand) ? existing : {}),
         ...source,
         id,
       });
@@ -415,6 +417,7 @@ module.exports = function createFixtureRegistry(options = {}) {
     const fixtures = cloneJsonSafe(runtime.fixtures, []);
     const rows = fixtures.map((fixture) => {
       const configured = isConfigured(fixture);
+      const reachable = configured ? (hardwareTests.get(fixture.id) ?? null) : false;
       return {
         id: String(fixture.id || "").trim(),
         brand: String(fixture.brand || "")
@@ -423,9 +426,19 @@ module.exports = function createFixtureRegistry(options = {}) {
         zone: normalizeZone(fixture.zone, fixture.brand || "custom"),
         enabled: fixture.enabled !== false,
         configured,
-        reachable: configured ? null : false,
-        status: configured ? "not_tested" : "not_configured",
-        detail: configured ? "explicit hardware test required" : "missing transport credentials",
+        reachable,
+        status: !configured
+          ? "not_configured"
+          : reachable === null
+            ? "not_tested"
+            : reachable
+              ? "reachable"
+              : "unreachable",
+        detail: !configured
+          ? "missing transport credentials"
+          : reachable === null
+            ? "explicit hardware test required"
+            : "last explicit hardware test",
       };
     });
     const reachable = rows.filter((row) => row.reachable === true).length;
@@ -519,6 +532,14 @@ module.exports = function createFixtureRegistry(options = {}) {
     upsertFixtures,
     deleteFixture,
     getConnectivitySnapshot,
+    recordHardwareTest(id, version, result) {
+      if (
+        version === runtimeVersion &&
+        typeof result?.reachable === "boolean" &&
+        runtime.fixtures.some((fixture) => fixture.id === id)
+      )
+        hardwareTests.set(id, result.ok === true && result.reachable === true);
+    },
     testConnectivity,
     subscribe(listener) {
       if (typeof listener !== "function") return () => {};

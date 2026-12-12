@@ -32,6 +32,8 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
     writeState: (id, state, delivery) => {
       const fixture = target(id);
       const adapter = adapters[fixture.brand];
+      if (state.__addressable && !adapter.probeAddressable)
+        throw fault("invalid_fixture_output_state");
       return fixture.brand === "hue"
         ? adapter.sendState([fixture], state)
         : adapter.sendState([fixture], state, delivery);
@@ -94,10 +96,13 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
         fixture.hardwareId,
         fixture.port,
         fixture.bridgeIp,
+        fixture.bridgeId,
         fixture.username,
         fixture.clientKey,
         fixture.lightId,
         fixture.entertainmentAreaId,
+        fixture.extras?.device,
+        fixture.extras?.sku,
         fixture.enabled,
         fixture.engineEnabled,
         fixture.twitchEnabled,
@@ -118,7 +123,8 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
       ids.map(async (id) => {
         try {
           if (target(id).brand !== brand) throw fault("fixture_brand_mismatch");
-          if (state?.__wizSegments !== undefined) throw fault("invalid_fixture_output_state");
+          if (state?.__wizSegments !== undefined || state?.__addressable !== undefined)
+            throw fault("invalid_fixture_output_state");
           return await ownership.manualWrite(id, state);
         } catch (error) {
           return { sent: 0, failed: 1, code: error.code || "fixture_output_failed" };
@@ -142,6 +148,23 @@ module.exports = function createFixtureOutputRuntime({ fixtureRegistry, adapters
         ...adapter,
         sendState: (rows, state) => manual(brand, rows, state),
         restoreState: (rows, state) => manual(brand, rows, state),
+        ...(adapter.startNativeEffect && {
+          listNativeEffects: async (id) => {
+            const current = target(id);
+            if (current.brand !== brand) throw fault("fixture_target_changed");
+            const identity = identities.get(id);
+            return { identity, ...(await adapter.listNativeEffects(current)) };
+          },
+          startNativeEffect: (id, identity, value, controls) => {
+            if (target(id).brand !== brand || identities.get(id) !== identity)
+              throw fault("fixture_target_changed");
+            return ownership.manualOperation(id, () =>
+              identities.get(id) === identity
+                ? adapter.startNativeEffect(target(id), value, controls)
+                : { sent: 0, failed: 1 },
+            );
+          },
+        }),
       }),
     ]),
   );

@@ -69,6 +69,10 @@ export function drawRoom(canvas, scene) {
     selected,
     segment,
     counts,
+    unit,
+    groupSize,
+    useStripGroups,
+    stripMonitor,
     sample,
     lightTargets,
   } = scene;
@@ -82,6 +86,8 @@ export function drawRoom(canvas, scene) {
   }
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
+  const stripContext = stripMonitor?.getContext("2d");
+  stripContext?.clearRect(0, 0, stripMonitor.width, stripMonitor.height);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const top = ctx.createRadialGradient(
     width * 0.53,
@@ -178,15 +184,22 @@ export function drawRoom(canvas, scene) {
     ctx.setLineDash([]);
     if (isStrip) {
       const ends = [makePoint(0), makePoint(1)];
-      const sections = model.stripZones(count || 1);
+      const sections = model.stripZones(count || 1, useStripGroups ? groupSize(id) : 1);
       const sampleStrip = sections.map(({ zone, center, width }) => {
-        const out = pixel(makePoint(center, zone));
+        const point = makePoint(center, zone);
+        const out = pixel(
+          useStripGroups
+            ? point
+            : model.withStripGroup(point, zone, count || 1, groupSize(id), makePoint),
+        );
         const [r, g, b] = out?.brightness ? out.rgb : [0, 0, 0];
         return { r, g, b, dimming: out?.brightness || 0, width, priority: out?.priority };
       });
-      const packed = globalThis.GrobyWizSegmentRuns.pack(sampleStrip).flatMap((run) =>
-        Array(run.width).fill(run),
-      );
+      const packed = (
+        fixture.brand === "wiz" && unit(id) === "segment"
+          ? globalThis.GrobyWizSegmentRuns.pack(sampleStrip)
+          : sampleStrip
+      ).flatMap((run) => Array(run.width).fill(run));
       ctx.lineWidth = here ? 11 : 9;
       ctx.lineCap = "butt";
       for (const { zone, from, to } of sections) {
@@ -194,8 +207,19 @@ export function drawRoom(canvas, scene) {
         ctx.strokeStyle = run.dimming
           ? color({ rgb: [run.r, run.g, run.b], brightness: run.dimming })
           : "#526481";
-        const gap = Math.min((to - from) * 0.14, 0.006);
+        const gap = count > 100 && !useStripGroups ? 0 : Math.min((to - from) * 0.14, 0.006);
         line(makePoint(from + gap), makePoint(to - gap));
+        if (here && stripContext && count) {
+          stripContext.fillStyle = run.dimming ? ctx.strokeStyle : "#232d3e";
+          const start = Math.round(from * stripMonitor.width);
+          const width = Math.round(to * stripMonitor.width) - start;
+          stripContext.fillRect(
+            start,
+            0,
+            Math.max(1, width - (sections.length < 65 ? 1 : 0)),
+            stripMonitor.height,
+          );
+        }
         if (count) {
           const spot = project(makePoint((from + to) / 2));
           const a = project(makePoint(from));

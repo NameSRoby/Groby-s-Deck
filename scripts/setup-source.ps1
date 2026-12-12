@@ -80,7 +80,7 @@ try {
         # Windows Compress-Archive and tar use different ZIP path separators.
         # Normalize both before filtering and checking the extraction boundary.
         $relative = ($entry.FullName -replace '\\', '/') -replace '^\./', ''
-        if ($relative -notmatch '^(node_modules/|optional-components/prerequisites/|runtime/Grobys-Deck-Node\.exe$|runtime/music-to-light/cargo/release/groby-audio-probe\.exe$|runtime/NODE-LICENSE\.txt$|runtime/desktop/(Microsoft\.Web\.WebView2\.(Core|WinForms)\.dll|WebView2Loader\.dll|LICENSE\.WebView2\.txt)$|package-lock\.json$)') { continue }
+        if ($relative -notmatch '^(node_modules/|optional-components/prerequisites/|optional-components/feature-packages/(song-request|twitch-integration)/|runtime/Grobys-Deck-Node\.exe$|runtime/music-to-light/cargo/release/groby-audio-probe\.exe$|runtime/NODE-LICENSE\.txt$|runtime/desktop/(Microsoft\.Web\.WebView2\.(Core|WinForms)\.dll|WebView2Loader\.dll|LICENSE\.WebView2\.txt)$|package-lock\.json$)') { continue }
         $destination = [IO.Path]::GetFullPath((Join-Path $stage $relative))
         if (!$destination.StartsWith("$stage\", [StringComparison]::OrdinalIgnoreCase)) { throw 'Unsafe archive path.' }
         if ($relative.EndsWith('/')) { continue }

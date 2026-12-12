@@ -30,7 +30,12 @@ test("OBS behavior follows pause duration across polls, resumes immediately, and
     segments: presets.get("split-panels").segments.map((segment, index) => ({
       ...segment,
       blocks:
-        index === 0 ? [...segment.blocks, { id: "test-clock", kind: "time" }] : segment.blocks,
+        index === 0
+          ? [
+              ...segment.blocks,
+              { id: "test-clock", kind: "time", frame: { x: 10, y: 43, width: 120, height: 24 } },
+            ]
+          : segment.blocks,
     })),
     hidePaused: true,
     pauseHideSeconds: 5,
@@ -57,7 +62,20 @@ test("OBS behavior follows pause duration across polls, resumes immediately, and
   const stage = page.locator("#stage");
   assert.equal(await stage.evaluate((el) => el.style.getPropertyValue("--oaccent")), "#ff9655");
   const bounds = await stage.boundingBox();
-  assert.ok(bounds.width <= config.width && bounds.height < 110, JSON.stringify(bounds));
+  assert.ok(bounds.width <= config.width && bounds.height <= config.height, JSON.stringify(bounds));
+  assert.equal(await stage.locator('[data-segment-id="next"]').count(), 0);
+  await stage.evaluate((el) =>
+    SongOverlayRenderer.render(el, config, current, [{ id: "queued", query: "Another song" }]),
+  );
+  const track = await stage.locator('[data-segment-id="track"]').boundingBox();
+  const meter = await stage.locator('[data-segment-id="meter"]').boundingBox();
+  const next = await stage.locator('[data-segment-id="next"]').boundingBox();
+  assert.ok(Math.abs(meter.x - track.x - track.width - 6) < 1);
+  assert.ok(Math.abs(next.y - track.y - track.height - 6) < 1);
+  assert.equal(next.x, track.x);
+  assert.equal(next.width, track.width + 6 + meter.width);
+  assert.match(await stage.locator(".queue").textContent(), /Another song/);
+  await stage.evaluate(() => paint());
   await page.clock.fastForward(45000);
   await stage.evaluate((el) => SongOverlayRenderer.update(el));
   assert.equal(await stage.locator(".playbackTime").textContent(), "-2:05 / 3:00");

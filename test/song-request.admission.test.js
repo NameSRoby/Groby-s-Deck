@@ -7,9 +7,9 @@ const {
   createSystemWidgetEventController,
 } = require("../src/domains/system/widget-event.controller");
 
-for (const player of ["tidal", "spotify", "youtube-browser", "youtube", "soundcloud"]) {
+for (const player of ["tidal", "spotify", "youtube", "soundcloud"]) {
   test(`${player}: chat aliases and Channel Points share configured role limits and bans`, async (t) => {
-    const provider = player.startsWith("youtube") ? "youtube" : player;
+    const provider = player;
     const queue = createSongQueue(),
       handoffs = [];
     let sequence = 0,
@@ -34,7 +34,7 @@ for (const player of ["tidal", "spotify", "youtube-browser", "youtube", "soundcl
         return { ok: true };
       },
     };
-    const native = ["tidal", "spotify", "youtube-browser"].includes(player);
+    const native = ["tidal", "spotify"].includes(player);
     const owner =
       player === "tidal"
         ? require("../features/song-request/dist/experimental-tidal")({
@@ -47,7 +47,6 @@ for (const player of ["tidal", "spotify", "youtube-browser", "youtube", "soundcl
               queue,
               context,
               changed() {},
-              providerName: provider,
             })
           : null;
     t.after(() => owner?.stop());

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-feature-viewport>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -7,12 +7,14 @@
     <style>
       :root {
         color-scheme: dark;
-        --bg: #08090c;
-        --panel: #111319;
-        --line: #303542;
-        --text: #f7f8fb;
-        --muted: #aeb5c5;
-        --accent: #e21d48;
+        --bg: #08080b;
+        --panel: #121216;
+        --surface: #19191e;
+        --edge: #3f3f46;
+        --line: var(--edge);
+        --text: #f8fafc;
+        --muted: #b6c0cd;
+        --accent: #970025;
       }
       * {
         box-sizing: border-box;
@@ -533,11 +535,51 @@
  * docs/DEVELOPMENT.md#song-requests-providers-and-playback
  */
 body {
-  font-family: "Segoe UI", Arial, sans-serif;
-  padding: 12px;
+  font: 14px/1.5 system-ui;
+  padding: 0;
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-header {
-  padding: 12px 0 !important;
+#designer-header {
+  justify-content: flex-start;
+  padding: 6px 12px;
+  min-height: 0;
+  flex: none;
+  background: var(--panel);
+}
+#designer-header h1 {
+  display: block;
+  font-size: 16px;
+}
+.native-feature body > #designer-header {
+  background: var(--panel);
+}
+#designer-header > div {
+  align-items: center;
+}
+#designer-header .studio-title {
+  display: block;
+}
+#designer-obs-dialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  padding: 20px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+#designer-obs-dialog::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+#designer-obs-dialog .actions {
+  margin-top: 12px;
+}
+#designer-obs-status:empty {
+  display: none;
 }
 h2 {
   font-size: 16px;
@@ -586,8 +628,8 @@ select:focus-visible {
   justify-content: space-between;
 }
 #selected-piece-controls .format-tray {
-  margin: 10px 0 0;
-  padding: 12px;
+  margin: 0;
+  padding: 6px;
   border: 1px solid var(--line);
   background: var(--bg);
 }
@@ -598,33 +640,11 @@ select:focus-visible {
   bottom: auto;
   transform: translate(-50%, -50%);
 }
-#designer-tasks[data-active-task="Presets"] .layout {
-  display: none;
-}
-#designer-tasks .layout {
-  grid-template-columns: minmax(0, 1fr) 360px;
-}
-#designer-tasks[data-active-task="Content & layout"] .layout {
-  grid-template-columns: minmax(0, 1fr) 560px;
-}
-#designer-tasks[data-active-task="Content & layout"] .content-panel {
-  padding: 16px;
-}
-.content-navigation {
-  margin: 12px 0;
-}
-#content-controls[hidden],
-#composition[hidden],
 #workspace > .segment[hidden] {
   display: none !important;
 }
 .content-panel #composition {
-  border: 0;
-  border-radius: 0;
   background: transparent;
-}
-.content-panel #composition > summary {
-  display: none;
 }
 .content-panel #composition .builder {
   padding: 0;
@@ -683,37 +703,8 @@ select:focus-visible {
   padding-top: 8px;
   padding-bottom: 8px;
 }
-#designer-tasks .appearance {
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: 18px;
-}
 #designer-tasks .appearance .fields {
   gap: 12px;
-}
-.style-navigation {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 14px 0;
-}
-.style-navigation button {
-  font-size: 12px;
-  padding: 6px 10px;
-  min-height: 32px;
-}
-.style-navigation button[aria-pressed="true"] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--text);
-}
-.style-panel[hidden] {
-  display: none !important;
-}
-.style-panel h3 {
-  font-size: 13px;
-  margin: 0 0 14px;
-  color: var(--muted);
 }
 #designer-tasks .style-panel .fields {
   row-gap: 14px;
@@ -721,26 +712,7 @@ select:focus-visible {
 #designer-tasks .style-panel .field {
   min-width: 0;
 }
-#designer-tasks .preview-wrap {
-  height: 320px;
-}
-@media (max-width: 1000px) {
-  #designer-tasks[data-active-task="Content & layout"] .layout {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 760px) {
-  #designer-tasks .layout {
-    grid-template-columns: 1fr;
-  }
-  #designer-tasks .preview-wrap {
-    height: 240px;
-  }
-}
 .preset-library {
-  margin: 0 0 20px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
   background: var(--panel);
 }
 summary {
@@ -884,18 +856,12 @@ summary > span {
 .preview-wrap {
   height: 360px;
   min-height: 0;
-  background-color: #1b202a;
-  background-image:
-    linear-gradient(45deg, #ffffff04 25%, transparent 25%),
-    linear-gradient(-45deg, #ffffff04 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #ffffff04 75%),
-    linear-gradient(-45deg, transparent 75%, #ffffff04 75%);
-  background-size: 24px 24px;
-  background-position:
-    0 0,
-    0 12px,
-    12px -12px,
-    -12px 0;
+  background: var(--bg);
+}
+#preview-stage {
+  position: absolute;
+  top: 12px;
+  pointer-events: none;
 }
 .preview-wrap[data-mode="focus"] #preview {
   left: 50%;
@@ -909,7 +875,7 @@ summary > span {
   height: auto;
 }
 .preview-footer {
-  padding: 12px 20px;
+  padding: 4px 10px;
   display: flex;
   justify-content: space-between;
   gap: 10px;
@@ -1312,12 +1278,56 @@ summary > span {
 .canvas-measurement {
   position: absolute;
   left: 0;
-  top: 100%;
+  top: calc(100% + 4px);
   background: #131c30;
   color: #fff;
   font: 11px/1.6 system-ui;
   white-space: nowrap;
-  padding: 2px 5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.canvas-measurement.above-selection {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+.canvas-selection.short-selection :is(.canvas-handle.e, .canvas-handle.w),
+.canvas-selection.narrow-selection :is(.canvas-handle.n, .canvas-handle.s) {
+  display: none;
+}
+#preview .canvas-chain-selection {
+  border-color: #60e3e0;
+}
+#preview .canvas-chain-move {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  cursor: move;
+  pointer-events: auto;
+  touch-action: none;
+  white-space: nowrap;
+  padding: 2px 6px;
+  font: 11px/1.5 system-ui;
+}
+.layer-add-menu:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.designer-selection-help {
+  margin: 8px 0 2px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.designer-chain-row {
+  border-inline-start: 2px solid #60e3e0;
+}
+.designer-marquee {
+  position: absolute;
+  z-index: 20;
+  pointer-events: none;
+  border: 1px solid #60e3e0;
+  background: #60e3e033;
 }
 #preview .canvas-grid {
   position: absolute;
@@ -1342,21 +1352,25 @@ summary > span {
   cursor: pointer;
 }
 .canvas-handle.nw {
+  transform: translate(-50%, -50%);
   left: 0;
   top: 0;
   cursor: nwse-resize;
 }
 .canvas-handle.ne {
+  transform: translate(50%, -50%);
   right: 0;
   top: 0;
   cursor: nesw-resize;
 }
 .canvas-handle.sw {
+  transform: translate(-50%, 50%);
   left: 0;
   bottom: 0;
   cursor: nesw-resize;
 }
 .canvas-handle.se {
+  transform: translate(50%, 50%);
   right: 0;
   bottom: 0;
   cursor: nwse-resize;
@@ -1397,43 +1411,204 @@ summary > span {
   border-color: var(--accent);
   background: var(--surface);
 }
-body[data-canvas-editing="true"] .canvas-library {
-  display: block;
-}
-body[data-canvas-editing="true"] .content-navigation,
-body[data-canvas-editing="true"] #content-controls,
-body[data-canvas-editing="true"] #composition {
+body[data-canvas-editing="true"] #designer-content-layout {
   display: none !important;
 }
-/* Objects, canvas and selection use one workspace instead of stacked editors. */
+/* Keep the canvas and its toolbar in the viewport while settings scroll. */
+#designer-tasks {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+#status {
+  flex: none;
+  padding: 5px 12px;
+  color: var(--muted);
+}
+#designer-tasks .layout {
+  --settings-size: clamp(300px, var(--settings-width, 384px), min(740px, 60%));
+  flex: 1;
+  align-items: stretch;
+  grid-template-columns: var(--settings-size) 10px minmax(0, 1fr);
+  gap: 0;
+  min-height: 0;
+}
 #designer-tasks .left {
   display: grid;
-  grid-template-columns: 150px minmax(0, 1fr);
-  overflow: visible;
-  position: sticky;
-  top: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  border: 0;
+  border-radius: 0;
 }
 .designer-canvas-area {
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#designer-tasks .preview-wrap {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+  aspect-ratio: auto;
+}
+#preview-canvas {
+  inset: auto;
+}
+#designer-settings {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+}
+.settings-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 10px;
+}
+.settings-heading h2 {
+  margin: 0;
+}
+#designer-settings .designer-sidebar {
+  display: block;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 0 10px 16px;
+}
+#designer-settings :is(.content-panel, .appearance, .profile-bar, .behavior-panel) {
+  padding: 8px 0;
+  border: 0;
+  border-radius: 0;
+}
+#designer-settings .preset-gallery {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  padding: 0;
+}
+.designer-preset-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding: 6px 4px 10px;
+}
+.designer-preset-picker select {
+  width: 100%;
+}
+#preset-library > #reset {
+  margin: 8px 4px 12px;
+}
+#designer-settings .canvas-toolbar {
+  padding: 0;
+  border: 0;
+}
+#designer-settings .canvas-help {
+  padding: 10px 0 0;
+}
+.inspector-section {
+  border-top: 1px solid var(--line);
+}
+.inspector-section > summary {
+  padding: 10px 4px;
+}
+.inspector-fields,
+#designer-settings .composition > .builder {
+  padding: 2px 4px 12px;
+}
+#designer-settings summary:hover {
+  color: var(--accent);
+}
+#designer-settings-resize {
+  position: relative;
+  min-height: 0;
+  cursor: col-resize;
+  touch-action: none;
+  background: var(--bg);
+}
+#designer-settings-resize::after {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 20px) 3px;
+  border-radius: 3px;
+  background: var(--line);
+}
+#designer-settings-resize:is(:hover, :focus-visible, :active)::after {
+  background: var(--accent);
+}
+.resizing-settings {
+  user-select: none;
 }
 #designer-tasks .canvas-library {
-  display: block;
-  padding: 14px 10px;
-  border-right: 1px solid var(--line);
-  max-height: 680px;
-  overflow: auto;
-  scrollbar-gutter: stable;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 4px;
+  border-top: 1px solid var(--line);
 }
-.canvas-library h3 {
-  margin: 0 0 12px;
+.layer-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.layer-heading h2 {
+  margin: 0;
+  font-size: 14px;
+}
+.layer-heading button,
+#designer-layer-search {
+  min-height: 30px;
+  padding: 4px 7px;
   font-size: 12px;
+}
+#designer-layer-search {
+  min-width: 0;
+  width: 100%;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+#designer-layer-list {
+  min-width: 0;
+}
+.empty-layer-list {
   color: var(--muted);
+  font-size: 12px;
 }
 .canvas-library .canvas-object {
   min-height: 30px;
   padding: 5px 8px;
   font-size: 11px;
   overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  text-align: left;
+}
+.canvas-library .canvas-object.layer-selected {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  border-color: var(--accent);
+}
+.canvas-library .canvas-object::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-right: 1px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(-45deg);
+}
+.canvas-library .canvas-object[aria-expanded="true"]::after {
+  transform: rotate(45deg);
 }
 .canvas-library .canvas-object:focus-visible {
   outline: 2px solid currentColor;
@@ -1448,10 +1623,10 @@ body[data-canvas-editing="true"] #composition {
   opacity: 0.5;
 }
 .selection-dock {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  margin-bottom: 16px;
-  overflow: hidden;
+  margin: 2px 0 6px;
+  padding: 3px 6px 6px;
+  border-inline-start: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--panel) 95%, var(--accent));
 }
 .selection-dock[hidden] {
   display: none;
@@ -1459,17 +1634,78 @@ body[data-canvas-editing="true"] #composition {
 .selection-dock #canvas-inspector,
 .selection-dock #selection-inspector {
   border: 0;
-  padding: 14px;
-}
-.selection-dock #selection-inspector {
-  border-top: 1px solid var(--line);
+  padding: 4px 2px;
 }
 .selection-dock .canvas-fields {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 4px 0;
+  gap: 5px;
 }
 .selection-dock .format-tray {
-  margin-top: 10px;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px 8px;
+}
+.selection-dock .format-tray [data-native-choice] {
+  margin: 0;
+  min-height: 28px;
+  padding: 3px 6px;
+}
+.selection-dock .format-tray .checks {
+  margin: 0;
+}
+.selection-dock .layer-color-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.selection-dock .layer-color-field > span:first-child {
+  flex-basis: 100%;
+}
+.selection-dock .layer-color-field:not(.has-custom-color) input[type="color"] {
+  display: none;
+}
+.selection-dock .layer-color-field input[type="color"] {
+  width: 36px;
+  min-height: 24px;
+  padding: 2px;
+}
+.selection-dock .visibleChoices button,
+.selection-dock .canvas-actions > button {
+  min-height: 28px !important;
+  padding: 4px 7px !important;
+  font-size: 11px !important;
+}
+.selection-dock .canvas-actions {
+  margin: 4px 0;
+}
+.selection-dock .layer-actions {
+  margin: 2px 0 6px;
+}
+.selection-dock .layer-delete {
+  margin-inline-start: auto;
+}
+.layer-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 8px;
+  align-items: end;
+  margin-bottom: 6px;
+}
+.layer-identity > label:first-child {
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+}
+.layer-identity > .switchLabel {
+  min-height: 30px;
+}
+.selection-dock .inspector-section > summary,
+.selection-dock .layer-crop > summary {
+  padding: 6px 4px;
+}
+.selection-dock .inspector-fields {
+  padding: 2px 4px 6px;
 }
 .selection-dock input,
 .selection-dock select {
@@ -1482,56 +1718,94 @@ body[data-canvas-editing="true"] #composition {
 .preview-heading {
   flex-wrap: wrap;
   align-items: center;
-  padding: 12px 16px;
-  gap: 8px;
+  justify-content: flex-start;
+  padding: 5px 10px;
+  gap: 6px;
+  background: var(--bg);
 }
-.preview-heading > div {
-  flex: 1;
-  min-width: 120px;
+.preview-heading label {
+  font-size: 12px;
+}
+.preview-heading select {
+  margin: 0;
+  min-height: 30px;
+  background: var(--surface);
+}
+.preview-heading .canvas-flag input {
+  accent-color: var(--accent);
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+#preview-size {
+  margin-left: auto;
 }
 .edit-history {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: wrap;
 }
 .edit-state {
+  display: block;
   color: var(--muted);
-  font-size: 11px;
-  padding: 0 6px;
+  font-size: 12px;
 }
 .edit-state[data-dirty="true"] {
   color: var(--text);
 }
-#designer-tasks[data-active-task="Behavior"] .selection-dock,
-#designer-tasks[data-active-task="Profiles"] .selection-dock {
+#designer-tasks[data-clean-preview] .layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+#designer-tasks[data-clean-preview] #preview .selected-piece {
+  outline: none;
+}
+#designer-tasks[data-clean-preview]
+  :is(
+    #designer-settings,
+    #designer-settings-resize,
+    .canvas-toolbar,
+    .canvas-help,
+    .canvas-flag,
+    .edit-history,
+    .canvas-selection,
+    .canvas-segment-label,
+    .canvas-grid,
+    .canvas-guide
+  ) {
   display: none;
 }
-@media (max-width: 1100px) {
-  #designer-tasks .left {
-    grid-template-columns: 125px minmax(0, 1fr);
+@media (max-width: 800px) {
+  #designer-tasks .layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) minmax(0, 46%);
   }
-}
-@media (max-height: 800px), (max-width: 1000px) {
   #designer-tasks .left {
-    position: static;
+    order: -1;
   }
-}
-@media (max-width: 600px) {
-  #designer-tasks .left {
-    grid-template-columns: 1fr;
+  #designer-tasks[data-clean-preview] .layout {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  #designer-settings {
+    border-top: 1px solid var(--line);
+  }
+  #designer-settings .settings-heading,
+  #designer-settings-resize {
+    display: none;
   }
   #designer-tasks .canvas-library {
-    max-height: 150px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
+    padding: 8px 4px;
   }
-  .canvas-library .canvas-object {
-    display: inline-block;
-    width: auto;
-    margin: 3px;
+  .preview-heading {
+    padding: 6px 8px;
   }
-  .canvas-library .canvas-object-child {
-    margin-left: 3px;
+  .preview-footer {
+    padding: 6px 8px;
+  }
+}
+@media (max-width: 800px) {
+  #designer-settings .designer-sidebar {
+    padding-bottom: 12px;
   }
 }
 
@@ -1569,15 +1843,126 @@ body[data-canvas-editing="true"] #composition {
 #canvas-inspector select {
   box-sizing: border-box;
   width: 100%;
-  min-height: 36px;
-  padding: 8px;
+  min-height: 30px;
+  padding: 4px 6px;
   background: var(--input-bg, #0c1320);
   color: inherit;
   border: 1px solid var(--border, #303c54);
   border-radius: 7px;
 }
 .layer-crop {
-  margin: 12px 0;
+  margin: 0;
+}
+.layer-type-buttons,
+.gradient-point-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.layer-add-menu label {
+  flex-basis: 100%;
+}
+.gradient-point-controls {
+  margin-block: 6px;
+}
+.canvas-gradient-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  font:
+    11px system-ui,
+    sans-serif;
+  color: white;
+  text-shadow:
+    0 1px 3px black,
+    0 0 3px black;
+  border: 1px solid white;
+  border-radius: 50%;
+  pointer-events: none;
+}
+#preview.placing-gradient,
+#preview.placing-gradient * {
+  cursor: crosshair;
+}
+.song-overlay-library {
+  position: relative;
+  flex: 0 0 auto;
+  margin: 0;
+  border: 0;
+}
+.song-overlay-library > summary {
+  cursor: pointer;
+  padding: 8px 12px;
+}
+.song-overlay-library > .inspector-fields {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  min-width: 260px;
+  max-width: min(390px, 85vw);
+  background: var(--panel, #161619);
+  border: 1px solid var(--border, #45454b);
+  border-radius: 8px;
+  padding: 12px;
+}
+.song-overlay-library .profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.studioHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--panel);
+}
+.studioHeader .headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+.studioHeader h1 {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0;
+}
+.canvasToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--edge);
+  background: var(--bg);
+}
+.canvasToolbar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.canvasToolbar select {
+  margin: 0;
+}
+.overlayStudioSurface {
+  background: repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%) 50% /
+    var(--studio-cell, 32px) var(--studio-cell, 32px);
+  outline: 1px solid #536982;
+}
+@media (max-width: 760px) {
+  .studioHeader,
+  .canvasToolbar {
+    gap: 6px;
+  }
 }
 </style>
 <!-- SONG_DESIGNER_STYLE_END -->
@@ -1801,6 +2186,12 @@ body[data-canvas-editing="true"] #composition {
   font-variant-numeric: tabular-nums;
   justify-content: flex-end;
 }
+.song-overlay .playbackRemaining[data-text-align="center"] {
+  justify-content: center;
+}
+.song-overlay .playbackRemaining[data-text-align="left"] {
+  justify-content: flex-start;
+}
 .song-overlay .provider {
   font-size: calc(12px * var(--oscale));
   font-weight: 900;
@@ -1824,6 +2215,10 @@ body[data-canvas-editing="true"] #composition {
   font-size: calc(12px * var(--oscale));
   font-weight: 700;
   color: var(--omuted);
+}
+.song-overlay.hierarchical-layout .queue.positioned {
+  border-top: 0;
+  padding-top: 0;
 }
 .song-overlay .artwork {
   width: var(--oart);
@@ -2158,6 +2553,12 @@ body[data-canvas-editing="true"] #composition {
   max-height: none;
   padding: 0 !important;
 }
+.song-overlay.canvas-layout.hierarchical-layout {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  backdrop-filter: none;
+}
 .song-overlay.canvas-layout > .segment.positioned {
   position: absolute;
   display: block;
@@ -2166,6 +2567,15 @@ body[data-canvas-editing="true"] #composition {
   margin: 0;
   padding: 0;
   overflow: hidden;
+}
+.song-overlay.hierarchical-layout.surface-glass > .glass-panel {
+  background-image:
+    linear-gradient(154deg, var(--glass-reflection), transparent 58%),
+    radial-gradient(ellipse at 100% 0%, var(--glass-accent), transparent 75%);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.song-overlay.canvas-layout > .overlay-independent {
+  display: contents;
 }
 .song-overlay.canvas-layout .block.positioned {
   position: absolute;
@@ -2209,13 +2619,13 @@ body[data-canvas-editing="true"] #composition {
     opacity 0.2s ease,
     --oaccent 0.65s ease;
 }
-.song-overlay.surface-solid:not(.separated),
-.song-overlay.surface-solid.separated > .segment {
+.song-overlay.surface-solid:not(.separated, .hierarchical-layout),
+.song-overlay.surface-solid.separated:not(.hierarchical-layout) > .segment {
   background: var(--osurface);
   box-shadow: none;
 }
-.song-overlay.surface-glass:not(.separated),
-.song-overlay.surface-glass.separated > .segment {
+.song-overlay.surface-glass:not(.separated, .hierarchical-layout),
+.song-overlay.surface-glass.separated:not(.hierarchical-layout) > .segment {
   background: linear-gradient(
     135deg,
     color-mix(in srgb, var(--oaccent) 18%, var(--osurface)),
@@ -2226,8 +2636,8 @@ body[data-canvas-editing="true"] #composition {
     inset 0 0 0 1px #ffffff14;
   backdrop-filter: blur(12px);
 }
-.song-overlay.surface-transparent:not(.separated),
-.song-overlay.surface-transparent.separated > .segment {
+.song-overlay.surface-transparent:not(.separated, .hierarchical-layout),
+.song-overlay.surface-transparent.separated:not(.hierarchical-layout) > .segment {
   background: transparent;
   box-shadow: none;
 }
@@ -2279,32 +2689,49 @@ body[data-canvas-editing="true"] #composition {
 <!-- SONG_OVERLAY_STYLE_END -->
   </head>
   <body>
-    <header>
-      <h1>Overlay Designer</h1>
-      <div>
+    <header id="designer-header" class="studioHeader">
+      <div class="studio-title"><h1>Song Request Overlay Designer</h1></div>
+      <div class="headerActions">
+        <button id="designer-obs" type="button">OBS setup</button>
+        <button id="clean-preview" type="button" aria-pressed="false">Preview</button>
         <button id="discard" hidden>Undo changes</button>
-        <button id="reset">Classic default</button>
         <button id="save" class="primary">Save overlay</button>
       </div>
     </header>
-    <div id="designer-tasks" data-task-workspace="Overlay tasks" data-default-task="Style">
+    <dialog id="overlay-switch" aria-labelledby="overlay-switch-title">
+      <h2 id="overlay-switch-title">Discard unsaved changes?</h2>
+      <p>Save this overlay first to keep its latest changes.</p>
+      <div class="actions">
+        <button id="keep-overlay" autofocus>Keep editing</button>
+        <button id="discard-overlay">Discard changes</button>
+      </div>
+    </dialog>
+    <dialog id="designer-obs-dialog" aria-labelledby="designer-obs-title">
+      <h2 id="designer-obs-title">OBS setup</h2>
+      <p>Add a Browser Source in OBS and set its size to 1280 × 720.</p>
+      <label class="field">Browser Source URL<input id="designer-obs-url" readonly /></label>
+      <div class="actions">
+        <button id="designer-obs-copy" type="button" disabled>Copy URL</button>
+        <button id="designer-obs-done" type="button">Done</button>
+      </div>
+      <p id="designer-obs-status" role="status"></p>
+    </dialog>
+    <div id="designer-tasks">
       <div id="status" class="status" role="status" aria-live="polite"></div>
-      <details id="preset-library" class="preset-library" data-task-panel="Presets" open>
-        <summary>Choose a look <span>Live preset previews</span></summary>
-        <div class="preset-selector">
-          <label for="preset">Start from a preset</label
-          ><select id="preset"></select
-          ><span id="preset-help"></span>
+      <section id="designer-presets">
+        <div class="designer-preset-picker">
+          <label for="preset">Preset</label><select id="preset"></select>
         </div>
-        <div id="preset-gallery" class="preset-gallery" aria-label="Overlay presets"></div>
-      </details>
+        <details id="preset-library" class="preset-library inspector-section">
+          <summary>Browse presets</summary>
+          <div id="preset-gallery" class="preset-gallery" aria-label="Overlay presets"></div>
+          <button id="reset" type="button">Reset to Classic</button>
+        </details>
+      </section>
       <main class="layout">
         <section class="left">
-          <div class="preview-heading" id="preview-heading">
-            <div>
-              <h2>Your overlay</h2>
-              <span id="preview-size"></span>
-            </div>
+          <div class="preview-heading canvasToolbar" id="preview-heading" aria-label="Canvas tools">
+            <span id="preview-size"></span>
             <label
               >Preview<select id="preview-mode">
                 <option value="focus">Fit overlay</option>
@@ -2313,24 +2740,20 @@ body[data-canvas-editing="true"] #composition {
             >
           </div>
           <div class="preview-wrap" data-mode="focus">
+            <div id="preview-stage" class="overlayStudioSurface" aria-hidden="true"></div>
             <p id="preview-warning" role="status"></p>
             <div id="preview-canvas" style="position: absolute; transform-origin: top left">
               <div id="preview" class="preview"></div>
             </div>
           </div>
           <div class="preview-footer">
-            <span>Transparent areas stay transparent in OBS</span
-            ><label><input id="demo-long-title" type="checkbox" /> Test a long title</label>
+            <label><input id="demo-long-title" type="checkbox" /> Test a long title</label>
           </div>
           <div id="selection-inspector" hidden>
-            <div class="inspector-heading">
-              <strong id="selected-piece-name"></strong
-              ><button id="close-piece-inspector">Done</button>
-            </div>
             <div id="selected-piece-controls"></div>
           </div>
-          <div class="appearance" data-task-panel="Style">
-            <h2>Make it yours</h2>
+          <div class="appearance">
+            <h2>Overlay style</h2>
             <label class="switchLabel"
               ><input id="followAppColors" type="checkbox" checked /> Follow app colors</label
             >
@@ -2339,7 +2762,7 @@ body[data-canvas-editing="true"] #composition {
             </p>
             <div class="fields">
               <label class="field"
-                >Visual style<select id="skin">
+              >Visual style<select id="skin">
                   <option value="classic">Classic</option>
                   <option value="glass">Glass</option>
                   <option value="duo">Soft panels</option>
@@ -2363,7 +2786,7 @@ body[data-canvas-editing="true"] #composition {
                   <option value="wrap">Wrap</option>
                 </select></label
               ><label class="field"
-                >Anchor<select id="anchor">
+                >Position<select id="overlay-position">
                   <option value="bottom-left">Bottom left</option>
                   <option value="bottom-center">Bottom center</option>
                   <option value="bottom-right">Bottom right</option>
@@ -2378,7 +2801,7 @@ body[data-canvas-editing="true"] #composition {
                 >Artwork size <span id="artworkSizeOut"></span
                 ><input id="artworkSize" type="range" min="40" max="200" /></label
               ><label class="field"
-                >Surface opacity <span id="opacityOut"></span
+                >Background opacity <span id="opacityOut"></span
                 ><input id="opacity" type="range" min="0" max="100" /></label
               ><label class="field"
                 >Entrance<select id="motion">
@@ -2458,29 +2881,38 @@ body[data-canvas-editing="true"] #composition {
             </details>
           </div>
         </section>
-        <aside class="designer-sidebar">
-          <section class="content-panel" data-task-panel="Content &amp; layout">
+        <div id="designer-settings-resize" role="separator" aria-label="Resize overlay settings"
+          aria-orientation="vertical" aria-controls="designer-settings" tabindex="0"
+          title="Drag to resize. Double-click to reset."></div>
+        <aside id="designer-settings" aria-label="Overlay settings">
+          <div class="settings-heading">
+            <h2>Settings</h2>
+            <button id="expand-designer-settings" type="button" aria-pressed="false">Widen</button>
+          </div>
+          <div class="designer-sidebar">
+          <section class="content-panel">
             <h2>What to show</h2>
             <p>Choose the information your viewers see.</p>
             <div id="content-controls" class="content-controls"></div>
           </section>
-          <section class="behavior-panel" id="behavior-panel" data-task-panel="Behavior"></section>
-          <section class="profile-bar" data-task-panel="Profiles">
+          <section class="behavior-panel" id="behavior-panel"></section>
+          <section class="profile-bar">
             <h2>Your profiles</h2>
-            <label for="profile-select">Saved design</label
-            ><select id="profile-select">
-              <option value="">Choose a saved profile</option></select
+            <label for="overlay-library-select">Saved overlays</label
+            ><select id="overlay-library-select">
+              <option value="">Default overlay</option></select
             ><label for="profile-name">Profile name</label
             ><input id="profile-name" maxlength="64" placeholder="e.g. Just Chatting" />
             <div class="profile-actions">
-              <button id="profile-new">Save as new profile</button
-              ><button id="profile-update" disabled>Update profile</button
-              ><button id="profile-delete" disabled>Delete profile</button
+              <button id="profile-create">New overlay</button><button id="profile-new">Save a copy</button
+              ><button id="profile-update" disabled>Publish overlay</button
+              ><button id="profile-delete" disabled>Delete overlay</button
               ><button id="profile-delete-confirm" hidden>Confirm delete</button>
             </div>
           </section>
+          </div>
         </aside>
-        <details id="composition" class="composition" data-task-panel="Content &amp; layout">
+        <details id="composition" class="composition">
           <summary>
             Advanced layout
             <span>Arrange sections and style individual pieces</span>
@@ -2684,6 +3116,79 @@ body[data-canvas-editing="true"] #composition {
     n.dataset.status = current.status || "";
     return n;
   }
+  const colorPointFills = new Map();
+  function colorPointFill(points, width, height, opacity) {
+    const aspect = width / height;
+    const key = JSON.stringify([points, aspect, opacity]);
+    if (colorPointFills.has(key)) return colorPointFills.get(key);
+    const canvas = node("canvas");
+    canvas.width = canvas.height = 32;
+    const context = canvas.getContext("2d");
+    if (!context) return "";
+    const image = context.createImageData(canvas.width, canvas.height);
+    const colors = points.map((point) => {
+      const color = parseInt(point.color.slice(1), 16);
+      return {
+        x: point.x / 100,
+        y: point.y / 100,
+        rgb: [color >> 16, (color >> 8) & 255, color & 255],
+      };
+    });
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const rgb = [0, 0, 0];
+        let weights = 0;
+        for (const point of colors) {
+          const dx = (x / (canvas.width - 1) - point.x) * aspect;
+          const dy = y / (canvas.height - 1) - point.y;
+          const weight = 1 / Math.max(0.00001, dx * dx + dy * dy);
+          weights += weight;
+          for (let channel = 0; channel < 3; channel++) rgb[channel] += weight * point.rgb[channel];
+        }
+        const offset = (y * canvas.width + x) * 4;
+        for (let channel = 0; channel < 3; channel++)
+          image.data[offset + channel] = rgb[channel] / weights;
+        image.data[offset + 3] = (255 * opacity) / 100;
+      }
+    }
+    context.putImageData(image, 0, 0);
+    const fill = 'url("' + canvas.toDataURL() + '")';
+    if (colorPointFills.size >= 64) colorPointFills.delete(colorPointFills.keys().next().value);
+    colorPointFills.set(key, fill);
+    return fill;
+  }
+  function gradientFill(gradient, frame, opacity) {
+    const points = gradient?.points || [];
+    if (points.length < 2) return "";
+    const width = frame?.width || 320,
+      height = frame?.height || 100;
+    const color = (point) => rgba(point.color, opacity);
+    if (gradient.mode === "points") return colorPointFill(points, width, height, opacity);
+    const first = points[0],
+      last = points.at(-1);
+    const offset = (point) => [
+      ((point.x - first.x) * width) / 100,
+      ((point.y - first.y) * height) / 100,
+    ];
+    const [dx, dy] = offset(last),
+      distance = Math.max(1, Math.hypot(dx, dy));
+    if (gradient.mode === "radial") {
+      const stops = points
+        .map((point) => ({ point, stop: (100 * Math.hypot(...offset(point))) / distance }))
+        .sort((a, b) => a.stop - b.stop);
+      return `radial-gradient(circle ${distance}px at ${first.x}% ${first.y}%, ${stops.map(({ point, stop }) => color(point) + " " + stop + "%").join(", ")})`;
+    }
+    const ux = dx === 0 && dy === 0 ? 1 : dx / distance,
+      uy = dy / distance;
+    const length = Math.abs(width * ux) + Math.abs(height * uy);
+    const stops = points
+      .map((point) => ({
+        point,
+        stop: 50 + ((point.x - 50) * width * ux + (point.y - 50) * height * uy) / length,
+      }))
+      .sort((a, b) => a.stop - b.stop);
+    return `linear-gradient(${(Math.atan2(ux, -uy) * 180) / Math.PI}deg, ${stops.map(({ point, stop }) => color(point) + " " + stop + "%").join(", ")})`;
+  }
   function update(stage) {
     updateVisibility(stage);
     stage.querySelectorAll("[data-playback-clock]").forEach((n) => {
@@ -2713,6 +3218,7 @@ body[data-canvas-editing="true"] #composition {
     });
   }
   function block(raw, item, current, next, config) {
+    if (raw.enabled === false) return null;
     let n;
     const kind = raw.kind;
     if (kind === "label") n = node("div", "label", "NOW PLAYING");
@@ -2772,7 +3278,7 @@ body[data-canvas-editing="true"] #composition {
         kind === "title" ? n.querySelector("h1") : kind === "artists" ? n.querySelector("p") : n;
     if (s.align) {
       n.style.textAlign = s.align;
-      if (["title", "artists"].includes(kind)) n.dataset.textAlign = s.align;
+      if (["title", "artists", "remaining"].includes(kind)) n.dataset.textAlign = s.align;
     }
     if (sizes[s.size]) {
       if (kind === "artwork")
@@ -2791,6 +3297,7 @@ body[data-canvas-editing="true"] #composition {
     if (s.uppercase) target.style.textTransform = "uppercase";
     if (config.layoutMode === "canvas" && raw.frame) {
       place(n, raw.frame);
+      if (raw.stack) n.style.zIndex = raw.stack;
       // Keep the saved frame in overlay pixels. Render the contents at their
       // original logical size, then scale the whole block, including nested
       // title tracks, artwork, and progress fill. This survives save/reload and
@@ -2800,6 +3307,21 @@ body[data-canvas-editing="true"] #composition {
       n.style.height = raw.frame.height / scale + "px";
       n.style.transformOrigin = "0 0";
       n.style.transform = "scale(" + scale + ")";
+    }
+    if (raw.gradient && !["progress", "artwork"].includes(kind)) {
+      const scale = raw.contentScale || 1;
+      const fill = gradientFill(
+        raw.gradient,
+        raw.frame && { width: raw.frame.width / scale, height: raw.frame.height / scale },
+        100,
+      );
+      if (fill) {
+        target.style.backgroundImage = fill;
+        target.style.backgroundClip = "text";
+        target.style.backgroundSize = "100% 100%";
+        target.style.webkitTextFillColor = "transparent";
+        target.style.textShadow = "none";
+      }
     }
     return n;
   }
@@ -2836,6 +3358,67 @@ body[data-canvas-editing="true"] #composition {
       width: f.width + "px",
       height: f.height + "px",
     });
+  }
+  function renderHierarchy(stage, c, clips) {
+    const shapes = new Map(
+      [...stage.children]
+        .filter((el) => el.dataset.segmentId)
+        .map((el) => [el.dataset.segmentId, el]),
+    );
+    const widgets = new Map(
+      [...stage.querySelectorAll("[data-block-id]")].map((el) => [el.dataset.blockId, el]),
+    );
+    const items = c.segments.flatMap((row) => [row, ...row.blocks]);
+    const children = new Map();
+    for (const layer of items) {
+      const key = layer.parent || "";
+      if (!children.has(key)) children.set(key, []);
+      children.get(key).push(layer);
+    }
+    function hasContent(id) {
+      return (children.get(id) || []).some(
+        (layer) => layer.enabled !== false && (widgets.has(layer.id) || hasContent(layer.id)),
+      );
+    }
+    const ordered = [],
+      seen = new Set();
+    function walk(id, clip) {
+      for (const layer of (children.get(id) || []).sort(
+        (a, b) => (a.stack || 0) - (b.stack || 0),
+      )) {
+        if (
+          layer.enabled === false ||
+          seen.has(layer.id) ||
+          (layer.hideWhenEmpty && !hasContent(layer.id))
+        )
+          continue;
+        seen.add(layer.id);
+        const element = shapes.get(layer.id) || widgets.get(layer.id);
+        const f = layer.frame;
+        if (element && f) {
+          element.style.zIndex = String(ordered.length + 1);
+          if (layer.blocks && layer.style?.opacity === 0) element.style.opacity = "0";
+          if (clip) clips.set(element, clip);
+          if (layer.kind) {
+            const owner = node("div", element.parentElement.className + " overlay-independent");
+            owner.dataset.layerOwner = element.parentElement.dataset.layerOwner || "";
+            owner.append(element);
+            ordered.push(owner);
+          } else ordered.push(element);
+        }
+        let next = clip;
+        if (!layer.freeform && f)
+          next = {
+            left: Math.max(f.x, clip?.left ?? -Infinity),
+            top: Math.max(f.y, clip?.top ?? -Infinity),
+            right: Math.min(f.x + f.width, clip?.right ?? Infinity),
+            bottom: Math.min(f.y + f.height, clip?.bottom ?? Infinity),
+          };
+        walk(layer.id, next);
+      }
+    }
+    walk("", null);
+    stage.replaceChildren(...ordered);
   }
   function render(stage, config, current, rows = [], theme = {}, options = {}) {
     const c = { ...config };
@@ -2892,6 +3475,7 @@ body[data-canvas-editing="true"] #composition {
       (c.separated ? " separated" : "") +
       (c.autoHeight ? "" : " height-fixed");
     stage.classList.toggle("canvas-layout", c.layoutMode === "canvas");
+    stage.classList.toggle("hierarchical-layout", c.hierarchy === true);
     stage.classList.toggle("accent-fade", c.colorFade === true);
     stage.classList.add("surface-" + (c.surfaceEffect || "preset"));
     const item = current.candidate || current,
@@ -2913,10 +3497,21 @@ body[data-canvas-editing="true"] #composition {
               (s.wrap === false ? " no-wrap" : ""),
           );
           n.dataset.segmentId = s.id;
-          n.append(...s.blocks.map((b) => block(b, item, current, next, c)).filter(Boolean));
+          n.append(
+            ...s.blocks
+              .filter((b) => c.layoutMode !== "canvas" || !b.absolute)
+              .map((b) => block(b, item, current, next, c))
+              .filter(Boolean),
+          );
           const style = s.style || {};
+          const gradient = gradientFill(s.gradient, s.frame, style.opacity ?? c.opacity);
           if (style.surface || (style.opacity !== null && style.opacity !== undefined))
             n.style.background = rgba(style.surface || c.surface, style.opacity ?? c.opacity);
+          if (gradient) {
+            n.style.backgroundColor = "transparent";
+            n.style.backgroundImage = gradient;
+            n.style.backgroundSize = "100% 100%";
+          }
           if (style.accent) n.style.borderLeftColor = style.accent;
           for (const [key, prop] of Object.entries({
             padding: "padding",
@@ -2929,6 +3524,7 @@ body[data-canvas-editing="true"] #composition {
         })
         .filter((n) => n.childElementCount || c.layoutMode === "canvas"),
     );
+    const hierarchyClips = new WeakMap();
     if (c.layoutMode === "canvas") {
       // Empty shapes are useful surfaces and must also be visible in OBS.
       for (const s of c.segments.filter((s) => s.enabled)) {
@@ -2939,15 +3535,41 @@ body[data-canvas-editing="true"] #composition {
           stage.append(n);
         }
         if (s.frame) place(n, s.frame);
+        if (s.stack) n.style.zIndex = s.stack;
         n.classList.add("shape-" + (s.shape || "rectangle"));
-        if (s.style?.surface || !s.blocks.length)
-          n.style.background = rgba(s.style?.surface || c.surface, s.style?.opacity ?? c.opacity);
+        if (!s.gradient && (c.hierarchy || s.style?.surface || !s.blocks.length)) {
+          const opacity = s.style?.opacity ?? c.opacity;
+          n.style.backgroundColor = rgba(s.style?.surface || c.surface, opacity);
+          if (c.hierarchy && c.surfaceEffect === "glass" && opacity > 0) {
+            n.classList.add("glass-panel");
+            n.style.setProperty("--glass-reflection", rgba("#ffffff", opacity * 0.09));
+            n.style.setProperty(
+              "--glass-accent",
+              rgba(s.style?.accent || c.accent, opacity * 0.16),
+            );
+            n.style.setProperty("--glass-edge", rgba("#ffffff", opacity * 0.19));
+          }
+        }
       }
       // Restore layer order even when some surfaces contain no information.
       for (const s of c.segments) {
         const n = [...stage.children].find((n) => n.dataset.segmentId === s.id);
         if (n) stage.append(n);
+        const independent = s.blocks
+          .filter((entry) => entry.absolute)
+          .map((entry) => block(entry, item, current, next, c))
+          .filter(Boolean);
+        if (independent.length) {
+          const owner = node(
+            "div",
+            "segment overlay-independent " + s.direction + " align-" + s.align,
+          );
+          owner.dataset.layerOwner = s.id;
+          owner.append(...independent);
+          stage.append(owner);
+        }
       }
+      if (c.hierarchy) renderHierarchy(stage, c, hierarchyClips);
     }
     if (c.layoutMode === "canvas")
       for (const segment of c.segments) {
@@ -2956,12 +3578,20 @@ body[data-canvas-editing="true"] #composition {
           [segment, layer],
           ...segment.blocks.map((block) => [
             block,
-            layer?.querySelector('[data-block-id="' + block.id + '"]'),
+            (block.absolute ? stage : layer)?.querySelector('[data-block-id="' + block.id + '"]'),
           ]),
         ]) {
-          if (!element || !data.frame || !data.crop) continue;
-          const r = data.crop;
-          element.style.clip = `rect(${r.top || 0}px, ${data.frame.width - (r.right || 0)}px, ${data.frame.height - (r.bottom || 0)}px, ${r.left || 0}px)`;
+          if (!element || !data.frame) continue;
+          const clip = hierarchyClips.get(element);
+          if (!clip && !data.crop) continue;
+          const { x, y, width, height } = data.frame,
+            crop = data.crop || {};
+          const top = Math.max(crop.top || 0, clip ? clip.top - y : 0);
+          const right = Math.min(width - (crop.right || 0), clip ? clip.right - x : width);
+          const bottom = Math.min(height - (crop.bottom || 0), clip ? clip.bottom - y : height);
+          const left = Math.max(crop.left || 0, clip ? clip.left - x : 0);
+          const scale = data.contentScale || 1;
+          element.style.clip = `rect(${top / scale}px, ${Math.max(left, right) / scale}px, ${Math.max(top, bottom) / scale}px, ${left / scale}px)`;
         }
       }
     resizeObservers.get(stage)?.disconnect();
@@ -2987,6 +3617,7 @@ body[data-canvas-editing="true"] #composition {
 <!-- SONG_OVERLAY_SCRIPT_END -->
     <!-- SONG_DESIGNER_SCRIPT_START -->
 <script>
+/* exported updatePieceInspector */
 /**
  * Overlay direct-manipulation editor controls.
  * Pointer coordinates must be converted from the scaled preview to overlay units
@@ -3065,9 +3696,6 @@ function renderQuickControls() {
   $("preview-size").textContent =
     config.width + "px wide / " + (config.autoHeight ? "fit content" : config.height + "px high");
   $("skin").value = config.skin || "classic";
-  $("preset-help").textContent =
-    presets.find((p) => p.id === config.preset)?.description ||
-    "Your custom design. Save it as a profile to use it again.";
   for (const card of $("preset-gallery").querySelectorAll("button"))
     card.setAttribute("aria-pressed", String(card.dataset.preset === config.preset));
   syncBehaviorControls();
@@ -3086,9 +3714,19 @@ function syncBehaviorControls() {
   }
 }
 function setupBehaviorControls() {
-  const panel = $("behavior-panel");
-  panel.innerHTML =
-    "<h2>Overlay behavior</h2><p>Optional behaviors for OBS. Save overlay to apply them. Your existing display stays unchanged until you enable an option.</p>";
+  const panel = $("behavior-panel"),
+    playback = inspectorSection("Playback behavior", false),
+    test = inspectorSection("Test playback", false);
+  playback.id = "designer-playback-settings";
+  test.id = "designer-playback-test";
+  panel.append(playback);
+  playback.lastElementChild.append(test);
+  playback.ontoggle = () => {
+    if (playback.open) return;
+    $("preview").dataset.testVisibility = "false";
+    demoStatus = "paused";
+    renderPreview();
+  };
   for (const [id, title, help] of [
     [
       "hidePaused",
@@ -3126,7 +3764,7 @@ function setupBehaviorControls() {
     const text = node("span");
     text.append(node("strong", "", title), node("small", "", help));
     label.append(input, text);
-    panel.append(label);
+    playback.lastElementChild.insertBefore(label, test);
     if (id === "hidePaused") {
       const delay = node("label", "behavior-delay", "Pause delay (seconds)"),
         seconds = node("input");
@@ -3143,11 +3781,10 @@ function setupBehaviorControls() {
         }
       };
       delay.append(seconds);
-      panel.append(delay);
+      playback.lastElementChild.insertBefore(delay, test);
     }
   }
-  const test = node("section", "behavior-test");
-  test.innerHTML = "<h3>Try it in the preview</h3><p>This does not control your music.</p>";
+  test.classList.add("behavior-test");
   const colors = node("div", "behavior-buttons");
   colors.setAttribute("aria-label", "Preview provider");
   for (const [provider, name] of [
@@ -3184,35 +3821,41 @@ function setupBehaviorControls() {
     };
     actions.append(button);
   }
-  test.append(colors, actions);
-  panel.append(test);
-  document.querySelector(".designer-sidebar").append(panel);
+  test.lastElementChild.append(colors, actions);
   syncBehaviorControls();
   const timer = setInterval(() => SongOverlayRenderer.update($("preview")), 250);
   addEventListener("pagehide", () => clearInterval(timer), { once: true });
 }
 function updatePieceInspector() {
   updateCanvasInspector();
-  const selected = config.segments
-    .flatMap((s) => s.blocks)
-    .find((b) => b.id === selectedPreviewPiece);
+  const ids = designerSelectedIds();
+  const target = canvasTarget();
+  const selected = ids.length === 1 && selectedPreviewPiece ? target : null;
   const inspector = $("selection-inspector");
   inspector.hidden = !selected;
-  if ($("selection-dock")) $("selection-dock").hidden = !canvasTarget();
   for (const el of $("preview").querySelectorAll("[data-block-id]")) {
     const piece = config.segments.flatMap((s) => s.blocks).find((b) => b.id === el.dataset.blockId);
     el.tabIndex = 0;
     el.setAttribute("role", "button");
-    el.setAttribute("aria-label", "Style " + (NAMES[piece?.kind] || "piece"));
-    el.classList.toggle("selected-piece", el.dataset.blockId === selectedPreviewPiece);
+    el.setAttribute("aria-label", "Select " + (piece?.name || NAMES[piece?.kind] || "widget"));
+    el.classList.toggle("selected-piece", ids.includes(el.dataset.blockId));
   }
-  if (selected && selected !== inspectedPiece) {
+  if (selected && (selected !== inspectedPiece || inspector.dataset.layout !== config.layoutMode)) {
     inspectedPiece = selected;
-    $("selected-piece-name").textContent = NAMES[selected.kind];
-    const tray = formatBlock(selected);
+    inspector.dataset.layout = config.layoutMode;
+    const tray = formatBlock(selected, true);
     tray.hidden = false;
+    if (selected.kind === "queue") {
+      const count = select(["1", "2", "3", "4", "5"], String(selected.count || 3), (value) => {
+        selected.count = Number(value);
+        changed();
+      });
+      tray.append(labeled("Queued songs shown", count));
+    }
     $("selected-piece-controls").replaceChildren(tray);
   }
+  if (selected)
+    inspector.hidden = !$("selected-piece-controls").firstElementChild?.childElementCount;
 }
 async function renderPresetGallery() {
   if (designerPresetLoad) return designerPresetLoad;
@@ -3240,18 +3883,12 @@ async function renderPresetGallery() {
         button.append(
           thumb,
           node("strong", "", entry.name),
-          node("span", "preset-dimensions", designerPresetConfigs.get(entry.id)?.width + "px wide"),
+          node("span", "preset-dimensions", presetDimensions(designerPresetConfigs.get(entry.id))),
           node("span", "preset-description", entry.description),
         );
-        button.onclick = async () => {
+        button.onclick = () => {
           $("preset").value = entry.id;
-          await $("preset").onchange();
-          $("preset-library").open = true;
-          document.getElementById("designer-tasks").selectTask?.("Style");
-          $("preview-heading").scrollIntoView({
-            block: "nearest",
-            behavior: "smooth",
-          });
+          void $("preset").onchange();
         };
         return button;
       }),
@@ -3264,6 +3901,12 @@ async function renderPresetGallery() {
       "Presets could not be loaded. Use the preset selector to retry.";
   });
   return designerPresetLoad;
+}
+function presetDimensions(config) {
+  if (!config) return "";
+  return config.autoHeight
+    ? config.width + " px wide"
+    : config.width + " \u00d7 " + config.height + " px";
 }
 function updatePresetThumbnails() {
   for (const card of $("preset-gallery").querySelectorAll(".preset-card")) {
@@ -3292,20 +3935,41 @@ function updatePresetThumbnails() {
   }
 }
 function setupDesignerControls() {
+  const tellHost = (type) =>
+    parent.postMessage({ channel: CHANNEL, type, overlayId: selectedProfileId }, "*");
+  $("designer-obs").onclick = () => {
+    $("designer-obs-dialog").showModal();
+    $("designer-obs-status").textContent = "";
+    tellHost("overlay-source-url");
+  };
+  $("designer-obs-copy").onclick = () => tellHost("overlay-source-copy");
+  $("designer-obs-done").onclick = () => $("designer-obs-dialog").close();
+  window.addEventListener("message", (event) => {
+    if (event.source !== parent || event.data?.channel !== CHANNEL) return;
+    if (event.data.type === "overlay-source-url") {
+      $("designer-obs-url").value = event.data.url;
+      $("designer-obs-copy").disabled = false;
+    }
+    if (event.data.type === "overlay-source-copied") {
+      if (!event.data.ok) $("designer-obs-url").select();
+      $("designer-obs-status").textContent = event.data.ok
+        ? "URL copied."
+        : "URL selected. Press Ctrl+C to copy.";
+    }
+  });
+  const preview = $("clean-preview"),
+    tasks = $("designer-tasks");
+  preview.onclick = () => {
+    const active = tasks.toggleAttribute("data-clean-preview");
+    preview.setAttribute("aria-pressed", String(active));
+    preview.textContent = active ? "Back to editing" : "Preview";
+    $("preview").inert = active;
+    renderPreview();
+  };
   document.querySelector(".designer-sidebar").prepend(document.querySelector(".appearance"));
   setupStyleInspector();
   setupContentInspector();
   setupBehaviorControls();
-  $("designer-tasks").addEventListener("task-change", (event) => {
-    if (event.detail !== "Behavior") {
-      $("preview").dataset.testVisibility = "false";
-      demoStatus = "paused";
-    }
-    requestAnimationFrame(() => {
-      renderPreview();
-      updatePresetThumbnails();
-    });
-  });
   $("skin").onchange = () => {
     config.skin = $("skin").value;
     changed(true);
@@ -3324,24 +3988,6 @@ function setupDesignerControls() {
   new ResizeObserver(() => {
     requestAnimationFrame(updatePresetThumbnails);
   }).observe($("preset-gallery"));
-  const selectPiece = (event) => {
-    const el = event.target.closest("[data-block-id]");
-    if (!el) return;
-    selectedPreviewPiece = el.dataset.blockId;
-    updatePieceInspector();
-  };
-  $("preview").onclick = selectPiece;
-  $("preview").onkeydown = (event) => {
-    if (["Enter", " "].includes(event.key)) {
-      event.preventDefault();
-      selectPiece(event);
-    }
-  };
-  $("close-piece-inspector").onclick = () => {
-    selectedPreviewPiece = "";
-    inspectedPiece = null;
-    updatePieceInspector();
-  };
   setupCanvasControls();
   setupEditingWorkspace();
   updateCanvasInspector();
@@ -3349,35 +3995,37 @@ function setupDesignerControls() {
 }
 function setupStyleInspector() {
   const appearance = document.querySelector(".appearance");
+  const quick = inspectorSection("Appearance"),
+    fields = quick.lastElementChild;
+  fields.classList.add("fields");
+  fields.append(
+    $("overlay-position").closest("label"),
+    $("width").closest("label"),
+    $("opacity").closest("label"),
+    $("followAppColors").closest("label"),
+  );
   const groups = [
-    ["Look", ["skin", "font", "titleMode", "motion", "opacity"]],
+    ["Look", ["skin", "font", "titleMode", "motion"]],
     ["Spacing", ["radius", "padding", "scale", "gap", "blockGap"]],
     ["Colors", ["accent", "surface", "text", "muted"]],
     ["Borders", ["accentPosition", "accentWidth", "borderWidth", "borderColor"]],
-    [
-      "Size & position",
-      ["anchor", "width", "artworkSize", "heightMode", "height", "contentAlign", "shadow", "flow"],
-    ],
+    ["Sizing", ["artworkSize", "heightMode", "height", "contentAlign", "shadow", "flow"]],
   ];
-  const nav = node("nav", "style-navigation");
-  nav.setAttribute("aria-label", "Overlay appearance controls");
   const panels = [];
   for (const [name, ids] of groups) {
-    const panel = node("section", "style-panel"),
-      fields = node("div", "fields");
+    const panel = inspectorSection(name, false),
+      fields = panel.lastElementChild;
+    panel.classList.add("style-panel");
+    fields.classList.add("fields");
     panel.dataset.stylePanel = name;
-    panel.append(node("h3", "", name), fields);
     for (const id of ids) fields.append($(id).closest("label"));
     panels.push(panel);
-    const button = node("button", "", name);
-    button.type = "button";
-    button.onclick = () => selectPanel(name);
-    nav.append(button);
   }
-  appearance.querySelectorAll(".control-group,.fields").forEach((el) => {
-    if (!panels.some((p) => p.contains(el))) el.remove();
-  });
-  appearance.append(nav, ...panels);
+  appearance.querySelectorAll(".control-group,.fields").forEach((el) => el.remove());
+  const advanced = inspectorSection("Advanced style", false);
+  advanced.id = "designer-advanced-style";
+  advanced.lastElementChild.append(...panels);
+  appearance.replaceChildren(quick, advanced);
   const colorFields = panels
     .find((p) => p.dataset.stylePanel === "Colors")
     .querySelector(".fields");
@@ -3420,35 +4068,17 @@ function setupStyleInspector() {
     .find((p) => p.dataset.stylePanel === "Look")
     .querySelector(".fields")
     .append(labeled("Surface finish", effect));
-  function selectPanel(name) {
-    for (const panel of panels) panel.hidden = panel.dataset.stylePanel !== name;
-    for (const button of nav.children)
-      button.setAttribute("aria-pressed", String(button.textContent === name));
-  }
-  selectPanel("Look");
 }
 function setupContentInspector() {
   const panel = document.querySelector(".content-panel"),
-    nav = node("nav", "style-navigation content-navigation");
-  nav.setAttribute("aria-label", "Content and layout controls");
-  panel.querySelector("h2").textContent = "Content & layout";
-  panel.querySelector("p").textContent = "Choose information, then arrange it in sections.";
-  const information = $("content-controls"),
+    information = inspectorSection("Information"),
     composition = $("composition");
-  composition.open = true;
-  panel.append(composition);
-  for (const name of ["Information", "Arrangement"]) {
-    const button = node("button", "", name);
-    button.type = "button";
-    button.onclick = () => {
-      information.hidden = name !== "Information";
-      composition.hidden = name !== "Arrangement";
-      for (const item of nav.children) item.setAttribute("aria-pressed", String(item === button));
-    };
-    nav.append(button);
-  }
-  panel.insertBefore(nav, information);
-  nav.firstChild.click();
+  information.id = "designer-information";
+  information.name = composition.name = "song-content-controls";
+  information.lastElementChild.append($("content-controls"));
+  composition.classList.add("inspector-section");
+  composition.querySelector("summary").textContent = "Arrangement";
+  panel.replaceChildren(information, composition);
   const selector = node("div", "section-picker");
   selector.id = "section-picker";
   composition.querySelector(".builder").prepend(selector);
@@ -3479,13 +4109,11 @@ function updateArrangementSelection() {
         showInspectedSection();
       };
       button.onclick = select;
-      button.ondragenter = () => {
-        if (drag) select();
-      };
       button.ondragover = (event) => event.preventDefault();
       button.ondrop = (event) => {
         event.preventDefault();
-        select();
+        if (!drag) return;
+        inspectedSectionId = row.id;
         dropInto(index);
       };
       return button;
@@ -3526,13 +4154,14 @@ function resizeCanvasTarget(target, next, baseline = structuredClone(target)) {
     next.width = bounded(before.width * factor, 1, 960);
     next.height = bounded(before.height * factor, 1, 600);
   }
+  if (config.hierarchy) return changeHierarchyFrame(target, next, hierarchyBaseline(target), true);
   Object.assign(target.frame, next);
   if (!target.blocks || target.scaleContents === false) return;
   const sx = next.width / before.width,
     sy = next.height / before.height;
   for (const block of target.blocks) {
     const original = baseline.blocks.find((b) => b.id === block.id);
-    if (!original?.frame) continue;
+    if (!original?.frame || original.absolute) continue;
     block.frame = {
       x: bounded(original.frame.x * sx, 0, 960),
       y: bounded(original.frame.y * sy, 0, 600),
@@ -3554,7 +4183,10 @@ function canvasTarget() {
   return selectedPreviewPiece ? row?.blocks.find((b) => b.id === selectedPreviewPiece) : row;
 }
 function enableCanvas() {
-  if (config.layoutMode === "canvas") return;
+  if (config.layoutMode === "canvas") {
+    if (!config.hierarchy && detachDesignerLayers()) changed(true);
+    return;
+  }
   const stage = $("preview"),
     ratio = stage.getBoundingClientRect().width / stage.offsetWidth;
   const origin = stage.getBoundingClientRect();
@@ -3584,6 +4216,7 @@ function enableCanvas() {
   config.height = bounded(stage.offsetHeight, 32, 600);
   config.autoHeight = false;
   config.layoutMode = "canvas";
+  detachDesignerLayers();
   changed(true);
   status(
     "Canvas editing enabled. Drag objects to move; use corner handles to resize. Save overlay to apply.",
@@ -3616,77 +4249,19 @@ function setupCanvasControls() {
   const trim = node("button", "", "Fit to objects");
   trim.onclick = () => {
     enableCanvas();
+    const frames = designerLayers()
+      .filter(({ layer, row }) => layer.frame && (layer.absolute || (layer === row && row.enabled)))
+      .map(({ layer }) => layer.frame);
     config.width = bounded(
-      Math.max(
-        ...config.segments
-          .filter((s) => s.enabled)
-          .map((s) => (s.frame?.x || 0) + (s.frame?.width || 0)),
-      ) +
-        config.borderWidth * 2,
+      Math.max(0, ...frames.map((frame) => frame.x + frame.width)) + config.borderWidth * 2,
       240,
       960,
     );
     config.height = bounded(
-      Math.max(
-        ...config.segments
-          .filter((s) => s.enabled)
-          .map((s) => (s.frame?.y || 0) + (s.frame?.height || 0)),
-      ) +
-        config.borderWidth * 2,
+      Math.max(0, ...frames.map((frame) => frame.y + frame.height)) + config.borderWidth * 2,
       32,
       600,
     );
-    changed(true);
-  };
-  const shape = select(
-    [
-      "rectangle",
-      "rounded",
-      "ellipse",
-      "triangle",
-      "diamond",
-      "hexagon",
-      "chevron",
-      "parallelogram",
-      "star",
-    ],
-    "rounded",
-    () => {},
-  );
-  shape.id = "new-shape";
-  shape.setAttribute("aria-label", "New shape");
-  const add = node("button", "", "Add shape");
-  add.id = "add-shape";
-  add.onclick = () => {
-    if (config.segments.length >= 8) return status("Eight shape limit reached");
-    enableCanvas();
-    const row = {
-      id: "shape-" + Date.now().toString(36),
-      name: "Shape " + (config.segments.length + 1),
-      enabled: true,
-      direction: "column",
-      align: "left",
-      size: "wide",
-      shape: shape.value,
-      frame: {
-        x: 12,
-        y: 12,
-        width: Math.min(180, config.width - 24),
-        height: Math.min(80, config.height - 24),
-      },
-      style: {
-        surface: config.surface,
-        accent: "",
-        opacity: config.opacity,
-        padding: 0,
-        radius: 16,
-        accentWidth: 0,
-      },
-      blocks: [],
-    };
-    config.segments.push(row);
-    selectedShapeId = row.id;
-    selectedPreviewPiece = "";
     changed(true);
   };
   const snap = node("input");
@@ -3695,7 +4270,7 @@ function setupCanvasControls() {
   snap.checked = true;
   snap.onchange = () => (canvasSnap = snap.checked);
   const snapLabel = node("label", "switchLabel");
-  snapLabel.append(snap, node("span", "", "Snap to guides"));
+  snapLabel.append(snap, node("span", "", "Snap"));
   const grid = node("input");
   grid.type = "checkbox";
   grid.id = "canvas-grid";
@@ -3704,43 +4279,92 @@ function setupCanvasControls() {
   const gridLabel = node("label", "switchLabel");
   gridLabel.title =
     "Show the 24 px grid and shape labels while editing. These do not appear in OBS.";
-  gridLabel.append(grid, node("span", "", "Grid & labels"));
+  gridLabel.append(grid, node("span", "", "Grid"));
+  const guides = node("input");
+  guides.type = "checkbox";
+  guides.id = "canvas-guides-enabled";
+  guides.checked = true;
+  guides.onchange = () => updateCanvasInspector();
+  const guideLabel = node("label", "switchLabel");
+  guideLabel.append(guides, node("span", "", "Guides"));
   toolbar.append(
     edit,
     labeled("Width", width),
     labeled("Height", height),
     trim,
-    shape,
-    add,
     snapLabel,
     gridLabel,
+    guideLabel,
   );
   document.querySelector(".preview-footer").after(toolbar);
   const help = node(
     "p",
     "canvas-help",
-    "Drag to move; corners resize freely, side handles resize one axis. Shift keeps proportions. Alt+handle crops; C opens crop controls. Arrows nudge 1px, Shift moves 10px. Alt bypasses guides; Esc cancels a drag. Ctrl+D duplicates, Ctrl+Z undoes, Ctrl+Shift+Z redoes. Measurements use overlay pixels.",
+    "Shift-click layers to select several. Ctrl+G chains them; Ctrl+Shift+G unchains. Drag the chain label to move it. Drag handles to resize; hold Shift to keep proportions. Hold Alt while moving to bypass snapping. Alt+handle crops a single layer. Arrow keys move 1 px, Shift+arrows move 10 px. Ctrl+Z undoes; Ctrl+Shift+Z redoes. Esc clears the selection or cancels a drag.",
   );
   toolbar.after(help);
   const library = node("section", "canvas-library");
   library.id = "canvas-library";
-  document.querySelector(".content-panel").append(library);
-  const info = select(KINDS, "title", () => {});
-  info.id = "new-information";
-  info.setAttribute("aria-label", "Information to add");
-  for (const option of info.options) option.textContent = NAMES[option.value];
-  const addInfo = node("button", "", "Add information");
-  addInfo.id = "canvas-add-information";
-  addInfo.onclick = () => {
-    enableCanvas();
-    const row = config.segments.find((s) => s.id === selectedShapeId) || config.segments[0];
-    addBlock(info.value, config.segments.indexOf(row));
-    const b = row.blocks.at(-1);
-    selectedPreviewPiece = b.id;
-    selectedShapeId = row.id;
-    changed(true);
+  const heading = node("div", "layer-heading"),
+    addLayer = node("button", "", "+ Add layer"),
+    search = node("input"),
+    list = node("div", "canvas-layer-list");
+  addLayer.type = "button";
+  addLayer.className = "primary";
+  const addMenu = node("div", "layer-add-menu");
+  addMenu.id = "designer-add-layer-menu";
+  addMenu.hidden = true;
+  addLayer.setAttribute("aria-expanded", "false");
+  addLayer.setAttribute("aria-controls", addMenu.id);
+  addLayer.onclick = () => {
+    addMenu.hidden = !addMenu.hidden;
+    addLayer.setAttribute("aria-expanded", String(!addMenu.hidden));
+    if (!addMenu.hidden) {
+      refreshAddTargets();
+      parentChoice.focus();
+    }
   };
-  toolbar.append(info, addInfo);
+  search.id = "designer-layer-search";
+  search.type = "search";
+  search.placeholder = "Find layers…";
+  search.setAttribute("aria-label", "Find layers");
+  search.oninput = updateCanvasInspector;
+  list.id = "designer-layer-list";
+  heading.append(node("h2", "", "Layers"), addLayer);
+  const selectionHelp = node(
+    "p",
+    "designer-selection-help",
+    "Click a layer to edit it. Shift-click to select several.",
+  );
+  library.append(heading, addMenu, search, list, selectionHelp);
+  document.querySelector(".content-panel").append(library);
+  const parentChoice = node("select");
+  function refreshAddTargets() {
+    parentChoice.replaceChildren(
+      new Option("Canvas root", ""),
+      ...designerLayers().map(
+        ({ layer }) => new Option(layer.name || NAMES[layer.kind] || "Shape", layer.id),
+      ),
+    );
+    const target = canvasTarget();
+    parentChoice.value = target?.id || "";
+  }
+  const types = node("div", "layer-type-buttons");
+  for (const [kind, name] of [
+    ["shape", "Shape"],
+    ["group", "Group"],
+    ...KINDS.map((kind) => [kind, NAMES[kind]]),
+  ]) {
+    const button = node("button", "", name);
+    button.onclick = () => {
+      if (!addHierarchyLayer(kind, parentChoice.value)) return;
+      addLayer.click();
+      revealDesignerSelection();
+      $("selection-dock").previousElementSibling?.focus({ preventScroll: true });
+    };
+    types.append(button);
+  }
+  addMenu.append(labeled("Add to", parentChoice), types);
   const inspector = node("section", "canvas-inspector");
   inspector.id = "canvas-inspector";
   inspector.hidden = true;
@@ -3751,42 +4375,38 @@ function setupCanvasControls() {
     event.stopImmediatePropagation();
     const kind = KINDS.find((k) => NAMES[k] === piece.querySelector(".piece-name")?.textContent);
     if (!kind) return;
-    const row = config.segments.find((s) => s.id === selectedShapeId) || config.segments[0];
-    addBlock(kind, config.segments.indexOf(row));
-    const block = row.blocks.at(-1);
-    block.frame = {
-      x: 8,
-      y: 8,
-      width: Math.max(1, Math.min(160, (row.frame?.width || 180) - 16)),
-      height: kind === "progress" ? 7 : kind === "artwork" ? 60 : 28,
-    };
-    selectedPreviewPiece = block.id;
-    selectedShapeId = row.id;
-    changed(true);
+    addHierarchyLayer(kind, canvasTarget()?.id || "");
   };
   $("palette").addEventListener("click", paletteClick, true);
-  const addSection = $("addSegment").onclick;
+  const addFlowSegment = $("addSegment").onclick;
   $("addSegment").onclick = () => {
-    if (config.layoutMode === "canvas") add.click();
-    else addSection();
+    if (config.layoutMode === "canvas") addHierarchyLayer("shape", canvasTarget()?.id || "");
+    else addFlowSegment();
   };
   $("preview").onpointerdown = startCanvasGesture;
+  const viewport = document.querySelector(".preview-wrap");
+  viewport.addEventListener("pointerdown", startDesignerMarquee);
+  viewport.addEventListener("click", (event) => {
+    if (canvasGesture || event.composedPath().includes($("preview"))) return;
+    clearDesignerSelection();
+    updatePieceInspector();
+  });
   $("preview").onclick = (event) => {
-    if (canvasGesture) return;
+    if (canvasGesture || applyGradientPick(event)) return;
     const label = event.target.closest("[data-select-segment]");
     if (label) {
-      selectedShapeId = label.dataset.selectSegment;
-      selectedPreviewPiece = "";
-      enableCanvas();
+      selectDesignerLayer(label.dataset.selectSegment, event);
+      if (!event.shiftKey && designerSelectedIds().length === 1) enableCanvas();
       updatePieceInspector();
+      revealDesignerSelection();
       return;
     }
     const b = event.target.closest("[data-block-id]"),
       s = event.target.closest("[data-segment-id]");
     if (event.target.closest(".canvas-selection")) return;
-    selectedPreviewPiece = b?.dataset.blockId || "";
-    selectedShapeId = s?.dataset.segmentId || "";
+    selectDesignerLayer(b?.dataset.blockId || s?.dataset.segmentId, event);
     updatePieceInspector();
+    if (canvasTarget()) revealDesignerSelection();
   };
   $("preview").onkeydown = (event) => {
     if (["Enter", " "].includes(event.key)) {
@@ -3801,13 +4421,164 @@ function setupCanvasControls() {
       ArrowDown: [0, 1],
     }[event.key];
     const target = canvasTarget();
-    if (!delta || !target?.frame || config.layoutMode !== "canvas") return;
+    if (!delta || config.layoutMode !== "canvas") return;
+    const distance = event.shiftKey ? 10 : 1;
+    if (nudgeDesignerChain(delta[0] * distance, delta[1] * distance)) {
+      event.preventDefault();
+      focusCanvasTarget();
+      return;
+    }
+    if (!target?.frame) return;
     event.preventDefault();
-    target.frame.x = bounded(target.frame.x + delta[0] * (event.shiftKey ? 10 : 1), 0, 960);
-    target.frame.y = bounded(target.frame.y + delta[1] * (event.shiftKey ? 10 : 1), 0, 600);
+    const frame = {
+      ...target.frame,
+      x: bounded(target.frame.x + delta[0] * distance, 0, 960),
+      y: bounded(target.frame.y + delta[1] * distance, 0, 600),
+    };
+    if (config.hierarchy) changeHierarchyFrame(target, frame);
+    else Object.assign(target.frame, frame);
     changed();
     focusCanvasTarget();
   };
+}
+function renderDesignerLayerList(selection) {
+  const library = $("designer-layer-list"),
+    dock = $("selection-dock");
+  if (!dock) return;
+  const query = $("designer-layer-search").value.trim().toLowerCase();
+  const matches = (name) => name.toLowerCase().includes(query);
+  const items = (config.chains || [])
+    .filter((chain) => matches(chain.name))
+    .map((chain) => ({ id: chain.id, name: chain.name, type: "designerChain" }));
+  if (config.hierarchy) {
+    const tree = (id, depth) =>
+      layerChildren(id)
+        .sort((a, b) => (b.stack || 0) - (a.stack || 0))
+        .flatMap((layer) => {
+          const name = layer.name || NAMES[layer.kind] || "Shape";
+          const children = tree(layer.id, depth + 1);
+          return matches(name) || children.length
+            ? [
+                {
+                  id: layer.id,
+                  name,
+                  depth,
+                  child: depth > 0,
+                  type: layer.kind ? "objectPiece" : "objectShape",
+                  hidden: layer.enabled === false,
+                },
+                ...children,
+              ]
+            : [];
+        });
+    items.push(...tree("", 0));
+  } else
+    for (const row of [...config.segments].reverse()) {
+      const name = row.name || "Shape";
+      const pieces = [...row.blocks]
+        .reverse()
+        .filter((layer) => matches(name) || matches(layer.name || NAMES[layer.kind]));
+      if (!matches(name) && !pieces.length) continue;
+      items.push({ id: row.id, name, type: "objectShape", hidden: !row.enabled });
+      for (const layer of pieces) {
+        items.push({
+          id: layer.id,
+          name: layer.name || NAMES[layer.kind],
+          type: "objectPiece",
+          hidden: layer.enabled === false || (!row.enabled && !layer.absolute),
+          child: !layer.absolute,
+        });
+      }
+    }
+  const signature = JSON.stringify(items);
+  if (library.dataset.items !== signature) {
+    library.dataset.items = signature;
+    if (library.contains(dock)) library.after(dock);
+    library.replaceChildren(
+      ...items.map((item) => {
+        const row = node("button", "canvas-object", item.name);
+        row.type = "button";
+        if (item.depth) row.style.paddingInlineStart = 12 + Math.min(item.depth, 6) * 14 + "px";
+        if (item.type !== "designerChain") {
+          row.draggable = true;
+          row.ondragstart = (event) =>
+            event.dataTransfer.setData("application/x-song-overlay-layer", item.id);
+          row.ondragover = (event) => {
+            if (event.dataTransfer.types.includes("application/x-song-overlay-layer"))
+              event.preventDefault();
+          };
+          row.ondrop = (event) => {
+            event.preventDefault();
+            const id = event.dataTransfer.getData("application/x-song-overlay-layer");
+            const source = designerLayers().find(({ layer }) => layer.id === id)?.layer;
+            if (source) reparentDesignerLayer(source, item.id);
+          };
+        }
+        row.id = "layer-" + item.type + "-" + item.id;
+        row.dataset[item.type] = item.id;
+        row.dataset.objectHidden = String(Boolean(item.hidden));
+        row.classList.toggle("canvas-object-child", Boolean(item.child));
+        row.classList.toggle("designer-chain-row", item.type === "designerChain");
+        row.setAttribute("aria-controls", dock.id);
+        row.onclick = (event) => {
+          if (item.type === "designerChain") {
+            if (designerChainId === item.id) clearDesignerSelection();
+            else {
+              const chain = config.chains?.find((entry) => entry.id === item.id);
+              if (!chain) return;
+              selectDesignerLayer(chain.members[0]);
+              designerChainId = chain.id;
+            }
+          } else if (
+            row.getAttribute("aria-expanded") === "true" &&
+            designerSelectedIds().length === 1 &&
+            !(event.shiftKey || event.ctrlKey || event.metaKey)
+          )
+            clearDesignerSelection();
+          else selectDesignerLayer(item.id, event);
+          updatePieceInspector();
+          $(row.id)?.focus({ preventScroll: true });
+          revealDesignerSelection();
+        };
+        return row;
+      }),
+    );
+    if (!library.children.length)
+      library.append(node("p", "empty-layer-list", "No matching layers"));
+  }
+  const primary = designerChainId || selectedPreviewPiece || selectedShapeId;
+  const type = designerChainId
+    ? "designerChain"
+    : selectedPreviewPiece
+      ? "objectPiece"
+      : "objectShape";
+  const active = $("layer-" + type + "-" + primary);
+  for (const row of library.querySelectorAll(".canvas-object")) {
+    const chain = row.dataset.designerChain;
+    row.setAttribute("aria-expanded", String(row === active));
+    row.classList.toggle(
+      "layer-selected",
+      chain
+        ? chain === designerChainId
+        : selection.includes(row.dataset.objectPiece || row.dataset.objectShape),
+    );
+  }
+  dock.hidden = !active;
+  if (!active) {
+    if (library.contains(dock)) library.after(dock);
+    dock.removeAttribute("aria-labelledby");
+  } else {
+    if (active.nextElementSibling !== dock) active.after(dock);
+    dock.setAttribute("aria-labelledby", active.id);
+  }
+}
+function revealDesignerSelection() {
+  const dock = $("selection-dock");
+  if (dock.hidden && designerSelectedIds().length && $("designer-layer-search").value) {
+    $("designer-layer-search").value = "";
+    updatePieceInspector();
+  }
+  if (!dock.hidden) revealDesignerControl(dock.previousElementSibling, false);
 }
 function updateCanvasInspector() {
   if (updatingCanvasInspector) return;
@@ -3816,39 +4587,8 @@ function updateCanvasInspector() {
   try {
     if (!$("canvas-toolbar")) return;
     document.body.dataset.canvasEditing = String(config.layoutMode === "canvas");
-    const library = $("canvas-library");
-    const objectScroll = library.scrollTop;
-    library.replaceChildren(node("h3", "", "Layers - front to back"));
-    for (const row of [...config.segments].reverse()) {
-      const selectObject = (text, id) => {
-        const button = node("button", "canvas-object", text);
-        button.type = "button";
-        button.dataset.objectHidden = String(!row.enabled);
-        button.setAttribute(
-          "aria-pressed",
-          String(
-            id ? selectedPreviewPiece === id : !selectedPreviewPiece && selectedShapeId === row.id,
-          ),
-        );
-        button.onclick = () => {
-          selectedShapeId = row.id;
-          selectedPreviewPiece = id || "";
-          updatePieceInspector();
-          library.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
-        };
-        return button;
-      };
-      const shapeButton = selectObject(row.name || "Shape");
-      shapeButton.dataset.objectShape = row.id;
-      library.append(shapeButton);
-      for (const b of [...row.blocks].reverse()) {
-        const button = selectObject(NAMES[b.kind], b.id);
-        button.dataset.objectPiece = b.id;
-        button.classList.add("canvas-object-child");
-        library.append(button);
-      }
-    }
-    library.scrollTop = objectScroll;
+    const selection = designerSelectedIds();
+    renderDesignerLayerList(selection);
     for (const key of ["width", "height"])
       if (document.activeElement !== $("canvas-" + key)) $("canvas-" + key).value = config[key];
     $("edit-canvas").textContent =
@@ -3877,42 +4617,9 @@ function updateCanvasInspector() {
     }
     const target = canvasTarget(),
       panel = $("canvas-inspector");
-    panel.hidden = !target;
-    if (!target) return;
-    const row =
-      config.segments.find((s) => s.id === selectedShapeId) ||
-      config.segments.find((s) => s.blocks.includes(target));
-    const title = node(
-      "strong",
-      "",
-      selectedPreviewPiece ? NAMES[target.kind] : row.name || "Shape",
-    );
-    const done = node("button", "", "Deselect");
-    done.onclick = () => {
-      selectedPreviewPiece = "";
-      selectedShapeId = "";
-      updatePieceInspector();
-    };
-    const heading = node("div", "inspector-heading");
-    heading.append(title, done);
-    panel.replaceChildren(heading);
-    addSelectionTools(panel, row);
-    setupLayerCrop(panel, target);
-    if (selectedPreviewPiece) {
-      const parent = node("button", "", "Select segment");
-      parent.id = "select-parent-segment";
-      parent.onclick = () => {
-        selectedShapeId = row.id;
-        selectedPreviewPiece = "";
-        enableCanvas();
-        updatePieceInspector();
-      };
-      panel.append(parent);
-    }
-    if (config.layoutMode !== "canvas") {
-      const edit = node("button", "", "Move and resize on canvas");
-      edit.onclick = enableCanvas;
-      panel.append(edit);
+    panel.hidden = !target && selection.length < 2;
+    if (selection.length >= 2) {
+      renderDesignerChainInspector(panel);
       return;
     }
     for (const el of $("preview").querySelectorAll("[data-segment-id]")) {
@@ -3923,6 +4630,49 @@ function updateCanvasInspector() {
         "Select shape " + (config.segments.find((s) => s.id === el.dataset.segmentId)?.name || ""),
       );
     }
+    if (!target) return;
+    const row =
+      config.segments.find((s) => s.id === selectedShapeId) ||
+      config.segments.find((s) => s.blocks.includes(target));
+    const heading = node("div", "canvas-actions layer-actions");
+    heading.setAttribute("aria-label", "Layer actions");
+    panel.replaceChildren(heading);
+    addSelectionTools(panel, heading, row);
+    const remove = node("button", "layer-delete", "Delete");
+    remove.id = "canvas-delete";
+    remove.title = "Delete selected layer";
+    remove.onclick = deleteDesignerLayers;
+    heading.append(remove);
+
+    if (selectedPreviewPiece && !target.absolute) {
+      const parent = node("button", "", "Select parent");
+      parent.id = "select-parent-segment";
+      parent.onclick = () => {
+        selectDesignerLayer(row.id, { altKey: true });
+        enableCanvas();
+        updatePieceInspector();
+      };
+      heading.insertBefore(parent, remove);
+    }
+    if (!selectedPreviewPiece) {
+      const tray = formatSegment(row);
+      tray.hidden = false;
+      panel.append(tray);
+    }
+    addGradientInspector(panel, target);
+    const hierarchySection = layerInspectorSection("Layer hierarchy", target);
+    addHierarchyInspector(hierarchySection.lastElementChild, target);
+    panel.append(hierarchySection);
+    setupLayerCrop(panel, target);
+    if (config.layoutMode !== "canvas") {
+      const edit = node("button", "", "Move and resize on canvas");
+      edit.onclick = enableCanvas;
+      panel.append(edit);
+      return;
+    }
+    const geometry = layerInspectorSection("Position and size", target, true);
+    panel.append(geometry);
+    const body = geometry.lastElementChild;
     const fields = node("div", "canvas-fields");
     for (const key of ["x", "y", "width", "height"]) {
       const input = node("input");
@@ -3931,7 +4681,10 @@ function updateCanvasInspector() {
       input.max = ["x", "width"].includes(key) ? 960 : 600;
       input.value = target.frame?.[key] || 0;
       input.dataset.geometry = key;
-      input.disabled = target.lockSize && ["width", "height"].includes(key);
+      input.disabled =
+        (target.lockSize ||
+          (target.fitChildren && !target.scaleChildren && layerChildren(target.id).length > 0)) &&
+        ["width", "height"].includes(key);
       input.onchange = () => {
         if (!input.reportValidity() || target.frame[key] === Number(input.value)) return;
         if (["width", "height"].includes(key)) {
@@ -3939,17 +4692,21 @@ function updateCanvasInspector() {
           if (key === "height" && target.lockRatio)
             next.width = (next.height * target.frame.width) / target.frame.height;
           resizeCanvasTarget(target, next);
-        } else target.frame[key] = Number(input.value);
+        } else if (config.hierarchy)
+          changeHierarchyFrame(target, { ...target.frame, [key]: Number(input.value) });
+        else target.frame[key] = Number(input.value);
         queueMicrotask(() => changed());
       };
       fields.append(labeled(key[0].toUpperCase() + key.slice(1), input));
     }
-    panel.append(fields);
+    body.append(fields);
     const locks = node("div", "canvas-actions");
     for (const [key, label] of [
       ["lockSize", "Lock size"],
       ["lockRatio", "Lock aspect ratio"],
-      ...(!selectedPreviewPiece ? [["scaleContents", "Scale contents with segment"]] : []),
+      ...(!selectedPreviewPiece && row.blocks.some((layer) => !layer.absolute)
+        ? [["scaleContents", "Scale contents with segment"]]
+        : []),
     ]) {
       const input = node("input");
       input.type = "checkbox";
@@ -3963,7 +4720,7 @@ function updateCanvasInspector() {
       control.append(input, node("span", "", label));
       locks.append(control);
     }
-    panel.append(locks);
+    body.append(locks);
     if (!selectedPreviewPiece) {
       const shape = select(
         [
@@ -3984,9 +4741,6 @@ function updateCanvasInspector() {
         },
       );
       panel.append(labeled("Shape", shape));
-      const tray = formatSegment(row);
-      tray.hidden = false;
-      panel.append(tray);
     }
     const alignment = node("div", "canvas-actions");
     alignment.setAttribute("aria-label", "Align selected object");
@@ -4000,53 +4754,51 @@ function updateCanvasInspector() {
     ]) {
       const button = node("button", "", label);
       button.onclick = () => {
-        const limit = selectedPreviewPiece ? row.frame : config,
+        const parentFrame = config.hierarchy ? layerParent(target)?.frame : null;
+        const limit =
+            parentFrame || (selectedPreviewPiece && !target.absolute ? row.frame : config),
           size = axis === "x" ? "width" : "height";
-        target.frame[axis] = bounded(
-          (limit[size] - target.frame[size]) * edge,
+        const value = bounded(
+          (parentFrame?.[axis] || 0) + (limit[size] - target.frame[size]) * edge,
           0,
           axis === "x" ? 960 : 600,
         );
+        if (config.hierarchy) changeHierarchyFrame(target, { ...target.frame, [axis]: value });
+        else target.frame[axis] = value;
         changed();
       };
       alignment.append(button);
     }
-    panel.append(alignment);
-    if (selectedPreviewPiece) {
-      const text = select(["left", "center", "right"], target.style?.align || "left", (value) => {
-        blockStyle(target).align = value;
-        changed();
-      });
-      panel.append(labeled("Text alignment", text));
-    }
+    const arrange = layerInspectorSection("Align and order", target);
+    arrange.lastElementChild.append(alignment);
     const actions = node("div", "canvas-actions");
     const layer = (label, delta) => {
       const button = node("button", "", label);
       button.onclick = () => {
-        const list = selectedPreviewPiece ? row.blocks : config.segments,
-          index = list.indexOf(target),
-          next = bounded(index + delta, 0, list.length - 1);
-        list.splice(index, 1);
-        list.splice(next, 0, target);
+        const list = designerLayers()
+          .filter(({ layer, row: owner }) =>
+            config.hierarchy
+              ? (layer.parent || "") === (target.parent || "")
+              : layer === owner || layer.absolute,
+          )
+          .map(({ layer }) => layer)
+          .sort((a, b) => (a.stack || 0) - (b.stack || 0));
+        const stack = list.includes(target);
+        const order = stack ? list : row.blocks;
+        const index = order.indexOf(target);
+        const next = bounded(index + delta, 0, order.length - 1);
+        if (index === next) return;
+        order.splice(index, 1);
+        order.splice(next, 0, target);
+        if (stack) order.forEach((layer, position) => (layer.stack = position + 1));
         changed(true);
       };
       return button;
     };
-    const remove = node("button", "", "Delete selected");
-    remove.id = "canvas-delete";
-    remove.onclick = () => {
-      if (selectedPreviewPiece) row.blocks = row.blocks.filter((b) => b !== target);
-      else {
-        if (config.segments.length === 1) return status("Keep at least one shape.");
-        config.segments = config.segments.filter((s) => s !== target);
-      }
-      selectedPreviewPiece = "";
-      selectedShapeId = "";
-      changed(true);
-    };
-    actions.append(layer("Send backward", -1), layer("Bring forward", 1), remove);
-    panel.append(actions);
-    if (selectedPreviewPiece) {
+    actions.append(layer("Send backward", -1), layer("Bring forward", 1));
+    arrange.lastElementChild.append(actions);
+    panel.append(arrange);
+    if (selectedPreviewPiece && !target.absolute && config.segments.length > 1) {
       const move = select(
         config.segments.map((s) => s.id),
         row.id,
@@ -4055,8 +4807,10 @@ function updateCanvasInspector() {
           row.blocks = row.blocks.filter((b) => b !== target);
           next.blocks.push(target);
           selectedShapeId = next.id;
-          target.frame.x = 0;
-          target.frame.y = 0;
+          if (!target.absolute) {
+            target.frame.x = 0;
+            target.frame.y = 0;
+          }
           changed(true);
         },
       );
@@ -4070,51 +4824,89 @@ function updateCanvasInspector() {
           (n) => n.dataset.blockId === selectedPreviewPiece,
         )
       : [...$("preview").children].find((n) => n.dataset.segmentId === row.id);
-    if (!el) return;
-    const frame = target.frame,
-      overlay = node("div", "canvas-selection");
-    const x =
-        frame.x + (selectedPreviewPiece ? (row.frame?.x || 0) + el.parentElement.clientLeft : 0),
-      y = frame.y + (selectedPreviewPiece ? (row.frame?.y || 0) + el.parentElement.clientTop : 0);
-    Object.assign(overlay.style, {
-      left: x + "px",
-      top: y + "px",
-      width: frame.width + "px",
-      height: frame.height + "px",
-    });
-    const measurement = node(
-      "span",
-      "canvas-measurement",
-      `${frame.width} × ${frame.height} px · X ${frame.x} · Y ${frame.y}`,
+    if (!el && !config.hierarchy) return;
+    if (!target.frame) return;
+    const relative = selectedPreviewPiece && !target.absolute;
+    drawDesignerSelection(
+      {
+        ...target.frame,
+        x: target.frame.x + (relative ? (row.frame?.x || 0) + el.parentElement.clientLeft : 0),
+        y: target.frame.y + (relative ? (row.frame?.y || 0) + el.parentElement.clientTop : 0),
+      },
+      target.lockSize ||
+        (target.fitChildren && !target.scaleChildren && layerChildren(target.id).length > 0),
+      false,
+      target.frame,
     );
-    overlay.append(measurement);
-    for (const corner of target.lockSize ? [] : ["nw", "n", "ne", "e", "se", "s", "sw", "w"]) {
-      const handle = node("span", "canvas-handle " + corner);
-      handle.dataset.corner = corner;
-      overlay.append(handle);
-    }
-    $("preview").append(overlay);
-    for (const guide of canvasGuides) {
-      const line = node("div", "canvas-guide " + guide.axis);
-      Object.assign(
-        line.style,
-        guide.axis === "x"
-          ? {
-              left: guide.value + "px",
-              top: guide.start + "px",
-              height: guide.length + "px",
-            }
-          : {
-              top: guide.value + "px",
-              left: guide.start + "px",
-              width: guide.length + "px",
-            },
-      );
-      $("preview").append(line);
-    }
+    drawGradientMarkers(target);
   } finally {
     updatingCanvasInspector = false;
     refocus();
+  }
+}
+function drawDesignerSelection(frame, locked, chain, measurementFrame = frame) {
+  const overlay = node(
+    "div",
+    chain ? "canvas-selection canvas-chain-selection" : "canvas-selection",
+  );
+  Object.assign(overlay.style, {
+    left: frame.x + "px",
+    top: frame.y + "px",
+    width: frame.width + "px",
+    height: frame.height + "px",
+  });
+  const measurement = node(
+    "span",
+    "canvas-measurement",
+    frame.width + " \u00d7 " + frame.height + " px",
+  );
+  measurement.title = "X " + measurementFrame.x + ", Y " + measurementFrame.y;
+  overlay.append(measurement);
+  if (chain) {
+    const move = node(
+      "button",
+      "canvas-chain-move",
+      activeDesignerChain()?.name || "Selected layers",
+    );
+    move.type = "button";
+    move.dataset.moveChain = "";
+    move.title = "Drag to move these layers";
+    overlay.append(move);
+  }
+  for (const corner of locked ? [] : ["nw", "n", "ne", "e", "se", "s", "sw", "w"]) {
+    const handle = node("span", "canvas-handle " + corner);
+    handle.dataset.corner = corner;
+    overlay.append(handle);
+  }
+  const stage = $("preview");
+  stage.append(overlay);
+  const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+  overlay.classList.toggle("short-selection", frame.height * scale < 30);
+  overlay.classList.toggle("narrow-selection", frame.width * scale < 30);
+  measurement.style.left =
+    Math.max(0, Math.min(frame.x, stage.clientWidth - measurement.offsetWidth)) - frame.x + "px";
+  if (
+    frame.y + frame.height + measurement.offsetHeight + 4 > stage.clientHeight &&
+    frame.y > measurement.offsetHeight + 4
+  )
+    measurement.classList.add("above-selection");
+  for (const guide of $("canvas-guides-enabled").checked ? canvasGuides : []) {
+    const line = node("div", "canvas-guide " + guide.axis);
+    Object.assign(
+      line.style,
+      guide.axis === "x"
+        ? {
+            left: guide.value + "px",
+            top: guide.start + "px",
+            height: guide.length + "px",
+          }
+        : {
+            top: guide.value + "px",
+            left: guide.start + "px",
+            width: guide.length + "px",
+          },
+    );
+    $("preview").append(line);
   }
 }
 function focusCanvasTarget() {
@@ -4142,6 +4934,8 @@ const OverlayDesignerEditing = (() => {
     value: serialize(),
     shape: selectedShapeId,
     piece: selectedPreviewPiece,
+    selection: [...designerSelection],
+    chainId: designerChainId,
   });
   function buttons() {
     if (!$("edit-undo")) return;
@@ -4149,7 +4943,10 @@ const OverlayDesignerEditing = (() => {
     $("edit-undo").disabled = blocked || index <= 0;
     $("edit-redo").disabled = blocked || index >= states.length - 1;
     const dirty = baseline !== null && serialize() !== baseline;
-    $("edit-state").textContent = dirty ? "Unsaved changes" : "Saved";
+    const state = $("edit-state");
+    state.textContent = [state.dataset.overlayName, dirty ? "Unsaved changes" : "Saved"]
+      .filter(Boolean)
+      .join(" / ");
     $("edit-state").dataset.dirty = String(dirty);
   }
   function record() {
@@ -4189,6 +4986,8 @@ const OverlayDesignerEditing = (() => {
       config = JSON.parse(value.value);
       selectedShapeId = value.shape;
       selectedPreviewPiece = value.piece;
+      designerSelection = new Set(value.selection);
+      designerChainId = value.chainId;
       inspectedPiece = null;
       if (!config.segments.some((s) => s.id === selectedShapeId)) selectedShapeId = "";
       if (!config.segments.some((s) => s.blocks.some((b) => b.id === selectedPreviewPiece)))
@@ -4217,32 +5016,41 @@ const OverlayDesignerEditing = (() => {
   function duplicate() {
     if (document.querySelector("main").inert) return;
     const target = canvasTarget();
+    if (designerSelectedIds().length > 1 || (target && config.hierarchy))
+      return duplicateDesignerChain();
     if (!target) return;
     const row = config.segments.find((s) => s.blocks.includes(target));
     const count = config.segments.reduce((n, s) => n + s.blocks.length, 0);
-    if ((!row && config.segments.length >= 8) || count + (row ? 1 : target.blocks.length) > 32)
+    const copies = row ? 1 : target.blocks.filter((block) => !block.absolute).length;
+    if ((!row && config.segments.length >= 8) || count + copies > 32)
       return status("This design supports up to eight shapes and 32 information pieces.");
     begin();
-    enableCanvas();
-    const copy = structuredClone(canvasTarget());
+    const copy = structuredClone(target);
     const id = () => "copy-" + Date.now().toString(36) + "-" + (++serial).toString(36);
     copy.id = id();
-    if (copy.blocks) for (const b of copy.blocks) b.id = id();
-    const parent = row?.frame || config;
-    copy.frame.x = bounded(copy.frame.x + 12, 0, Math.max(0, parent.width - copy.frame.width));
-    copy.frame.y = bounded(copy.frame.y + 12, 0, Math.max(0, parent.height - copy.frame.height));
+    if (copy.blocks) {
+      copy.blocks = copy.blocks.filter((block) => !block.absolute);
+      for (const b of copy.blocks) b.id = id();
+    }
+    if (config.layoutMode === "canvas") {
+      const bounds = copy.absolute ? config : row?.frame || config;
+      copy.frame.x = bounded(copy.frame.x + 12, 0, Math.max(0, bounds.width - copy.frame.width));
+      copy.frame.y = bounded(copy.frame.y + 12, 0, Math.max(0, bounds.height - copy.frame.height));
+    }
     if (row) {
       row.blocks.splice(row.blocks.indexOf(target) + 1, 0, copy);
-      selectedPreviewPiece = copy.id;
     } else {
       copy.name = ((copy.name || "Shape") + " copy").slice(0, 40);
       config.segments.splice(config.segments.indexOf(target) + 1, 0, copy);
-      selectedShapeId = copy.id;
-      selectedPreviewPiece = "";
     }
+    selectDesignerLayer(copy.id);
     changed(true);
     finish();
-    status("Duplicated. Drag the copy into place, or use arrow keys.");
+    status(
+      config.layoutMode === "canvas"
+        ? "Duplicated. Drag the copy into place, or use arrow keys."
+        : "Duplicated in the current layout.",
+    );
     focusCanvasTarget();
   }
   function begin() {
@@ -4277,12 +5085,14 @@ const OverlayDesignerEditing = (() => {
     },
   };
 })();
-function addSelectionTools(panel, row) {
+function addSelectionTools(panel, actions, row) {
   const duplicate = node("button", "", "Duplicate");
   duplicate.id = "canvas-duplicate";
   duplicate.title = "Duplicate the selection (Ctrl+D)";
   duplicate.onclick = () => OverlayDesignerEditing.duplicate();
-  panel.append(duplicate);
+  actions.append(duplicate);
+  const identity = node("div", "layer-identity");
+  panel.append(identity);
   if (!selectedPreviewPiece) {
     const name = node("input");
     name.value = row.name || "Shape";
@@ -4292,7 +5102,7 @@ function addSelectionTools(panel, row) {
       row.name = name.value.trim() || "Shape";
       changed(true);
     };
-    panel.append(labeled("Shape name", name));
+    identity.append(labeled("Shape name", name));
     const visible = node("input");
     visible.type = "checkbox";
     visible.checked = row.enabled;
@@ -4302,12 +5112,42 @@ function addSelectionTools(panel, row) {
     };
     const show = node("label", "switchLabel");
     show.append(visible, node("span", "", "Show shape"));
-    panel.append(show);
+    identity.append(show);
+  } else {
+    const widget = canvasTarget();
+    const name = node("input");
+    name.value = widget.name || NAMES[widget.kind];
+    name.maxLength = 40;
+    name.dataset.editName = "widget";
+    name.onchange = () => {
+      if (name.value.trim()) widget.name = name.value.trim();
+      else delete widget.name;
+      changed(true);
+    };
+    identity.append(labeled("Widget name", name));
+    const visible = node("input");
+    visible.type = "checkbox";
+    visible.checked = widget.enabled !== false;
+    visible.onchange = () => {
+      if (visible.checked) delete widget.enabled;
+      else widget.enabled = false;
+      changed(true);
+    };
+    const show = node("label", "switchLabel");
+    show.append(visible, node("span", "", "Show widget"));
+    identity.append(show);
   }
 }
 function rememberSelectionFocus() {
   const active = document.activeElement;
-  const key = ["geometry", "constraint", "editName", "crop"].find((k) => active?.dataset[k]);
+  const key = [
+    "geometry",
+    "chainGeometry",
+    "constraint",
+    "editName",
+    "crop",
+    "hierarchyOption",
+  ].find((k) => active?.dataset[k]);
   if (canvasGesture || !key || !active.closest("#canvas-inspector")) return () => {};
   const value = active.dataset[key];
   return () => {
@@ -4318,7 +5158,7 @@ function rememberSelectionFocus() {
   };
 }
 function setupEditingWorkspace() {
-  const actions = document.querySelector("header > div");
+  const toolbar = document.querySelector(".preview-heading");
   const history = node("div", "edit-history");
   for (const [id, label, title, run] of [
     ["edit-undo", "Undo", "Undo the last edit (Ctrl+Z)", OverlayDesignerEditing.undo],
@@ -4337,32 +5177,107 @@ function setupEditingWorkspace() {
   }
   const state = node("span", "edit-state");
   state.id = "edit-state";
-  history.append(state);
-  actions.prepend(history);
+  state.dataset.overlayName = newOverlay
+    ? "New overlay"
+    : profiles.find((row) => row.id === selectedProfileId)?.name || "Default overlay";
+  document.querySelector(".studio-title").append(state);
   $("discard").textContent = "Discard draft";
   $("discard").title = "Discard all local changes and load the latest saved overlay.";
   const left = document.querySelector(".left");
   const area = node("div", "designer-canvas-area");
   const objects = $("canvas-library");
   const dock = node("section", "selection-dock");
+  dock.hidden = true;
   dock.id = "selection-dock";
-  document.querySelector(".designer-sidebar").prepend(dock);
-  dock.append($("canvas-inspector"), $("selection-inspector"));
-  area.append(...left.children);
-  left.append(objects, area);
+  const sidebar = document.querySelector(".designer-sidebar");
+  const profileBar = sidebar.querySelector(".profile-bar"),
+    overlayLibrary = inspectorSection("Overlays", false);
+  overlayLibrary.id = "designer-profiles";
+  overlayLibrary.lastElementChild.append(...Array.from(profileBar.children).slice(1));
+  profileBar.remove();
+  overlayLibrary.classList.add("song-overlay-library");
+  document.querySelector(".studio-title").before(overlayLibrary);
+  document.addEventListener("pointerdown", (event) => {
+    if (
+      overlayLibrary.open &&
+      !overlayLibrary.contains(event.target) &&
+      !event.target.closest("dialog")
+    )
+      overlayLibrary.open = false;
+  });
+  dock.append($("selection-inspector"), $("canvas-inspector"));
+  objects.append(dock);
+  const canvas = inspectorSection("Canvas settings", false);
+  canvas.id = "designer-canvas-settings";
+  canvas.lastElementChild.append($("canvas-toolbar"));
+  area.append(...left.children, $("status"));
+  left.append(area);
+  const layout = inspectorSection("Content & layout", false);
+  layout.id = "designer-content-layout";
+  layout.lastElementChild.append(sidebar.querySelector(".content-panel"));
+  const overall = inspectorSection("Overlay settings", false);
+  overall.id = "designer-overlay-settings";
+  overall.lastElementChild.append(
+    sidebar.querySelector(".appearance"),
+    layout,
+    canvas,
+    $("behavior-panel"),
+  );
+  const shortcuts = inspectorSection("Keyboard shortcuts", false);
+  shortcuts.lastElementChild.append(document.querySelector(".canvas-help"));
+  sidebar.replaceChildren($("designer-presets"), objects, dock, overall, shortcuts);
+  left.parentElement.prepend($("designer-settings"), $("designer-settings-resize"));
+  setupDesignerSettingsPane();
   objects.setAttribute("aria-label", "Overlay objects");
   const zoom = select(["fit", "0.5", "0.75", "1", "1.5", "2"], "fit", () => renderPreview());
   zoom.id = "edit-zoom";
   for (const option of zoom.options)
     option.textContent = option.value === "fit" ? "Fit" : Number(option.value) * 100 + "%";
-  document.querySelector(".preview-heading").append(labeled("Zoom", zoom));
+  const tools = [$("canvas-grid"), $("canvas-snap"), $("canvas-guides-enabled")].map((input) => {
+    const label = input.closest("label");
+    label.className = "canvas-flag";
+    return label;
+  });
+  toolbar.prepend(history, labeled("Zoom", zoom), ...tools);
   document.addEventListener("keydown", (event) => {
-    const typing = event.target.closest("input,select,textarea,[contenteditable=true]");
-    if (typing || event.defaultPrevented || document.querySelector("main").inert || canvasGesture)
+    if ($("designer-tasks").hasAttribute("data-clean-preview")) {
+      if (event.key === "Escape" && !event.defaultPrevented) $("clean-preview").click();
+      return;
+    }
+    if (
+      event.defaultPrevented ||
+      document.querySelector("main").inert ||
+      canvasGesture ||
+      event.target.closest("dialog")
+    )
       return;
     const key = event.key.toLowerCase(),
       command = event.ctrlKey || event.metaKey;
-    if (command && ["z", "y", "d"].includes(key)) {
+    if (command && key === "s") {
+      event.preventDefault();
+      $("save").click();
+      return;
+    }
+    if (event.target.closest("input,select,textarea,[contenteditable=true]")) return;
+    if (command && key === "a") {
+      event.preventDefault();
+      const ids = designerLayers()
+        .filter(({ layer, row }) => layer.enabled !== false && (row.enabled || layer.absolute))
+        .map(({ layer }) => layer.id);
+      selectDesignerLayer(ids.at(-1));
+      if (ids.length > 1) designerSelection = new Set(ids);
+      updatePieceInspector();
+    } else if (
+      (command && key === "g") ||
+      (!command && event.shiftKey && ["g", "u"].includes(key))
+    ) {
+      event.preventDefault();
+      if (key === "u" || (command && event.shiftKey)) unchainDesignerLayers();
+      else createDesignerChain();
+    } else if (
+      (!command && event.shiftKey && key === "d") ||
+      (command && ["z", "y", "d"].includes(key))
+    ) {
       event.preventDefault();
       if (key === "d") OverlayDesignerEditing.duplicate();
       else if (key === "y" || event.shiftKey) OverlayDesignerEditing.redo();
@@ -4374,17 +5289,1138 @@ function setupEditingWorkspace() {
         crop.open = !crop.open;
         crop.querySelector("summary").focus();
       }
-    } else if (event.key === "Escape") {
-      selectedPreviewPiece = "";
-      selectedShapeId = "";
-      updatePieceInspector();
-    } else if (event.key === "Delete" && canvasTarget()) {
+    } else if (!command && event.altKey && ["x", "f"].includes(key)) {
       event.preventDefault();
-      $("canvas-delete")?.click();
+      $("edit-zoom").value = key === "x" ? "1" : "fit";
+      renderPreview();
+    } else if (event.key === "F2") {
+      const name = $("selection-dock").querySelector("[data-edit-name]");
+      if (name && !$("selection-dock").hidden) {
+        event.preventDefault();
+        revealDesignerControl(name);
+        name.select();
+      }
+    } else if (event.key === "Escape") {
+      if (cancelGradientPick()) renderPreview();
+      else {
+        clearDesignerSelection();
+        updatePieceInspector();
+      }
+    } else if (["Delete", "Backspace"].includes(event.key) && canvasTarget()) {
+      event.preventDefault();
+      if (designerSelectedIds().length > 1) deleteDesignerLayers();
+      else $("canvas-delete")?.click();
+    } else if (
+      event.key.startsWith("Arrow") &&
+      canvasTarget() &&
+      !event.target.closest("#preview")
+    ) {
+      $("preview").onkeydown(event);
     }
   });
   OverlayDesignerEditing.record();
   updatePieceInspector();
+}
+function inspectorSection(title, open = true) {
+  const details = node("details", "inspector-section");
+  details.open = open;
+  details.append(node("summary", "", title), node("div", "inspector-fields"));
+  return details;
+}
+function revealDesignerControl(control, focus = true) {
+  const settings = document.querySelector(".designer-sidebar");
+  const content = control.getBoundingClientRect(),
+    viewport = settings.getBoundingClientRect();
+  if (content.top < viewport.top) settings.scrollTop += content.top - viewport.top;
+  else if (content.bottom > viewport.bottom) settings.scrollTop += content.bottom - viewport.bottom;
+  if (focus) control.focus({ preventScroll: true });
+}
+function setupDesignerSettingsPane() {
+  const settings = $("designer-settings"),
+    divider = $("designer-settings-resize"),
+    layout = divider.parentElement,
+    expand = $("expand-designer-settings");
+  const minimum = 300;
+  const maximum = () => Math.min(740, Math.floor(layout.clientWidth * 0.6));
+  const width = () => settings.offsetWidth;
+  const savedWidth = () => parseInt(layout.style.getPropertyValue("--settings-width"), 10) || null;
+  const save = () =>
+    parent.postMessage(
+      { channel: CHANNEL, type: "overlay-settings-width", width: savedWidth() },
+      "*",
+    );
+  const sync = () => {
+    if (!divider.offsetWidth) return;
+    divider.setAttribute("aria-valuemin", String(minimum));
+    divider.setAttribute("aria-valuemax", String(maximum()));
+    divider.setAttribute("aria-valuenow", String(width()));
+    divider.setAttribute("aria-valuetext", width() + " pixels");
+  };
+  let drag, priorWidth;
+  const reportWidth = () => {
+    const expanded = priorWidth !== undefined;
+    expand.textContent = expanded ? "Restore width" : "Widen";
+    expand.setAttribute("aria-pressed", String(expanded));
+  };
+  const setWidth = (value) => {
+    if (value)
+      layout.style.setProperty("--settings-width", bounded(value, minimum, maximum()) + "px");
+    else layout.style.removeProperty("--settings-width");
+    sync();
+  };
+  const reset = () => {
+    priorWidth = undefined;
+    setWidth();
+    reportWidth();
+    save();
+  };
+  window.addEventListener("message", (event) => {
+    if (
+      event.source !== parent ||
+      event.data?.channel !== CHANNEL ||
+      event.data.type !== "overlay-settings-width"
+    )
+      return;
+    const saved = event.data.width;
+    if (Number.isInteger(saved) && saved >= minimum && saved <= 740) {
+      layout.style.setProperty("--settings-width", saved + "px");
+      sync();
+    }
+  });
+  parent.postMessage({ channel: CHANNEL, type: "overlay-settings-width" }, "*");
+  expand.onclick = () => {
+    if (priorWidth !== undefined) {
+      setWidth(priorWidth);
+      priorWidth = undefined;
+    } else {
+      priorWidth = savedWidth();
+      setWidth(maximum());
+    }
+    reportWidth();
+  };
+  new ResizeObserver(sync).observe(settings);
+  new ResizeObserver(() => {
+    fitPreview();
+    updateCanvasInspector();
+  }).observe(document.querySelector(".preview-wrap"));
+  divider.ondblclick = reset;
+  divider.onpointerdown = (event) => {
+    if (event.button !== 0 || drag) return;
+    event.preventDefault();
+    divider.focus({ preventScroll: true });
+    drag = {
+      id: event.pointerId,
+      x: event.clientX,
+      width: width(),
+      previous: savedWidth(),
+    };
+    divider.setPointerCapture(event.pointerId);
+    layout.classList.add("resizing-settings");
+  };
+  divider.onpointermove = (event) => {
+    if (event.pointerId === drag?.id) setWidth(drag.width + event.clientX - drag.x);
+  };
+  divider.onpointerup =
+    divider.onpointercancel =
+    divider.onlostpointercapture =
+      (event) => {
+        if (event.pointerId !== drag?.id) return;
+        if (event.type === "pointerup") {
+          setWidth(drag.width + event.clientX - drag.x);
+          priorWidth = undefined;
+          reportWidth();
+          save();
+        } else setWidth(drag.previous);
+        drag = null;
+        layout.classList.remove("resizing-settings");
+      };
+  divider.onkeydown = (event) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End", "Enter"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === "Enter") return reset();
+    const next = {
+      ArrowLeft: width() - 16,
+      ArrowRight: width() + 16,
+      Home: minimum,
+      End: maximum(),
+    };
+    priorWidth = undefined;
+    setWidth(next[event.key]);
+    reportWidth();
+    save();
+  };
+}
+
+/* exported startDesignerMarquee, detachDesignerLayers, startDesignerChainGesture, nudgeDesignerChain, renderDesignerChainInspector */
+/** Chains are editor-only relationships between existing canvas layers. */
+let designerSelection = new Set(),
+  designerChainId = "";
+
+function designerLayers() {
+  return config.segments.flatMap((row) => [
+    ...(row.internal ? [] : [{ layer: row, row }]),
+    ...row.blocks.map((layer) => ({ layer, row })),
+  ]);
+}
+function activeDesignerChain() {
+  return config.chains?.find((chain) => chain.id === designerChainId);
+}
+function designerSelectedIds() {
+  const primary = selectedPreviewPiece || selectedShapeId;
+  return (
+    activeDesignerChain()?.members ||
+    (designerSelection.size ? [...designerSelection] : primary ? [primary] : [])
+  );
+}
+function clearDesignerSelection() {
+  cancelGradientPick();
+  designerSelection.clear();
+  designerChainId = "";
+  selectedShapeId = selectedPreviewPiece = "";
+}
+function selectDesignerLayer(id, event = {}) {
+  const entry = designerLayers().find(({ layer }) => layer.id === id);
+  if (!entry) {
+    clearDesignerSelection();
+    return;
+  }
+  if (event.shiftKey || event.ctrlKey || event.metaKey) {
+    designerSelection = new Set(designerSelectedIds());
+    designerChainId = "";
+    if (designerSelection.has(id)) designerSelection.delete(id);
+    else designerSelection.add(id);
+    if (!designerSelection.has(id)) {
+      const last = [...designerSelection].at(-1);
+      if (!last) return clearDesignerSelection();
+      const remaining = new Set(designerSelection);
+      selectDesignerLayer(last, { altKey: true });
+      designerSelection = remaining;
+      return;
+    }
+  } else {
+    designerSelection.clear();
+    designerChainId = "";
+  }
+  selectedShapeId = entry.row.id;
+  selectedPreviewPiece = entry.layer === entry.row ? "" : id;
+}
+function startDesignerMarquee(event) {
+  const stage = $("preview"),
+    viewport = event.currentTarget;
+  if (
+    event.button !== 0 ||
+    gradientPick ||
+    event.target.closest("[data-block-id],[data-segment-id],[data-corner],[data-move-chain],button")
+  )
+    return;
+  const prior = event.shiftKey ? designerSelectedIds() : [];
+  const bounds = viewport.getBoundingClientRect();
+  const box = node("div", "designer-marquee");
+  let matches = [];
+  const move = (pointer) => {
+    if (pointer.pointerId !== event.pointerId) return;
+    if (
+      !canvasGesture &&
+      Math.hypot(pointer.clientX - event.clientX, pointer.clientY - event.clientY) < 4
+    )
+      return;
+    canvasGesture = true;
+    if (!box.isConnected) viewport.append(box);
+    const left = Math.max(bounds.left, Math.min(event.clientX, pointer.clientX));
+    const top = Math.max(bounds.top, Math.min(event.clientY, pointer.clientY));
+    const right = Math.min(bounds.right, Math.max(event.clientX, pointer.clientX));
+    const bottom = Math.min(bounds.bottom, Math.max(event.clientY, pointer.clientY));
+    Object.assign(box.style, {
+      left: left - bounds.left + "px",
+      top: top - bounds.top + "px",
+      width: right - left + "px",
+      height: bottom - top + "px",
+    });
+    matches = [...stage.querySelectorAll("[data-segment-id],[data-block-id]")]
+      .filter((element) => {
+        const rect = element.getBoundingClientRect();
+        return rect.left >= left && rect.right <= right && rect.top >= top && rect.bottom <= bottom;
+      })
+      .map((element) => element.dataset.blockId || element.dataset.segmentId);
+  };
+  const finish = (reason) => {
+    if (reason.pointerId !== undefined && reason.pointerId !== event.pointerId) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", finish);
+    window.removeEventListener("pointercancel", finish);
+    window.removeEventListener("keydown", cancel);
+    if (!box.isConnected) return;
+    box.remove();
+    if (reason.type === "pointerup") {
+      const ids = [...new Set([...prior, ...matches])];
+      selectDesignerLayer(ids.at(-1));
+      if (ids.length > 1) designerSelection = new Set(ids);
+      updatePieceInspector();
+      focusCanvasTarget();
+    }
+    setTimeout(() => (canvasGesture = null), 0);
+  };
+  const cancel = (keyboard) => {
+    if (keyboard.key === "Escape") finish(keyboard);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", finish);
+  window.addEventListener("pointercancel", finish);
+  window.addEventListener("keydown", cancel);
+}
+function detachDesignerLayers() {
+  let detached = false;
+  for (const { layer, row } of designerLayers()) {
+    if (layer === row || layer.absolute || !row.enabled || !layer.frame || !row.frame) continue;
+    const element = $("preview").querySelector('[data-block-id="' + layer.id + '"]');
+    layer.frame.x += row.frame.x + (element?.parentElement.clientLeft || 0);
+    layer.frame.y += row.frame.y + (element?.parentElement.clientTop || 0);
+    layer.absolute = true;
+    detached = true;
+  }
+  return detached;
+}
+function removeDesignerChainMembers(ids) {
+  if (!config.chains) return;
+  config.chains = config.chains
+    .map((chain) => ({ ...chain, members: chain.members.filter((id) => !ids.has(id)) }))
+    .filter((chain) => chain.members.length >= 2);
+}
+function createDesignerChain() {
+  const ids = designerSelectedIds();
+  if (ids.length < 2) return status("Shift-click two or more layers to chain them.");
+  if (activeDesignerChain()) return;
+  OverlayDesignerEditing.begin();
+  enableCanvas();
+  if (
+    designerLayers().filter(({ layer }) => ids.includes(layer.id) && layer.frame).length !==
+    ids.length
+  ) {
+    OverlayDesignerEditing.finish(true);
+    return status("Show these layers before chaining them.");
+  }
+  removeDesignerChainMembers(new Set(ids));
+  const chain = {
+    id: "chain-" + Date.now().toString(36) + "-" + sequence++,
+    name: "Chain " + ((config.chains?.length || 0) + 1),
+    members: ids,
+  };
+  (config.chains ||= []).push(chain);
+  designerSelection.clear();
+  designerChainId = chain.id;
+  changed(true);
+  OverlayDesignerEditing.finish();
+  revealDesignerSelection();
+}
+function unchainDesignerLayers() {
+  const ids = new Set(designerSelectedIds());
+  if (!config.chains?.some((chain) => chain.members.some((id) => ids.has(id)))) return;
+  removeDesignerChainMembers(ids);
+  designerChainId = "";
+  designerSelection = ids;
+  changed(true);
+}
+function deleteDesignerLayers() {
+  const ids = new Set(designerSelectedIds());
+  const remaining = config.segments.filter((row) => !ids.has(row.id));
+  if (config.hierarchy) {
+    const removed = new Map(
+      designerLayers()
+        .filter(({ layer }) => ids.has(layer.id))
+        .map(({ layer }) => [layer.id, layer]),
+    );
+    for (const { layer } of designerLayers()) {
+      if (ids.has(layer.id)) continue;
+      let id = layer.parent;
+      while (removed.has(id)) id = removed.get(id).parent;
+      if (id) layer.parent = id;
+      else delete layer.parent;
+    }
+    if (!remaining.length) {
+      const holder = makeHierarchyShape(null, true);
+      holder.enabled = false;
+      holder.internal = true;
+      remaining.push(holder);
+    }
+  } else if (!remaining.length)
+    return status("Keep one shape to hold the overlay. You can hide it.");
+  for (const row of config.segments) {
+    if (ids.has(row.id)) {
+      for (const layer of row.blocks) {
+        if (layer.absolute && !ids.has(layer.id)) remaining[0].blocks.push(layer);
+        else ids.add(layer.id);
+      }
+    }
+    row.blocks = row.blocks.filter((layer) => !ids.has(layer.id));
+  }
+  config.segments = remaining;
+  removeDesignerChainMembers(ids);
+  clearDesignerSelection();
+  changed(true);
+}
+function duplicateDesignerChain() {
+  const ids = new Set(designerSelectedIds());
+  if (config.hierarchy)
+    for (const id of [...ids]) for (const child of layerDescendants(id)) ids.add(child.id);
+  const selected = designerLayers().filter(({ layer }) => ids.has(layer.id));
+  const shapeCount = selected.filter(({ layer, row }) => layer === row).length;
+  const widgetCount = designerLayers().length - config.segments.length;
+  if (config.segments.length + shapeCount > 8 || widgetCount + selected.length - shapeCount > 32)
+    return status("This design supports up to eight shapes and 32 widgets.");
+  const chain = activeDesignerChain();
+  OverlayDesignerEditing.begin();
+  enableCanvas();
+  if (!config.hierarchy && !chainGeometry()) {
+    OverlayDesignerEditing.finish(true);
+    return status("Show these layers before duplicating them.");
+  }
+  const copies = new Map(),
+    owners = new Map();
+  for (const { layer, row } of selected) {
+    const copy = structuredClone(layer);
+    copy.id = "copy-" + Date.now().toString(36) + "-" + sequence++;
+    copy.frame.x = bounded(copy.frame.x + 12, 0, 960);
+    copy.frame.y = bounded(copy.frame.y + 12, 0, 600);
+    copies.set(layer.id, copy.id);
+    if (layer === row) {
+      copy.name = ((copy.name || "Shape") + " copy").slice(0, 40);
+      copy.blocks = [];
+      owners.set(row.id, copy);
+      config.segments.push(copy);
+    } else {
+      (owners.get(row.id) || row).blocks.push(copy);
+    }
+  }
+  if (config.hierarchy) {
+    for (const { layer } of designerLayers()) {
+      if (![...copies.values()].includes(layer.id)) continue;
+      if (copies.has(layer.parent)) layer.parent = copies.get(layer.parent);
+      keepInsideParent(layer, layer.frame);
+    }
+  }
+  const members = designerSelectedIds().map((id) => copies.get(id));
+  selectDesignerLayer(members[0]);
+  if (chain) {
+    designerChainId = "chain-" + Date.now().toString(36) + "-" + sequence++;
+    config.chains.push({ id: designerChainId, name: (chain.name + " copy").slice(0, 40), members });
+  } else if (members.length > 1) designerSelection = new Set(members);
+  changed(true);
+  OverlayDesignerEditing.finish();
+  focusCanvasTarget();
+}
+function chainGeometry() {
+  const ids = designerSelectedIds();
+  if (ids.length < 2 || config.layoutMode !== "canvas") return null;
+  const rows = designerLayers()
+    .filter(
+      ({ layer, row }) =>
+        ids.includes(layer.id) && layer.frame && (row === layer || layer.absolute),
+    )
+    .map(({ layer }) => ({ layer, before: structuredClone(layer) }));
+  if (rows.length !== ids.length) return null;
+  if (config.hierarchy) {
+    const ancestry = new Map(rows.map(({ layer }) => [layer.id, hierarchyBaseline(layer)]));
+    for (const entry of rows) {
+      entry.nested = rows.some(
+        ({ layer }) =>
+          layer !== entry.layer &&
+          ancestry.get(layer.id).children.some(({ child }) => child.id === entry.layer.id),
+      );
+      entry.hierarchy = ancestry.get(entry.layer.id);
+      if (entry.nested) entry.hierarchy.children = [];
+    }
+  }
+  const frames = rows.map(({ before }) => before.frame);
+  const x = Math.min(...frames.map((frame) => frame.x)),
+    y = Math.min(...frames.map((frame) => frame.y));
+  return {
+    rows,
+    start: {
+      x,
+      y,
+      width: Math.max(...frames.map((frame) => frame.x + frame.width)) - x,
+      height: Math.max(...frames.map((frame) => frame.y + frame.height)) - y,
+    },
+  };
+}
+function applyDesignerChain({ rows, start }, next) {
+  const sx = next.width / start.width,
+    sy = next.height / start.height;
+  for (const { layer, before, hierarchy } of [...rows].sort(
+    (a, b) => Number(a.nested || false) - Number(b.nested || false),
+  )) {
+    const frame = {
+      x: bounded(next.x + (before.frame.x - start.x) * sx, 0, 960),
+      y: bounded(next.y + (before.frame.y - start.y) * sy, 0, 600),
+      width: bounded(before.frame.width * sx, 1, 960),
+      height: bounded(before.frame.height * sy, 1, 600),
+    };
+    if (before.crop) {
+      layer.crop = {
+        left: Math.round(before.crop.left * sx),
+        right: Math.round(before.crop.right * sx),
+        top: Math.round(before.crop.top * sy),
+        bottom: Math.round(before.crop.bottom * sy),
+      };
+    }
+    if (hierarchy) changeHierarchyFrame(layer, frame, hierarchy, true);
+    else Object.assign(layer.frame, frame);
+    if (layer.blocks) {
+      if (before.style?.radius != null)
+        layer.style.radius = bounded(before.style.radius * Math.min(sx, sy), 0, 48);
+    } else {
+      layer.contentScale = Math.max(
+        0.05,
+        Math.min(20, (before.contentScale || 1) * Math.min(sx, sy)),
+      );
+    }
+  }
+}
+function snapChainPosition(frame, excluded, tolerance, corner) {
+  const guides = [];
+  for (const [axis, size, oppositeSize] of [
+    ["x", "width", "height"],
+    ["y", "height", "width"],
+  ]) {
+    const near = corner?.includes(axis === "x" ? "w" : "n");
+    const far = corner?.includes(axis === "x" ? "e" : "s");
+    if (corner && !near && !far) continue;
+    const anchors = (start, width) => [start, start + width / 2, start + width];
+    const room = config[size];
+    const targets = [
+      ...anchors(0, room),
+      ...designerLayers().flatMap(({ layer, row }) => {
+        if (
+          excluded.has(layer.id) ||
+          (!row.enabled && !layer.absolute) ||
+          layer.enabled === false ||
+          !layer.frame ||
+          (layer !== row && !layer.absolute)
+        )
+          return [];
+        return anchors(layer.frame[axis], layer.frame[size]);
+      }),
+    ];
+    let best;
+    const sources = near
+      ? [frame[axis]]
+      : far
+        ? [frame[axis] + frame[size]]
+        : anchors(frame[axis], frame[size]);
+    for (const target of targets)
+      for (const origin of sources) {
+        const delta = target - origin;
+        if (
+          (near && (frame[axis] + delta < 0 || frame[size] - delta < 1)) ||
+          (far && frame[size] + delta < 1)
+        )
+          continue;
+        if (Math.abs(delta) <= tolerance && (!best || Math.abs(delta) < Math.abs(best.delta)))
+          best = { target, delta };
+      }
+    if (!best) continue;
+    if (!far) frame[axis] += best.delta;
+    if (corner) frame[size] += near ? -best.delta : best.delta;
+    guides.push({ axis, value: best.target, start: 0, length: config[oppositeSize] });
+  }
+  return guides;
+}
+function startDesignerChainGesture(event, corner, initialMove) {
+  const geometry = chainGeometry();
+  if (!geometry || (corner && geometry.rows.some(({ layer }) => layer.lockSize))) return;
+  const { start } = geometry;
+  const stage = $("preview");
+  const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+  const ids = new Set(designerSelectedIds());
+  event.preventDefault();
+  OverlayDesignerEditing.begin();
+  canvasGesture = true;
+  const move = (pointer) => {
+    const dx = (pointer.clientX - event.clientX) / scale,
+      dy = (pointer.clientY - event.clientY) / scale,
+      next = { ...start };
+    canvasGuides = [];
+    if (!corner) {
+      next.x = bounded(start.x + dx, 0, Math.max(0, 960 - start.width));
+      next.y = bounded(start.y + dy, 0, Math.max(0, 600 - start.height));
+      if (canvasSnap && !pointer.altKey) canvasGuides = snapChainPosition(next, ids, 6 / scale);
+      next.x = bounded(next.x, 0, Math.max(0, 960 - start.width));
+      next.y = bounded(next.y, 0, Math.max(0, 600 - start.height));
+    } else {
+      const west = corner.includes("w"),
+        north = corner.includes("n");
+      if (/[we]/.test(corner)) next.width += west ? -dx : dx;
+      if (/[ns]/.test(corner)) next.height += north ? -dy : dy;
+      const maxWidth = west ? start.x + start.width : 960 - start.x;
+      const maxHeight = north ? start.y + start.height : 600 - start.y;
+      if (pointer.shiftKey) {
+        const sx = next.width / start.width,
+          sy = next.height / start.height;
+        const ratio = Math.max(
+          0.01,
+          Math.min(
+            maxWidth / start.width,
+            maxHeight / start.height,
+            Math.abs(sx - 1) >= Math.abs(sy - 1) ? sx : sy,
+          ),
+        );
+        next.width = start.width * ratio;
+        next.height = start.height * ratio;
+      }
+      next.width = bounded(next.width, 1, Math.max(1, maxWidth));
+      next.height = bounded(next.height, 1, Math.max(1, maxHeight));
+      if (west) next.x = start.x + start.width - next.width;
+      if (north) next.y = start.y + start.height - next.height;
+      if (canvasSnap && !pointer.altKey && !pointer.shiftKey) {
+        canvasGuides = snapChainPosition(next, ids, 6 / scale, corner);
+      }
+    }
+    applyDesignerChain(geometry, next);
+    config.preset = "custom";
+    renderPreview();
+  };
+  const end = (reason) => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    window.removeEventListener("keydown", cancel);
+    canvasGuides = [];
+    OverlayDesignerEditing.finish(reason.type === "pointercancel" || reason.key === "Escape");
+    sync();
+    focusCanvasTarget();
+    setTimeout(() => (canvasGesture = null), 0);
+  };
+  const cancel = (keyboard) => {
+    if (keyboard.key !== "Escape") return;
+    keyboard.preventDefault();
+    end(keyboard);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  window.addEventListener("keydown", cancel);
+  if (initialMove) move(initialMove);
+}
+function nudgeDesignerChain(dx, dy) {
+  const geometry = chainGeometry();
+  if (!geometry) return false;
+  const { start } = geometry;
+  applyDesignerChain(geometry, {
+    ...start,
+    x: bounded(start.x + dx, 0, Math.max(0, 960 - start.width)),
+    y: bounded(start.y + dy, 0, Math.max(0, 600 - start.height)),
+  });
+  changed();
+  return true;
+}
+function renderDesignerChainInspector(panel) {
+  const ids = designerSelectedIds(),
+    chain = activeDesignerChain(),
+    geometry = chainGeometry();
+  panel.replaceChildren(node("p", "", ids.length + " layers"));
+  if (chain) {
+    const name = node("input");
+    name.maxLength = 40;
+    name.dataset.editName = "chain";
+    name.value = chain.name;
+    name.onchange = () => {
+      chain.name = name.value.trim() || chain.name;
+      changed(true);
+    };
+    panel.append(labeled("Chain name", name));
+  }
+  const controls = node("div", "canvas-actions");
+  const action = node("button", "", chain ? "Unchain layers" : "Chain layers");
+  action.type = "button";
+  action.id = chain ? "designer-unchain" : "designer-chain";
+  action.onclick = chain ? unchainDesignerLayers : createDesignerChain;
+  const clear = node("button", "", "Deselect");
+  clear.onclick = () => {
+    clearDesignerSelection();
+    updatePieceInspector();
+  };
+  const duplicate = node("button", "", "Duplicate");
+  duplicate.onclick = duplicateDesignerChain;
+  const remove = node("button", "", "Delete selected");
+  remove.onclick = deleteDesignerLayers;
+  const group = node("button", "", "Group selected layers");
+  group.onclick = groupHierarchySelection;
+  controls.append(group, action, duplicate, remove, clear);
+  panel.append(controls);
+  if (!geometry) return;
+  const locked = geometry.rows.some(({ layer }) => layer.lockSize);
+  const fields = node("div", "canvas-fields");
+  for (const key of ["x", "y", "width", "height"]) {
+    const size = key === "width" || key === "height";
+    const input = node("input");
+    input.type = "number";
+    input.min = size ? 1 : 0;
+    const limit = key === "width" || key === "x" ? 960 : 600;
+    input.max = Math.max(
+      Number(input.min),
+      limit - geometry.start[{ width: "x", height: "y", x: "width", y: "height" }[key]],
+    );
+    input.value = geometry.start[key];
+    input.dataset.chainGeometry = key;
+    input.disabled = size && locked;
+    input.onchange = () => {
+      if (!input.reportValidity()) return;
+      const now = chainGeometry();
+      if (now) applyDesignerChain(now, { ...now.start, [key]: Number(input.value) });
+      changed(true);
+    };
+    fields.append(labeled(key.toUpperCase(), input));
+  }
+  panel.append(fields);
+  drawDesignerSelection(geometry.start, locked, true);
+}
+
+/* exported fitHierarchyParents, addHierarchyInspector, addHierarchyLayer, groupHierarchySelection, addGradientInspector, applyGradientPick, drawGradientMarkers */
+/** Canvas frames stay in overlay coordinates so reparenting can preserve placement. */
+const layerChildren = (id) =>
+  designerLayers()
+    .map(({ layer }) => layer)
+    .filter((layer) => (layer.parent || "") === id);
+const layerParent = (layer) =>
+  layer.parent && designerLayers().find((entry) => entry.layer.id === layer.parent)?.layer;
+function layerDescendants(id) {
+  const found = new Set([id]),
+    children = [];
+  for (const parent of found) {
+    for (const layer of layerChildren(parent)) {
+      if (found.has(layer.id)) continue;
+      found.add(layer.id);
+      children.push(layer);
+    }
+  }
+  return children;
+}
+function enableLayerHierarchy() {
+  if (config.hierarchy) return;
+  const legacy = new Set(
+    designerLayers()
+      .filter(({ layer, row }) => layer !== row && !layer.absolute)
+      .map(({ layer }) => layer.id),
+  );
+  // Flow presets first need measured coordinates, which enableCanvas captures.
+  enableCanvas();
+  for (const { layer, row } of designerLayers()) {
+    if (layer === row) {
+      layer.frame ||= { x: 0, y: 0, width: config.width, height: config.height };
+      continue;
+    }
+    if (legacy.has(layer.id)) layer.parent = row.id;
+    if (!layer.absolute && layer.frame) {
+      layer.frame.x += row.frame?.x || 0;
+      layer.frame.y += row.frame?.y || 0;
+    }
+    layer.absolute = true;
+    layer.frame ||= { x: row.frame?.x || 0, y: row.frame?.y || 0, width: 40, height: 20 };
+  }
+  config.hierarchy = true;
+}
+function keepInsideParent(layer, frame) {
+  if (!config.hierarchy) return frame;
+  const parent = layerParent(layer);
+  if (!parent?.frame || parent.freeform || parent.fitChildren) return frame;
+  const p = parent.frame;
+  frame.width = Math.min(frame.width, p.width);
+  frame.height = Math.min(frame.height, p.height);
+  frame.x = bounded(frame.x, p.x, p.x + p.width - frame.width);
+  frame.y = bounded(frame.y, p.y, p.y + p.height - frame.height);
+  return frame;
+}
+function reparentDesignerLayer(layer, id) {
+  if (id === layer.id || layerDescendants(layer.id).some((entry) => entry.id === id)) return;
+  if (id && !designerLayers().some(({ layer }) => layer.id === id)) return;
+  OverlayDesignerEditing.begin();
+  enableLayerHierarchy();
+  if (id) layer.parent = id;
+  else delete layer.parent;
+  changeHierarchyFrame(layer, { ...layer.frame });
+  changed(true);
+  OverlayDesignerEditing.finish();
+}
+function hierarchyBaseline(layer) {
+  return {
+    frame: { ...layer.frame },
+    children: (config.hierarchy ? layerDescendants(layer.id) : []).map((child) => ({
+      child,
+      frame: { ...child.frame },
+      contentScale: child.contentScale || 1,
+    })),
+  };
+}
+function changeHierarchyFrame(layer, next, baseline = hierarchyBaseline(layer), resize = false) {
+  const start = baseline.frame;
+  keepInsideParent(layer, next);
+  Object.assign(layer.frame, next);
+  const scale = resize && layer.scaleChildren,
+    sx = scale ? next.width / start.width : 1,
+    sy = scale ? next.height / start.height : 1;
+  for (const { child, frame, contentScale } of baseline.children) {
+    Object.assign(child.frame, {
+      x: bounded(next.x + (frame.x - start.x) * sx, 0, 960),
+      y: bounded(next.y + (frame.y - start.y) * sy, 0, 600),
+      width: bounded(frame.width * sx, 1, 960),
+      height: bounded(frame.height * sy, 1, 600),
+    });
+    if (scale && child.kind)
+      child.contentScale = Math.min(20, Math.max(0.05, contentScale * Math.min(sx, sy)));
+  }
+}
+function fitHierarchyParents() {
+  if (!config.hierarchy) return;
+  for (const { layer } of designerLayers()
+    .filter(({ layer }) => layer.fitChildren)
+    .sort((a, b) => layerDepth(b.layer) - layerDepth(a.layer))) {
+    const children = layerChildren(layer.id).filter((child) => child.frame);
+    if (!children.length || !layer.frame) continue;
+    const left = Math.min(...children.map(({ frame }) => frame.x));
+    const top = Math.min(...children.map(({ frame }) => frame.y));
+    const right = Math.max(...children.map(({ frame }) => frame.x + frame.width));
+    const bottom = Math.max(...children.map(({ frame }) => frame.y + frame.height));
+    Object.assign(layer.frame, {
+      x: left,
+      y: top,
+      width: bounded(right - left, 1, 960),
+      height: bounded(bottom - top, 1, 600),
+    });
+  }
+}
+function layerDepth(layer) {
+  let depth = 0;
+  for (let parent = layerParent(layer); parent && depth < 40; parent = layerParent(parent)) depth++;
+  return depth;
+}
+function addHierarchyInspector(panel, target) {
+  const entries = designerLayers();
+  const invalid = new Set([target.id, ...layerDescendants(target.id).map((child) => child.id)]);
+  const parent = select(
+    ["", ...entries.filter(({ layer }) => !invalid.has(layer.id)).map(({ layer }) => layer.id)],
+    target.parent ||
+      (!config.hierarchy && target.kind && !target.absolute
+        ? entries.find(({ layer }) => layer === target)?.row.id
+        : "") ||
+      "",
+    (id) => reparentDesignerLayer(target, id),
+  );
+  parent.options[0].textContent = "Canvas root";
+  for (const option of [...parent.options].slice(1)) {
+    const item = entries.find(({ layer }) => layer.id === option.value).layer;
+    option.textContent = item.name || NAMES[item.kind] || "Shape";
+  }
+  panel.append(labeled("Parent layer", parent));
+  for (const [key, title] of [
+    ["freeform", "Allow freeform children"],
+    ["scaleChildren", "Scale children on resize"],
+    ["fitChildren", "Fit parent to children"],
+    ...(!target.kind ? [["hideWhenEmpty", "Hide panel when empty"]] : []),
+  ]) {
+    const input = node("input");
+    input.type = "checkbox";
+    input.checked = target[key] === true;
+    input.dataset.hierarchyOption = key;
+    input.onchange = () => {
+      enableLayerHierarchy();
+      target[key] = input.checked;
+      changed(true);
+    };
+    const label = node("label", "switchLabel");
+    label.append(input, node("span", "", title));
+    panel.append(label);
+  }
+}
+function makeHierarchyShape(parent, group) {
+  const shape = {
+    id: "shape-" + Date.now().toString(36) + "-" + sequence++,
+    name: group ? "Group" : config.segments.length ? "Shape" : "Track card",
+    enabled: true,
+    direction: "column",
+    align: "left",
+    size: "wide",
+    shape: "rounded",
+    frame: { x: 0, y: 0, width: Math.min(config.width, 340), height: Math.min(config.height, 80) },
+    style: {
+      surface: "",
+      accent: "",
+      opacity: group ? 0 : null,
+      padding: 0,
+      radius: 12,
+      accentWidth: 0,
+    },
+    blocks: [],
+    ...(group ? { scaleChildren: true } : {}),
+  };
+  if (parent) shape.parent = parent.id;
+  return shape;
+}
+
+function addHierarchyLayer(kind, parentId) {
+  const isShape = kind === "shape" || kind === "group";
+  const count = config.segments.reduce((sum, row) => sum + row.blocks.length, 0);
+  if (
+    isShape
+      ? config.segments.filter((row) => !row.internal || row.blocks.length).length >= 8
+      : count >= 32
+  ) {
+    status(
+      isShape
+        ? "This overlay supports up to eight shapes."
+        : "This overlay supports up to 32 widgets.",
+    );
+    return false;
+  }
+  OverlayDesignerEditing.begin();
+  enableLayerHierarchy();
+  const parent = designerLayers().find(({ layer }) => layer.id === parentId)?.layer;
+  if (!isShape && !config.segments.length) {
+    const holder = makeHierarchyShape(null, true);
+    holder.enabled = false;
+    holder.internal = true;
+    config.segments.push(holder);
+  }
+  const layer = isShape ? makeHierarchyShape(parent, kind === "group") : addBlock(kind, 0);
+  if (isShape) {
+    config.segments = config.segments.filter((row) => !row.internal || row.blocks.length);
+    config.segments.push(layer);
+  }
+  if (parent?.frame) {
+    layer.parent = parent.id;
+    placeHierarchyChild(layer, parent);
+  }
+  selectDesignerLayer(layer.id);
+  changed(true);
+  OverlayDesignerEditing.finish();
+  return true;
+}
+
+function placeHierarchyChild(layer, parent) {
+  const box = parent.frame,
+    frame = layer.frame;
+  const inset = Math.min(8, Math.floor(Math.min(box.width, box.height) / 4));
+  const left = box.x + inset,
+    top = box.y + inset;
+  if (!layer.kind) {
+    frame.width = Math.min(frame.width, Math.max(1, box.width - inset * 2));
+    frame.height = Math.min(frame.height, Math.max(1, box.height - inset * 2));
+  }
+  const glyphAtBottom = layer.kind === "progress" || layer.kind === "remaining";
+  const first = {
+    x: left,
+    y: glyphAtBottom ? Math.max(top, box.y + box.height - inset - frame.height) : top,
+  };
+  const siblings = layerChildren(parent.id).filter(
+    (child) => child !== layer && child.frame && child.enabled !== false,
+  );
+  const candidates = [
+    first,
+    ...siblings.flatMap(({ frame: f }) => [
+      { x: f.x + f.width + inset, y: first.y },
+      { x: left, y: f.y + f.height + inset },
+    ]),
+  ];
+  const fits = ({ x, y }) =>
+    x + frame.width <= box.x + box.width - inset &&
+    y + frame.height <= box.y + box.height - inset &&
+    !siblings.some(
+      ({ frame: f }) =>
+        x < f.x + f.width && x + frame.width > f.x && y < f.y + f.height && y + frame.height > f.y,
+    );
+  Object.assign(frame, candidates.find(fits) || first);
+  keepInsideParent(layer, frame);
+}
+
+function groupHierarchySelection() {
+  const selected = new Set(designerSelectedIds());
+  const entries = designerLayers().map(({ layer }) => layer);
+  const roots = entries.filter(
+    (layer) =>
+      selected.has(layer.id) &&
+      !entries.some(
+        (ancestor) =>
+          ancestor !== layer &&
+          selected.has(ancestor.id) &&
+          layerDescendants(ancestor.id).includes(layer),
+      ),
+  );
+  if (roots.length < 2) return status("Select two or more sibling layers to group.");
+  if (config.segments.length >= 8) return status("This overlay supports up to eight shapes.");
+  OverlayDesignerEditing.begin();
+  enableLayerHierarchy();
+  const parent = roots.every((layer) => layer.parent === roots[0].parent)
+    ? layerParent(roots[0])
+    : null;
+  const group = makeHierarchyShape(parent, true);
+  group.fitChildren = true;
+  config.segments.push(group);
+  for (const layer of roots) layer.parent = group.id;
+  selectDesignerLayer(group.id);
+  changed(true);
+  OverlayDesignerEditing.finish();
+}
+
+let gradientPick = null;
+const openLayerSections = new Set();
+function layerInspectorSection(title, layer, defaultOpen = false) {
+  const key = layer.id + ":" + title;
+  const section = inspectorSection(title, defaultOpen !== openLayerSections.has(key));
+  const remember = () => {
+    if (section.open !== defaultOpen) openLayerSections.add(key);
+    else openLayerSections.delete(key);
+  };
+  section.firstElementChild.onclick = (event) => {
+    event.preventDefault();
+    section.open = !section.open;
+    remember();
+  };
+  section.ontoggle = () => {
+    if (section.isConnected) remember();
+  };
+  return section;
+}
+
+function addGradientInspector(panel, target) {
+  if (["artwork", "progress"].includes(target.kind)) return;
+  const section = layerInspectorSection(target.kind ? "Text fill" : "Fill", target);
+  const body = section.lastElementChild;
+  const mode = select(
+    ["solid", "linear", "radial", "points"],
+    target.gradient?.mode || "solid",
+    (value) => {
+      cancelGradientPick();
+      if (value === "solid") delete target.gradient;
+      else if (target.gradient) target.gradient.mode = value;
+      else
+        target.gradient = {
+          mode: value,
+          points: [
+            {
+              x: value === "radial" ? 50 : 0,
+              y: 50,
+              color:
+                target.style?.color ||
+                target.style?.surface ||
+                (target.kind ? config.text : config.surface),
+            },
+            { x: 100, y: 50, color: config.accent },
+          ],
+        };
+      changed(true);
+    },
+  );
+  for (const [i, title] of [
+    "Solid",
+    "Linear gradient",
+    "Radial gradient",
+    "Freeform color points",
+  ].entries())
+    mode.options[i].textContent = title;
+  body.append(labeled("Fill type", mode));
+  if (target.gradient) {
+    const place = (indices) => {
+      enableLayerHierarchy();
+      gradientPick = { id: target.id, indices };
+      $("preview").classList.add("placing-gradient");
+      status(
+        "Click inside " +
+          (target.name || NAMES[target.kind] || "the shape") +
+          " to place the " +
+          (indices.length > 1 ? "gradient start, then its end." : "color point."),
+      );
+    };
+    if (target.gradient.mode !== "points") {
+      const endpoints = node("button", "", "Place start and end on canvas");
+      endpoints.onclick = () => place([0, target.gradient.points.length - 1]);
+      body.append(endpoints);
+    }
+    target.gradient.points.forEach((point, index) => {
+      const row = node("div", "gradient-point-controls");
+      const color = node("input");
+      color.type = "color";
+      color.value = point.color;
+      color.setAttribute("aria-label", "Color point " + (index + 1));
+      color.onchange = () => {
+        point.color = color.value;
+        changed();
+      };
+      const move = node("button", "", "Place point " + (index + 1));
+      move.onclick = () => place([index]);
+      row.append(color, move);
+      if (target.gradient.points.length > 2) {
+        const remove = node("button", "", "Remove");
+        remove.setAttribute("aria-label", "Remove point " + (index + 1));
+        remove.onclick = () => {
+          cancelGradientPick();
+          target.gradient.points.splice(index, 1);
+          changed(true);
+        };
+        row.append(remove);
+      }
+      body.append(row);
+    });
+    const add = node("button", "", "+ Color point");
+    add.disabled = target.gradient.points.length >= 8;
+    add.onclick = () => {
+      const index = target.gradient.points.length;
+      target.gradient.points.splice(target.gradient.mode === "points" ? index : index - 1, 0, {
+        x: 50,
+        y: 50,
+        color: config.accent,
+      });
+      changed();
+      place([target.gradient.mode === "points" ? index : index - 1]);
+    };
+    body.append(add);
+  }
+  panel.append(section);
+}
+function cancelGradientPick() {
+  if (!gradientPick) return false;
+  gradientPick = null;
+  $("preview").classList.remove("placing-gradient");
+  return true;
+}
+function applyGradientPick(event) {
+  if (!gradientPick) return false;
+  const target = canvasTarget();
+  if (target?.id !== gradientPick.id || !target.gradient || !target.frame)
+    return cancelGradientPick();
+  const stage = $("preview"),
+    bounds = stage.getBoundingClientRect(),
+    f = target.frame;
+  const x = ((event.clientX - bounds.left) * stage.offsetWidth) / bounds.width - f.x;
+  const y = ((event.clientY - bounds.top) * stage.offsetHeight) / bounds.height - f.y;
+  if (x < -3 || y < -3 || x > f.width + 3 || y > f.height + 3) {
+    status("Click inside the selected layer to place the color point.");
+    return true;
+  }
+  Object.assign(target.gradient.points[gradientPick.indices.shift()], {
+    x: bounded((100 * x) / f.width, 0, 100),
+    y: bounded((100 * y) / f.height, 0, 100),
+  });
+  const more = gradientPick.indices.length;
+  if (!more) cancelGradientPick();
+  changed();
+  if (more) {
+    stage.classList.add("placing-gradient");
+    status("Click inside the layer to place the gradient end.");
+  }
+  return true;
+}
+function drawGradientMarkers(target) {
+  $("preview").classList.toggle("placing-gradient", gradientPick?.id === target.id);
+  if (!target.gradient) return;
+  const selection = $("preview").querySelector(".canvas-selection");
+  if (!selection) return;
+  for (const [index, point] of target.gradient.points.entries()) {
+    const marker = node("span", "canvas-gradient-marker", String(index + 1));
+    marker.style.left = point.x + "%";
+    marker.style.top = point.y + "%";
+    marker.style.backgroundColor = point.color;
+    selection.append(marker);
+  }
 }
 
 /** Non-destructive layer crop uses overlay pixels and survives save/reload. */
@@ -4429,23 +6465,24 @@ function setupLayerCrop(panel, target) {
 /* global config, selectedPreviewPiece, selectedShapeId, canvasGesture, canvasGuides, canvasSnap, OverlayDesignerEditing, enableCanvas, canvasTarget, updatePieceInspector, bounded, resizeCanvasTarget, renderPreview, sync, focusCanvasTarget, $ */
 /* exported startCanvasGesture, selectedPreviewPiece, selectedShapeId, canvasGesture */
 function startCanvasGesture(event, firstMove = null) {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || gradientPick) return;
   const segmentLabel = event.target.closest("[data-select-segment]");
   if (segmentLabel) {
     event.preventDefault();
     return;
   }
   const handle = event.target.closest("[data-corner]"),
+    chainMove = event.target.closest("[data-move-chain]"),
     b = event.target.closest("[data-block-id]"),
-    s = event.target.closest("[data-segment-id]");
-  if (!handle) {
-    selectedPreviewPiece = event.altKey ? "" : b?.dataset.blockId || "";
-    selectedShapeId = s?.dataset.segmentId || "";
-  }
-  if (!handle && !s) return;
-  // A click still opens typography controls without converting a flow preset.
-  // Only an actual drag commits its measured geometry to the canvas model.
-  if (config.layoutMode !== "canvas" && b && !event.altKey) {
+    s = event.target.closest("[data-segment-id],[data-layer-owner]");
+  if (!handle && !chainMove && (event.shiftKey || event.ctrlKey || event.metaKey || !s)) return;
+  if ((handle || chainMove) && chainGeometry())
+    return startDesignerChainGesture(event, handle?.dataset.corner, firstMove);
+  const id = b?.dataset.blockId || s?.dataset.segmentId;
+  if (firstMove && !event.altKey && designerSelectedIds().includes(id) && chainGeometry())
+    return startDesignerChainGesture(event, undefined, firstMove);
+  // A click opens the inspector. An actual drag starts a single undoable edit.
+  if (!handle && !firstMove) {
     const clear = () => {
       window.removeEventListener("pointermove", beginDrag);
       window.removeEventListener("pointerup", clear);
@@ -4455,7 +6492,6 @@ function startCanvasGesture(event, firstMove = null) {
       if (Math.hypot(move.clientX - event.clientX, move.clientY - event.clientY) < 3) return;
       clear();
       OverlayDesignerEditing.begin();
-      enableCanvas();
       startCanvasGesture(event, move);
     };
     window.addEventListener("pointermove", beginDrag);
@@ -4463,6 +6499,7 @@ function startCanvasGesture(event, firstMove = null) {
     window.addEventListener("pointercancel", clear);
     return;
   }
+  if (!handle) selectDesignerLayer(id);
   OverlayDesignerEditing.begin();
   enableCanvas();
   const target = canvasTarget();
@@ -4473,6 +6510,7 @@ function startCanvasGesture(event, firstMove = null) {
   event.preventDefault();
   updatePieceInspector();
   const baseline = structuredClone(target),
+    hierarchy = config.hierarchy ? hierarchyBaseline(target) : null,
     start = { ...target.frame },
     stage = $("preview"),
     ratio = stage.getBoundingClientRect().width / stage.offsetWidth,
@@ -4521,14 +6559,15 @@ function startCanvasGesture(event, firstMove = null) {
         f.width = bounded(start.width * factor, 1, 960);
         f.height = bounded(start.height * factor, 1, 600);
       }
-      resizeCanvasTarget(target, { ...f }, baseline);
+      if (!hierarchy) resizeCanvasTarget(target, { ...f }, baseline);
       if (west) f.x = bounded(start.x + start.width - f.width, 0, 960);
       if (north) f.y = bounded(start.y + start.height - f.height, 0, 600);
     }
     canvasGuides = [];
     if (canvasSnap && !e.altKey && !(corner && (target.lockRatio || e.shiftKey)))
       snapCanvasFrame(target, corner, 6 / ratio);
-    if (corner && !target.lockSize && !target.lockRatio && !e.shiftKey)
+    if (hierarchy) changeHierarchyFrame(target, { ...f }, hierarchy, Boolean(corner));
+    else if (corner && !target.lockSize && !target.lockRatio && !e.shiftKey)
       resizeCanvasTarget(target, { ...f }, baseline);
     config.preset = "custom";
     renderPreview();
@@ -4558,12 +6597,22 @@ function startCanvasGesture(event, firstMove = null) {
 }
 function snapCanvasFrame(target, corner, tolerance) {
   const row = config.segments.find((s) => s.blocks.includes(target)),
-    parent = row?.frame || config;
-  const ox = row?.frame?.x || 0,
-    oy = row?.frame?.y || 0;
-  const siblings = (row ? row.blocks : config.segments).filter(
-    (s) => s !== target && s.enabled !== false && s.frame,
-  );
+    relative = row && !target.absolute,
+    parent = relative ? row.frame : config;
+  const ox = relative ? row.frame.x : 0,
+    oy = relative ? row.frame.y : 0;
+  const siblings = relative
+    ? row.blocks
+        .filter((layer) => !layer.absolute && layer !== target && layer.frame)
+        .map((layer) => layer.frame)
+    : designerLayers().flatMap(({ layer, row: owner }) => {
+        if (layer === target || !layer.frame || (!owner.enabled && !layer.absolute)) return [];
+        if (layer === owner || layer.absolute) return [layer.frame];
+        if (owner === target || !owner.frame) return [];
+        return [
+          { ...layer.frame, x: layer.frame.x + owner.frame.x, y: layer.frame.y + owner.frame.y },
+        ];
+      });
   const f = target.frame;
   for (const axis of ["x", "y"]) {
     if (corner && !(axis === "x" ? /[we]/ : /[ns]/).test(corner)) continue;
@@ -4574,11 +6623,7 @@ function snapCanvasFrame(target, corner, tolerance) {
       0,
       limit / 2,
       limit,
-      ...siblings.flatMap((s) => [
-        s.frame[axis],
-        s.frame[axis] + s.frame[size] / 2,
-        s.frame[axis] + s.frame[size],
-      ]),
+      ...siblings.flatMap((s) => [s[axis], s[axis] + s[size] / 2, s[axis] + s[size]]),
     ];
     const offsets = corner
       ? [corner.includes(axis === "x" ? "w" : "n") ? 0 : f[size]]
@@ -4684,6 +6729,7 @@ function snapCanvasFrame(target, corner, tolerance) {
       let appTheme = {},
         serverRevision = 0,
         profiles = [],
+        newOverlay = false,
         presets = [],
         selectedProfileId = "",
         config = structuredClone(DEFAULT),
@@ -4754,7 +6800,6 @@ function snapCanvasFrame(target, corner, tolerance) {
       function sync() {
         for (const id of [
           "flow",
-          "anchor",
           "width",
           "height",
           "contentAlign",
@@ -4779,6 +6824,7 @@ function snapCanvasFrame(target, corner, tolerance) {
           "borderColor",
         ])
           $(id).value = config[id];
+        $("overlay-position").value = config.anchor;
         $("heightMode").value = config.autoHeight ? "auto" : "fixed";
         $("height").disabled = config.autoHeight;
         $("contentAlign").disabled = config.autoHeight;
@@ -4817,10 +6863,13 @@ function snapCanvasFrame(target, corner, tolerance) {
         wrap.append(input, node("span", "", label));
         return wrap;
       }
-      function formatBlock(block) {
+      function formatBlock(block, compact = false) {
         const style = blockStyle(block),
           tray = node("div", "format-tray");
         tray.hidden = true;
+        const artwork = block.kind === "artwork",
+          progress = block.kind === "progress",
+          fixedFrame = config.layoutMode === "canvas" && Boolean(block.frame);
         const size = select(BLOCK_SIZES, style.size, (value) => {
             style.size = value;
             changed();
@@ -4839,22 +6888,31 @@ function snapCanvasFrame(target, corner, tolerance) {
         customColor.onchange = () => {
           style.color = customColor.checked ? color.value : "";
           color.disabled = !customColor.checked;
+          colorField.classList.toggle("has-custom-color", customColor.checked);
           changed();
         };
         color.oninput = () => {
           style.color = color.value;
           changed();
         };
-        const colorField = labeled("Color", color),
-          colorToggle = node("span", "checks");
+        const colorLabel = progress ? "Fill color" : "Text color";
+        const colorField = node("div"), colorToggle = node("span", "checks");
+        color.setAttribute("aria-label", colorLabel);
+        colorField.append(node("span", "", colorLabel), color);
+        if (compact) {
+          size.dataset.nativeChoice = "";
+          font.dataset.nativeChoice = "";
+        }
         colorToggle.append(
           check("Custom color", customColor.checked, (value) => {
             customColor.checked = value;
             customColor.onchange();
           }),
         );
+        colorField.classList.add("layer-color-field");
+        colorField.classList.toggle("has-custom-color", customColor.checked);
         colorField.append(colorToggle);
-        const checks = node("label", "checks");
+        const checks = node("div", "checks");
         checks.append(
           check("Bold", style.bold, (value) => {
             style.bold = value;
@@ -4869,7 +6927,14 @@ function snapCanvasFrame(target, corner, tolerance) {
             changed();
           }),
         );
-        tray.append(labeled("Size", size), labeled("Font", font), colorField, checks);
+        if (!(fixedFrame && (artwork || progress))) tray.append(labeled("Size", size));
+        if (!artwork && !progress) {
+          const align = select(["left", "center", "right"], style.align || "left", (value) => {
+            style.align = value;
+            changed();
+          });
+          tray.append(labeled("Font", font), labeled("Text alignment", align), colorField, checks);
+        } else if (progress) tray.append(colorField);
         return tray;
       }
       function piece(block, location) {
@@ -4924,7 +6989,17 @@ function snapCanvasFrame(target, corner, tolerance) {
         $("palette").replaceChildren(
           ...KINDS.map((kind) => {
             const el = piece({ id: "palette", kind }, { palette: true });
-            el.onclick = () => addBlock(kind, 0);
+            el.tabIndex = 0;
+            el.setAttribute("role", "button");
+            el.onclick = () => {
+              const section = config.segments.findIndex((row) => row.id === inspectedSectionId);
+              addBlock(kind, Math.max(0, section));
+            };
+            el.onkeydown = (event) => {
+              if (!["Enter", " "].includes(event.key)) return;
+              event.preventDefault();
+              el.click();
+            };
             return el;
           }),
         );
@@ -4933,18 +7008,19 @@ function snapCanvasFrame(target, corner, tolerance) {
         if (!config.segments[segmentIndex]) return status("Add a segment first");
         if (config.segments.reduce((sum, row) => sum + row.blocks.length, 0) >= 32)
           return status("32 piece limit reached");
-        config.segments[segmentIndex].blocks.push({
+        const block = {
           ...(config.layoutMode === "canvas"
             ? {
                 frame: {
-                  x: 8,
-                  y: 8,
+                  x: Math.min(12, Math.max(0, config.width - 1)),
+                  y: Math.min(12, Math.max(0, config.height - 1)),
                   width: Math.max(
                     1,
-                    Math.min(160, (config.segments[segmentIndex].frame?.width || 180) - 16),
+                    Math.min(kind === "artwork" ? 60 : 160, config.width - 24),
                   ),
                   height: kind === "progress" ? 7 : kind === "artwork" ? 60 : 28,
                 },
+                absolute: true,
               }
             : {}),
           id: `${kind}-${Date.now().toString(36)}-${sequence++}`,
@@ -4958,9 +7034,11 @@ function snapCanvasFrame(target, corner, tolerance) {
             italic: false,
             uppercase: false,
           },
-        });
+        };
+        config.segments[segmentIndex].blocks.push(block);
         config.preset = "custom";
         sync();
+        return block;
       }
       function formatSegment(row) {
         const style = segmentStyle(row),
@@ -4998,7 +7076,7 @@ function snapCanvasFrame(target, corner, tolerance) {
           controls[key] = input;
         }
         const setDisabled = () =>
-          Object.values(controls).forEach((input) => (input.disabled = !custom.checked));
+          Object.entries(controls).forEach(([key, input]) => (input.disabled = key !== "opacity" && !custom.checked));
         custom.onchange = () => {
           if (custom.checked) {
             style.surface = surface.value;
@@ -5025,7 +7103,7 @@ function snapCanvasFrame(target, corner, tolerance) {
           changed();
         };
         for (const key of Object.keys(ranges))
-          controls[key].oninput = () => {
+          controls[key].onchange = () => {
             style[key] = Number(controls[key].value);
             changed();
           };
@@ -5033,11 +7111,16 @@ function snapCanvasFrame(target, corner, tolerance) {
         toggle.title =
           "Use separate background, accent, spacing, and corner settings for this segment.";
         toggle.append(custom, node("span", "", "Use custom segment surface"));
+        const shapeOpacity = labeled("Shape opacity", controls.opacity);
+        const opacityValue = node("output", "", controls.opacity.value + "%");
+        controls.opacity.setAttribute("aria-label", "Shape opacity");
+        controls.opacity.oninput = () => (opacityValue.textContent = controls.opacity.value + "%");
+        shapeOpacity.append(opacityValue);
         tray.append(
           toggle,
           labeled("Surface", surface),
           labeled("Accent", accent),
-          labeled("Opacity", controls.opacity),
+          shapeOpacity,
           labeled("Padding", controls.padding),
           labeled("Corners", controls.radius),
           labeled("Accent edge", controls.accentWidth),
@@ -5140,7 +7223,7 @@ function snapCanvasFrame(target, corner, tolerance) {
       function select(values, current, change) {
         const el = node("select");
         for (const value of values) {
-          const option = node("option", "", value[0].toUpperCase() + value.slice(1));
+          const option = node("option", "", value.charAt(0).toUpperCase() + value.slice(1));
           option.value = value;
           option.selected = value === current;
           el.append(option);
@@ -5165,21 +7248,41 @@ function snapCanvasFrame(target, corner, tolerance) {
       }
       function fitPreview() {
         const host = document.querySelector(".preview-wrap"),
+          stage = $("preview-stage"),
           canvas = $("preview-canvas"),
           scene = $("preview-mode").value === "scene",
           zoom = scene ? null : OverlayDesignerEditing.zoom,
+          frameScale = Math.min((host.clientWidth - 24) / 1280, (host.clientHeight - 24) / 720),
+          frameWidth = 1280 * frameScale,
+          frameHeight = 720 * frameScale,
+          left = (host.clientWidth - frameWidth) / 2,
           scale = scene
-            ? host.clientWidth / 1280
-            : zoom || Math.min(1, host.clientWidth / (config.width + 80));
+            ? frameScale
+            : zoom ||
+              Math.min(
+                1.5,
+                frameWidth / (config.width + 80),
+                frameHeight / (Math.max(config.height, $("preview").offsetHeight) + 32),
+              );
+        if (frameScale <= 0 || !scale) return;
         host.dataset.zoomed = String(!!zoom);
         if ($("edit-zoom")) $("edit-zoom").disabled = scene;
-        canvas.style.width = (zoom ? Math.max(config.width + 80, host.clientWidth / scale) : host.clientWidth / scale) + "px";
-        canvas.style.height = (zoom ? Math.max(config.height + 80, host.clientHeight / scale) : host.clientHeight / scale) + "px";
+        const width = scene ? 1280 : Math.max(zoom ? config.width + 80 : 0, frameWidth / scale),
+          height = scene ? 720 : Math.max(zoom ? Math.max(config.height, $("preview").offsetHeight) + 32 : 0, frameHeight / scale),
+          stageLeft = zoom ? 12 : left;
+        stage.style.width = width * scale + "px";
+        stage.style.height = height * scale + "px";
+        stage.style.left = stageLeft + "px";
+        stage.style.setProperty("--studio-cell", 32 * frameScale + "px");
+        canvas.style.width = width + "px";
+        canvas.style.height = height + "px";
+        canvas.style.left = stageLeft + "px";
+        canvas.style.top = "12px";
         canvas.style.transform = "scale(" + scale + ")";
       }
       function renderPreview() {
+        fitHierarchyParents();
         OverlayDesignerEditing.record();
-        fitPreview();
         recordDraft();
         $("preset").value = config.preset;
         for (const card of $("preset-gallery").querySelectorAll("button"))
@@ -5194,35 +7297,29 @@ function snapCanvasFrame(target, corner, tolerance) {
           ],
           appTheme,
         );
+        fitPreview();
         updatePieceInspector();
         requestAnimationFrame(() => {
           // Editor handles and measurement labels deliberately extend outside
           // the preview. Measure saved objects, not those editor-only adornments.
-          const overflowing =
-            config.layoutMode === "canvas"
-              ? config.segments.some(
-                  (row) =>
-                    row.enabled &&
-                    row.frame &&
-                    (row.frame.x + row.frame.width > config.width ||
-                      row.frame.y + row.frame.height > config.height ||
-                      row.blocks.some(
-                        (block) =>
-                          block.frame &&
-                          (block.frame.x + block.frame.width > row.frame.width ||
-                            block.frame.y + block.frame.height > row.frame.height),
-                      )),
-                )
-              : $("preview").scrollHeight > $("preview").clientHeight + 2;
-          $("preview-warning").textContent =
-            config.autoHeight === false && overflowing
-              ? "Content exceeds fixed height. Increase height or choose Fit content."
-              : "";
+          const stage = $("preview");
+          const overflowing = config.layoutMode === "canvas"
+            ? designerLayers().some(({layer, row}) => {
+                if (!layer.frame || layer.enabled === false || (!row.enabled && !layer.absolute)) return false;
+                const shape = config.hierarchy ? layerParent(layer) : null;
+                if (shape?.frame && !shape.freeform) return false;
+                const limit = layer === row || layer.absolute ? config : row.frame;
+                return limit && (layer.frame.x + layer.frame.width > limit.width ||
+                  layer.frame.y + layer.frame.height > limit.height);
+              })
+            : stage.scrollHeight > stage.clientHeight + 2;
+          $("preview-warning").textContent = config.autoHeight === false && overflowing
+            ? "Content extends past the canvas. Use Fit to objects in Canvas settings."
+            : "";
         });
       }
       for (const id of [
         "flow",
-        "anchor",
         "contentAlign",
         "motion",
         "font",
@@ -5271,6 +7368,10 @@ function snapCanvasFrame(target, corner, tolerance) {
           config.accentSource = config.followAppColors ? "theme" : "custom";
         changed(true);
       };
+      $("overlay-position").onchange = () => {
+        config.anchor = $("overlay-position").value;
+        changed();
+      };
       $("separated").onchange = () => {
         config.separated = $("separated").checked;
         changed();
@@ -5311,6 +7412,7 @@ function snapCanvasFrame(target, corner, tolerance) {
         status("Classic default restored locally");
       };
       $("save").onclick = async () => {
+        if (selectedProfileId || newOverlay) return saveProfile(Boolean(selectedProfileId));
         lock(true);
         try {
           const result = await call("song.overlay.admin.v1", "configure", {
@@ -5334,10 +7436,10 @@ function snapCanvasFrame(target, corner, tolerance) {
       }
       function lock(value) {
         document.querySelector("main").inert = value;
-        document.querySelector(".profile-bar").inert = value;
-        $("preset-library").inert = value;
-        for (const id of ["save", "reset", "discard", "preset", "profile-select", "profile-new"])
+        for (const id of ["save", "reset", "discard", "preset", "overlay-library-select", "profile-create", "profile-new"])
           $(id).disabled = value;
+        for (const id of ["profile-update", "profile-delete", "profile-delete-confirm"])
+          $(id).disabled = value || !selectedProfileId;
         OverlayDesignerEditing.refresh();
       }
       function draft(operation, value = null) {
@@ -5363,7 +7465,7 @@ function snapCanvasFrame(target, corner, tolerance) {
       function recordDraft() {
         if (baseline === null) return;
         const current = JSON.stringify(config),
-          value = current === baseline ? null : JSON.stringify({ version: 1, baseline, config });
+          value = current === baseline ? null : JSON.stringify({ version: 1, baseline, config, overlayId: selectedProfileId, newOverlay, name: $("profile-name").value });
         $("discard").hidden = value === null;
         if (value === lastDraft) return;
         lastDraft = value;
@@ -5459,6 +7561,19 @@ function snapCanvasFrame(target, corner, tolerance) {
         if (!["accent", "surface", "text", "muted"].every((key) => /^#[0-9a-f]{6}$/i.test(c[key])))
           return false;
         if (!Array.isArray(c.segments) || c.segments.length > 8) return false;
+        if (c.hierarchy !== undefined && typeof c.hierarchy !== "boolean") return false;
+        const validLayerOptions = (layer) => {
+          if (c.hierarchy && (!layer.frame || !["x", "y", "width", "height"].every((key) => Number.isInteger(layer.frame[key]))))
+            return false;
+          if (layer.parent !== undefined && !/^[a-z][a-z0-9-]{1,39}$/.test(layer.parent)) return false;
+          if (layer.gradient === undefined) return true;
+          const gradient = layer.gradient;
+          return ["linear", "radial", "points"].includes(gradient?.mode) &&
+            Array.isArray(gradient.points) && gradient.points.length >= 2 && gradient.points.length <= 8 &&
+            gradient.points.every((point) => point &&
+              [point.x, point.y].every((coordinate) => Number.isInteger(coordinate) && coordinate >= 0 && coordinate <= 100) &&
+              /^#[0-9a-f]{6}$/i.test(point.color));
+        };
         const optional = (number, min, max) =>
             number === null || (Number.isInteger(number) && number >= min && number <= max),
           blockStyleValid = (style) =>
@@ -5490,6 +7605,7 @@ function snapCanvasFrame(target, corner, tolerance) {
             ["left", "center", "right"].includes(row.align) &&
             ["compact", "wide", "full"].includes(row.size) &&
             segmentStyleValid(row.style) &&
+            validLayerOptions(row) &&
             Array.isArray(row.blocks) &&
             row.blocks.every(
               (block) =>
@@ -5499,6 +7615,7 @@ function snapCanvasFrame(target, corner, tolerance) {
                 block.id.length <= 80 &&
                 KINDS.includes(block.kind) &&
                 blockStyleValid(block.style) &&
+                validLayerOptions(block) &&
                 (block.kind !== "queue" ||
                   (Number.isInteger(block.count) && block.count >= 1 && block.count <= 5)),
             ),
@@ -5507,8 +7624,8 @@ function snapCanvasFrame(target, corner, tolerance) {
       $("discard").onclick = async () => {
         lock(true);
         try {
-          const saved = await call("song.overlay.read.v1", "status", null);
-          loadSaved(saved);
+          const saved = await readOverlay(selectedProfileId);
+          loadSaved(saved, selectedProfileId);
           sync();
           status("Unsaved changes undone");
         } catch (error) {
@@ -5518,17 +7635,21 @@ function snapCanvasFrame(target, corner, tolerance) {
         }
       };
 
-      function loadSaved(saved) {
+      function readOverlay(id) {
+        return call("song.overlay.read.v1", "status", id ? {overlayId: id} : null);
+      }
+      function loadSaved(saved, id = "") {
+        if (!saved.ok) throw new Error(saved.code);
+        newOverlay = false;
         OverlayDesignerEditing.reset();
-        selectedPreviewPiece = "";
-        selectedShapeId = "";
+        clearDesignerSelection();
         inspectedPiece = null;
         serverRevision = saved.revision;
         config = saved.config;
         baseline = JSON.stringify(config);
         profiles = saved.profiles || [];
         presets = saved.presets || [];
-        selectedProfileId = saved.activeProfileId || "";
+        selectedProfileId = id;
         renderProfiles();
         $("preset").replaceChildren(
           ...presets.map((p) => {
@@ -5544,18 +7665,22 @@ function snapCanvasFrame(target, corner, tolerance) {
         $("preset").value = config.preset;
       }
       function renderProfiles() {
-        $("profile-select").replaceChildren(
-          node("option", "", "Choose a saved profile"),
+        $("overlay-library-select").replaceChildren(
+          node("option", "", "Default overlay"),
           ...profiles.map((p) => {
             const option = node("option", "", p.name);
             option.value = p.id;
             return option;
           }),
         );
-        $("profile-select").firstChild.value = "";
-        $("profile-select").value = selectedProfileId;
+        $("overlay-library-select").firstChild.value = "";
+        $("overlay-library-select").value = selectedProfileId;
+        if ($("edit-state")) $("edit-state").dataset.overlayName = newOverlay
+          ? "New overlay"
+          : profiles.find((p) => p.id === selectedProfileId)?.name || "Default overlay";
         $("profile-name").value = profiles.find((p) => p.id === selectedProfileId)?.name || "";
         $("profile-update").disabled = !selectedProfileId;
+        $("designer-obs").disabled = newOverlay;
         $("profile-delete").disabled = !selectedProfileId;
         $("profile-delete-confirm").hidden = true;
       }
@@ -5565,44 +7690,72 @@ function snapCanvasFrame(target, corner, tolerance) {
             id: $("preset").value,
           });
           if (!r.ok) throw new Error(r.code);
-          selectedPreviewPiece = "";
+          clearDesignerSelection();
+          inspectedSectionId = "";
           inspectedPiece = null;
           config = r.config;
-          selectedProfileId = "";
-          renderProfiles();
           sync();
-          $("preset-help").textContent =
-            presets.find((p) => p.id === config.preset)?.description || "";
-          status("Preset loaded locally. Save overlay or save a profile to apply.");
+          $("preset-library").open = false;
+          revealDesignerControl($("preset"));
+          status("Preset loaded. Save overlay to publish it.");
         } catch (e) {
           status(e.message);
         }
       };
-      $("profile-select").onchange = async () => {
-        const id = $("profile-select").value;
-        if (!id) {
-          selectedProfileId = "";
-          renderProfiles();
+      $("keep-overlay").onclick = () => $("overlay-switch").close("cancel");
+      $("discard-overlay").onclick = () => $("overlay-switch").close("discard");
+      function confirmOverlaySwitch() {
+        if (JSON.stringify(config) === baseline) return Promise.resolve(true);
+        const dialog = $("overlay-switch");
+        dialog.returnValue = "";
+        dialog.showModal();
+        return new Promise((resolve) => dialog.addEventListener("close", () => {
+          resolve(dialog.returnValue === "discard");
+        }, {once: true}));
+      }
+      $("overlay-library-select").onchange = async () => {
+        const id = $("overlay-library-select").value;
+        if (!(await confirmOverlaySwitch())) {
+          $("overlay-library-select").value = selectedProfileId;
           return;
         }
+        lock(true);
         try {
-          const r = await call("song.overlay.admin.v1", "profile", {
-            action: "load",
-            id,
-          });
-          if (!r.ok) throw new Error(r.code);
-          selectedPreviewPiece = "";
-          inspectedPiece = null;
-          selectedProfileId = id;
-          config = r.profile.config;
-          renderProfiles();
+          loadSaved(await readOverlay(id), id);
           sync();
-          status("Profile loaded for editing. Save to apply.");
+          $("designer-profiles").open = false;
+          status("Overlay opened");
         } catch (e) {
+          $("overlay-library-select").value = selectedProfileId;
           status(e.message);
+        } finally {
+          lock(false);
         }
       };
+      $("profile-create").onclick = async () => {
+        if (!(await confirmOverlaySwitch())) return;
+        OverlayDesignerEditing.reset();
+        clearDesignerSelection();
+        inspectedPiece = null;
+        config = {...config, layoutMode: "canvas", hierarchy: true, preset: "custom", chains: [], segments: [], autoHeight: false};
+        const holder = makeHierarchyShape(null, true);
+        holder.enabled = false;
+        holder.internal = true;
+        config.segments.push(holder);
+        selectedProfileId = "";
+        newOverlay = true;
+        renderProfiles();
+        sync();
+        $("profile-name").focus();
+        status("Name this overlay, then add a layer or start from a preset.");
+      };
       async function saveProfile(update) {
+        if (!$("profile-name").value.trim()) {
+          $("designer-profiles").open = true;
+          $("profile-name").focus();
+          status("Enter an overlay name.");
+          return;
+        }
         lock(true);
         try {
           const r = await call("song.overlay.admin.v1", "profile", {
@@ -5610,12 +7763,14 @@ function snapCanvasFrame(target, corner, tolerance) {
             ...(update ? { id: selectedProfileId } : {}),
             name: $("profile-name").value,
             config,
-            expectedRevision: serverRevision,
+            publishOnly: true,
+            ...(update ? {expectedRevision: serverRevision} : {}),
           });
           if (!r.ok) throw new Error(r.code);
-          loadSaved(r);
+          loadSaved(r, r.profile.id);
           sync();
-          status(update ? "Profile updated and applied" : "Profile saved and applied");
+          $("designer-profiles").open = false;
+          status("Overlay published");
         } catch (e) {
           status(e.message);
         } finally {
@@ -5632,15 +7787,15 @@ function snapCanvasFrame(target, corner, tolerance) {
         try {
           const r = await call("song.overlay.admin.v1", "profile", {
             action: "delete",
+            publishOnly: true,
             id: selectedProfileId,
             expectedRevision: serverRevision,
           });
           if (!r.ok) throw new Error(r.code);
-          serverRevision = r.revision;
-          profiles = r.profiles;
-          selectedProfileId = "";
-          renderProfiles();
-          status("Profile deleted. Current overlay retained.");
+          loadSaved(r);
+          sync();
+          $("designer-profiles").open = false;
+          status("Overlay deleted. Default overlay opened.");
         } catch (e) {
           status(e.message);
         } finally {
@@ -5657,6 +7812,7 @@ function snapCanvasFrame(target, corner, tolerance) {
         if (
           event.data.type === "event" &&
           event.data.message?.capability === "song.overlay.events.v1" &&
+          !newOverlay && (event.data.message.payload?.overlayId || "") === selectedProfileId &&
           event.data.message.payload?.revision > serverRevision
         )
           status("Saved overlay changed elsewhere. Discard draft loads the latest version.");
@@ -5675,6 +7831,10 @@ function snapCanvasFrame(target, corner, tolerance) {
             if (raw !== null) {
               const recovered = JSON.parse(raw);
               if (!validDraft(recovered)) throw new Error("invalid_draft");
+              if (recovered.overlayId) loadSaved(await readOverlay(recovered.overlayId), recovered.overlayId);
+              newOverlay = recovered.newOverlay === true;
+              renderProfiles();
+              if (recovered.name) $("profile-name").value = recovered.name;
               config = recovered.config;
               status(
                 recovered.baseline === baseline

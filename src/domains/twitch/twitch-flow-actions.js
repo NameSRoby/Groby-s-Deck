@@ -1,4 +1,7 @@
 /** These are action choices, never automatically-created Channel Points rewards. */
+const { createHash } = require("node:crypto");
+const counterConditionId = (key) =>
+  "twitch.counter:" + createHash("sha256").update(key).digest("hex").slice(0, 24);
 const definitions = [
   [
     "recipe",
@@ -86,6 +89,7 @@ module.exports = ({
   function catalog() {
     const provider = isActive() ? getProvider() : null,
       status = provider?.status();
+    const savedCounters = provider ? getAutomations()?.counterCatalog?.() || [] : [];
     return [
       ...definitions.map(([kind, label, scope, properties, defaults, description]) => ({
         id: "twitch.action." + kind,
@@ -118,6 +122,65 @@ module.exports = ({
           : {}),
       })),
       ...(provider ? getAutomations()?.actions.catalog() || [] : []),
+      ...(provider ? getAutomations()?.overlayTimers?.() || [] : []).map(({ id, name }) => ({
+        id: "twitch.timer-state:" + id,
+        label: "Timer · " + name,
+        group: "Automation timer state",
+        kind: "condition",
+        conditionFields: ["status", "value", "active"],
+        conditionStatuses: [
+          ["counting", "Counting down"],
+          ["paused", "Paused"],
+          ["completed", "Complete"],
+          ["waiting_live", "Waiting for stream"],
+          ["live_unknown", "Checking stream"],
+          ["waiting_chat", "Waiting for chat"],
+          ["waiting_runner", "Waiting for workflow"],
+        ],
+        conditionHint: "Number comparisons use seconds remaining.",
+        available: true,
+      })),
+      ...savedCounters.map(({ key, label }) => ({
+        id: counterConditionId(key),
+        label: "Counter · " + label,
+        group: "Saved counter values",
+        kind: "condition",
+        conditionFields: ["value"],
+        available: true,
+        description: "Compare the current value of " + key + " without changing it.",
+      })),
+      ...(savedCounters.length
+        ? [
+            {
+              id: "twitch.action.adjust-counter",
+              label: "Adjust a saved counter",
+              group: "Saved values",
+              symbol: "#",
+              available: true,
+              description:
+                "Use the same value as chat and overlay widgets. Subtract stops at zero.",
+              parameters: {
+                type: "object",
+                additionalProperties: false,
+                required: ["counter", "operation"],
+                properties: {
+                  counter: {
+                    type: "string",
+                    title: "Counter",
+                    enum: savedCounters.map((row) => row.key),
+                  },
+                  operation: {
+                    type: "string",
+                    title: "Operation",
+                    enum: ["add", "subtract", "reset"],
+                  },
+                },
+              },
+              defaults: { counter: savedCounters[0].key, operation: "add" },
+              counterPresets: savedCounters,
+            },
+          ]
+        : []),
       ...require("./twitch-event-conditions").catalog(),
     ];
   }
@@ -125,11 +188,39 @@ module.exports = ({
     shoutouts,
     shutdown: () => shoutouts.clear(),
     catalog,
+    conditionState(id) {
+      const owner = isActive() ? getAutomations() : null;
+      if (id.startsWith("twitch.timer-state:"))
+        return (
+          owner?.readTimerCondition(id.slice("twitch.timer-state:".length)) || { available: false }
+        );
+      if (!id.startsWith("twitch.counter:")) return undefined;
+      const counter = owner?.counterCatalog().find(({ key }) => counterConditionId(key) === id);
+      if (!counter) return { available: false };
+      return owner.readCounterCondition(counter.key);
+    },
     handles: (id) => id.startsWith("twitch.action."),
     async execute(id, params, signal) {
       if (signal?.aborted)
         throw Object.assign(Error("control_deck_cancelled"), { code: "control_deck_cancelled" });
-      if (getAutomations()?.actions.handles(id)) return getAutomations().actions.execute(id);
+      if (getAutomations()?.actions.handles(id)) {
+        if (!isActive()) return { ok: false, error: "twitch_action_unavailable" };
+        return getAutomations().actions.execute(id, params, signal);
+      }
+      if (id === "twitch.action.adjust-counter") {
+        const automations = getAutomations();
+        if (
+          !isActive() ||
+          !["add", "subtract", "reset"].includes(params.operation) ||
+          !automations?.counterCatalog().some((row) => row.key === params.counter)
+        )
+          return { ok: false, error: "twitch_counter_unavailable" };
+        await automations.renderMessage(
+          require("./counter-workflows").adjustment(params.counter, params.operation),
+          signal,
+        );
+        return { ok: true };
+      }
       if (!catalog().find((row) => row.id === id)?.available)
         return { ok: false, error: "twitch_action_unavailable" };
       if (

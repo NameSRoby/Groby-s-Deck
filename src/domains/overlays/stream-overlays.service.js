@@ -22,6 +22,9 @@ module.exports = function streamOverlays({
   getProvider = () => null,
   getRegistry = () => null,
   getRecords = () => ({}),
+  getCounters = () => [],
+  getTimers = () => [],
+  liveSplit,
   getSoundboard = async () => ({ playing: [] }),
   now = Date.now,
   fetchChatCatalog = globalThis.fetch,
@@ -88,6 +91,7 @@ module.exports = function streamOverlays({
       key = nextKey;
       session = randomUUID();
       after = twitchAfter = 0;
+      flight = null;
       twitch = {};
       activity.reset(key);
       chatAssets.reset(status.userId || "");
@@ -159,7 +163,9 @@ module.exports = function streamOverlays({
         visible.filter((w) => ["alerts", "activity"].includes(w.type)).flatMap((w) => w.events),
       ),
       recordKeys: visible
-        .filter((w) => ["goal", "leaderboard", "player-card", "counter"].includes(w.type))
+        .filter((w) =>
+          ["goal", "leaderboard", "player-card", "counter", "automation-timer"].includes(w.type),
+        )
         .map(model.recordKey),
       documentId: id,
     };
@@ -192,6 +198,12 @@ module.exports = function streamOverlays({
               : scope && !status.scopes.includes(scope)
                 ? "Grant this feature in Twitch Connection."
                 : "";
+      if (row.type === "speedrun")
+        return {
+          ...row,
+          available: liveSplit?.supported === true,
+          requirement: "Reads LiveSplit Desktop on this Windows PC.",
+        };
       return { ...row, available: !requirement, requirement };
     });
   }
@@ -201,16 +213,17 @@ module.exports = function streamOverlays({
     if (now() < after) return;
     after = now() + 2000;
     chatAssets.refresh(status, widgets());
-    flight = (async () => {
-      const generation = key,
-        wanted = types(),
+    const generation = session;
+    const current = () => generation === session;
+    const refreshTask = (async () => {
+      const wanted = types(),
         jobs = [];
       if (status.connected) {
         try {
           const requested = widgets().filter(
             (w) =>
               w.visible &&
-              (["leaderboard", "player-card", "counter"].includes(w.type) ||
+              (["leaderboard", "player-card", "counter", "automation-timer"].includes(w.type) ||
                 (w.type === "goal" && w.goalSource === "counter")),
           );
           records = requested.length ? getRecords(requested) : {};
@@ -223,11 +236,10 @@ module.exports = function streamOverlays({
       if (wanted.has("soundboard"))
         jobs.push(
           (async () => {
-            try {
-              soundboard = await getSoundboard();
-            } catch {
-              soundboard = [];
-            }
+            const value = await Promise.resolve()
+              .then(getSoundboard)
+              .catch(() => []);
+            if (current()) soundboard = value;
           })(),
         );
       if (active("song-request") && ["now-playing", "queue"].some((type) => wanted.has(type))) {
@@ -252,12 +264,13 @@ module.exports = function streamOverlays({
                   timeoutMs: 2000,
                 }),
               ]);
-            song =
-              queue.ok && playback.ok
-                ? mediaStatus({ queue: queue.value, playback: playback.value }, { limit })
-                : null;
+            if (current())
+              song =
+                queue.ok && playback.ok
+                  ? mediaStatus({ queue: queue.value, playback: playback.value }, { limit })
+                  : null;
           })().catch(() => {
-            song = null;
+            if (current()) song = null;
           }),
         );
       } else song = null;
@@ -265,7 +278,7 @@ module.exports = function streamOverlays({
         jobs.push(
           (async () => {
             const value = await credits.data(status, widgets());
-            if (generation === key) twitch.credits = value;
+            if (current()) twitch.credits = value;
           })(),
         );
       if (status.connected && now() >= twitchAfter) {
@@ -274,7 +287,7 @@ module.exports = function streamOverlays({
           const requestedAt = now();
           try {
             const value = await fn();
-            if (generation === key)
+            if (current())
               twitch[name] =
                 name === "prediction"
                   ? { ...value, at: now() }
@@ -282,7 +295,7 @@ module.exports = function streamOverlays({
                     ? { ...value, requestedAt }
                     : value;
           } catch {
-            if (generation === key) twitch[name] = { ok: false };
+            if (current()) twitch[name] = { ok: false };
           }
         };
         if (
@@ -292,7 +305,7 @@ module.exports = function streamOverlays({
         )
           jobs.push(read("prediction", () => status.provider.overlayPrediction()));
         const goalTypes = new Set(
-          Object.values(goals.snapshot(status.provider.status().userId)).map((g) => g.tracking),
+          Object.values(goals.snapshot(status.owner)).map((g) => g.tracking),
         );
         if (
           [...goalTypes].some((type) => type.startsWith("creator-")) &&
@@ -325,13 +338,16 @@ module.exports = function streamOverlays({
           jobs.push(read("subscribers", () => status.provider.dashboardSubscribers()));
       }
       await Promise.all(jobs);
-      if (status.connected) goals.update(status.provider.status().userId, twitch);
+      if (current() && status.connected) goals.update(status.owner, twitch);
     })().finally(() => {
-      flight = null;
+      if (flight === refreshTask) flight = null;
     });
-    return flight;
+    flight = refreshTask;
+    return refreshTask;
   }
   return {
+    counters: getCounters,
+    timers: getTimers,
     store,
     goals,
     catalog,
@@ -381,19 +397,29 @@ module.exports = function streamOverlays({
       auth();
       return chatFeed.subscribe(client);
     },
-    async presentation(id, knownRevision) {
+    async presentation(id, knownRevision, chatCursor) {
       const revision = store.revision(),
         scope = presentationScope(id),
         document = knownRevision === String(revision) ? undefined : store.get(id);
-      return { revision, document, data: scope ? await this.data({ fast: true, ...scope }) : null };
+      return {
+        revision,
+        document,
+        data: scope ? await this.data({ fast: true, ...scope, chatCursor }) : null,
+      };
     },
-    async data({ fast = false, types, eventTypes, recordKeys, documentId } = {}) {
+    async data({ fast = false, types, eventTypes, recordKeys, documentId, chatCursor } = {}) {
       if (fast) void refresh().catch(() => {});
       else await refresh();
       const status = auth();
       const uses = (...values) => !types || values.some((type) => types.has(type));
+      const speedrun =
+        uses("speedrun") &&
+        (types || widgets().some((widget) => widget.type === "speedrun" && widget.visible))
+          ? await liveSplit?.snapshot()
+          : undefined;
       const activitySnapshot = activity.snapshot(eventTypes);
-      const chat = uses("chat") ? chatFeed.frame() : { rows: [], version: 0 };
+      const version = chatCursor?.session === session ? chatCursor.version : undefined;
+      const chat = uses("chat") ? chatFeed.frame(version) : { rows: [], version: 0 };
       return {
         connected: status.connected,
         ...(fast
@@ -407,6 +433,7 @@ module.exports = function streamOverlays({
           : {}),
         session,
         music: uses("now-playing", "queue") ? song : undefined,
+        speedrun,
         records: structuredClone(
           recordKeys
             ? Object.fromEntries(
@@ -474,6 +501,17 @@ module.exports = function streamOverlays({
       const result = store.save(input);
       goalTransaction?.commit();
       games.reconcile();
+      after = twitchAfter = 0;
+      refreshSubscriptions();
+      return result;
+    },
+    restorePublished(input) {
+      const document = store.previous(input.id);
+      if (!document) throw Error("There is no previous published version of this overlay.");
+      return this.save({ document, expectedRevision: input.expectedRevision });
+    },
+    recover(input) {
+      const result = store.recover(input);
       after = twitchAfter = 0;
       refreshSubscriptions();
       return result;
@@ -576,7 +614,7 @@ module.exports = function streamOverlays({
     preview(input = {}) {
       const draft = model.document({ widgets: input.widgets });
       previews.set(input.clientId, draft.widgets);
-      return this.data({ fast: input.fast === true });
+      return this.data({ fast: input.fast === true, chatCursor: input.chatCursor });
     },
     endPreview(id) {
       previews.remove(id);

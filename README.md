@@ -9,7 +9,7 @@ Build a modular control surface for your stream, desktop, phone or tablet:
 - **Button decks:** music, audio mixers, OBS scenes, microphones, lights and custom actions.
 - **Twitch automations:** chat commands, Channel Points rewards, timers, raids and subscriber events.
 - **Flow builder:** combine actions, conditions, waits, repeats and temporary changes you can restore.
-- **Overlay designer:** named layouts, editable layers, animated widgets, chat and song information.
+- **Overlay designer:** saved OBS layouts, animated widgets, chat and song information.
 - **Song requests:** shared moderation for supported music players and Twitch request sources.
 - **Smart lighting:** Hue, WiZ and Govee LAN controls, saved scenes and Music-to-Light.
 
@@ -128,8 +128,9 @@ and saved effects.
 
 Open **Song Request**, choose a player and follow its Setup page.
 
-Manage requests, moderate viewers and songs, organize playlists, review transfers
-and design a now-playing overlay for OBS.
+Manage requests, moderate viewers and songs, organize playlists, and review transfers.
+
+Open **Song Request > Overlay Designer** to build a now-playing layout. Select a layer to edit it in the left panel, or add a layer inside it to move related pieces together. Start with a preset or design your own with shape and text gradients. Save each layout and use **OBS setup** to copy its Browser Source URL. OBS can show multiple saved layouts at once.
 
 | Player     | How it connects                                      |
 | ---------- | ---------------------------------------------------- |
@@ -196,14 +197,14 @@ Scan the QR code or copy the link to your other device.
 Private-network access gives that device full controls.
 The desktop window and localhost remain available.
 
-## What's new in 0.8.3
+## What's new in 0.8.4
 
-- **LED Control** brings power, brightness, color, profiles, and effects together. Select multiple lights for a one-off change or save the selection as a group. Saved color swatches are shared with Animation Studio.
-- **Animation Studio** includes the room layout, fixture height, and strip calibration. Create animations step by step, paint individual fixtures and supported strip segments, and build gradients that follow room placement or segment order.
-- **Music-to-Light** gives WiZ and Govee clearer beat accents while keeping their LAN update limits. Govee avoids repeating the power command on every reactive frame.
-- **Viewer Controls** can expose built-in and saved animations. Viewer lights follow the configured Twitch route.
+- The in-app Song Request designer supports nested layers, gradients, and independent OBS URLs for saved layouts. Compact strip and Split panels have refreshed layouts and glass finishes.
+- The main Overlay Designer can restore the previous published version at the same OBS URL.
+- Starter workflows help wire counters and supported streaming tools into overlay widgets and Button Deck actions. Deck actions can run without sending the command reply to chat.
+- Source setup provisions the bundled Song Request and Twitch Integration packages offline.
 
-If you have 0.8.21 through 0.8.26 installed, run the 0.8.3 Windows installer in your existing folder. Those builds compare the old patch numbers numerically in Core Updates.
+[Read the 0.8.4 release notes](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.4)
 
 ## What's new in 0.8.26
 

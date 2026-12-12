@@ -245,14 +245,12 @@ function createPlaylistService(options) {
       result = library.rename(payload.collectionId, payload.name);
     else if (payload.action === "delete") result = library.remove(payload.collectionId);
     else if (payload.action === "select") result = library.select(payload.collectionId);
-    else if (payload.action === "play_random")
-      result = library.selectRandom(
-        Math.random,
-        (request?.activePlayer || queue.playbackStatus().playbackSource) === "soundcloud"
-          ? "soundcloud"
-          : "youtube",
-      );
-    else if (["remove_track", "clear_tracks"].includes(payload.action)) {
+    else if (payload.action === "play_random") {
+      const provider = request?.activePlayer || queue.playbackStatus().playbackSource || "youtube";
+      if (!["youtube", "soundcloud"].includes(provider))
+        return { ok: false, code: "playlist_player_unsupported" };
+      result = library.selectRandom(Math.random, provider);
+    } else if (["remove_track", "clear_tracks"].includes(payload.action)) {
       const selected = library.active();
       if (!selected) return { ok: false, code: "playlist_not_found" };
       if (
@@ -355,8 +353,13 @@ function createPlaylistService(options) {
       !result.entry
     )
       return;
-    const captured = library.capturePlayed(result.entry);
-    if (captured.code !== "history_disabled") schedulePersistence();
+    captureCompleted(result.entry);
+  }
+
+  function captureCompleted(entry, completedAt) {
+    if (recovering || recoveryError) return;
+    const captured = library.capturePlayed(entry, completedAt);
+    if (["history_saved", "history_refreshed"].includes(captured.code)) schedulePersistence();
   }
 
   async function installPublicPlaylist(name, rows) {
@@ -395,6 +398,8 @@ function createPlaylistService(options) {
     activate,
     capture,
     capturePlayback,
+    captureCompleted,
+    historyEnabled: () => !recovering && !recoveryError && library.status().history.enabled,
     mutate,
     persist,
     read,

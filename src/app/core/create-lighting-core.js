@@ -13,6 +13,7 @@ const createColorCommandService = require("../../domains/twitch/color-command.se
 const createHueBridgeAdapter = require("../../adapters/brands/hue-bridge.adapter");
 const createWizBridgeAdapter = require("../../adapters/brands/wiz-bridge.adapter");
 const createGoveeLanAdapter = require("../../adapters/brands/govee-lan.adapter");
+const createWledLanAdapter = require("../../adapters/brands/wled-lan.adapter");
 const colorSeedDefault = require("../../domains/colors/color-library.seed.json");
 const fixtureSeedDefault = require("../../domains/fixtures/fixtures.seed.json");
 const createFixtureSecretVault = require("../../domains/fixtures/fixture-secret-vault");
@@ -144,6 +145,7 @@ module.exports = function createLightingCore(options = {}) {
   });
   const rawWizBridge = createWizBridgeAdapter({
     dryRun: options.dryRun === true,
+    port: options.wizPort,
     log: options.log || console,
     // Retransmissions must not outlive the broker operation that owns a frame.
     sendRepeats: 1,
@@ -151,6 +153,10 @@ module.exports = function createLightingCore(options = {}) {
   const rawGoveeBridge = createGoveeLanAdapter({
     dryRun: options.dryRun === true,
     log: options.log || console,
+  });
+  const goveeDeviceEffects = require("../../adapters/brands/govee-device-effects")({
+    dryRun: options.dryRun === true,
+    apiKey: process.env.GOVEE_API_KEY?.trim(),
   });
   const lightingLayout = createLightingLayoutService({
     storePath: path.join(path.dirname(paths.fixturesStorePath), "lighting-layout.json"),
@@ -162,14 +168,26 @@ module.exports = function createLightingCore(options = {}) {
   });
   const fixtureOutput = createFixtureOutputRuntime({
     fixtureRegistry,
-    adapters: { hue: rawHueBridge, wiz: rawWizBridge, govee: rawGoveeBridge },
+    playbackPriority: lightingLab.playbackPriority,
+    adapters: {
+      hue: rawHueBridge,
+      wiz: rawWizBridge,
+      govee: { ...rawGoveeBridge, ...goveeDeviceEffects },
+      wled: createWledLanAdapter({ dryRun: options.dryRun === true }),
+    },
   });
-  const { hue: hueBridge, wiz: wizBridge, govee: goveeBridge } = fixtureOutput.adapters;
+  const {
+    hue: hueBridge,
+    wiz: wizBridge,
+    govee: goveeBridge,
+    wled: wledBridge,
+  } = fixtureOutput.adapters;
   const roomAnimations = require("../../domains/fixtures/room-animation.service")({
     storePath: path.join(path.dirname(paths.fixturesStorePath), "room-animations.json"),
     registry: fixtureRegistry,
     ownership: fixtureOutput.ownership,
     wiz: wizBridge,
+    adapters: fixtureOutput.adapters,
     layout: lightingLayout,
     lab: lightingLab,
   });
@@ -178,6 +196,7 @@ module.exports = function createLightingCore(options = {}) {
     registry: fixtureRegistry,
     roomAnimations,
     lab: lightingLab,
+    adapters: fixtureOutput.adapters,
   });
   const ledGroups = require("../../domains/fixtures/led-groups.service")(
     path.join(path.dirname(paths.fixturesStorePath), "led-groups.json"),
@@ -187,20 +206,22 @@ module.exports = function createLightingCore(options = {}) {
     storePath: path.join(path.dirname(paths.twitchConfigPath), "twitch-light-effects.json"),
     fixtureRegistry,
     directiveService,
-    adapters: { hue: hueBridge, wiz: wizBridge, govee: goveeBridge },
+    adapters: fixtureOutput.adapters,
     lightingLayout,
     lightingLab,
     outputOwnership: fixtureOutput.ownership,
+    allowFuzzy: () => twitchLightRouting.parserOptions().allowFuzzy !== false,
     viewerAnimations: require("../../domains/twitch/viewer-room-animations")({
       ledEffects,
-      playback: roomAnimations.viewerPlayback(),
+      createPlayback: roomAnimations.viewerPlayback,
+      allowFuzzy: () => twitchLightRouting.parserOptions().allowFuzzy !== false,
     }),
   });
   const lightingProfiles = createLightingProfileService({
     storePath: path.join(path.dirname(paths.fixturesStorePath), "lighting-profiles.json"),
     fixtureRegistry,
     directiveService,
-    adapters: { hue: hueBridge, wiz: wizBridge, govee: goveeBridge },
+    adapters: fixtureOutput.adapters,
     twitchLightEffects,
     lightingLab,
   });
@@ -230,6 +251,7 @@ module.exports = function createLightingCore(options = {}) {
       hueBridge.shutdown(),
       Promise.resolve(wizBridge.shutdown()),
       Promise.resolve(goveeBridge.shutdown()),
+      Promise.resolve(wledBridge.shutdown()),
     ]);
   }
   const colorCommandService = createColorCommandService({
@@ -241,6 +263,7 @@ module.exports = function createLightingCore(options = {}) {
     hueBridge,
     wizBridge,
     goveeBridge,
+    wledBridge,
     twitchLightEffects,
     lightingLab,
   });
@@ -256,6 +279,7 @@ module.exports = function createLightingCore(options = {}) {
     hueBridge,
     wizBridge,
     goveeBridge,
+    wledBridge,
     lightingProfiles,
     lightingLayout,
     roomAnimations,

@@ -23,7 +23,6 @@ module.exports = function chatPlayerCommands({
   preferences,
   tidal,
   spotify,
-  youtubeBrowser,
   context,
   changed,
 }) {
@@ -56,15 +55,8 @@ module.exports = function chatPlayerCommands({
         return null;
       const selected = await preferences("status", null);
       if (!selected.ok) return { value: fail("player_preferences_unavailable") };
-      const native =
-          ["tidal", "spotify"].includes(selected.player) ||
-          (selected.player === "youtube" && selected.youtubePlayback === "browser"),
-        player =
-          selected.player === "tidal"
-            ? tidal
-            : selected.player === "youtube"
-              ? youtubeBrowser
-              : spotify;
+      const native = ["tidal", "spotify"].includes(selected.player),
+        player = selected.player === "tidal" ? tidal : spotify;
       const finish = (value) => {
         if (value.ok) changed(value);
         return { value };

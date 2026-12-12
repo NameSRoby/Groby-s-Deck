@@ -1,6 +1,8 @@
 import { SOUNDBOARD_ERRORS } from "./soundboard-errors.js";
 const errors = {
   ...SOUNDBOARD_ERRORS,
+  control_deck_storage_invalid: "The saved deck needs recovery. Its original layout is preserved.",
+  storage_recovery_unavailable: "Check the saved library files and try recovery again.",
   control_deck_revision_conflict:
     "This deck changed in another window. Reload its current settings and try again.",
   deck_revision_conflict:
@@ -8,6 +10,56 @@ const errors = {
   control_deck_action_unavailable:
     "This action is unavailable. Check its package, permissions or connection.",
   control_deck_busy: "This button is already running. Wait for it or stop the running action.",
+  twitch_counter_unavailable: "Choose an available saved counter for this button.",
+  livesplit_unavailable: "Open LiveSplit Desktop on this Windows PC and try again.",
 };
 export const explainDeckError = (error) =>
   errors[error.message] || String(error.message).replaceAll("_", " ");
+
+export function renderDeckHeading(panel, snapshot, original, request, refresh) {
+  const deck = snapshot.config.mode === "deck";
+  panel.querySelector("h2").textContent = deck ? "Your controls. One tap away." : original.title;
+  const notice = panel.querySelector(".dashboardHero p");
+  notice.textContent = snapshot.storageError
+    ? explainDeckError(Error(snapshot.storageError))
+    : deck
+      ? "App actions and your own macros, arranged your way."
+      : original.help;
+  const existing = panel.querySelector("[data-deck-recovery]");
+  if (!snapshot.storageError) {
+    existing?.remove();
+    return;
+  }
+  if (existing) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.deckRecovery = "";
+  button.textContent = "Recover button deck";
+  notice.after(button);
+  button.onclick = async () => {
+    button.disabled = true;
+    const recover = (reset) => request("/api/control-deck/recovery", "POST", { reset });
+    try {
+      try {
+        await recover(false);
+      } catch (error) {
+        if (error.message !== "storage_recovery_reset_required") throw error;
+        if (
+          !window.confirm(
+            "Start with a fresh button deck? Copies of the damaged files will be saved in the runtime folder.",
+          )
+        )
+          return;
+        await recover(true);
+      }
+      await refresh(true);
+    } catch (error) {
+      notice.textContent =
+        error.message === "control_deck_request_failed"
+          ? "Could not recover the button deck. Check its storage and try again."
+          : explainDeckError(error);
+    } finally {
+      button.disabled = false;
+    }
+  };
+}

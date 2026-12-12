@@ -45,9 +45,9 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   });
   await new Promise((resolve, reject) => {
     strip.once("error", reject);
-    strip.bind(38899, "127.0.0.1", resolve);
+    strip.bind(0, "127.0.0.1", resolve);
   });
-  core = createServer({ runtimeDir, dryRun: false });
+  core = createServer({ runtimeDir, wizPort: strip.address().port });
   core.services.lightingCore.fixtureRegistry.upsertFixtures([
     { id: "strip", name: "LED Strip", brand: "wiz", ip: "127.0.0.1", twitchEnabled: false },
     { id: "bulb", name: "Desk lamp", brand: "wiz", ip: "192.0.2.1", twitchEnabled: false },
@@ -72,7 +72,14 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(url);
-  await page.locator('[data-tab="lights"]').click();
+  const openedEffects = page.waitForResponse((response) =>
+    response.url().endsWith("/api/led-effects"),
+  );
+  await page.evaluate(async () => {
+    const navigation = await import("/feature-navigation.js");
+    navigation.selectMainTab("lights");
+  });
+  assert.equal((await openedEffects).status(), 200);
   assert.equal(await page.getByRole("tab", { name: "LED CONTROL", exact: true }).isVisible(), true);
   assert.equal(await page.locator("#controlRoutingTestInput").isVisible(), false);
   await page.locator("#ledSelectMultiple").click();
@@ -153,12 +160,12 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
     slider.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await waitForWrite((write) => write?.elm && write.dimming === 34);
-  await page.locator("#ledEffectSpeed").fill("2");
+  await page.locator("#ledEffectSpeed").fill("186");
   await page.locator("#ledEffectDirection").selectOption("right-left");
   await page.waitForFunction(async () => {
     const data = await fetch("/api/led-effects/status").then((response) => response.json());
     return (
-      data.playback.effectOptions?.speed === "fast" &&
+      data.playback.effectOptions?.speed === 186 &&
       data.playback.effectOptions?.direction === "right-left"
     );
   });
@@ -293,6 +300,7 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   await page.locator("#roomSequenceUseColor").click();
   await page.locator(".roomStepActions summary").click();
   await page.locator("#roomStepCopy").click();
+  await page.locator(".roomStepMotionOptions summary").click();
   await page.locator("#roomStepName").fill("Return");
   await page.getByRole("button", { name: "Segment 20", exact: true }).click();
   await page.locator("#roomSequenceColor").fill("#11ff00");
@@ -412,15 +420,31 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
     );
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator("#roomStudioLibraryMenu summary").click();
-  await page.getByRole("button", { name: "Blank", exact: true }).click();
+  await page.getByRole("button", { name: "New animation", exact: true }).click();
+  assert.equal(await page.locator("#roomPreviewToggle").isDisabled(), true);
+  assert.equal(await page.locator("#roomAnimationPlay").isDisabled(), true);
+  await page.getByLabel("Paint target").selectOption("strip");
+  assert.equal(await page.locator("#roomGeometryFixture").inputValue(), "strip");
+  await page.getByLabel("Paint target").selectOption("");
   await page.locator('#roomSavedColors [data-saved-color="#ff0000"]').click();
   assert.equal(await page.locator("#roomSequenceColor").inputValue(), "#ff0000");
   await page.locator("#roomSequenceColor").fill("#2877ff");
   await page.locator("#roomSequenceUseColor").click();
+  assert.equal(await page.locator("#roomPreviewToggle").isDisabled(), false);
+  assert.equal(await page.locator("#roomAnimationPlay").isDisabled(), false);
   await page.locator("#roomStepAdd").click();
   await page.locator("#roomSequenceColor").fill("#ffc16b");
   await page.locator("#roomSequenceUseColor").click();
+  await page.locator("#roomAnimationScrub").fill("1");
+  assert.equal(
+    await page.locator('#roomStepList [data-step="0"]').getAttribute("aria-pressed"),
+    "true",
+  );
+  await page.locator("#roomAnimationScrub").fill("3");
+  assert.equal(
+    await page.locator('#roomStepList [data-step="1"]').getAttribute("aria-pressed"),
+    "true",
+  );
   await page.locator("#roomAnimationName").fill("Blue to amber");
   await page.locator("#roomAnimationSave").click();
   await page.locator("#roomAnimationStatus").filter({ hasText: "Animation saved." }).waitFor();
@@ -465,5 +489,63 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
     color: "#0000ff",
     brightness: 56,
   });
+  await page.locator("#roomAnimationName").fill("Unsaved strip edits");
+  await page.locator('[data-studio-tab="tutorial"]').click();
+  const tutorial = page.locator('[data-studio-panel="tutorial"]');
+  await tutorial.getByRole("heading", { name: "Make your first animation" }).waitFor();
+  const pictures = tutorial.locator(".roomGuidePicture img");
+  assert.equal(await pictures.count(), 7);
+  for (const picture of await pictures.all()) {
+    await picture.scrollIntoViewIfNeeded();
+    assert.ok(await picture.evaluate((img) => img.decode().then(() => img.naturalWidth > 0)));
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const firstPicture = tutorial.getByRole("button", { name: "Enlarge Start a new animation" });
+  await firstPicture.click();
+  const viewer = tutorial.getByRole("dialog");
+  assert.equal(await viewer.isVisible(), true);
+  assert.equal(
+    await viewer.getByRole("img").getAttribute("src"),
+    new URL("/animation-guide/01-start.png", url).href,
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    true,
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(await viewer.isVisible(), false);
+  await page.locator("#roomGuideBack").click();
+  assert.equal(await page.locator("#roomAnimationName").inputValue(), "Unsaved strip edits");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator("#roomAnimationScrub").fill("0.5");
+  await page.locator("#roomLayerPick").selectOption("fx-strip-rainbow");
+  await page.getByRole("button", { name: "Add effect", exact: true }).click();
+  assert.equal(await page.locator("#roomStepList button").count(), 1);
+  assert.equal(await page.locator(".roomTimelineClip").count(), 1);
+  await page.locator("#roomStepList button").click();
+  assert.equal(await page.locator("#roomSequencePanel").isVisible(), true);
+  assert.equal(await page.locator(".roomTimelineClip").isVisible(), true);
+  await page.locator("#roomAnimationSave").click();
+  await page.locator("#roomAnimationStatus").filter({ hasText: "Animation saved." }).waitFor();
+  const mixed = (await json("/api/room-animations")).animations.find(
+    ({ animation }) => animation.name === "Unsaved strip edits",
+  ).animation;
+  assert.equal(mixed.mode, "timeline");
+  assert.equal(mixed.steps[0].lights.length, 20);
+  assert.equal(mixed.layers[0].type, "fx-strip-rainbow");
+  assert.equal(mixed.layers[0].start, 0.5);
+  await page.getByRole("tab", { name: "LED CONTROL", exact: true }).click();
+  await page.locator('[data-led-target="fixture:strip"]').click();
+  await page.getByRole("button", { name: "Effects", exact: true }).first().click();
+  await page.getByRole("button", { name: "Device effects", exact: true }).click();
+  await page.getByRole("button", { name: "Load effects", exact: true }).click();
+  await page.locator("#ledDeviceChoice").selectOption({ label: "Ocean" });
+  await page.locator("#ledDeviceSpeed").fill("32");
+  await page.getByRole("button", { name: "Start on light", exact: true }).click();
+  await page.locator("#ledDeviceNotice").filter({ hasText: "Started on the light." }).waitFor();
+  await waitForWrite((write) => write?.sceneId === 1 && write.speed === 32);
+  const nativeWrites = writes.length;
+  await core.services.lifecycle.stopAll();
+  assert.equal(writes.length, nativeWrites, "shutdown leaves the firmware effect running");
   assert.deepEqual(errors, []);
 });

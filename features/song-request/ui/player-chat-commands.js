@@ -13,7 +13,7 @@ function installChatCommandPermissions(container) {
   const commands = {
     request: "!sr / !songrequest",
     song: "!song (now playing)",
-    songqueue: "!songqueue (next 5)",
+    songqueue: "!songqueue / !sr list (next 5)",
     queue: "!queue (your position)",
     volume: "!volume 0-100",
     skip: "!skip",

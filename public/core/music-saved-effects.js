@@ -8,8 +8,20 @@ window.RaveLinkSavedEffects = {
     hue_entertainment_area_busy:
       "The bridge still reports this Hue area as active. Check the area in the Hue app and try again.",
     hue_entertainment_bridge_busy:
-      "This bridge already has a stream assigned. Check whether another lighting effect is running.",
-    music_hue_rest_fallback: "Hue is using standard bridge control because Entertainment is busy.",
+      "Another Groby’s Deck lighting session holds a different Entertainment connection on this bridge.",
+    music_hue_rest_fallback: "Hue is using standard bridge control for this session.",
+    music_hue_area_rest_fallback:
+      "Hue is using standard bridge control for lights whose bridge reports their Entertainment area as active.",
+    music_hue_local_rest_fallback:
+      "Hue is using standard bridge control where another Deck session holds a different Entertainment connection.",
+    music_hue_connection_rest_fallback:
+      "Hue is using standard bridge control where the Entertainment connection could not start.",
+    music_hue_channel_rest_fallback:
+      "Hue is using standard bridge control for lights with no independent Entertainment channel.",
+    hue_entertainment_area_status_unknown:
+      "The bridge did not report whether this Entertainment area is available.",
+    music_hue_status_rest_fallback:
+      "Hue is using standard bridge control where the bridge could not confirm Entertainment availability.",
     invalid_music_fixture_behavior:
       "Check the light’s brightness, motion speed, and fade time, then try the change again.",
     music_rave_route_required: "Choose Rave lights under Viewer Controls → Animated effects.",

@@ -558,3 +558,18 @@ dialog::backdrop {
     white-space: normal;
   }
 }
+#counterWorkflowRows {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+}
+.counterWorkflowRow {
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+#counterWorkflowPreview {
+  max-height: 18rem;
+  overflow: auto;
+  padding-inline-start: 24px;
+}

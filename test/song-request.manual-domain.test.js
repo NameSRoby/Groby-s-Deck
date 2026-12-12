@@ -15,6 +15,30 @@ function request(id, requester = "viewer-1", candidate = {}) {
   };
 }
 
+test("lowering queue capacity preserves accepted requests and blocks new admissions", () => {
+  const queue = createSongQueue();
+  for (const [index, provider] of ["tidal", "spotify", "youtube", "soundcloud"].entries()) {
+    const providerItemId = ["123", "2TpxZ7JUBn3uw46aR7qd6V", "ABCDEFGHIJK", "345"][index];
+    assert.equal(
+      queue.submit(
+        request("track-" + index, "viewer-" + index, {
+          provider,
+          providerItemId,
+          title: provider,
+          durationMs: 60000,
+        }),
+      ).ok,
+      true,
+    );
+  }
+  queue.configure({ limits: { maxQueue: 1 } });
+  assert.equal(queue.status().counts.queued, 4);
+  assert.equal(queue.submit(request("new", "new-viewer")).ok, false);
+  const restored = createSongQueue();
+  assert.equal(restored.importSnapshot(queue.exportSnapshot()).ok, true);
+  assert.equal(restored.status().counts.queued, 4);
+});
+
 test("timeouts remove all requests and active playback; persistent restriction pages retain names beyond recent requesters", () => {
   let at = 1000;
   const queue = createSongQueue({ now: () => at });

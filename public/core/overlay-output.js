@@ -30,8 +30,14 @@
   matchMedia("(prefers-reduced-motion: reduce)").addEventListener("change", draw);
   async function read(signal) {
     const path = "/api/stream-overlays/",
-      suffix = encodeURIComponent(id) + "?revision=" + revision,
       options = { cache: "no-store", signal };
+    const query = new URLSearchParams({ revision });
+    const cursor = chat.cursor();
+    if (cursor) {
+      query.set("chatSession", cursor.session);
+      query.set("chatVersion", cursor.version);
+    }
+    const suffix = encodeURIComponent(id) + "?" + query;
     if (!legacy) {
       const response = await fetch(path + "presentation/" + suffix, options);
       if (response.status !== 404) return response.json();
@@ -71,7 +77,15 @@
       if (request === controller && live) draw();
     }
     if (request === controller && active)
-      timer = setTimeout(poll, doc?.widgets.some(OverlayGameRules.responsive) ? 500 : 2000);
+      timer = setTimeout(
+        poll,
+        doc?.widgets.some(
+          (widget) =>
+            OverlayGameRules.responsive(widget) || (widget.type === "speedrun" && widget.visible),
+        )
+          ? 500
+          : 2000,
+      );
   }
   function start() {
     if (active) return;

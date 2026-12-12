@@ -9,6 +9,7 @@ module.exports = function createColorCommandService(options = {}) {
     hueBridge,
     wizBridge,
     goveeBridge,
+    wledBridge,
     twitchLightEffects,
     lightingLab,
   } = options;
@@ -47,6 +48,7 @@ module.exports = function createColorCommandService(options = {}) {
     const direct = requestOptions.mode === "direct";
     const raveBlocked = () =>
       !direct &&
+      lightingLab?.playbackPriority?.() !== "latest" &&
       twitchLightEffects?.isRaveActive?.() &&
       !twitchLightEffects?.isRaveStop?.(rawText) &&
       !twitchLightEffects?.isRaveLibraryCommand?.(rawText);
@@ -68,8 +70,10 @@ module.exports = function createColorCommandService(options = {}) {
         : null;
     const effect = !direct && runEffect(twitchLightEffects?.resolve?.(rawText));
     if (effect) return effect;
-    const animationAlias = () =>
-      direct ? null : runEffect(twitchLightEffects?.resolveAnimationAlias?.(rawText));
+    const animationAlias = (settings) =>
+      direct ? null : runEffect(twitchLightEffects?.resolveAnimationAlias?.(rawText, settings));
+    const exactAnimation = animationAlias({ fuzzy: false });
+    if (exactAnimation) return exactAnimation;
     const power = direct && typeof requestOptions.power === "boolean" ? requestOptions.power : null;
     const operator = direct && requestOptions.operatorControls === true;
     const kelvin = operator ? requestOptions.kelvin : undefined;
@@ -139,9 +143,15 @@ module.exports = function createColorCommandService(options = {}) {
     ).trim();
     const fixed = requestedFixtureId ? activeFixtureById(requestedFixtureId) : null;
     const fallback = direct ? "both" : autoTarget(config);
-    const target = requestOptions.targetExplicit
-      ? twitchColorConfig.parseColorTarget(requestOptions.target, fallback)
-      : twitchColorConfig.parseColorTarget(fixed?.brand || prefixed.target || fallback, fallback);
+    const target =
+      (requestOptions.targetExplicit ? requestOptions.target : fixed?.brand) === "wled"
+        ? "wled"
+        : requestOptions.targetExplicit
+          ? twitchColorConfig.parseColorTarget(requestOptions.target, fallback)
+          : twitchColorConfig.parseColorTarget(
+              fixed?.brand || prefixed.target || fallback,
+              fallback,
+            );
     const text = String(prefixed.text || "").trim();
     if (!text) return { ok: false, target, error: "missing color text" };
     if (requestedFixtureId && !fixed)
@@ -207,9 +217,11 @@ module.exports = function createColorCommandService(options = {}) {
       hueTargets: 0,
       wizTargets: 0,
       goveeTargets: 0,
+      wledTargets: 0,
       hueDelivery: { sent: 0, failed: 0 },
       wizDelivery: { sent: 0, failed: 0 },
       goveeDelivery: { sent: 0, failed: 0, support: "lan-whole-device" },
+      wledDelivery: { sent: 0, failed: 0 },
       directiveType: directive.type,
       colorMatch: directive.matchedName || "",
       fuzzy: directive.fuzzy || null,
@@ -354,6 +366,26 @@ module.exports = function createColorCommandService(options = {}) {
         });
       }
     }
+    if (wledBridge && (target === "wled" || target === "both") && kelvin === undefined) {
+      const targets = fixed
+        ? fixed.brand === "wled"
+          ? [fixed]
+          : []
+        : activeFixtures("wled", "all");
+      result.wledTargets = targets.length;
+      result.targets.push(...targets.map(({ id }) => id));
+      if (targets.length && !requestOptions.preview)
+        deliveries.push(async () => {
+          try {
+            result.wledDelivery = normalizeDelivery(
+              await wledBridge.sendState(targets, directive.wizState),
+              targets.length,
+            );
+          } catch {
+            result.wledDelivery = { sent: 0, failed: targets.length };
+          }
+        });
+    }
     if (!requestOptions.preview && result.targets.length) {
       if (twitchLightEffects?.cancelForStaticTargets)
         twitchLightEffects.cancelForStaticTargets(result.targets);
@@ -362,11 +394,10 @@ module.exports = function createColorCommandService(options = {}) {
     }
     if (raveBlocked()) return refused();
     await Promise.all(deliveries.map((deliver) => deliver()));
-    result.skippedTargets = selectedIds
-      ? Math.max(0, selectedIds.size - result.hueTargets - result.wizTargets - result.goveeTargets)
-      : 0;
-    if (result.hueTargets + result.wizTargets + result.goveeTargets === 0)
-      return { ...result, ok: false, error: "no routed fixtures matched" };
+    const targetCount =
+      result.hueTargets + result.wizTargets + result.goveeTargets + result.wledTargets;
+    result.skippedTargets = selectedIds ? Math.max(0, selectedIds.size - targetCount) : 0;
+    if (targetCount === 0) return { ...result, ok: false, error: "no routed fixtures matched" };
     if (requestOptions.preview)
       return {
         ...result,
@@ -377,11 +408,13 @@ module.exports = function createColorCommandService(options = {}) {
     result.sent =
       Number(result.hueDelivery.sent || 0) +
       Number(result.wizDelivery.sent || 0) +
-      Number(result.goveeDelivery.sent || 0);
+      Number(result.goveeDelivery.sent || 0) +
+      result.wledDelivery.sent;
     result.failed =
       Number(result.hueDelivery.failed || 0) +
       Number(result.wizDelivery.failed || 0) +
       Number(result.goveeDelivery.failed || 0) +
+      result.wledDelivery.failed +
       result.skippedTargets;
     result.partial = result.sent > 0 && result.failed > 0;
     const final =

@@ -30,6 +30,8 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
   let camera = defaultCamera();
   const find = (id) => fixtures().find((fixture) => fixture.id === id);
   const current = () => find(selected);
+  const unit = (id) => detections.get(id)?.unit ?? "segment";
+  const groupSize = (id) => Math.min(counts(id) || 1, position(id).unitsPerColor || 1);
   const isStrip = (fixture) =>
     fixture?.strip ||
     placements[fixture?.id]?.kind === "strip" ||
@@ -53,13 +55,15 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
       tilt: 0,
       visibleSegments: 0,
       expectedSegments: 0,
+      unitsPerColor: 1,
       ...placements[id],
     };
   }
   function counts(id) {
     const info = detections.get(id);
     const placement = placements[id];
-    const configured = placement?.stripSegments ?? info?.configuredSegments;
+    const configured =
+      unit(id) === "segment" && (placement?.stripSegments ?? info?.configuredSegments);
     const total =
       configured || info?.detected || info?.transport || placement?.expectedSegments || 0;
     return Math.min(placements[id]?.visibleSegments || total, total);
@@ -73,17 +77,19 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
     const fixture = current();
     const data = fixture && position(selected);
     const info = detections.get(selected);
-    const strip = !!isStrip(fixture) && fixture?.brand === "wiz";
+    const strip = Boolean(isStrip(fixture));
+    const wiz = fixture?.brand === "wiz";
+    const label = unit(selected) === "pixel" ? "LEDs" : "segments";
     $("roomGeometryFields").hidden = !fixture;
     $("roomPositionShelf").hidden = !fixture;
     $("roomStripStatus").hidden = !strip;
     $("roomGeometryStripFields").hidden = !fixture || !isStrip(fixture);
-    $("roomStripCalibration").hidden = !strip;
+    $("roomStripCalibration").hidden = !strip || !wiz;
     $("roomStripSegments").value = data?.stripSegments ?? info?.configuredSegments ?? 0;
     $("roomStripScene").value = data?.stripSceneId ?? info?.sceneId ?? 258;
     $("roomStripEnd").disabled = !!pending.get(selected);
     $("roomGeometryType").value = data?.kind || "point";
-    $("roomProbeSegments").hidden = fixture?.brand !== "wiz";
+    $("roomProbeSegments").hidden = !strip;
     $("roomProbeSegments").disabled = !!pending.get(selected);
     $("roomGeometryName").value = room.name;
     for (const key of ["width", "depth", "height"]) $("roomDimension" + key).value = room[key];
@@ -93,7 +99,22 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
       output(control, control.value);
     }
     $("roomVisibleSegments").max =
-      data?.stripSegments || info?.detected || data?.expectedSegments || 128;
+      (wiz && data?.stripSegments) ||
+      info?.detected ||
+      data?.expectedSegments ||
+      model.maxStripUnits;
+    const count = counts(selected);
+    $("roomStripMonitor").hidden = !strip;
+    $("roomStripPreview").hidden = !count;
+    $("roomStripGrouping").hidden = !info?.addressable || count < 2;
+    $("roomStripGroupingLabel").textContent =
+      unit(selected) === "pixel" ? "LEDs per color" : "Segments per color";
+    $("roomStripUnitsPerColor").max = count || 1;
+    $("roomStripUnitsPerColor").value = fixture ? groupSize(selected) : 1;
+    $("roomStripGroupingValue").value = $("roomStripUnitsPerColor").value;
+    $("roomStripMonitorName").textContent = fixture
+      ? `${fixture.name || fixture.id} · ${count ? `${count} ${label}` : "Whole strip"}`
+      : "";
     $("roomHeightMeters").max = room.height;
     $("roomHeightMeters").value = fixture ? (data.z * room.height).toFixed(2) : "";
     for (const button of $("roomFixtureRail").children) {
@@ -103,16 +124,18 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
         `${(fixturePosition.z * room.height).toFixed(2)} m`;
     }
     $("roomSegmentReport").textContent = pending.has(selected)
-      ? "Reading strip segments…"
+      ? "Checking strip capability…"
       : info?.detected
-        ? `${counts(selected)} visible · ${info.detected} reported${info.sceneInUse ? " · Scene slot already in use" : info.stateReadable === false ? " · Could not read current light state" : ""}`
-        : info
-          ? counts(selected)
-            ? `${counts(selected)} segments available for editing · WiZ did not answer with a live count`
-            : info.reachable
-              ? "WiZ responded with whole-light control."
-              : "The strip did not reply. Check its address in Fixtures or set a count for offline editing."
-          : "";
+        ? `${counts(selected)} visible · ${info.detected} ${label} reported${info.sceneInUse ? " · Scene slot already in use" : info.stateReadable === false ? " · Could not read current light state" : ""}`
+        : info?.overLimit
+          ? `This controller reported ${info.overLimit} LEDs. Live pixel playback supports up to ${model.maxStripUnits} per strip.`
+          : info
+            ? counts(selected)
+              ? `${counts(selected)} available for offline editing.`
+              : info.reachable || info.supported === false
+                ? "The current connection offers whole-light control."
+                : "The strip did not reply. Check its address in Fixtures or set a count for offline editing."
+            : "";
     $("roomSaveGeometry").disabled = !dirty || !state;
     $("roomResetPosition").disabled = !placements[selected];
   }
@@ -128,8 +151,7 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
     if (id === selected) show();
   }
   async function detect(id, force = false) {
-    if (!id || find(id)?.brand !== "wiz" || pending.has(id) || (!force && detections.has(id)))
-      return;
+    if (!id || !find(id) || pending.has(id) || (!force && detections.has(id))) return;
     pending.set(id, true);
     show();
     try {
@@ -231,12 +253,13 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
     if (!dirty || confirm("Discard the unsaved room changes?")) void open(true);
   };
   $("roomResetPosition").onclick = () => {
-    const { kind, visibleSegments, expectedSegments, stripSegments, stripSceneId } =
+    const { kind, visibleSegments, expectedSegments, stripSegments, stripSceneId, unitsPerColor } =
       position(selected);
     delete placements[selected];
     if (
       [visibleSegments, expectedSegments, stripSegments, stripSceneId].some((value) => value > 0) ||
-      stripSegments === 0
+      stripSegments === 0 ||
+      unitsPerColor > 1
     )
       placements[selected] = {
         ...position(selected),
@@ -245,6 +268,7 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
         expectedSegments,
         stripSegments,
         stripSceneId,
+        unitsPerColor,
       };
     changed();
     show();
@@ -256,6 +280,11 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
     if (target.value === "strip") void detect(selected);
   };
   $("roomProbeSegments").onclick = () => void detect(selected, true);
+  $("roomStripUnitsPerColor").oninput = ({ target }) => {
+    if (!current() || !detections.get(selected)?.addressable) return;
+    setPosition(selected, { unitsPerColor: target.valueAsNumber });
+    selectionChanged();
+  };
   for (const [control, key] of [
     ["roomStripSegments", "stripSegments"],
     ["roomStripScene", "stripSceneId"],
@@ -414,6 +443,8 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
     fixtureId: () => selected,
     segment: () => segment,
     counts,
+    unit,
+    groupSize,
     draw(options) {
       drawing = drawRoom(canvas, {
         model,
@@ -425,6 +456,9 @@ export function geometryEditor({ ui, model, fixtures, redraw, selectionChanged, 
         editable: canMove(),
         segment,
         counts,
+        unit,
+        groupSize,
+        stripMonitor: $("roomStripPreview"),
         ...options,
       });
     },

@@ -226,18 +226,23 @@ function createPlaylistLibrary(options = {}) {
     };
   }
 
-  function capturePlayed(row) {
+  function capturePlayed(row, completedAt = Number(now())) {
     if (!historyEnabled) return { ok: true, code: "history_disabled" };
     const collection = collections.get(historyDestinationId);
-    const track = normalizeTrack(row, Number(now()));
+    const track = normalizeTrack({ ...row, addedAt: completedAt }, Number(now()));
     if (!collection || !track)
       return {
         ok: false,
         code: collection ? "track_invalid" : "playlist_not_found",
       };
     const existingIndex = collection.tracks.findIndex((item) => item.identity === track.identity);
-    if (existingIndex >= 0) collection.tracks.splice(existingIndex, 1);
-    collection.tracks.push(track);
+    if (existingIndex >= 0) {
+      if (collection.tracks[existingIndex].addedAt > track.addedAt)
+        return { ok: true, code: "history_already_newer" };
+      collection.tracks.splice(existingIndex, 1);
+    }
+    const next = collection.tracks.findIndex((item) => item.addedAt > track.addedAt);
+    collection.tracks.splice(next < 0 ? collection.tracks.length : next, 0, track);
     if (collection.tracks.length > trackLimit) collection.tracks.shift();
     collection.updatedAt = Number(now());
     return {

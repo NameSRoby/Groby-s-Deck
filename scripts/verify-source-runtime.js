@@ -39,6 +39,19 @@ function verify(source, runtime) {
   );
   if (!installer?.isFile() || installer.size !== webview2.size)
     throw Error("The cached offline WebView2 installer is missing or incomplete.");
+  for (const id of ["song-request", "twitch-integration"]) {
+    const file = path.join(
+      runtime,
+      "optional-components/feature-packages",
+      id,
+      "groby.feature.json",
+    );
+    if (
+      !fs.statSync(file, { throwIfNoEntry: false })?.isFile() ||
+      JSON.parse(fs.readFileSync(file, "utf8")).id !== id
+    )
+      throw Error(`The offline feature package is missing or incomplete: ${id}`);
+  }
 }
 
 module.exports = { verify };

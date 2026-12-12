@@ -264,9 +264,13 @@ module.exports = function createTwitchChatCommandRouter(options = {}) {
     const message = boundedText(event?.message?.text, 560);
     const match = /^!([a-z][a-z0-9_-]*)(?:\s+(.+))?$/i.exec(message);
     if (!match) return { handled: false, reason: "not_allowlisted" };
-    const builtin =
+    let builtin =
       COMMAND_ALIASES.get(match[1].toLowerCase()) || BUILTIN_ALIASES.get(match[1].toLowerCase());
-    const argument = boundedText(match[2], 500);
+    let argument = boundedText(match[2], 500);
+    if (builtin === "request" && /^list$/i.test(argument)) {
+      builtin = "songqueue";
+      argument = "";
+    }
     const lightEffect =
       (!builtin || builtin === "lights") &&
       options.resolveLightEffect?.(builtin === "lights" ? argument : message.slice(1), !builtin);

@@ -15,11 +15,11 @@ const surfaceCss = ["theme-surfaces.css", "workspace-density.css"]
   .join("\n");
 function contributionPresentation() {
   const channel = "ravelink-feature-ui-v1";
-  let observer,
-    scheduled = false,
+  const fixedViewport = document.documentElement.hasAttribute("data-feature-viewport");
+  let scheduled = false,
     lastHeight = 0;
   const report = () => {
-    if (scheduled) return;
+    if (fixedViewport || scheduled) return;
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;
@@ -90,11 +90,12 @@ function contributionPresentation() {
       document.documentElement.style.setProperty("--line", theme.edge);
     report();
   });
-  document.documentElement.classList.add("flow-feature");
-  observer = new ResizeObserver(report);
-  observer.observe(document.body);
-  window.addEventListener("resize", report);
-  report();
+  if (!fixedViewport) {
+    document.documentElement.classList.add("flow-feature");
+    new ResizeObserver(report).observe(document.body);
+    window.addEventListener("resize", report);
+    report();
+  }
 }
 
 const css = `.flow-feature,.flow-feature body{min-height:0!important;height:auto!important}

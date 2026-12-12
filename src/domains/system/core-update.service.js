@@ -151,6 +151,7 @@ function createCoreUpdateService(options = {}) {
   const fetchImpl = options.fetch || globalThis.fetch;
   let latest = null;
   let checking = null;
+  let launchTimer = null;
   let progress = null;
   let lastError = "";
   const hosted = process.platform === "win32" && process.env.RAVELINK_WINDOWS_HOST === "1";
@@ -164,6 +165,7 @@ function createCoreUpdateService(options = {}) {
   function status() {
     const currentVersion = localVersion(rootDir);
     const staged = readJson(stagedPath);
+    const stageValid = usableStage(staged, currentVersion);
     const rollback = readJson(availableRollbackPath);
     const operation = readJson(operationPath);
     let phase = operation?.phase;
@@ -193,9 +195,13 @@ function createCoreUpdateService(options = {}) {
             installerUrl: latest.installerUrl,
           }
         : null,
-      staged: usableStage(staged, currentVersion)
-        ? { version: staged.version, verified: true }
-        : null,
+      staged: stageValid ? { version: staged.version, verified: true } : null,
+      stagedInvalid: Boolean(
+        !stageValid &&
+        staged?.verified === true &&
+        parseVersion(staged.version) &&
+        compareVersions(currentVersion, staged.version) < 0,
+      ),
       rollback: rollback ? { version: String(rollback.previousVersion || "") } : null,
       hosted,
       canRestart,
@@ -205,20 +211,31 @@ function createCoreUpdateService(options = {}) {
   }
 
   const activeOperation = (value) => ["preparing", "restarting"].includes(value?.phase);
+  function archiveStamp(filename, bytes) {
+    try {
+      const stat = fs.lstatSync(filename, { bigint: true });
+      if (stat.isFile() && Number(stat.size) === bytes)
+        return [stat.mtimeNs, stat.ctimeNs].join(":");
+    } catch {}
+    return "";
+  }
   function usableStage(staged, currentVersion) {
     return (
       staged?.verified === true &&
       parseVersion(staged.version) &&
       compareVersions(currentVersion, staged.version) < 0 &&
       typeof staged.archivePath === "string" &&
-      fs.existsSync(staged.archivePath)
+      path.dirname(staged.archivePath) === path.join(updateDir, "downloads") &&
+      typeof staged.archiveStamp === "string" &&
+      staged.archiveStamp.length > 0 &&
+      archiveStamp(staged.archivePath, staged.bytes) === staged.archiveStamp
     );
   }
 
   function configure(value = {}) {
-    writeJsonAtomic(settingsPath, {
-      checkOnLaunch: value.checkOnLaunch === true,
-    });
+    const checkOnLaunch = value.checkOnLaunch === true;
+    writeJsonAtomic(settingsPath, { checkOnLaunch });
+    if (!checkOnLaunch) stopLaunchCheck();
     return status();
   }
 
@@ -315,6 +332,7 @@ function createCoreUpdateService(options = {}) {
         archivePath,
         sha256: downloaded.sha256,
         bytes: downloaded.bytes,
+        archiveStamp: archiveStamp(archivePath, downloaded.bytes),
         verified: true,
         stagedAt: new Date().toISOString(),
       });
@@ -373,9 +391,19 @@ function createCoreUpdateService(options = {}) {
   }
 
   function startLaunchCheck() {
-    if (!settings().checkOnLaunch) return;
-    const timer = setTimeout(() => check().catch(() => {}), Number(options.launchDelayMs ?? 5000));
-    timer.unref?.();
+    if (launchTimer || !settings().checkOnLaunch) return;
+    launchTimer = setTimeout(
+      () => {
+        launchTimer = null;
+        if (settings().checkOnLaunch) void check().catch(() => {});
+      },
+      Number(options.launchDelayMs ?? 5000),
+    );
+    launchTimer.unref?.();
+  }
+  function stopLaunchCheck() {
+    clearTimeout(launchTimer);
+    launchTimer = null;
   }
 
   return Object.freeze({
@@ -386,6 +414,7 @@ function createCoreUpdateService(options = {}) {
     apply: () => launchHelper("Apply"),
     rollback: () => launchHelper("Rollback"),
     startLaunchCheck,
+    stopLaunchCheck,
   });
 }
 

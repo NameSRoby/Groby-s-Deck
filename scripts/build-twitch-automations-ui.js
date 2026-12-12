@@ -207,6 +207,8 @@ const js = [
           : "";
     return `(()=>{\n${imports}\n${source}\nObject.assign(DeckFlow,{${exports.join(",")}});\n})();`;
   }),
+  read(path.join(root, "features/twitch-integration/ui/automation-status-polling.js")),
+  read(path.join(root, "features/twitch-integration/ui/counter-workflow-editor.js")),
   read(path.join(root, "features/twitch-integration/ui/automations-controller.js")),
 ].join("\n");
 syncFile(

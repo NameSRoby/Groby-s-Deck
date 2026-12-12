@@ -70,6 +70,9 @@ module.exports = function obsActions({
         "record-toggle": cache.recording,
         "stream-toggle": cache.streaming,
         "virtualcam-toggle": cache.virtualCamera,
+        "replay-start": cache.replayActive,
+        "replay-stop": cache.replayActive,
+        "replay-toggle": cache.replayActive,
       }[t.kind];
     const isAudio = ["mute-toggle", "mute", "unmute", "volume"].includes(t.kind);
     return {
@@ -128,6 +131,9 @@ module.exports = function obsActions({
     "record-toggle": "ToggleRecord",
     "stream-toggle": "ToggleStream",
     "virtualcam-toggle": "ToggleVirtualCam",
+    "replay-start": "StartReplayBuffer",
+    "replay-stop": "StopReplayBuffer",
+    "replay-toggle": "ToggleReplayBuffer",
     "replay-save": "SaveReplayBuffer",
   };
   function catalog() {
@@ -249,6 +255,12 @@ module.exports = function obsActions({
         if (current.transitionFixed === false)
           await call("SetCurrentSceneTransitionDuration", { transitionDuration: t.duration });
       }
+    } else if (t.kind === "replay-start" || t.kind === "replay-stop") {
+      const desired = t.kind === "replay-start";
+      const live = hasRequest("GetReplayBufferStatus")
+        ? (await call("GetReplayBufferStatus")).outputActive
+        : undefined;
+      if (live !== desired) await call(methods[t.kind]);
     } else await call(methods[t.kind]);
     if (
       !t.kind.startsWith("source-") &&

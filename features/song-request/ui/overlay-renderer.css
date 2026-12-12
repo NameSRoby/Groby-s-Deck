@@ -216,6 +216,12 @@
   font-variant-numeric: tabular-nums;
   justify-content: flex-end;
 }
+.song-overlay .playbackRemaining[data-text-align="center"] {
+  justify-content: center;
+}
+.song-overlay .playbackRemaining[data-text-align="left"] {
+  justify-content: flex-start;
+}
 .song-overlay .provider {
   font-size: calc(12px * var(--oscale));
   font-weight: 900;
@@ -239,6 +245,10 @@
   font-size: calc(12px * var(--oscale));
   font-weight: 700;
   color: var(--omuted);
+}
+.song-overlay.hierarchical-layout .queue.positioned {
+  border-top: 0;
+  padding-top: 0;
 }
 .song-overlay .artwork {
   width: var(--oart);
@@ -573,6 +583,12 @@
   max-height: none;
   padding: 0 !important;
 }
+.song-overlay.canvas-layout.hierarchical-layout {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  backdrop-filter: none;
+}
 .song-overlay.canvas-layout > .segment.positioned {
   position: absolute;
   display: block;
@@ -581,6 +597,15 @@
   margin: 0;
   padding: 0;
   overflow: hidden;
+}
+.song-overlay.hierarchical-layout.surface-glass > .glass-panel {
+  background-image:
+    linear-gradient(154deg, var(--glass-reflection), transparent 58%),
+    radial-gradient(ellipse at 100% 0%, var(--glass-accent), transparent 75%);
+  box-shadow: inset 0 0 0 1px var(--glass-edge);
+}
+.song-overlay.canvas-layout > .overlay-independent {
+  display: contents;
 }
 .song-overlay.canvas-layout .block.positioned {
   position: absolute;
@@ -624,13 +649,13 @@
     opacity 0.2s ease,
     --oaccent 0.65s ease;
 }
-.song-overlay.surface-solid:not(.separated),
-.song-overlay.surface-solid.separated > .segment {
+.song-overlay.surface-solid:not(.separated, .hierarchical-layout),
+.song-overlay.surface-solid.separated:not(.hierarchical-layout) > .segment {
   background: var(--osurface);
   box-shadow: none;
 }
-.song-overlay.surface-glass:not(.separated),
-.song-overlay.surface-glass.separated > .segment {
+.song-overlay.surface-glass:not(.separated, .hierarchical-layout),
+.song-overlay.surface-glass.separated:not(.hierarchical-layout) > .segment {
   background: linear-gradient(
     135deg,
     color-mix(in srgb, var(--oaccent) 18%, var(--osurface)),
@@ -641,8 +666,8 @@
     inset 0 0 0 1px #ffffff14;
   backdrop-filter: blur(12px);
 }
-.song-overlay.surface-transparent:not(.separated),
-.song-overlay.surface-transparent.separated > .segment {
+.song-overlay.surface-transparent:not(.separated, .hierarchical-layout),
+.song-overlay.surface-transparent.separated:not(.hierarchical-layout) > .segment {
   background: transparent;
   box-shadow: none;
 }

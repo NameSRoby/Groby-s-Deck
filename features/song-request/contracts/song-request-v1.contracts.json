@@ -924,7 +924,9 @@
           "request": {
             "type": ["object", "null"],
             "additionalProperties": false,
-            "properties": {}
+            "properties": {
+              "overlayId": { "type": "string", "maxLength": 64 }
+            }
           },
           "response": {
             "type": "object",
@@ -1166,6 +1168,7 @@
                 "type": "string",
                 "enum": ["save", "load", "delete"]
               },
+              "publishOnly": { "type": "boolean" },
               "id": {
                 "type": "string",
                 "maxLength": 64
@@ -1285,6 +1288,7 @@
           "additionalProperties": false,
           "required": ["revision"],
           "properties": {
+            "overlayId": { "type": "string", "maxLength": 64 },
             "revision": {
               "type": "integer",
               "minimum": 0
@@ -1444,7 +1448,15 @@
       "methods": {
         "status": {
           "request": {
-            "type": "null"
+            "type": ["null", "object"],
+            "additionalProperties": false,
+            "properties": {
+              "offset": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 200
+              }
+            }
           },
           "response": {
             "type": "object",
@@ -2656,130 +2668,6 @@
               "message": {
                 "type": "string",
                 "maxLength": 450
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "capability": "song.youtube.browser.v1",
-      "methods": {
-        "status": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "setup": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "control": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "review": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "moderate": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "flush": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
-              }
-            }
-          }
-        },
-        "monitor": {
-          "request": {
-            "type": ["object", "null"],
-            "additionalProperties": true,
-            "properties": {}
-          },
-          "response": {
-            "type": "object",
-            "required": ["ok"],
-            "additionalProperties": true,
-            "properties": {
-              "ok": {
-                "type": "boolean"
               }
             }
           }

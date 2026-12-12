@@ -1,10 +1,27 @@
 /** Widget picker shared by mouse and keyboard. */
 globalThis.setupOverlayCatalog = (a, addWidget) => {
   const $ = a.$;
-  function drawCatalog() {
+  function drawCatalog(preservePosition = false) {
     const host = $("widgetCatalog"),
       query = $("widgetSearch").value.trim().toLowerCase();
-    const catalog = a.catalog;
+    const position = preservePosition === true ? host.scrollTop : 0;
+    const focusedType =
+      preservePosition === true && host.contains(document.activeElement)
+        ? document.activeElement.dataset.widgetType
+        : "";
+    const catalog = a.catalog.some((row) => row.type === "challenge-board")
+      ? [
+          ...a.catalog,
+          {
+            type: "challenge-board",
+            preset: "nuzlocke",
+            name: "Nuzlocke encounter board",
+            group: "Games",
+            width: 720,
+            height: 480,
+          },
+        ]
+      : a.catalog;
     const words = query.split(/\s+/);
     host.replaceChildren();
     host.scrollTop = 0;
@@ -49,6 +66,7 @@ globalThis.setupOverlayCatalog = (a, addWidget) => {
         host.append(title);
       }
       const button = document.createElement("button");
+      button.dataset.widgetType = row.preset || row.type;
       const name = document.createElement("span");
       name.textContent = row.name;
       button.append(name);
@@ -77,6 +95,13 @@ globalThis.setupOverlayCatalog = (a, addWidget) => {
     }
     $("catalogHelp").textContent =
       "You can design with sample data. Setup hints show what each live widget needs.";
+    host.scrollTop = position;
+    if (focusedType) {
+      const focused = [...host.querySelectorAll("button")].find(
+        (button) => button.dataset.widgetType === focusedType,
+      );
+      (focused || $("widgetSearch")).focus({ preventScroll: true });
+    }
   }
   $("add").onclick = () => {
     drawCatalog();
@@ -86,7 +111,7 @@ globalThis.setupOverlayCatalog = (a, addWidget) => {
       .request()
       .then((result) => {
         a.catalog = result.catalog;
-        if ($("catalogDialog").open) drawCatalog();
+        if ($("catalogDialog").open) drawCatalog(true);
       })
       .catch((error) => a.notice(error.message));
   };

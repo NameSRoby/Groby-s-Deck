@@ -159,16 +159,118 @@ globalThis.OverlayExtraControls = (a, { host, num, select, check, field }) => {
       host.append(controls);
       note("Sample tests the draft. Live controls the saved overlay.");
     };
+    if (
+      w.type === "challenge-board" &&
+      (w.showEncounterTotals || w.customConditions.some(({ id }) => id === "caught"))
+    )
+      check("Show encounter totals", "showEncounterTotals");
     if (OverlayGameRules.boardTypes.includes(w.type)) board.content(w, run, finish);
     else finish();
   }
   return {
     content(w) {
       if (w.type === "schedule") schedule(w);
+      if (w.type === "speedrun") {
+        check("Show current split", "speedrunSplit");
+        check("Show comparison delta", "speedrunDelta");
+        note(
+          "Open LiveSplit Desktop on this Windows PC. LiveSplit supplies the time and split data.",
+        );
+      }
+      if (w.type === "automation-timer") {
+        const picker = select("Saved automation timer", "automationTimerId", [
+          ["", "Loading timers…"],
+        ]);
+        picker.disabled = true;
+        void a
+          .request("/timers")
+          .then(({ timers }) => {
+            if (!host.contains(picker)) return;
+            picker.replaceChildren(
+              new Option("Choose a timer", ""),
+              ...timers.map(({ id, name }) => new Option(name, id)),
+            );
+            if (w.automationTimerId && !timers.some(({ id }) => id === w.automationTimerId))
+              picker.append(new Option("Saved timer unavailable", w.automationTimerId));
+            picker.value = w.automationTimerId;
+            picker.disabled = !timers.length;
+          })
+          .catch(() => {
+            if (host.contains(picker))
+              picker.replaceChildren(new Option("Could not load timers", ""));
+          });
+      }
       if (OverlayGameRules.types.includes(w.type)) game(w);
       if (w.type === "counter") {
-        field("Saved counter name", "counterName");
-        note("Reads the same named counter as your commands; displaying it does not increment it.");
+        if (!a.workflowWidgetsReady) {
+          field("Saved counter name", "counterName");
+          return;
+        }
+        const rows = w.counterRows || [];
+        const add = document.createElement("select"),
+          addLabel = document.createElement("label");
+        addLabel.append("Add a saved counter", add);
+        add.append(new Option("Loading counters…", ""));
+        add.disabled = true;
+        host.append(addLabel);
+        add.onchange = () => {
+          if (!add.value || rows.length >= 12) return;
+          const option = add.selectedOptions[0];
+          a.change(() => {
+            w.counterRows = [...rows, { key: add.value, label: option.dataset.label }];
+          });
+        };
+        void a
+          .request("/counters")
+          .then(({ counters }) => {
+            if (!host.contains(addLabel)) return;
+            const available = counters.filter(
+              (counter) => !rows.some((row) => row.key === counter.key),
+            );
+            add.replaceChildren(
+              new Option(available.length ? "Choose a counter" : "No additional counters", ""),
+            );
+            for (const { key, label } of available) {
+              const option = new Option(label === key ? key : label + " · " + key, key);
+              option.dataset.label = label;
+              add.append(option);
+            }
+            add.disabled = !available.length || rows.length >= 12;
+          })
+          .catch(() => {
+            if (host.contains(addLabel))
+              add.replaceChildren(new Option("Could not load saved counters", ""));
+          });
+        if (!rows.length) field("Saved counter name", "counterName");
+        if (rows.length)
+          select("Counter layout", "counterLayout", [
+            ["list", "Stacked"],
+            ["row", "Side by side"],
+          ]);
+        rows.forEach(({ key, label }, index) => {
+          const row = document.createElement("div"),
+            name = document.createElement("input"),
+            caption = document.createElement("label");
+          row.className = "counterEditorRow";
+          name.value = label;
+          name.maxLength = 32;
+          name.setAttribute("aria-label", "Label for " + key);
+          name.onchange = () =>
+            a.change(() => {
+              w.counterRows[index].label = name.value.trim();
+            });
+          caption.append(key, name);
+          const remove = document.createElement("button");
+          remove.type = "button";
+          remove.textContent = "Remove";
+          remove.setAttribute("aria-label", "Remove " + key);
+          remove.onclick = () =>
+            a.change(() => {
+              w.counterRows.splice(index, 1);
+            });
+          row.append(caption, remove);
+          host.append(row);
+        });
       }
       if (w.type === "leaderboard") {
         select("Leaderboard source", "statSource", [

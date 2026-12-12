@@ -91,7 +91,7 @@
             !isId(light?.fixtureId) ||
             !Number.isInteger(light.segment) ||
             light.segment < 0 ||
-            light.segment > 128 ||
+            light.segment > 490 ||
             mapped.has(id)
           )
             throw fault();
@@ -106,7 +106,7 @@
       };
     });
   }
-  function compile(steps, layerFrame, loop) {
+  function compile(steps, layerFrame, loop, colorMix) {
     let start = 0;
     const timeline = steps.map((step) => {
       const row = {
@@ -170,7 +170,8 @@
                   ),
               )
             : 1;
-        if (current) return blend(frame, current.frame, current.progress, current.priority);
+        if (current)
+          return blend(frame, current.frame, current.progress, current.priority, colorMix);
         if (progress === 1) return { ...frame, priority: light.segment ? 1 : 0 };
         current = { frame, progress, priority: light.segment ? 1 : 0 };
       }
@@ -185,13 +186,14 @@
           break;
         }
       }
-      return blend(previous, current.frame, current.progress, current.priority);
+      return blend(previous, current.frame, current.progress, current.priority, colorMix);
     };
   }
-  function blend(from, to, amount, priority) {
+  function blend(from, to, amount, priority, colorMix) {
+    const eased = amount * amount * (3 - 2 * amount);
     return {
-      rgb: from.rgb.map((v, i) => Math.round(v + (to.rgb[i] - v) * amount)),
-      brightness: Math.round(from.brightness + (to.brightness - from.brightness) * amount),
+      rgb: colorMix(from.rgb, to.rgb, eased).map(Math.round),
+      brightness: Math.round(from.brightness + (to.brightness - from.brightness) * eased),
       priority,
     };
   }
