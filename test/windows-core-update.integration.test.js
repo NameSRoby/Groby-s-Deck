@@ -235,6 +235,8 @@ test(
     const server = [
       "const http = require('node:http');",
       "const fs = require('node:fs');",
+      "const path = require('node:path');",
+      "const crypto = require('node:crypto');",
       "const rootDir = process.cwd();",
       "const version = JSON.parse(fs.readFileSync('RELEASE_BUILD.json')).version;",
       `const updaterModule = ${JSON.stringify(updater)};`,
@@ -244,6 +246,16 @@ test(
       "  try {",
       "    if (req.url === '/health') send(res, {ok:true, profile:'clean-slate-core', version, pid:process.env.RAVELINK_HOST_PID});",
       "    else if (req.url === '/system/stop') { send(res, {ok:true}); setTimeout(() => process.exit(0), 20); }",
+      "    else if (req.url === '/stage-fixture') {",
+      "      const archivePath = path.join(rootDir, 'runtime/updates/downloads/candidate.zip');",
+      "      const sha256 = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');",
+      "      const stat = fs.lstatSync(archivePath, { bigint: true });",
+      "      fs.writeFileSync(path.join(rootDir, 'runtime/updates/staged.json'), JSON.stringify({",
+      "        archivePath, bytes: Number(stat.size), archiveStamp: [stat.mtimeNs, stat.ctimeNs].join(':'),",
+      "        version: '0.8.22', verified: true, sha256,",
+      "      }));",
+      "      send(res, updates.status());",
+      "    }",
       "    else if (req.url === '/apply') send(res, await updates.apply());",
       "    else send(res, updates.status());",
       "  } catch (error) { res.statusCode = 500; send(res, {error:error.message}); }",
@@ -264,21 +276,6 @@ test(
       fs.copyFileSync(
         path.resolve(__dirname, "../scripts/groby-update.ps1"),
         path.join(at, "scripts", "groby-update.ps1"),
-      );
-    }
-    function stage() {
-      const stat = fs.lstatSync(archive, { bigint: true });
-      write(
-        root,
-        "runtime/updates/staged.json",
-        JSON.stringify({
-          archivePath: archive,
-          bytes: Number(stat.size),
-          archiveStamp: [stat.mtimeNs, stat.ctimeNs].join(":"),
-          version: "0.8.22",
-          verified: true,
-          sha256: crypto.createHash("sha256").update(fs.readFileSync(archive)).digest("hex"),
-        }),
       );
     }
     async function read(route) {
@@ -319,7 +316,7 @@ test(
     const before = await until("/health", (health) => health.version === "0.8.21");
     assert.equal((await read("/status")).canRestart, true);
     write(root, "runtime/updates/downloads/candidate.zip", "corrupt archive");
-    stage();
+    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.22");
     assert.equal((await read("/apply")).operation.phase, "preparing");
     await until("/status", (value) => value.operation?.phase === "failed");
     assert.equal((await read("/health")).pid, before.pid);
@@ -329,7 +326,7 @@ test(
       windowsHide: true,
     });
     assert.equal(zipped.status, 0, zipped.stderr);
-    stage();
+    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.22");
     await read("/apply");
     const after = await until("/health", (health) => health.version === "0.8.22");
     assert.notEqual(after.pid, before.pid);
