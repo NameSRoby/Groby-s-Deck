@@ -925,7 +925,7 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
-              "overlayId": {"type": "string", "maxLength": 64}
+              "overlayId": { "type": "string", "maxLength": 64 }
             }
           },
           "response": {
@@ -1168,7 +1168,7 @@
                 "type": "string",
                 "enum": ["save", "load", "delete"]
               },
-              "publishOnly": {"type": "boolean"},
+              "publishOnly": { "type": "boolean" },
               "id": {
                 "type": "string",
                 "maxLength": 64
@@ -1288,7 +1288,7 @@
           "additionalProperties": false,
           "required": ["revision"],
           "properties": {
-            "overlayId": {"type": "string", "maxLength": 64},
+            "overlayId": { "type": "string", "maxLength": 64 },
             "revision": {
               "type": "integer",
               "minimum": 0

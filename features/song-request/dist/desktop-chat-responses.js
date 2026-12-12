@@ -67,7 +67,6 @@ module.exports = function createDesktopChatResponses({
     if (
       (!archive && (observation?.available === false || observation?.status !== "playing")) ||
       (!archive &&
-
         ![...entries.values()].some((entry) => entry.candidate.provider === provider) &&
         !awaitingPlayback())
     )
@@ -98,8 +97,7 @@ module.exports = function createDesktopChatResponses({
       const id = current.entryId || receipt?.entryId;
       if (receipt && current.entryId && current.entryId !== receipt.entryId) return;
       const entry = entries.get(id);
-      if (!entry && current.uid && id && awaitingPlayback(id))
-        await started({ id });
+      if (!entry && current.uid && id && awaitingPlayback(id)) await started({ id });
       if (!entry || entry.candidate.provider !== provider) return;
       if (!entry.announced) {
         await started(entry);

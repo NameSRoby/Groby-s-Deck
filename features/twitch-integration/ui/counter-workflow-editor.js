@@ -1,3 +1,4 @@
+/* exported createCounterWorkflowEditor */
 function createCounterWorkflowEditor($, { call, current, onApplied }) {
   const form = $("counterWorkflowForm"),
     list = $("counterWorkflowRows"),

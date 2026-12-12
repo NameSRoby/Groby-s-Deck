@@ -3617,6 +3617,7 @@ body[data-canvas-editing="true"] #designer-content-layout {
 <!-- SONG_OVERLAY_SCRIPT_END -->
     <!-- SONG_DESIGNER_SCRIPT_START -->
 <script>
+/* exported updatePieceInspector */
 /**
  * Overlay direct-manipulation editor controls.
  * Pointer coordinates must be converted from the scaled preview to overlay units
@@ -5451,6 +5452,7 @@ function setupDesignerSettingsPane() {
   };
 }
 
+/* exported startDesignerMarquee, detachDesignerLayers, startDesignerChainGesture, nudgeDesignerChain, renderDesignerChainInspector */
 /** Chains are editor-only relationships between existing canvas layers. */
 let designerSelection = new Set(),
   designerChainId = "";
@@ -5974,6 +5976,7 @@ function renderDesignerChainInspector(panel) {
   drawDesignerSelection(geometry.start, locked, true);
 }
 
+/* exported fitHierarchyParents, addHierarchyInspector, addHierarchyLayer, groupHierarchySelection, addGradientInspector, applyGradientPick, drawGradientMarkers */
 /** Canvas frames stay in overlay coordinates so reparenting can preserve placement. */
 const layerChildren = (id) =>
   designerLayers()

@@ -1,3 +1,4 @@
+/* exported startDesignerMarquee, detachDesignerLayers, startDesignerChainGesture, nudgeDesignerChain, renderDesignerChainInspector */
 /** Chains are editor-only relationships between existing canvas layers. */
 let designerSelection = new Set(),
   designerChainId = "";

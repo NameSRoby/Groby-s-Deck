@@ -1,3 +1,4 @@
+/* exported fitHierarchyParents, addHierarchyInspector, addHierarchyLayer, groupHierarchySelection, addGradientInspector, applyGradientPick, drawGradientMarkers */
 /** Canvas frames stay in overlay coordinates so reparenting can preserve placement. */
 const layerChildren = (id) =>
   designerLayers()

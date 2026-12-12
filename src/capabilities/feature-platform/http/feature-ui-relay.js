@@ -330,8 +330,12 @@ module.exports = function installFeatureRelay(config) {
     const timeout = setTimeout(() => controller.abort(), callTimeoutMs + 750);
     try {
       let payload = message.payload;
-      if (config.featureId === "song-request" && config.pageId === "obs-overlay" &&
-          message.capability === "song.overlay.read.v1" && message.method === "status") {
+      if (
+        config.featureId === "song-request" &&
+        config.pageId === "obs-overlay" &&
+        message.capability === "song.overlay.read.v1" &&
+        message.method === "status"
+      ) {
         const source = new URLSearchParams(location.search);
         if (source.has("id")) payload = { overlayId: (source.get("id") || "invalid").slice(0, 64) };
       }

@@ -1,3 +1,4 @@
+/* exported updatePieceInspector */
 /**
  * Overlay direct-manipulation editor controls.
  * Pointer coordinates must be converted from the scaled preview to overlay units

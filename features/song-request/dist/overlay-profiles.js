@@ -12,7 +12,7 @@ function createOverlayProfiles({ now, text }) {
     overlay = overlayFrom(DEFAULT_OVERLAY),
     overlayProfiles = [],
     activeOverlayProfileId = "";
-  const publicProfile = ({revision, ...profile}) => structuredClone(profile);
+  const publicProfile = ({ revision, ...profile }) => structuredClone(profile);
   function overlayStatus(id) {
     const named = id ? overlayProfiles.find((profile) => profile.id === id) : null;
     return {
@@ -137,7 +137,10 @@ function createOverlayProfiles({ now, text }) {
         id,
         name,
         config: overlayFrom(raw.config),
-        revision: Number.isSafeInteger(raw.revision) && raw.revision >= 0 ? raw.revision : snapshot.overlayRevision || 0,
+        revision:
+          Number.isSafeInteger(raw.revision) && raw.revision >= 0
+            ? raw.revision
+            : snapshot.overlayRevision || 0,
         updatedAt: Number.isSafeInteger(raw.updatedAt) && raw.updatedAt >= 0 ? raw.updatedAt : 0,
       });
     }
@@ -148,9 +151,10 @@ function createOverlayProfiles({ now, text }) {
       Number.isSafeInteger(snapshot.overlayRevision) && snapshot.overlayRevision >= 0
         ? snapshot.overlayRevision
         : 0;
-    defaultRevision = Number.isSafeInteger(snapshot.defaultRevision) && snapshot.defaultRevision >= 0
-      ? Math.min(snapshot.defaultRevision, overlayRevision)
-      : overlayRevision;
+    defaultRevision =
+      Number.isSafeInteger(snapshot.defaultRevision) && snapshot.defaultRevision >= 0
+        ? Math.min(snapshot.defaultRevision, overlayRevision)
+        : overlayRevision;
   }
   return {
     status: overlayStatus,

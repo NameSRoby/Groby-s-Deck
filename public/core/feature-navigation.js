@@ -365,8 +365,9 @@ export function syncFeatureNavigation(features) {
       });
       if (feature.id === "song-request" && page.id === "overlay-editor") fitSongOverlayEditor();
     };
-    const pages = (feature.uiContributions || []).filter((page) =>
-      feature.id !== "song-request" || page.id !== "obs-overlay");
+    const pages = (feature.uiContributions || []).filter(
+      (page) => feature.id !== "song-request" || page.id !== "obs-overlay",
+    );
     tabs.hidden = pages.length < 2;
     for (const page of pages) {
       const button = document.createElement("button");
