@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "id": "groby.dice-roll",
+  "name": "Dice Roll",
+  "description": "Roll a custom die or keep independent d6 and d20 results on the Button Deck.",
+  "version": "1.2.0",
+  "publisher": "groby",
+  "license": "Apache-2.0",
+  "entry": "main.js",
+  "engine": { "ravelinkModApi": "^1.0.0", "node": ">=24" },
+  "activationEvents": ["onEnable"],
+  "consumes": [],
+  "provides": ["example.dice.v1"],
+  "permissions": {
+    "network": [],
+    "storage": false,
+    "secrets": [],
+    "ui": false,
+    "process": false,
+    "hardware": []
+  },
+  "resources": {
+    "idleCpuPercent": 0.1,
+    "idleRssMiB": 48,
+    "activeRssMiB": 128,
+    "timers": 0,
+    "minTimerMs": 1000,
+    "ipcFrameBytes": 16384,
+    "inFlightCalls": 2,
+    "queuedCalls": 2,
+    "externalInFlight": 0,
+    "storageBytes": 0,
+    "historyEntries": 0,
+    "shutdownGraceMs": 1000
+  },
+  "integrity": {
+    "algorithm": "sha256",
+    "files": { "main.js": "44b5c594c9c3ed38e908e4ae4a206b95b7645f5a5fa3849c74cf7fe6670ea6cc" }
+  },
+  "contributes": {
+    "actions": [
+      {
+        "id": "roll",
+        "title": "Roll a die",
+        "description": "Choose 2-100 sides. All Roll a die buttons show the latest roll. A d6 shows pips.",
+        "symbol": "⚄",
+        "capability": "example.dice.v1",
+        "method": "roll",
+        "stateMethod": "status",
+        "defaults": { "sides": 20 },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "sides": { "type": "integer", "minimum": 2, "maximum": 100 } }
+        }
+      },
+      {
+        "id": "d6",
+        "title": "Roll d6",
+        "description": "Keeps a separate result for all d6 buttons.",
+        "symbol": "⚄",
+        "capability": "example.dice.v1",
+        "method": "rollD6",
+        "stateMethod": "statusD6"
+      },
+      {
+        "id": "d20",
+        "title": "Roll d20",
+        "description": "Keeps a separate result for all d20 buttons.",
+        "symbol": "⚄",
+        "capability": "example.dice.v1",
+        "method": "rollD20",
+        "stateMethod": "statusD20"
+      }
+    ]
+  }
+}

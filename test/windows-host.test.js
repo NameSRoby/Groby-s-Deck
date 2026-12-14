@@ -14,9 +14,12 @@ function compiled() {
   if (build) return build;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rvl-host-"));
   const source = path.join(root, "desktop/windows-host/GrobyDeckHost.cs");
-  const desktopSources = ["DashboardWindow.cs", "DesktopPolicy.cs", "DesktopBrowserActions.cs"].map(
-    (file) => path.join(root, "desktop/windows-host", file),
-  );
+  const desktopSources = [
+    "DashboardWindow.cs",
+    "DesktopPolicy.cs",
+    "DesktopBrowserActions.cs",
+    "YoutubeWatchPane.cs",
+  ].map((file) => path.join(root, "desktop/windows-host", file));
   const dependencies = path.join(root, "runtime/desktop");
   const restored = spawnSync(
     "powershell.exe",

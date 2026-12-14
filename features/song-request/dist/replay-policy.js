@@ -11,7 +11,11 @@ module.exports = () => {
     duplicate: (key, queue, managed) =>
       key === lastFinished ||
       key === identity(managed?.candidate) ||
-      queue.some((row) => row.identity === key),
+      queue.some(
+        (row) =>
+          row.identity === key ||
+          row.youtubeFallbackIds?.some((videoId) => `youtube:${videoId}` === key),
+      ),
     acknowledge(state, candidate) {
       if (state === "started" || state === "progress") lastFinished = "";
       if (state === "ended") lastFinished = identity(candidate);

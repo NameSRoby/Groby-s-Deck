@@ -2,7 +2,11 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-function verify(source, runtime) {
+const {
+  verifyFeaturePackageDirectory,
+} = require("../src/capabilities/feature-platform/packages/feature-package-integrity");
+
+async function verify(source, runtime) {
   const readLock = (root) =>
     JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8")).packages;
   const expected = readLock(source);
@@ -40,28 +44,22 @@ function verify(source, runtime) {
   if (!installer?.isFile() || installer.size !== webview2.size)
     throw Error("The cached offline WebView2 installer is missing or incomplete.");
   for (const id of ["song-request", "twitch-integration"]) {
-    const file = path.join(
-      runtime,
-      "optional-components/feature-packages",
-      id,
-      "groby.feature.json",
+    const result = await verifyFeaturePackageDirectory(
+      path.join(runtime, "optional-components/feature-packages", id),
     );
-    if (
-      !fs.statSync(file, { throwIfNoEntry: false })?.isFile() ||
-      JSON.parse(fs.readFileSync(file, "utf8")).id !== id
-    )
+    if (!result.ok || result.manifest.id !== id)
       throw Error(`The offline feature package is missing or incomplete: ${id}`);
   }
 }
 
 module.exports = { verify };
 if (require.main === module) {
-  try {
+  (async () => {
     if (!process.allowedNodeEnvironmentFlags.has("--allow-net"))
       throw Error("The runtime cannot enforce package network isolation.");
-    verify(...process.argv.slice(2));
-  } catch (error) {
+    await verify(...process.argv.slice(2));
+  })().catch((error) => {
     console.error(`[SETUP] ${error.message}`);
     process.exitCode = 1;
-  }
+  });
 }

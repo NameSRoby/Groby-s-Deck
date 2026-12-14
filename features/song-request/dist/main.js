@@ -659,6 +659,7 @@ async function handleOperation(request) {
       ? payload.candidate.providerItemId
       : "";
     const queueState = queue.status();
+    const watchPage = (await playerPreferences("status", null)).youtubePlayback === "browser";
     let resolved;
     try {
       resolved = await context.callCapability(
@@ -667,6 +668,7 @@ async function handleOperation(request) {
         {
           query: payload.query,
           videoId,
+          ...(watchPage ? { watchPage: true } : videoId ? { replaceBlocked: true } : {}),
           policy: {
             ...queueState.catalogPolicy,
             maxDurationMs: queueState.limits.maxDurationMs,
@@ -681,7 +683,11 @@ async function handleOperation(request) {
     if (resolved?.ok)
       effectiveRequest = {
         ...request,
-        payload: { ...payload, candidate: resolved.candidate },
+        payload: {
+          ...payload,
+          candidate: resolved.candidate,
+          replacedYoutubeId: resolved.evidence?.replacedVideoId,
+        },
       };
     else {
       const reason = resolved?.reason || "youtube_catalog_unavailable";
@@ -720,10 +726,14 @@ async function handleOperation(request) {
       : request.method === "self"
         ? queue.selfManage
         : queue[request.method];
+  const replacement =
+    request.capability === "song.playback.driver.v1" && request.method === "acknowledge"
+      ? await require("./youtube-replacement")(request, queue, context)
+      : undefined;
   const result =
     intakePlayer && (await playerPreferences("status", null)).player !== intakePlayer
       ? { ok: false, code: "rejected", reason: "player_inactive" }
-      : handler(effectiveRequest.payload);
+      : handler(effectiveRequest.payload, replacement);
   if (
     request.capability === "song.queue.admin.v1" &&
     request.method === "moderate" &&
@@ -745,6 +755,7 @@ async function handleOperation(request) {
   if (request.capability.startsWith("song.playback.")) {
     if (result.ok && result.code !== "idle") {
       playlists.capturePlayback(request, result);
+      if (result.code === "replacement_queued") publishChange(result, effectiveRequest);
       schedulePersistence();
       publishPlayback(result);
     }

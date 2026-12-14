@@ -71,6 +71,8 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 } });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  // LAN HTTP clients lack the secure-context UUID method.
+  await page.addInitScript(() => Object.defineProperty(crypto, "randomUUID", { value: undefined }));
   await page.goto(url);
   const openedEffects = page.waitForResponse((response) =>
     response.url().endsWith("/api/led-effects"),
@@ -316,12 +318,18 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   assert.equal(savedSequence.animation.steps[0].name, "Return");
   assert.equal(savedSequence.animation.steps[0].lights[1].segment, 20);
   await page.locator("#roomAnimationPlay").click();
+  await page.waitForFunction(
+    () => Number(document.getElementById("roomAnimationScrub").value) > 0.15,
+  );
+  assert.equal(await page.locator("#roomAnimationScrub").isDisabled(), true);
   await waitForWrite((write) => write?.elm?.steps.at(-1)?.[2] === 255);
   assert.deepEqual(
     writes.at(-1).elm.steps.map((run) => run[12]),
     [19, 1],
   );
   const studioPlayback = (await json("/api/room-animations/status")).playback;
+  assert.equal(studioPlayback.timeline.length, savedSequence.animation.length);
+  assert.equal(studioPlayback.timeline.speed, 100);
   await page.getByRole("button", { name: "Segment 20", exact: true }).click();
   await page.locator("#roomSequenceColor").fill("#ffff00");
   await page.locator("#roomSequenceUseColor").click();
@@ -339,6 +347,7 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
     return segment?.[1] === 17 && segment[2] === 255;
   });
   await page.locator("#roomAnimationStop").click();
+  await page.locator("#roomAnimationScrub:enabled").waitFor();
   await waitForWrite((write) => write?.temp === baseline.temp);
   await page.locator('[data-studio-tab="profiles"]').click();
   assert.equal(await page.locator("#newLightingProfile").isVisible(), true);
@@ -421,6 +430,37 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("button", { name: "New animation", exact: true }).click();
+  const firstColorClip = page.locator("#roomStepList .roomStepCard").first();
+  const insideColorLane = () =>
+    firstColorClip.evaluate((clip) => {
+      const body = clip.parentElement.getBoundingClientRect();
+      const card = clip.getBoundingClientRect();
+      const title = clip.querySelector("strong").getBoundingClientRect();
+      const duration = clip.querySelector(".roomStepText > span").getBoundingClientRect();
+      return (
+        card.top >= body.top + 2 &&
+        card.bottom <= body.bottom - 2 &&
+        card.left >= body.left &&
+        card.right <= body.right + 1 &&
+        title.top >= card.top &&
+        duration.bottom <= card.bottom - 3
+      );
+    });
+  assert.equal(await insideColorLane(), true);
+  await page.locator("#roomClipZoom").selectOption("4");
+  assert.equal(await insideColorLane(), true);
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    true,
+  );
+  await page.locator("#roomClipZoom").selectOption("1");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await insideColorLane(), true);
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    true,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
   assert.equal(await page.locator("#roomPreviewToggle").isDisabled(), true);
   assert.equal(await page.locator("#roomAnimationPlay").isDisabled(), true);
   await page.getByLabel("Paint target").selectOption("strip");
@@ -534,15 +574,179 @@ test("LED Control, Animation Studio and Button Deck share editable looks without
   assert.equal(mixed.steps[0].lights.length, 20);
   assert.equal(mixed.layers[0].type, "fx-strip-rainbow");
   assert.equal(mixed.layers[0].start, 0.5);
+  const stagePosition = await page.locator("#roomStudioStageMount").boundingBox();
+  const timelinePosition = await page.locator(".roomEditorTimeline").boundingBox();
+  assert.ok(timelinePosition.y > stagePosition.y, "timeline sits below the room preview");
+  await page.locator("#roomFixtureClipAdd").click();
+  const fixtureClip = page.locator(".roomFixtureClip .roomClipName");
+  await fixtureClip.waitFor();
+  await page.locator('[data-effect-clip="0"] .roomClipName').click({ modifiers: ["Shift"] });
+  await page.locator("#roomClipLink").click();
+  const fixtureBody = await page.locator(".roomFixtureClip").boundingBox();
+  const trackWidth = await page
+    .locator(".roomFixtureClip")
+    .evaluate((clip) => clip.parentElement.offsetWidth);
+  await page.mouse.move(
+    fixtureBody.x + fixtureBody.width / 2,
+    fixtureBody.y + fixtureBody.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(
+    fixtureBody.x + fixtureBody.width / 2 + trackWidth / 8,
+    fixtureBody.y + fixtureBody.height / 2,
+    { steps: 6 },
+  );
+  await page.mouse.up();
+  await page.locator("#roomAnimationSave").click();
+  await page.locator("#roomAnimationStatus").filter({ hasText: "Animation saved." }).waitFor();
+  const linked = (await json("/api/room-animations")).animations.find(
+    ({ animation }) => animation.name === "Unsaved strip edits",
+  ).animation;
+  assert.ok(linked.fixtureClips[0].link);
+  assert.equal(linked.fixtureClips[0].link, linked.layers[0].link);
+  assert.ok(linked.fixtureClips[0].start >= 0.9);
+  assert.ok(linked.layers[0].start >= 1.4);
+  await page.locator("#roomClipCopy").click();
+  await page.locator("#roomClipPaste").click();
+  assert.equal(await page.locator(".roomFixtureClip").count(), 2);
+  await page.locator("#roomAnimationUndo").click();
+  assert.equal(await page.locator(".roomFixtureClip").count(), 1);
+  // Undo restores the previous draft and clears the pasted selection.
+  await page.locator(".roomFixtureClip .roomClipName").click();
+  await page.locator("#roomClipUnlink").click();
+  await page.locator("#roomAnimationUndo").click();
+  await page.locator(".roomFixtureClip .roomClipName").click();
+  await page.locator("#roomAnimationScrub").fill(String(linked.fixtureClips[0].start + 1));
+  await page.locator("#roomClipSplit").click();
+  assert.equal(await page.locator(".roomFixtureClip").count(), 2);
+  await page.locator("#roomClipCut").click();
+  assert.equal(await page.locator(".roomFixtureClip").count(), 1);
+  await page.locator("#roomClipPaste").click();
+  assert.equal(await page.locator(".roomFixtureClip").count(), 2);
+  await page.locator("#roomAnimationUndo").click();
+  assert.equal(await page.locator(".roomFixtureClip").count(), 1);
+  await page.locator("#roomLayerPick").selectOption("formula");
+  await page.locator("#roomLayerAdd").click();
+  const motion = page.getByRole("region", { name: "Motion graph editor" });
+  const inspector = page.getByRole("region", { name: "Selection controls" });
+  const addNode = async (type) => {
+    await page.getByLabel("Add node", { exact: true }).selectOption(type);
+  };
+  await addNode("input:phase");
+  await addNode("crest");
+  await motion
+    .getByRole("button", { name: "Connect from Cycle phase" })
+    .dragTo(motion.getByRole("button", { name: "Connect Wave (0–1): Cycles" }));
+  await motion.getByRole("button", { name: "Connect from Wave (0–1)" }).click();
+  await motion.getByRole("button", { name: "Connect Brightness: Value" }).click();
+  assert.equal(await motion.locator(".roomGraphWires path").count(), 2);
+  await addNode("curve");
+  await inspector.getByRole("button", { name: "Edit curve", exact: true }).click();
+  await page.getByRole("button", { name: /^Curve keyframe 1,/ }).click();
+  await inspector.getByLabel("Value (%)", { exact: true }).fill("20");
+  await inspector.getByLabel("Value (%)", { exact: true }).press("Tab");
+  await page.locator("#roomAnimationUndo").click();
+  await page.getByRole("button", { name: /^Curve keyframe 1,/ }).click();
+  assert.equal(await inspector.getByLabel("Value (%)", { exact: true }).inputValue(), "0");
+  await page.locator("#roomAnimationRedo").click();
+  await page.getByRole("button", { name: /^Curve keyframe 1,/ }).click();
+  assert.equal(await inspector.getByLabel("Value (%)", { exact: true }).inputValue(), "20");
+  await page.locator("#roomViewMotion").click();
+  await motion.getByRole("button", { name: "Connect from Keyframe curve" }).click();
+  await motion.getByRole("button", { name: "Connect Wave (0–1): Cycles" }).click();
+  assert.equal(await motion.locator("textarea").count(), 0);
+  await page.locator("#roomAnimationSave").click();
+  await page.locator("#roomAnimationStatus").filter({ hasText: "Animation saved." }).waitFor();
+  const authored = (await json("/api/room-animations")).animations
+    .find(({ animation }) => animation.name === "Unsaved strip edits")
+    .animation.layers.at(-1);
+  assert.equal(authored.type, "formula");
+  assert.match(authored.formula, /crest\(node\d+\)/);
+  assert.equal(authored.graph.find(({ op }) => op === "curve").frames[0].brightness, 20);
+  assert.equal(
+    authored.graph.filter(({ op, x, y }) => op && x >= 12 && y >= 12).length,
+    authored.graph.length,
+  );
+  await page.locator("#roomStudioLibraryMenu summary").click();
+  await page.getByLabel("Public effect", { exact: true }).selectOption({ label: "Shimmer" });
+  await page.getByRole("button", { name: "Open public effect", exact: true }).click();
+  await motion.locator('[data-tool="crest"]').first().waitFor();
+  assert.ok((await motion.locator(".roomGraphWires path").count()) > 5);
+  await page.getByLabel("Graph zoom", { exact: true }).selectOption("0");
+  await motion.locator('[data-tool="input:t"] .roomGraphTitle').click();
+  await page.locator("#roomAnimationPlay").click();
+  await page
+    .getByLabel("Graph monitor")
+    .filter({ hasText: /Live ·/ })
+    .waitFor();
+  const monitor = inspector.getByLabel("Node value");
+  const beginning = await monitor.textContent();
+  await page.waitForFunction(
+    (before) => document.querySelector(".roomGraphReadout").textContent !== before,
+    beginning,
+  );
+  const frames = await motion.locator(".roomGraphViewport").evaluate(async (viewport) => {
+    const sizes = new Set();
+    for (let frame = 0; frame < 24; frame++) {
+      await new Promise(requestAnimationFrame);
+      sizes.add(
+        `${viewport.clientWidth}:${viewport.scrollWidth}:${viewport.querySelector(".roomGraphCanvas").style.transform}`,
+      );
+    }
+    return [...sizes];
+  });
+  assert.equal(frames.length, 1, "Fit remains stable while graph values update");
+  assert.ok(await motion.locator(".roomGraphViewport.showSignals").isVisible());
+  await page.locator("#roomAnimationStop").click();
+  await page.locator("#roomAnimationScrub:enabled").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await motion.scrollIntoViewIfNeeded();
+  const graphAtMobile = motion.locator(".roomGraphViewport");
+  await graphAtMobile.locator(".roomGraphTitle").first().scrollIntoViewIfNeeded();
+  assert.equal(
+    await graphAtMobile
+      .locator(".roomGraphTitle")
+      .first()
+      .evaluate((node) => {
+        const graph = node.closest(".roomGraphViewport").getBoundingClientRect();
+        const card = node.getBoundingClientRect();
+        return (
+          card.left >= graph.left &&
+          card.left < graph.right &&
+          card.top >= graph.top &&
+          card.top < graph.bottom
+        );
+      }),
+    true,
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    true,
+  );
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("tab", { name: "LED CONTROL", exact: true }).click();
   await page.locator('[data-led-target="fixture:strip"]').click();
   await page.getByRole("button", { name: "Effects", exact: true }).first().click();
+  await page.getByRole("searchbox", { name: "Find lights" }).fill("LED Strip");
+  assert.equal(await page.locator("#ledFixtureCards button").count(), 1);
+  await page.getByRole("searchbox", { name: "Find lights" }).press("ArrowDown");
+  assert.equal(
+    await page
+      .locator('[data-led-target="fixture:strip"]')
+      .evaluate((button) => document.activeElement === button),
+    true,
+  );
   await page.getByRole("button", { name: "Device effects", exact: true }).click();
-  await page.getByRole("button", { name: "Load effects", exact: true }).click();
-  await page.locator("#ledDeviceChoice").selectOption({ label: "Ocean" });
+  const ocean = page
+    .locator('#ledEffectLibrary [data-led-look^="device:"]')
+    .filter({ hasText: "Ocean" });
+  await ocean.first().waitFor();
+  await page.locator("#ledEffectSearch").fill("Ocean");
+  assert.equal(await page.locator('#ledEffectLibrary [data-led-look^="device:"]').count(), 1);
+  await ocean.click();
   await page.locator("#ledDeviceSpeed").fill("32");
   await page.getByRole("button", { name: "Start on light", exact: true }).click();
-  await page.locator("#ledDeviceNotice").filter({ hasText: "Started on the light." }).waitFor();
+  await page.locator("#ledEffectNotice").filter({ hasText: "Started on the light." }).waitFor();
   await waitForWrite((write) => write?.sceneId === 1 && write.speed === 32);
   const nativeWrites = writes.length;
   await core.services.lifecycle.stopAll();

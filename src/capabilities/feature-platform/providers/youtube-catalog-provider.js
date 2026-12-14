@@ -14,6 +14,7 @@ const { levenshteinDistance } = require("../../../shared/fuzzy/fuzzy-text");
 const { resolveSpotifySongInput } = require("./spotify-link-resolver");
 const { createYoutubeKeylessCatalogProvider } = require("./youtube-keyless-catalog-provider");
 const { createYoutubePlaylistImportProvider } = require("./youtube-playlist-import-provider");
+const { recordingMatch, recordingQuery } = require("./youtube-recording-match");
 
 const API_HOST = "https://www.googleapis.com/youtube/v3";
 const CACHE_TTL_MS = 10 * 60 * 1000;
@@ -322,7 +323,7 @@ function createYoutubeCatalogProvider(options = {}) {
     while (cache.size > MAX_CACHE_ENTRIES) cache.delete(cache.keys().next().value);
   }
 
-  async function resolveFresh(input, policy, signal) {
+  async function resolveFresh(input, policy, signal, source) {
     let query = text(input.query, 300);
     const explicitId = /^[A-Za-z0-9_-]{11}$/.test(text(input.videoId, 20))
       ? text(input.videoId, 20)
@@ -338,6 +339,10 @@ function createYoutubeCatalogProvider(options = {}) {
       const result = await keyless.resolve({
         query,
         videoId: explicitId,
+        watchPage: input.watchPage === true,
+        replaceBlocked: input.replaceBlocked === true,
+        replaceOriginal: input.replaceOriginal === true,
+        excludeVideoIds: input.excludeVideoIds,
         policy,
         signal,
       });
@@ -355,20 +360,22 @@ function createYoutubeCatalogProvider(options = {}) {
           part: "snippet",
           type: "video",
           q: query,
-          maxResults: 5,
+          maxResults: source ? 10 : 5,
           order: "relevance",
           safeSearch: "strict",
-          videoEmbeddable: "true",
-          videoSyndicated: "true",
+          ...(input.watchPage ? {} : { videoEmbeddable: "true", videoSyndicated: "true" }),
           ...(policy.allowNonMusic ? {} : { videoCategoryId: "10" }),
         },
         signal,
       );
-      searchItems = Array.isArray(search.items) ? search.items.slice(0, 5) : [];
+      searchItems = Array.isArray(search.items) ? search.items.slice(0, source ? 10 : 5) : [];
     }
     const ids = searchItems
       .map((row) => text(row?.id?.videoId, 20))
-      .filter((value) => /^[A-Za-z0-9_-]{11}$/.test(value));
+      .filter(
+        (value) =>
+          /^[A-Za-z0-9_-]{11}$/.test(value) && (!source || !input.excludeVideoIds?.includes(value)),
+      );
     if (!ids.length) return { ok: false, code: "rejected", reason: "catalog_no_results" };
     const videos = await request(
       "videos",
@@ -376,6 +383,36 @@ function createYoutubeCatalogProvider(options = {}) {
       signal,
     );
     const videoRows = new Map((videos.items || []).map((row) => [row.id, row]));
+    if (explicitId) {
+      const original = videoRows.get(explicitId);
+      if (
+        input.replaceOriginal ||
+        (input.replaceBlocked && original?.status?.embeddable === false)
+      ) {
+        const recording = {
+          id: explicitId,
+          title: decodeHtml(original?.snippet?.title),
+          channel: decodeHtml(original?.snippet?.channelTitle),
+          channelId: original?.snippet?.channelId,
+          durationMs: durationMs(original?.contentDetails?.duration),
+        };
+        const matchingQuery = recordingQuery(recording);
+        if (matchingQuery) {
+          const alternate = await resolveFresh(
+            { query: matchingQuery, excludeVideoIds: input.excludeVideoIds },
+            policy,
+            signal,
+            recording,
+          ).catch(() => null);
+          if (alternate?.ok)
+            return {
+              ...alternate,
+              evidence: { ...alternate.evidence, replacedVideoId: explicitId },
+            };
+        }
+        return { ok: false, code: "rejected", reason: "catalog_no_matching_upload" };
+      }
+    }
     const channelIds = [
       ...new Set(
         (videos.items || []).map((row) => text(row?.snippet?.channelId, 80)).filter(Boolean),
@@ -396,38 +433,60 @@ function createYoutubeCatalogProvider(options = {}) {
     const channelRows = new Map((channels.items || []).map((row) => [row.id, row]));
     const rejected = {};
     const eligible = [];
+    const directMedia = Boolean(policy.allowNonMusic && explicitId);
     ids.forEach((id, rank) => {
       const video = videoRows.get(id);
       const channel = channelRows.get(video?.snippet?.channelId);
       const title = decodeHtml(video?.snippet?.title);
+      const channelName = decodeHtml(channel?.snippet?.title);
       const views = count(video?.statistics?.viewCount);
       const subscribers = count(channel?.statistics?.subscriberCount);
       let reason = "";
-      if (!video || !channel || video.status?.embeddable === false) reason = "not_embeddable";
+      if (!video || !channel || (!input.watchPage && video.status?.embeddable === false))
+        reason = "not_embeddable";
       else if (!policy.allowNonMusic && String(video.snippet?.categoryId) !== "10")
         reason = "not_music";
-      else if (views < policy.minimumViews) reason = "insufficient_views";
+      else if (!directMedia && views < policy.minimumViews) reason = "insufficient_views";
       else if (
-        channel.statistics?.hiddenSubscriberCount === true ||
-        subscribers < policy.minimumSubscribers
+        !directMedia &&
+        (channel.statistics?.hiddenSubscriberCount === true ||
+          subscribers < policy.minimumSubscribers)
       )
         reason = "insufficient_subscribers";
-      const derivative = derivativeAllowed(query, title, policy);
-      if (!reason && !derivative.ok) reason = `derivative_${derivative.blocked[0]}`;
-      const length = durationMs(video.contentDetails?.duration);
+      if (!reason && !policy.allowNonMusic) {
+        const derivative = derivativeAllowed(query, title, policy);
+        if (!derivative.ok) reason = `derivative_${derivative.blocked[0]}`;
+      }
+      const length = durationMs(video?.contentDetails?.duration);
       if (!reason && (!length || length > policy.maxDurationMs)) reason = "duration_limit";
-      const score = confidence(query, title, rank);
+      const match =
+        source && !reason
+          ? recordingMatch(source, {
+              id,
+              title,
+              channel: channelName,
+              channelId: video.snippet?.channelId,
+              durationMs: length,
+              trustedArtist: /(?:\s-\sTopic|VEVO)$/i.test(channelName),
+            })
+          : 0;
+      if (source && !reason && (video.status?.embeddable !== true || !match))
+        reason = "not_matching_upload";
+      const score = explicitId
+        ? 1
+        : confidence(query, source ? `${channelName} ${title}` : title, rank);
       if (!reason && score < policy.minimumConfidence) reason = "confidence_too_low";
       if (reason) rejected[reason] = (rejected[reason] || 0) + 1;
       else
         eligible.push({
           score,
+          match,
           rank,
           candidate: {
             provider: "youtube",
             providerItemId: id,
             title,
-            artists: [decodeHtml(channel.snippet?.title)].filter(Boolean),
+            artists: [channelName].filter(Boolean),
             album: "",
             durationMs: length,
           },
@@ -439,7 +498,10 @@ function createYoutubeCatalogProvider(options = {}) {
           },
         });
     });
-    eligible.sort((left, right) => right.score - left.score || left.rank - right.rank);
+    eligible.sort(
+      (left, right) =>
+        right.match - left.match || right.score - left.score || left.rank - right.rank,
+    );
     if (!eligible.length)
       return {
         ok: false,
@@ -471,6 +533,15 @@ function createYoutubeCatalogProvider(options = {}) {
       };
     const query = text(input.query, 300);
     if (!query) return { ok: false, code: "rejected", reason: "invalid_request" };
+    if (input.replaceOriginal) {
+      const ids = Array.isArray(input.excludeVideoIds) ? input.excludeVideoIds.slice(0, 3) : [];
+      input = {
+        ...input,
+        excludeVideoIds: ids
+          .filter((id) => typeof id === "string" && /^[A-Za-z0-9_-]{11}$/.test(id))
+          .sort(),
+      };
+    }
     const policy = normalizePolicy(input.policy);
     const key = crypto
       .createHash("sha256")
@@ -479,6 +550,10 @@ function createYoutubeCatalogProvider(options = {}) {
           mode,
           query: query.toLowerCase(),
           videoId: text(input.videoId, 20),
+          replaceBlocked: input.replaceBlocked === true,
+          watchPage: input.watchPage === true,
+          replaceOriginal: input.replaceOriginal === true,
+          excludeVideoIds: input.replaceOriginal ? input.excludeVideoIds : undefined,
           policy,
         }),
       )
@@ -489,7 +564,10 @@ function createYoutubeCatalogProvider(options = {}) {
     if (inFlight.has(key)) return inFlight.get(key);
     const operation = async () => {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 7000);
+      const timer = setTimeout(
+        () => controller.abort(),
+        input.replaceBlocked || input.replaceOriginal ? 9500 : 7000,
+      );
       timer.unref?.();
       try {
         const result = await resolveFresh(input, policy, controller.signal);
@@ -498,6 +576,7 @@ function createYoutubeCatalogProvider(options = {}) {
           [
             "catalog_no_results",
             "catalog_no_eligible_match",
+            "catalog_no_matching_upload",
             "catalog_untrusted_link",
             "spotify_track_required",
             "spotify_track_not_found",

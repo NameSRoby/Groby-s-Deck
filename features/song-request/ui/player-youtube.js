@@ -74,25 +74,34 @@ function createYoutubePlaybackGuard({
       );
       return Promise.resolve();
     }
-    if (state === "failed") {
-      failures++;
-      retryAt = now() + 2000;
-      if (failures >= 3)
-        stop(
-          `${reasons[code] || "YouTube rejected playback."} Automatic playback is stopped; remaining requests are kept. Select Start Playback after checking the player.`,
-        );
-      else notice(`${reasons[code]} Error ${code}; trying the next request in two seconds.`, true);
-    } else failures = 0;
+    const embedError = state === "failed" && [101, 150].includes(code) ? code : undefined;
+    if (embedError && startedLease !== active)
+      notice("This upload can't play here. Looking for the same recording on YouTube…");
     terminal = Promise.resolve()
       .then(async () => {
         await starting;
-        const result = await acknowledge(state, active);
+        const result = await acknowledge(state, active, embedError);
         if (!result?.ok) {
           stop(
             "The request outcome could not be confirmed. Automatic playback is stopped. Check the connection, then select Start Playback.",
           );
           return;
         }
+        if (result.code === "replacement_queued") {
+          retryAt = now();
+          notice("Trying another upload of the same recording.");
+        } else if (state === "failed") {
+          failures++;
+          retryAt = now() + 2000;
+          if (failures >= 3)
+            stop(
+              `${reasons[code]} Automatic playback is stopped; remaining requests are kept. Select Start Playback after checking the player.`,
+            );
+          else if (embedError && startedLease !== active)
+            notice("No matching YouTube upload could play here. Moving to the next request.", true);
+          else
+            notice(`${reasons[code]} Error ${code}; trying the next request in two seconds.`, true);
+        } else failures = 0;
         await refresh();
         if (stopped || blocked) return;
         cancel(timer);

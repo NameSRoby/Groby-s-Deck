@@ -651,3 +651,101 @@ main {
   font-size: 13px;
   color: var(--muted);
 }
+#youtubeWatchPane {
+  width: 100%;
+  aspect-ratio: 16 / 11;
+  min-height: 260px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+}
+#youtubeWatchPane:not([hidden]) {
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+#youtubeWatchPane:is([data-phase="loading"], [data-phase="media"], [data-phase="advertisement"]) p {
+  visibility: hidden;
+}
+#youtubeWatchStatus {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0;
+}
+body[data-player-provider="youtube"] #songPlaybackPage {
+  grid-template-columns: minmax(0, 1.09fr) minmax(0, 1fr);
+}
+body[data-player-provider="youtube"] .playerSide > .actions {
+  margin: 0 0 14px;
+}
+body[data-player-provider="youtube"] .playerSide #startPlayer {
+  background: var(--player-fill);
+  border-color: var(--player-fill);
+  color: var(--player-ink);
+}
+.requestHeading,
+#queueHeading {
+  font-size: 16px;
+  color: var(--text);
+}
+.requestHeading {
+  margin-top: 0;
+}
+body[data-player-provider="youtube"] .requestForm {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+}
+#recentRequestersPanel {
+  margin-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+#recentRequestersPanel > summary,
+[data-queue-moderation] > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 700;
+}
+[data-queue-moderation] > summary {
+  color: var(--muted);
+}
+body[data-player-provider="youtube"] table:has(#queue) th:first-child {
+  width: 35%;
+}
+body[data-player-provider="youtube"] table:has(#queue) th:nth-child(3) {
+  width: 12%;
+}
+body[data-player-provider="youtube"] table:has(#queue) th:last-child {
+  width: 205px;
+}
+body[data-player-provider="youtube"] #queue td.rowActions > .rowActions {
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  body[data-player-provider="youtube"] #songPlaybackPage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  body[data-player-provider="youtube"] .requestForm {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  body[data-player-provider="youtube"] .requestForm label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.youtubeWatchMode:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.youtubeRequestType:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.youtubeWatchMode,
+.youtubeWatchExtensions {
+  margin: 0 0 12px;
+}

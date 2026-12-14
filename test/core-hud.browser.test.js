@@ -166,6 +166,9 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
     );
     assert.equal(await page.locator('[data-light-panel="viewer"]').isVisible(), true);
     assert.match(await page.locator("#lightWorkspaceHelp").textContent(), /Channel Points/);
+    await page.locator('[data-viewer-section="timing"]').click();
+    assert.equal(await page.locator("#viewerTimingTitle").isVisible(), true);
+    await page.locator('[data-light-tab="viewer"]').focus();
     await page.keyboard.press("Home");
     assert.equal(await page.locator('[data-light-panel="control"]').isVisible(), true);
     assert.equal(await page.locator("#ledPowerOff").isVisible(), true);
@@ -174,7 +177,7 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
     assert.equal(await fixtures.getAttribute("aria-selected"), "true");
     assert.equal(
       await fixtures.locator("xpath=preceding-sibling::button[1]").textContent(),
-      "EFFECT TIMING & LIMITS",
+      "LIGHT COMMANDS",
     );
     assert.equal(await page.locator('[data-tab="lights"]').getAttribute("aria-selected"), "true");
     assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
@@ -224,8 +227,15 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
   assert.equal(await page.locator("#downloadUpdate").isHidden(), true);
   assert.equal(await page.locator("#applyUpdate").isHidden(), true);
   update.canRestart = true;
+  update.latest = null;
   await page.locator("#checkForUpdate").click();
-  await page.locator("#updateStatus").filter({ hasText: "Update available" }).waitFor();
+  await page.getByRole("button", { name: "Update now", exact: true }).waitFor();
+  update.latest = { version: "0.8", available: false };
+  await page.locator("#downloadUpdate").click();
+  await page.locator("#updateStatus").filter({ hasText: "Up to date" }).waitFor();
+  assert.equal(downloads, 0);
+  assert.equal(installs, 0);
+  update.latest = { version: "99.0", available: true };
   await page.locator("#downloadUpdate").click();
   await page.locator("#updateNotice").filter({ hasText: "Could not finish the update." }).waitFor();
   await page.locator("#downloadUpdate").click();

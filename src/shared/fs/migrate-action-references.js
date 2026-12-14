@@ -1,7 +1,5 @@
-/** Data-only repair for action IDs renamed during the Groby's Deck rebrand.
- * Folder moves never change identity. No runtime aliases or mod grants are added.
- */
-const renamed = new Map([["mod:ravelink.twitch-clips:create", "mod:groby.twitch-clips:create"]]);
+/** Migrate persisted action references without changing their parameters or placement. */
+const renamed = new Map(Object.entries(require("./upgrade-identifiers.json").actionIds));
 const canonicalId = (id) => renamed.get(id) || id;
 const children = [
   "pages",

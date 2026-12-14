@@ -12,7 +12,7 @@ const studioTabs = [...document.querySelectorAll("[data-studio-tab]")];
 const studioPanels = [...document.querySelectorAll("[data-studio-panel]")];
 const tabs = [...document.querySelectorAll("[data-led-view]")];
 const panes = [...document.querySelectorAll("[data-led-pane]")];
-const lights = lightBrowser(ui, () => effects.targetChanged());
+const lights = lightBrowser(ui, targetChanged);
 const effects = ledEffectBrowser({ ui, lights, openAnimation });
 let workspace = "animations";
 let animations;
@@ -46,6 +46,18 @@ function showLighting(name) {
     button.setAttribute("aria-pressed", String(button.dataset.ledView === name));
   for (const pane of panes) pane.hidden = pane.dataset.ledPane !== name;
   if (name === "effects") void effects.refresh();
+  if (name === "profiles") {
+    targetChanged();
+    window.dispatchEvent(new Event("ravelink:open-quick-profiles"));
+  }
+}
+function targetChanged() {
+  effects.targetChanged();
+  window.dispatchEvent(
+    new CustomEvent("ravelink:led-target", {
+      detail: { fixtureIds: lights.effectTarget() },
+    }),
+  );
 }
 for (const tab of tabs) tab.onclick = () => showLighting(tab.dataset.ledView);
 for (const button of studioTabs) button.onclick = () => showStudio(button.dataset.studioTab);
@@ -66,6 +78,11 @@ for (const button of document.querySelectorAll(".roomGuidePicture")) {
 $("ledEditProfiles").onclick = () => {
   studio.click();
   showStudio("profiles");
+  window.dispatchEvent(
+    new CustomEvent("ravelink:open-light-profile", {
+      detail: $("ledProfileEditor").dataset.profileId,
+    }),
+  );
 };
 $("ledOpenStudio").onclick = () => void openAnimation();
 $("ledEditStrip").onclick = () => void openAnimation(undefined, lights.selectedFixture()?.id);
@@ -73,7 +90,7 @@ window.addEventListener("ravelink:edit-strip-placement", async ({ detail }) => {
   await openAnimation();
   animations.editPlacement(detail.fixtureId);
 });
-$("lightTarget").addEventListener("change", effects.targetChanged);
+$("lightTarget").addEventListener("change", targetChanged);
 function refreshControl() {
   void lights.load();
   void effects.refresh();

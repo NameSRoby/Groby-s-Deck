@@ -640,7 +640,7 @@ export function createDeckEditor({
           (preset.available
             ? ""
             : preset.id === "clip"
-              ? " Install and enable Twitch Clip Button in Mods and connect Twitch before using it."
+              ? " Enable Twitch Integration and grant Create stream clips access in Twitch Connection."
               : " Complete the relevant feature setup before using it.");
       };
       const presetField = field("Public button presets", presets);

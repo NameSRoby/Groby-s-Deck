@@ -21,6 +21,10 @@ Runs locally on Windows with bundled Twitch Integration and Song Request. Your s
 
 ## Install
 
+Open **Dashboard > Core updates** and choose **Update now**. The app checks GitHub, verifies the download and restarts when a newer version is available. Saved settings, paired lights, profiles and decks stay on your PC. Save open edits first.
+
+On 0.8.4, choose **Check for updates** followed by **Download and restart**. If your older launcher cannot restart automatically, run the Windows installer in your existing installation folder.
+
 1. Download the Windows setup installer.
 2. Run Setup. Twitch Integration and Song Request are selected by default.
 3. Open **Groby’s Deck** from the Start menu or desktop shortcut.
@@ -197,7 +201,21 @@ Scan the QR code or copy the link to your other device.
 Private-network access gives that device full controls.
 The desktop window and localhost remain available.
 
-## What's new in 0.8.4
+## What's new in 0.8.41
+
+- Select a lighting profile to apply it immediately. Adjust brightness and color live, then save your changes as a profile.
+- Find effect timing, playback priority and Music-to-Light behavior under **Lights > Viewer Controls**. Save profiles and copy linked clips from a phone or tablet on your LAN.
+- Create a Twitch clip from Button Deck with Twitch Integration. Existing clip mod users can switch to the built-in action.
+- Song Request improves YouTube player placement, queue controls and extension setup.
+
+## Setup and examples
+
+- Offline setup verifies complete feature packages and repairs damaged cached files. Updates respect the optional audio helper setting.
+- Try **Dice Roll** from Mods. Add the separate d6 and d20 actions to keep their results independent. Copies of the same action share the last roll. Slow connections may skip a preview frame.
+
+[Read the 0.8.41 release notes](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.41)
+
+## Previous release 0.8.4
 
 - The in-app Song Request designer supports nested layers, gradients, and independent OBS URLs for saved layouts. Compact strip and Split panels have refreshed layouts and glass finishes.
 - The main Overlay Designer can restore the previous published version at the same OBS URL.

@@ -54,6 +54,38 @@ internal static class DesktopHarness
         }
         return bar.Items[4].Bounds.Left > bar.Items[3].Bounds.Right;
     }
+
+    private static bool WatchLayoutAligns(DashboardWindow window, WebView2 browser)
+    {
+        const BindingFlags members = BindingFlags.Instance | BindingFlags.NonPublic;
+        var type = typeof(DashboardWindow);
+        var surface = (Panel)type.GetField("surface", members).GetValue(window);
+        var clip = new Panel { Visible = false };
+        var watch = new WebView2();
+        clip.Controls.Add(watch);
+        surface.Controls.Add(clip);
+        type.GetField("watchClip", members).SetValue(window, clip);
+        type.GetField("watchView", members).SetValue(window, watch);
+        type.GetField("watchOwner", members).SetValue(window, "test-player");
+        type.GetField("watchVideo", members).SetValue(window, "abcdefghijk");
+        try {
+            int viewportWidth = (int)Math.Round(browser.ClientSize.Width / 1.1);
+            double scale = (double)browser.ClientSize.Width / viewportWidth;
+            var target = new Rectangle((int)Math.Round(100 * scale), (int)Math.Round(-20 * scale),
+                (int)Math.Round(300 * scale), (int)Math.Round(200 * scale));
+            var expectedClip = Rectangle.Intersect(surface.ClientRectangle, target);
+            var expectedWatch = new Rectangle(0, target.Y, target.Width, target.Height);
+            string layout = new JavaScriptSerializer().Serialize(new {
+                type = "groby-youtube-watch", command = "layout", owner = "test-player",
+                x = 100, y = -20, width = 300, height = 200, viewportWidth
+            });
+            type.GetMethod("HandleYoutubeWatchMessage", members).Invoke(window, new object[] { browser.CoreWebView2, layout });
+            return clip.Visible && clip.Bounds == expectedClip && watch.Bounds == expectedWatch;
+        } finally {
+            type.GetMethod("CloseYoutubeWatch", members).Invoke(window, null);
+        }
+    }
+
     private static async Task Exercise(DashboardWindow window, string[] args)
     {
         if (args[0] == "fallback") {
@@ -85,6 +117,7 @@ internal static class DesktopHarness
         bool chrome = PolishedToolbar(window);
         window.Size = originalSize;
         chrome &= PolishedToolbar(window);
+        bool watchLayoutAligned = WatchLayoutAligns(window, browser);
         bool retained = process == browser.CoreWebView2.BrowserProcessId;
         bool fullscreenKeys = true;
         foreach (var key in new[] { Keys.Escape, Keys.F11 }) {
@@ -127,7 +160,7 @@ internal static class DesktopHarness
         browser = Browser(window);
         await Until(async delegate { return browser != null && !browser.IsDisposed && browser.CoreWebView2 != null && await browser.ExecuteScriptAsync("document.readyState === 'complete' && Boolean(document.getElementById('themeButton'))") == "true"; });
         bool retried = await browser.ExecuteScriptAsync("localStorage.getItem('desktop-test')") == stored;
-        Console.WriteLine(new JavaScriptSerializer().Serialize(new { rendered = true, popup = true, theme = true, chrome, retained, fullscreenKeys, blocked, stored, clipboard, retried, restartRefreshed, source = browser.CoreWebView2.Source }));
+        Console.WriteLine(new JavaScriptSerializer().Serialize(new { rendered = true, popup = true, theme = true, chrome, watchLayoutAligned, retained, fullscreenKeys, blocked, stored, clipboard, retried, restartRefreshed, source = browser.CoreWebView2.Source }));
     }
 
     private static void Policy()

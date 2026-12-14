@@ -9,6 +9,39 @@ module.exports = function installFeatureRelay(config) {
   const frame = document.getElementById("surface");
   const allowed = new Set(config.capabilities);
   const channel = "ravelink-feature-ui-v1";
+  const youtubePlayer = config.featureId === "song-request" && config.pageId === "player";
+  const forwardYoutubeWatch = (data) => {
+    if (youtubePlayer && data?.type === "groby-youtube-watch")
+      frame.contentWindow?.postMessage({ channel, type: "youtube-watch-event", data }, "*");
+  };
+  const standaloneWatch = youtubePlayer && window.parent === window && window.chrome?.webview;
+  let watchLayout,
+    watchLayoutFrame = 0,
+    lastWatchLayout = "";
+  function queueWatchLayout() {
+    if (!watchLayout || watchLayoutFrame) return;
+    watchLayoutFrame = requestAnimationFrame(() => {
+      watchLayoutFrame = 0;
+      const bounds = frame.getBoundingClientRect();
+      const request = {
+        ...watchLayout,
+        x: Math.round(bounds.left + frame.clientLeft + watchLayout.x),
+        y: Math.round(bounds.top + frame.clientTop + watchLayout.y),
+        viewportWidth: window.innerWidth,
+      };
+      if (!bounds.width) request.width = request.height = 0;
+      const signature = JSON.stringify(request);
+      if (signature === lastWatchLayout) return;
+      lastWatchLayout = signature;
+      standaloneWatch.postMessage(request);
+    });
+  }
+  if (standaloneWatch) {
+    standaloneWatch.addEventListener("message", ({ data }) => forwardYoutubeWatch(data));
+    window.addEventListener("scroll", queueWatchLayout, true);
+    window.addEventListener("resize", queueWatchLayout);
+    new ResizeObserver(queueWatchLayout).observe(frame);
+  }
   // These budgets match capability work, not HTTP transport defaults. Transfers
   // can page a provider; ordinary display reads should fail promptly. The abort
   // below adds 750 ms so the host can return its own timeout disposition first.
@@ -124,7 +157,43 @@ module.exports = function installFeatureRelay(config) {
     }
     // Child messages are only trusted from this exact frame. A sandboxed frame
     // may report origin "null", so checking origin alone cannot identify it.
+    if (
+      youtubePlayer &&
+      window.parent !== window &&
+      event.source === window.parent &&
+      event.origin === location.origin &&
+      message.type === "youtube-watch-event"
+    ) {
+      forwardYoutubeWatch(message.data);
+      return;
+    }
     if (event.source !== frame.contentWindow) return;
+    if (youtubePlayer && message.type === "youtube-watch-native") {
+      const request = message.request;
+      if (!request || request.type !== "groby-youtube-watch") return;
+      if (standaloneWatch) {
+        if (request.command === "layout") {
+          watchLayout = request;
+          queueWatchLayout();
+        } else {
+          if (request.command === "load") lastWatchLayout = "";
+          standaloneWatch.postMessage(request);
+        }
+        return;
+      }
+      if (request.command === "layout") {
+        const bounds = frame.getBoundingClientRect();
+        request.x = Math.round(bounds.left + frame.clientLeft + request.x);
+        request.y = Math.round(bounds.top + frame.clientTop + request.y);
+        if (!bounds.width) request.width = request.height = 0;
+      }
+      if (window.parent !== window)
+        window.parent.postMessage(
+          { channel, type: "youtube-watch-native", request },
+          location.origin,
+        );
+      return;
+    }
     if (message.type === "clipboard-write") {
       let ok = false;
       if (
@@ -322,10 +391,14 @@ module.exports = function installFeatureRelay(config) {
         },
         "*",
       );
-    const callTimeoutMs =
-      methodTimeouts[`${message.capability}/${message.method}`] ||
-      callTimeouts[message.capability] ||
-      2500;
+    const operation = `${message.capability}/${message.method}`;
+    const mayReplaceUpload =
+      operation === "song.playback.driver.v1/acknowledge" &&
+      message.payload?.state === "failed" &&
+      [101, 150].includes(message.payload.embedError);
+    const callTimeoutMs = mayReplaceUpload
+      ? 12500
+      : methodTimeouts[operation] || callTimeouts[message.capability] || 2500;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), callTimeoutMs + 750);
     try {

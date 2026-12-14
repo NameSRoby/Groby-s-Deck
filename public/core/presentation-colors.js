@@ -23,7 +23,10 @@ function presentationColors(input = {}) {
           .padStart(2, "0"),
       )
       .join("");
-  const panel = mix(bg, surface, 0.58);
+  const secondary = valid(input.secondary, mix(accent, text, 0.53));
+  const panel = mix(bg, surface, 0.64);
+  const raised = mix(surface, secondary, 0.085);
+  const shaded = mix(bg, secondary, 0.045);
   const glow = Number.isFinite(input.glow) ? Math.max(0, Math.min(100, input.glow)) : 65;
   const accentGlow =
     typeof input["accent-glow"] === "string" && /^#[a-f0-9]{8}$/i.test(input["accent-glow"])
@@ -32,22 +35,40 @@ function presentationColors(input = {}) {
         Math.round(glow * 1.7)
           .toString(16)
           .padStart(2, "0");
-  const luminance = channels(accent)
-    .map((value) => {
-      const c = value / 255;
-      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    })
-    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const luminance = (color) =>
+    channels(color)
+      .map((value) => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      })
+      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+  const accentLevel = luminance(accent);
+  const surfaceLevel = luminance(raised);
+  const contrastTone = (start, background, minimum) => {
+    const target = ratio(background, 1) >= ratio(background, 0) ? "#ffffff" : "#000000";
+    for (let step = 0; step <= 10; step++) {
+      const tone = mix(start, target, step / 10);
+      if (ratio(luminance(tone), background) >= minimum) return tone;
+    }
+    return target;
+  };
   return {
     bg,
     panel,
     surface,
     text,
     accent,
+    secondary,
+    raised,
+    shaded,
+    focus: contrastTone(secondary, surfaceLevel, 3),
+    "accent-ink": contrastTone(accent, luminance(shaded), 4.5),
+    tint: mix(surface, secondary, 0.18),
     "accent-glow": accentGlow,
-    "accent-text": luminance > 0.179 ? "#08080b" : "#ffffff",
+    "accent-text": ratio(accentLevel, 0) > ratio(accentLevel, 1) ? "#000000" : "#ffffff",
     input: mix(bg, panel, 0.5),
-    edge: mix(surface, text, 0.2),
+    edge: mix(surface, text, 0.23),
     muted: mix(panel, text, 0.7),
     ok: valid(input.ok, "#19ff6a"),
     warn: valid(input.warn, "#ffb000"),

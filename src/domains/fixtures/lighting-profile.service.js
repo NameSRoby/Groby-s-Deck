@@ -104,6 +104,7 @@ module.exports = function createLightingProfileService(options = {}) {
     return {
       ok: true,
       version: 1,
+      capabilities: { scopedApply: true },
       limits: {
         maximumProfiles: MAX_PROFILES,
         maximumAssignments: MAX_ASSIGNMENTS,
@@ -181,16 +182,31 @@ module.exports = function createLightingProfileService(options = {}) {
     return fixture.brand === "hue" ? directive.hueState : directive.wizState;
   }
 
-  async function apply(id) {
+  async function apply(id, options = {}) {
     const profile =
       profiles.find((row) => row.id === bounded(id, 64)) ||
       publicProfiles.find((row) => row.id === bounded(id, 64));
     if (!profile) return { ok: false, error: "lighting_profile_not_found" };
     const available = new Map(fixtureRegistry.listEngineBy("", "all").map((row) => [row.id, row]));
-    const entries = profile.public
+    const requested = options?.fixtureIds;
+    if (
+      requested !== undefined &&
+      (!Array.isArray(requested) ||
+        requested.length > MAX_ASSIGNMENTS ||
+        requested.some((id) => typeof id !== "string" || !PROFILE_ID_RE.test(id)))
+    )
+      return { ok: false, error: "invalid_lighting_profile_targets" };
+    const scope = requested && new Set(requested);
+    const routed = profile.public
       ? [...available.keys()].map((id) => [id, profile.sharedTarget])
       : Object.entries(profile.fixtureTargets);
+    const entries = scope ? routed.filter(([id]) => scope.has(id)) : routed;
     if (!entries.length) return { ok: false, error: "lighting_profile_has_no_fixtures" };
+    const overrides = options?.overrides;
+    const shared =
+      profile.strategy === "shared" && overrides?.sharedTarget
+        ? normalizeTarget({ ...profile.sharedTarget, ...overrides.sharedTarget })
+        : profile.sharedTarget;
     if (twitchLightEffects?.cancelForStaticTargets)
       twitchLightEffects.cancelForStaticTargets(entries.map(([fixtureId]) => fixtureId));
     else twitchLightEffects?.cancelFixtureIds?.(entries.map(([fixtureId]) => fixtureId));
@@ -204,7 +220,16 @@ module.exports = function createLightingProfileService(options = {}) {
             status: "skipped",
             error: "fixture_missing_disabled_or_unconfigured",
           };
-        const target = profile.strategy === "shared" ? profile.sharedTarget : individualTarget;
+        const individualOverride =
+          overrides?.fixtureTargets && Object.hasOwn(overrides.fixtureTargets, fixtureId)
+            ? overrides.fixtureTargets[fixtureId]
+            : undefined;
+        const target =
+          profile.strategy === "shared"
+            ? shared
+            : individualOverride
+              ? normalizeTarget({ ...individualTarget, ...individualOverride })
+              : individualTarget;
         const adapter = adapters[fixture.brand];
         if (!adapter?.sendState)
           return {

@@ -8,10 +8,10 @@ const { validate, defaults } = require("../src/domains/control-deck/control-deck
 const schema = { type: "object", properties: {}, additionalProperties: false };
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
-test("rebrand repairs nested clip actions and conditions without rewriting text or unrelated mods", () => {
+test("built-in clipping migrates nested legacy actions and conditions without rewriting text or unrelated mods", () => {
   const migrate = require("../src/shared/fs/migrate-action-references"),
     old = "mod:ravelink.twitch-clips:create",
-    current = "mod:groby.twitch-clips:create";
+    current = "twitch.action.clip";
   const config = {
     pages: [
       {
@@ -31,7 +31,9 @@ test("rebrand repairs nested clip actions and conditions without rewriting text 
                 else: [{ actionId: "mod:someone.other:create", params: { text: old } }],
               },
             ],
-            alternateSteps: [{ actionId: old, params: { duration: 15 } }],
+            alternateSteps: [
+              { actionId: "mod:groby.twitch-clips:create", params: { duration: 15 } },
+            ],
             holdSteps: [
               { actionId: "twitch.action.chat", params: { message: old, actionId: old } },
             ],
@@ -53,10 +55,10 @@ test("rebrand repairs nested clip actions and conditions without rewriting text 
   assert.deepEqual(migrate(next), next);
 });
 
-test("saved clipping buttons upgrade once with a backup and still require an available approved mod", async (t) => {
+test("saved clipping buttons upgrade once with a backup and still require an available Twitch action", async (t) => {
   const e = environment(t),
     old = "mod:ravelink.twitch-clips:create",
-    current = "mod:groby.twitch-clips:create";
+    current = "twitch.action.clip";
   const config = e.config([{ actionId: old, params: { duration: 30 }, delayMs: 0 }]);
   config.pages[0].buttons[0].title = "My clip";
   const filename = path.join(e.runtimeDir, "system", "control-deck.json");
@@ -721,7 +723,7 @@ test("slider execution may override only its saved approved parameter within bou
   assert.throws(() => e.service.execute("button", "press", 25), /slider_invalid/);
 });
 test("mod action metadata must target provided capabilities and capability changes revoke approval", () => {
-  const manifest = require("../mods/twitch-clips/groby.mod.json");
+  const manifest = require("../mods/dice-roll/groby.mod.json");
   const {
     validateManifestV1,
   } = require("../src/capabilities/mod-platform/contracts/mod-manifest-v1");
@@ -809,15 +811,15 @@ test("a large built-in catalog cannot hide active mods or use their separate act
               })),
             },
             {
-              id: "groby.twitch-clips",
-              name: "Clips",
+              id: "groby.dice-roll",
+              name: "Dice Roll",
               lifecycle: "active",
               actions: [
                 {
-                  id: "create",
-                  title: "Clip stream",
-                  defaults: { duration: 30 },
-                  parameters: { type: "object", properties: { duration: { type: "number" } } },
+                  id: "roll",
+                  title: "Roll a die",
+                  defaults: { sides: 20 },
+                  parameters: { type: "object", properties: { sides: { type: "integer" } } },
                 },
               ],
             },
@@ -827,9 +829,9 @@ test("a large built-in catalog cannot hide active mods or use their separate act
     }).catalog();
   for (const count of [0, 255, 453, 1000]) {
     const rows = build(count),
-      clip = rows.find((row) => row.id === "mod:groby.twitch-clips:create");
-    assert.ok(clip?.available, "approved active mod stays discoverable");
-    assert.equal(clip.defaults.duration, 30);
+      dice = rows.find((row) => row.id === "mod:groby.dice-roll:roll");
+    assert.ok(dice?.available, "approved active mod stays discoverable");
+    assert.equal(dice.defaults.sides, 20);
     assert.equal(rows.filter((row) => row.id.startsWith("mod:")).length, 256);
     assert.ok(
       rows
@@ -857,14 +859,14 @@ test("mod catalog hides replaced identities without merging unrelated mods or ch
   const rows = adapter.catalog().filter((row) => row.id.startsWith("mod:"));
   assert.deepEqual(
     rows.map((row) => row.id),
-    ["mod:groby.twitch-clips:create", "mod:someone.clips:create"],
+    ["mod:someone.clips:create"],
   );
   assert.ok(rows.every((row) => !row.available && row.unavailableReason === "enable in Mods"));
   assert.deepEqual(mods, before);
   mods.splice(1, 1);
   assert.ok(
-    adapter.catalog().some((row) => row.id === "mod:ravelink.twitch-clips:create"),
-    "an old-only install is not silently discarded",
+    !adapter.catalog().some((row) => row.id === "mod:ravelink.twitch-clips:create"),
+    "an old-only install also uses the built-in action",
   );
 });
 

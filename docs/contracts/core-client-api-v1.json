@@ -1144,6 +1144,10 @@
               },
               "available": {
                 "type": "boolean"
+              },
+              "installerUrl": {
+                "type": "string",
+                "maxLength": 2048
               }
             },
             "required": [
@@ -1272,6 +1276,10 @@
               },
               "available": {
                 "type": "boolean"
+              },
+              "installerUrl": {
+                "type": "string",
+                "maxLength": 2048
               }
             },
             "required": [
@@ -1394,6 +1402,10 @@
               },
               "available": {
                 "type": "boolean"
+              },
+              "installerUrl": {
+                "type": "string",
+                "maxLength": 2048
               }
             },
             "required": [
@@ -1516,6 +1528,10 @@
               },
               "available": {
                 "type": "boolean"
+              },
+              "installerUrl": {
+                "type": "string",
+                "maxLength": 2048
               }
             },
             "required": [
@@ -1585,7 +1601,7 @@
         "additionalProperties": true
       },
       "readOnly": false,
-      "deadlineMs": 180000,
+      "deadlineMs": 930000,
       "automaticRetry": "never"
     },
     {
@@ -2001,5 +2017,5 @@
       }
     }
   },
-  "contractRevision": "a4c47c67f9e95c39260b5c51bbadf19ab5dd398af3d4ab9f58849cb09ed3bad9"
+  "contractRevision": "60e297f3bb7546769703635c3b891eca625c1ecdb5d7942f5518cbd8c2b9b47e"
 }

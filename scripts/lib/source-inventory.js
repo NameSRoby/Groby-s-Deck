@@ -10,7 +10,7 @@ const SOURCE_ROOTS = [
   "integrations",
   "desktop",
   "packages",
-  "mods/twitch-clips",
+  "mods/dice-roll",
   "scripts",
   "test",
 ];

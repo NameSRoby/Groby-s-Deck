@@ -11,6 +11,7 @@ const themeKeys = [
   "panel",
   "surface",
   "accent",
+  "secondary",
   "edge",
   "text",
   "muted",
@@ -37,6 +38,7 @@ function presentation() {
 }
 function present(frame, message) {
   const visible = !frame.hidden && !frame.closest("[data-panel]")?.hidden;
+  if (youtubeWatchFrame === frame) queueWatchLayout();
   const data = { ...message, visible };
   const signature = JSON.stringify(data);
   if (presentations.get(frame) === signature) return;
@@ -52,6 +54,45 @@ function fitSongOverlayEditor() {
   frame.style.height = Math.max(460, Math.floor(window.innerHeight - top - 12)) + "px";
 }
 window.addEventListener("resize", fitSongOverlayEditor);
+let youtubeWatchFrame,
+  youtubeWatchLayout,
+  watchLayoutFrame = 0,
+  lastWatchLayout = "";
+const watchFrameObserver = new ResizeObserver(queueWatchLayout);
+function queueWatchLayout() {
+  if (!youtubeWatchLayout || watchLayoutFrame) return;
+  watchLayoutFrame = requestAnimationFrame(() => {
+    watchLayoutFrame = 0;
+    const frame = youtubeWatchFrame;
+    const bounds = frame.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const request = {
+      ...youtubeWatchLayout,
+      x: Math.round(bounds.left + frame.clientLeft + youtubeWatchLayout.x),
+      y: Math.round(bounds.top + frame.clientTop + youtubeWatchLayout.y),
+      viewportWidth,
+    };
+    if (frame.hidden || frame.closest("[data-panel]")?.hidden || !bounds.width)
+      request.width = request.height = 0;
+    const signature = JSON.stringify(request);
+    if (signature === lastWatchLayout) return;
+    lastWatchLayout = signature;
+    window.chrome?.webview?.postMessage(request);
+  });
+}
+window.addEventListener("scroll", queueWatchLayout, true);
+window.addEventListener("resize", queueWatchLayout);
+window.chrome?.webview?.addEventListener("message", ({ data }) => {
+  if (data?.type === "groby-youtube-watch")
+    youtubeWatchFrame?.contentWindow?.postMessage(
+      {
+        channel: "ravelink-feature-ui-v1",
+        type: "youtube-watch-event",
+        data,
+      },
+      location.origin,
+    );
+});
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin || event.data?.channel !== "ravelink-feature-ui-v1") return;
   for (const [id, view] of views) {
@@ -59,6 +100,27 @@ window.addEventListener("message", (event) => {
       (item) => item.contentWindow === event.source,
     );
     if (!frame) continue;
+    if (event.data.type === "youtube-watch-native") {
+      if (id !== "song-request" || frame.dataset.pageId !== "player" || !window.chrome?.webview)
+        return;
+      const request = event.data.request;
+      if (!request || request.type !== "groby-youtube-watch") return;
+      if (youtubeWatchFrame !== frame) {
+        watchFrameObserver.disconnect();
+        youtubeWatchFrame = frame;
+        watchFrameObserver.observe(frame);
+        youtubeWatchLayout = null;
+        lastWatchLayout = "";
+      }
+      if (request.command === "layout") {
+        youtubeWatchLayout = request;
+        queueWatchLayout();
+        return;
+      }
+      if (request.command === "load") lastWatchLayout = "";
+      window.chrome.webview.postMessage(request);
+      return;
+    }
     if (
       event.data.type === "feature-setup-link" &&
       ["twitch", "songs", "presets", "deck", "lights", "overlays"].includes(event.data.destination)

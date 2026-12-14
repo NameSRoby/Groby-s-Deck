@@ -3,7 +3,153 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHash } = require("node:crypto");
 const model = require("../public/core/room-animation-model");
+
+test("public presets cover every portable effect and survive animation normalization", () => {
+  for (const effect of model.patterns.catalog) {
+    const preset = model.normalize(model.preset("fx-" + effect.id, ["strip"]));
+    assert.equal(preset.layers[0].type, "fx-" + effect.id);
+    assert.match(preset.layers[0].formula, /level\s*=/);
+    assert.deepEqual(preset.targets, ["strip"]);
+  }
+});
+
+test("the editable graphs preserve 5,232 samples of the previous portable renderers", () => {
+  const frames = [];
+  for (const type of Object.keys(model.types).filter(
+    (type) => !["formula", "keyframes"].includes(type),
+  )) {
+    for (const segment of [null, 0.53]) {
+      const directions = model.effect(type) ? model.patterns.directions : model.directions;
+      for (const direction of Object.keys(directions)) {
+        const fixture = model.point("probe", { x: 0.41, y: 0.8, z: 0.29 }, 1, 4, segment);
+        const layer = { ...model.layer(type, 12), direction, blend: "replace", brightness: 100 };
+        const sample = model.prepare({
+          name: "Parity",
+          layers: [layer],
+          targets: ["probe"],
+          loop: false,
+          length: 12,
+        });
+        for (const at of [0, 0.07, 0.13, 0.7, 1.3, 1.99, 2.4, 3.8, 4.9, 6.17, 8.35, 11.9])
+          frames.push(sample(at, fixture));
+      }
+    }
+  }
+  assert.equal(frames.length, 5232);
+  assert.equal(
+    createHash("sha256").update(JSON.stringify(frames)).digest("hex"),
+    "1fed47dd2828335ec24bdf2a402f35bcbfbe034301c6b5cd7e932e17346ad974",
+  );
+});
+
+test("every shipped graph round-trips through the project editor and preserves each output", () => {
+  const { formulas, graphs } = model.patterns;
+  for (const [name, graph] of Object.entries(graphs)) {
+    const source = formulas.graphSource(graph);
+    const restored = formulas.savedGraph(
+      JSON.parse(JSON.stringify(graph.map((node) => ({ ...node, x: 14, y: 121 })))),
+      source,
+    ).graph;
+    assert.ok(restored, name);
+    assert.equal(formulas.graphSource(restored), source, name);
+    const reconstructed = formulas.graphSource(formulas.graphFromSource(source));
+    const at = [2.41, 0.1, 0.27, 0.5, 0.6, 0.3, 0.2, 1, 0.48, 132, 4, 0.83, Math.PI, 0.45];
+    const sampled = formulas.evaluator(source)([...at]);
+    assert.deepEqual(formulas.evaluator(reconstructed)([...at]), sampled, name);
+    const observed = formulas.monitorGraph(restored)(at);
+    for (const [output, expected] of Object.entries(sampled)) {
+      const { id } = restored.find(({ op }) => op === "output:" + output);
+      const raw = observed.get(id);
+      assert.equal(output === "color" ? raw : Math.max(0, Math.min(1, raw)), expected, name);
+    }
+  }
+});
+
+test("node keyframes drive motion at clip time and preserve it across a split", () => {
+  const { formulas } = model.patterns;
+  const graph = [
+    { id: 1, op: "output:color", args: [0] },
+    {
+      id: 2,
+      op: "curve",
+      args: [],
+      frames: [
+        { time: 0, brightness: 0 },
+        { time: 1, brightness: 100 },
+      ],
+      interpolation: "ease",
+    },
+    { id: 3, op: "output:level", args: [{ from: 2 }] },
+  ];
+  assert.throws(
+    () => formulas.graphSource([...graph.slice(0, 2), { ...graph[2], args: [{ from: 3 }] }]),
+    /create a loop/,
+  );
+  const formula = formulas.graphSource(graph);
+  const draft = model.preset("clip-stars", ["light"]);
+  const layer = { ...draft.layers[0], formula, graph, brightness: 100, speed: 10 };
+  const light = model.point("light", { x: 0.4, y: 0.6 }, 0, 1, null);
+  const midpoint = layer.end / 2;
+  const original = model.prepare(model.normalize({ ...draft, layers: [layer] }));
+  const split = model.prepare(
+    model.normalize({
+      ...draft,
+      layers: [
+        { ...layer, end: midpoint, progressWindow: [0, 0.5] },
+        { ...layer, start: midpoint, progressWindow: [0.5, 1] },
+      ],
+    }),
+  );
+  assert.equal(original(midpoint, light).brightness, 50);
+  for (const at of [0.1, midpoint - 0.1, midpoint, midpoint + 0.1, layer.end - 0.1])
+    assert.deepEqual(split(at, light), original(at, light));
+});
+
+test("a blank formula clip can recreate Stars and a saved edit changes the output", () => {
+  const stars = model.preset("clip-stars", ["light"]);
+  const source = model.normalize(stars).layers[0];
+  const formula = { ...model.layer("formula", stars.length), formula: source.formula };
+  const recreated = model.normalize({ ...stars, layers: [formula] });
+  const light = model.point("light", { x: 0.4, y: 0.6 }, 0, 1, null);
+  for (const at of [0, 0.17, 0.25, 0.9, 1.6, 2.3, 5.1])
+    assert.deepEqual(model.prepare(recreated)(at, light), model.prepare(stars)(at, light));
+  const edited = model.normalize({
+    ...stars,
+    layers: [{ ...formula, formula: "color = 0\nlevel = 1" }],
+  });
+  assert.equal(model.prepare(edited)(0.17, light).brightness, 70);
+  assert.throws(
+    () =>
+      model.normalize({
+        ...stars,
+        layers: [{ ...formula, formula: "color = window.alert(1)\nlevel = 1" }],
+      }),
+    { code: "invalid_room_animation" },
+  );
+});
+
+test("fixture clips gate the shared effect clock to selected fixtures", () => {
+  const draft = model.preset("fx-strip-rainbow", ["left", "right", "absent"]);
+  const timeline = model.normalize({
+    ...draft,
+    fixtureClips: [
+      { name: "Left window", track: 1, start: 3, end: 8, targets: ["left"], link: "group-one" },
+      { name: "Right window", track: 2, start: 6, end: 9, targets: ["right"], link: "group-one" },
+    ],
+  });
+  assert.deepEqual(model.targetPlan(timeline).targets, ["left", "right"]);
+  const left = model.point("left", { x: 0.3, y: 0.45 }, 0, 3, 0.25);
+  const right = model.point("right", { x: 0.6, y: 0.45 }, 1, 3, 0.25);
+  const sample = model.prepare(timeline);
+  assert.equal(sample(2.99, left).brightness, 0);
+  assert.deepEqual(sample(5, left), model.prepare(draft)(5, left));
+  assert.equal(sample(5, right).brightness, 0);
+  assert.ok(sample(7, right).brightness > 0);
+  assert.equal(sample(8, left).brightness, 0);
+  assert.equal(timeline.fixtureClips[1].link, "group-one");
+});
 const createRoomAnimations = require("../src/domains/fixtures/room-animation.service");
 const createOwnership = require("../src/domains/fixtures/fixture-output-ownership.service");
 const { pack } = require("../public/core/wiz-segment-runs");

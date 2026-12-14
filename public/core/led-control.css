@@ -1,7 +1,7 @@
 .ledDashboardGrid {
-  --led-card: color-mix(in srgb, var(--surface) 72%, var(--panel));
+  --led-card: color-mix(in srgb, var(--surface) 64%, var(--panel));
   display: grid;
-  grid-template-columns: minmax(185px, 220px) minmax(0, 1fr);
+  grid-template-columns: minmax(215px, 253px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -13,7 +13,8 @@
   border-radius: 12px;
 }
 .ledLightBrowser {
-  padding: 12px;
+  padding: 13px;
+  background: linear-gradient(160deg, var(--led-card), var(--panel));
 }
 .ledManual {
   padding: clamp(12px, 1.4vw, 21px);
@@ -46,7 +47,7 @@
 }
 .ledBrowserHead {
   gap: 7px;
-  margin-bottom: 12px;
+  margin-bottom: 9px;
 }
 .ledBrowserHead h2 {
   width: 100%;
@@ -71,8 +72,32 @@
   padding: 5px 10px;
 }
 #ledRoomTabs {
-  margin: 0;
+  margin: 0 0 7px;
   gap: 5px;
+  flex-wrap: nowrap;
+  overflow: auto;
+}
+#ledRoomTabs button {
+  flex: 0 0 auto;
+  font-size: 0.8rem;
+}
+.ledTargetPicker {
+  display: grid;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.ledTargetPicker select,
+#ledFixtureSearch {
+  width: 100%;
+  min-width: 0;
+}
+.ledFixtureSearchRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+  margin-block: 10px 6px;
 }
 #ledRoomTabs button.current-scope {
   border-color: color-mix(in srgb, var(--accent) 50%, var(--edge));
@@ -104,7 +129,6 @@
   display: none;
 }
 .ledScopeCount {
-  margin: 13px 0 6px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -137,6 +161,10 @@
   padding: 6px 8px;
   border-radius: 8px;
   text-align: left;
+  background: color-mix(in srgb, var(--surface) 72%, var(--panel));
+}
+.ledFixtureCard[aria-pressed="true"] {
+  box-shadow: inset 3px 0 var(--focus, var(--accent));
 }
 .ledFixtureCard strong {
   overflow-wrap: anywhere;
@@ -193,29 +221,10 @@
   overflow-wrap: anywhere;
   letter-spacing: -0.03em;
 }
-.ledTargetMenu {
-  position: relative;
-}
-.ledTargetMenu summary,
 .ledManualCard summary,
 .ledEffectDefaults summary {
   cursor: pointer;
   color: var(--muted);
-}
-.ledTargetMenu label {
-  position: absolute;
-  z-index: 3;
-  top: calc(100% + 10px);
-  left: 0;
-  width: min(230px, calc(100vw - 72px));
-  padding: 12px;
-  border: 1px solid var(--edge);
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 8px 20px #0006;
-}
-.ledTargetMenu select {
-  width: 100%;
 }
 .ledWorkTabs {
   margin: 12px 0 14px;
@@ -427,7 +436,8 @@
   margin: 8px 0 13px;
   gap: 5px;
 }
-.ledEffectWorkspace:has(#ledEffectEditor:not([hidden])) {
+.ledEffectWorkspace:has(#ledEffectEditor:not([hidden])),
+.ledProfileWorkspace {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(245px, 1fr);
   align-items: start;
@@ -501,22 +511,32 @@
   padding: 12px;
   background: var(--panel);
 }
-#ledDeviceEffects {
-  max-width: 720px;
+.ledDeviceStatus {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 9px;
+  margin: 0 0 9px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 0.82rem;
 }
-#ledDeviceEffects h3 {
-  margin: 0;
+.ledDeviceStatus button {
+  min-height: 31px;
+  padding: 4px 9px;
 }
-#ledDeviceEffects form:not([hidden]) {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--edge);
+[data-led-pane="effects"]:has([data-led-filter="device"][aria-pressed="true"])
+  :is(#ledOpenStudio, #ledEditStrip) {
+  display: none;
 }
-#ledDeviceEffects .actions {
-  align-items: end;
-}
-#ledDeviceEffects select {
-  min-width: min(230px, 100%);
+#ledDeviceForm > label:only-of-type,
+#ledDeviceForm > label:has(+ [hidden]),
+#ledDeviceForm > [hidden] + label {
+  grid-column: 1 / -1;
 }
 .ledInspectorHead {
   align-items: start;
@@ -615,13 +635,52 @@
 .ledEffectDefaults select {
   width: 100%;
 }
-[data-led-pane="profiles"] .profileQuickAccess {
-  margin-block: 0 12px;
-  padding: 0 0 11px;
+.ledProfileLibrary {
+  min-width: 0;
 }
-#lightingProfileQuickBar button {
-  min-width: 100px;
-  min-height: 42px;
+.ledProfileLibrary > button {
+  margin-top: 11px;
+}
+.ledProfileLook .ledLookName {
+  min-height: 82px;
+}
+.ledProfileLook::before {
+  height: 35px;
+}
+#ledProfileEditor h3 {
+  margin: 0;
+}
+#ledProfileEditor > p {
+  margin: 3px 0 11px;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+#ledProfileEditor > label {
+  display: grid;
+  gap: 3px;
+  margin-block: 8px;
+  font-size: 0.82rem;
+}
+#ledProfileEditor .profileTargetControls label {
+  min-width: 0;
+  text-transform: none;
+}
+#ledProfileControls .profileTemperatureHelp {
+  display: none;
+}
+#ledProfileControls input[type="range"] {
+  width: 100%;
+}
+#ledProfileEditor .ledInspectorFooter {
+  padding-bottom: 0;
+  border: 0;
+}
+#ledProfileSave,
+#ledProfileReset {
+  font-size: 0.8rem;
+}
+#lightingProfileQuickStatus:empty {
+  display: none;
 }
 .ledConnectionDetails {
   margin-top: 10px;
@@ -659,6 +718,14 @@
     order: -1;
   }
 }
+@media (max-width: 1050px) {
+  .ledProfileWorkspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #ledProfileEditor {
+    order: 0;
+  }
+}
 @media (max-width: 760px) {
   .ledDashboardGrid,
   #ledRgbControls {
@@ -685,10 +752,6 @@
   .ledFixtureCard {
     flex: 0 0 auto;
     max-width: 160px;
-  }
-  .ledTargetMenu label {
-    left: auto;
-    right: 0;
   }
   .lightSubtabs.actions {
     flex-wrap: nowrap;

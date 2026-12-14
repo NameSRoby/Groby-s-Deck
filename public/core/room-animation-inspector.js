@@ -65,7 +65,7 @@ export function fixtureChecks(root, fixtures, checked, onChange, keepOne = false
 
 export function renderInspector(
   root,
-  { animation, layer, model, fixtures, change, rebuild, getTime, previewEdit, seek },
+  { animation, layer, model, fixtures, change, rebuild, previewEdit, openVisual },
 ) {
   const grid = node("div", { className: "roomLayerGrid" });
   const update = (key) => (value) => {
@@ -104,16 +104,21 @@ export function renderInspector(
     label("Layer name", name),
     choose("Effect", layer.type, model.types, (type) => {
       const effect = model.effect(type);
+      layer.formula = model.formulaFor(type);
+      delete layer.graph;
+      delete layer.progressWindow;
+      delete layer.offset;
       if (layer.name === model.types[layer.type]) layer.name = model.types[type];
       if (effect) {
         Object.assign(layer, { type, colors: [...effect.colors], direction: "left-right" });
       } else {
         layer.type = type;
         layer.colors = layer.colors.slice(0, 6);
-        if (!(layer.direction in model.directions)) layer.direction = "right";
+        if (!(layer.direction in model.directionsFor(type))) layer.direction = "right";
       }
       change();
       rebuild();
+      if (type === "keyframes" || type === "formula") openVisual(type);
     }),
   );
   if (layer.type !== "keyframes") grid.append(control("Brightness", "brightness", 0, 100));
@@ -131,15 +136,26 @@ export function renderInspector(
     }
     if (layer.type === "stars" || layer.type === "confetti")
       grid.append(control("Density", "width", 5, 100));
+    if (layer.type === "formula")
+      grid.append(
+        choose("Direction", layer.direction, model.directionsFor(layer.type), update("direction")),
+        control("Width", "width", 5, 100),
+      );
   }
   root.replaceChildren(grid);
-  if (layer.type === "keyframes")
-    renderKeyframes(root, layer, change, rebuild, getTime, seek, model.keyframe);
-  else
+  if (layer.type !== "keyframes")
     renderPalette(root, layer, change, rebuild, pattern ? (pattern.id === "breathe" ? 1 : 8) : 6);
   timingGrid.append(
+    number(
+      "Effect track",
+      layer.track || animation.layers.indexOf(layer) + 1,
+      1,
+      64,
+      1,
+      editTiming("track"),
+    ),
     number("Start (s)", layer.start, 0, layer.end - 0.01, "any", editTiming("start")),
-    number("End (s)", layer.end, layer.start + 0.01, animation.length, "any", editTiming("end")),
+    number("End (s)", layer.end, layer.start + 0.01, 300, "any", editTiming("end")),
     number("Fade in (s)", layer.fadeIn || 0, 0, duration, "any", editTiming("fadeIn")),
     number("Fade out (s)", layer.fadeOut || 0, 0, duration, "any", editTiming("fadeOut")),
     choose("Blend", layer.blend, model.blends, update("blend")),
@@ -240,117 +256,4 @@ function renderPalette(root, layer, change, rebuild, maxColors) {
     area.append(add);
   }
   root.append(node("h4", { textContent: "Palette" }), area);
-}
-function renderKeyframes(root, layer, change, rebuild, getTime, seek, sample) {
-  const duration = layer.end - layer.start;
-  const actions = node("div", { className: "roomKeyframeTools" });
-  const add = node("button", {
-    type: "button",
-    textContent: "Add keyframe at playhead",
-  });
-  const focusAt = (time) =>
-    root.querySelector(`[data-keyframe="${time}"] input[type=color]`)?.focus();
-  for (const [direction, name] of [
-    [-1, "Previous"],
-    [1, "Next"],
-  ]) {
-    const button = node("button", { type: "button", textContent: name });
-    button.setAttribute("aria-label", `${name} keyframe`);
-    button.onclick = () => {
-      const at = (getTime() - layer.start) / duration;
-      const frame =
-        direction === -1
-          ? layer.frames.findLast(({ time }) => time < at - 0.0005)
-          : layer.frames.find(({ time }) => time > at + 0.0005);
-      if (!frame) return;
-      seek(layer.start + frame.time * duration);
-      focusAt(frame.time);
-    };
-    actions.append(button);
-  }
-  actions.append(add);
-  root.append(
-    node("h4", { textContent: "Keyframes" }),
-    actions,
-    choose(
-      "Interpolation",
-      layer.interpolation,
-      { ease: "Ease in and out", linear: "Linear", step: "Hold then jump" },
-      (value) => {
-        layer.interpolation = value;
-        change();
-      },
-    ),
-  );
-  for (const [index, frame] of layer.frames.entries()) {
-    const row = node("div", { className: "roomKeyframe" });
-    row.dataset.keyframe = frame.time;
-    row.setAttribute("role", "group");
-    row.setAttribute("aria-label", `Keyframe ${index + 1}`);
-    const jump = node("button", {
-      type: "button",
-      className: "roomKeyframeJump",
-      textContent: "◆",
-    });
-    jump.setAttribute("aria-label", `Go to keyframe ${index + 1}`);
-    jump.onclick = () => seek(layer.start + frame.time * duration);
-    const color = node("input", { type: "color", value: frame.color });
-    color.setAttribute("aria-label", `Keyframe ${index + 1} color`);
-    color.oninput = () => {
-      frame.color = color.value;
-      change();
-    };
-    const remove = node("button", {
-      type: "button",
-      textContent: "×",
-      disabled: layer.frames.length === 1,
-    });
-    remove.setAttribute("aria-label", `Remove keyframe ${index + 1}`);
-    remove.onclick = () => {
-      layer.frames.splice(index, 1);
-      change();
-      rebuild();
-    };
-    row.append(
-      jump,
-      number(
-        "At (s)",
-        Number((layer.start + frame.time * (layer.end - layer.start)).toFixed(3)),
-        layer.start,
-        layer.end,
-        "any",
-        (value) => {
-          const time = (value - layer.start) / (layer.end - layer.start);
-          if (!layer.frames.some((item) => item !== frame && item.time === time)) frame.time = time;
-          layer.frames.sort((a, b) => a.time - b.time);
-          change();
-          rebuild();
-        },
-      ),
-      color,
-      number("Light (%)", frame.brightness, 0, 100, 1, (value) => {
-        frame.brightness = value;
-        change();
-      }),
-      remove,
-    );
-    root.append(row);
-  }
-  add.onclick = () => {
-    const time = Math.max(0, Math.min(1, (getTime() - layer.start) / (layer.end - layer.start)));
-    const existing = layer.frames.find((frame) => Math.abs(frame.time - time) < 0.0005);
-    if (existing) {
-      focusAt(existing.time);
-      return;
-    }
-    if (layer.frames.length >= 24) return;
-    const { rgb, level } = sample(layer, time);
-    const color =
-      "#" + rgb.map((channel) => Math.round(channel).toString(16).padStart(2, "0")).join("");
-    layer.frames.push({ color, brightness: Math.round(level * 100), time });
-    layer.frames.sort((a, b) => a.time - b.time);
-    change();
-    rebuild();
-    focusAt(time);
-  };
 }

@@ -419,8 +419,10 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
   app.post("/lighting-profiles/:id/apply", async (req, res, next) => {
     if (!isLocalOrSameHostRequest(req))
       return res.status(403).json({ ok: false, error: "local_request_required" });
+    if (hasForeignOrigin(req))
+      return res.status(403).json({ ok: false, error: "same_origin_required" });
     try {
-      const result = await core.lightingProfiles.apply(req.params.id);
+      const result = await core.lightingProfiles.apply(req.params.id, req.body);
       res
         .status(result.ok ? 200 : result.error === "lighting_profile_not_found" ? 404 : 409)
         .json(result);

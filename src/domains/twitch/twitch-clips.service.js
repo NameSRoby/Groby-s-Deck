@@ -91,9 +91,8 @@ module.exports = function createTwitchClips({
         state.eventSub.subscriptions?.includes("channel.chat.message") === true,
     };
   }
-  function status() {
-    const auth = connection(),
-      available = !closed && auth.connected && auth.scopeGranted;
+  function buttonFeedback(auth = connection()) {
+    const available = !closed && auth.connected && auth.scopeGranted;
     const feedback = !available
       ? {
           state: "error",
@@ -114,8 +113,20 @@ module.exports = function createTwitchClips({
               }
             : { state: "ready", label: "Clip stream", active: false, color: "#7547b9" };
     return {
-      ok: true,
+      ...feedback,
       available,
+      ...(available && job ? { jobId: job.id } : {}),
+      ...(available && ["success", "error"].includes(job?.state)
+        ? { completedAt: job.completedAt }
+        : {}),
+    };
+  }
+  function status() {
+    const auth = connection(),
+      feedback = buttonFeedback(auth);
+    return {
+      ok: true,
+      available: feedback.available,
       connected: auth.connected,
       chatAvailable: auth.chatAvailable,
       chatReplyAvailable: auth.chatReplyAvailable,
@@ -123,14 +134,7 @@ module.exports = function createTwitchClips({
       config: structuredClone(config),
       cooldownSeconds: Math.max(0, Math.ceil((nextAllowedAt - now()) / 1000)),
       job: job ? { ...job } : null,
-      feedback: {
-        ...feedback,
-        available,
-        ...(available && job ? { jobId: job.id } : {}),
-        ...(available && ["success", "error"].includes(job?.state)
-          ? { completedAt: job.completedAt }
-          : {}),
-      },
+      feedback,
     };
   }
   function configure(input) {
@@ -258,7 +262,7 @@ module.exports = function createTwitchClips({
       .finally(() => {
         pending = null;
       });
-    return { ok: true, pending: true, jobId: current.id, feedback: status().feedback };
+    return { ok: true, pending: true, jobId: current.id, feedback: buttonFeedback() };
   }
   function previewTitle(input) {
     if (
@@ -309,6 +313,7 @@ module.exports = function createTwitchClips({
   });
   return {
     status,
+    buttonFeedback,
     configure,
     previewTitle,
     create,

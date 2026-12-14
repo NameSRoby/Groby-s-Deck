@@ -125,6 +125,14 @@ test("default source profile discovers the example mod without granting or execu
   const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "ravelink-deck-default-"));
   const featuresRoot = path.join(runtimeDir, "empty-features");
   fs.mkdirSync(featuresRoot);
+  const legacy = path.join(runtimeDir, "mods", "installed", "groby.twitch-clips");
+  fs.cpSync(path.join(__dirname, "../mods/dice-roll"), legacy, { recursive: true });
+  const legacyManifest = path.join(legacy, "groby.mod.json");
+  const saved = JSON.parse(fs.readFileSync(legacyManifest, "utf8"));
+  fs.writeFileSync(legacyManifest, JSON.stringify({ ...saved, id: "groby.twitch-clips" }));
+  require("../src/capabilities/mod-platform/packages/mod-startup-preferences")(
+    path.join(runtimeDir, "mods", "startup.json"),
+  ).set("groby.twitch-clips", true);
   const desktopActions = {
     catalog: () => [],
     execute: async () => {
@@ -154,7 +162,12 @@ test("default source profile discovers the example mod without granting or execu
     [],
   );
   assert.ok(
-    core.extension.mods.inbox.list().candidates.some((row) => row.id === "groby.twitch-clips"),
+    core.extension.mods.inbox.list().candidates.some((row) => row.id === "groby.dice-roll"),
   );
+  assert.equal(
+    (await core.extension.mods.registry.enable("groby.twitch-clips")).error,
+    "mod_moved_to_twitch_integration",
+  );
+  assert.equal(mods.find((row) => row.id === "groby.twitch-clips").actions.length, 0);
   assert(!mods.some((m) => m.id === "ravelink.discord-controls" && m.enabled));
 });

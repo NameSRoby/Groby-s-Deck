@@ -18,6 +18,26 @@ function temporaryRoot() {
 }
 
 test("strict semantic release versions compare without prerelease ambiguity", () => {
+  const history = [
+    "0.8.2c",
+    "0.8.21",
+    "0.8.22",
+    "0.8.23",
+    "0.8.24",
+    "0.8.25",
+    "0.8.26",
+    "0.8.3",
+    "0.8.4",
+    "0.8.41",
+    "0.8.5",
+    "0.9.0",
+  ];
+  for (const [i, version] of history.entries()) {
+    for (const earlier of history.slice(0, i)) {
+      assert.equal(compareVersions(earlier, version), -1);
+      assert.equal(compareVersions(version, earlier), 1);
+    }
+  }
   assert.deepEqual(parseVersion("v0.6.2"), [0, 6, 2]);
   assert.deepEqual(parseVersion("v0.8"), [0, 8, 0]);
   assert.equal(compareVersions("0.7.6b", "0.8"), -1);

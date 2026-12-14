@@ -97,7 +97,7 @@ namespace Groby.Deck.WindowsHost
         {
             if (disposed) return;
             connection.Text = online ? "LOCAL / Connected" : "LOCAL / " + value;
-            if (!online) { message.Text = value; overlay.Show(); overlay.BringToFront(); }
+            if (!online) { CloseYoutubeWatch(); message.Text = value; overlay.Show(); overlay.BringToFront(); }
         }
 
         internal async Task OpenDashboardAsync(bool refresh = false)
@@ -154,7 +154,7 @@ namespace Groby.Deck.WindowsHost
             core.Settings.IsPasswordAutosaveEnabled = false;
             core.Settings.IsGeneralAutofillEnabled = false;
             core.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs e) {
-                if (DesktopPolicy.IsWorkspace(e.Uri, port)) return;
+                if (DesktopPolicy.IsWorkspace(e.Uri, port)) { CloseYoutubeWatch(); return; }
                 e.Cancel = true;
                 if (DesktopPolicy.IsExternalWeb(e.Uri)) OpenExternal(e.Uri);
             };
@@ -167,6 +167,7 @@ namespace Groby.Deck.WindowsHost
                 if (!DesktopPolicy.IsWorkspace(e.Source, port) || e.Source != core.Source) return;
                 Color background, accent, text;
                 if (DesktopPolicy.ReadTheme(e.WebMessageAsJson, out background, out accent, out text)) SetColors(background, accent, text);
+                else HandleYoutubeWatchMessage(core, e.WebMessageAsJson);
             };
             core.HistoryChanged += delegate { back.Enabled = core.CanGoBack; forward.Enabled = core.CanGoForward; };
             core.NavigationCompleted += delegate(object sender, CoreWebView2NavigationCompletedEventArgs e) {
@@ -260,7 +261,7 @@ namespace Groby.Deck.WindowsHost
         protected override void Dispose(bool disposing)
         {
             disposed = true;
-            if (disposing) { SaveWindow(); ClosePopups(); if (browser != null) browser.Dispose(); }
+            if (disposing) { SaveWindow(); ClosePopups(); CloseYoutubeWatch(); if (browser != null) browser.Dispose(); }
             base.Dispose(disposing);
         }
     }

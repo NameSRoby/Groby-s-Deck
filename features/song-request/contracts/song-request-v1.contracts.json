@@ -652,6 +652,9 @@
               "state": {
                 "enum": ["started", "progress", "ended", "failed", "skipped", "paused"]
               },
+              "embedError": {
+                "enum": [101, 150]
+              },
               "positionMs": {
                 "type": "integer",
                 "minimum": 0,

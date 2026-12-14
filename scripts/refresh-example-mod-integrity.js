@@ -6,7 +6,7 @@ const prettier = require("prettier");
 const base = path.resolve(__dirname, "../mods"),
   check = process.argv.includes("--check");
 async function main() {
-  for (const slug of ["twitch-clips"]) {
+  for (const slug of ["dice-roll"]) {
     const directory = path.join(base, slug),
       manifestPath = path.join(directory, "groby.mod.json");
     const current = fs.readFileSync(manifestPath, "utf8"),

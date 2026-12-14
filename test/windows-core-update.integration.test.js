@@ -15,7 +15,7 @@ function write(root, relative, value) {
   fs.writeFileSync(target, value);
 }
 
-for (const targetVersion of ["0.6.2", "0.7.1a"])
+for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.41"])
   test(
     "Windows updater preserves mutable data and can restore managed files: " + targetVersion,
     { skip: !windows },
@@ -36,6 +36,8 @@ for (const targetVersion of ["0.6.2", "0.7.1a"])
       write(root, "Groby's Deck.exe", "old host");
       write(root, "runtime/Grobys-Deck-Node.exe", "old node");
       write(root, "integrations/music-to-light/controller.cjs", "old controller");
+      const disabled = targetVersion === "0.8.41";
+      if (disabled) write(root, "config/music-to-light.disabled", "Disabled during setup");
       write(root, "runtime/music-to-light/cargo/release/groby-audio-probe.exe", "old probe");
       write(root, "runtime/music-to-light/operator.json", "private source selection");
       write(root, "runtime/user-state.json", "preserve runtime");
@@ -114,13 +116,13 @@ for (const targetVersion of ["0.6.2", "0.7.1a"])
         fs.readFileSync(path.join(root, "integrations/music-to-light/controller.cjs"), "utf8"),
         "new controller",
       );
-      assert.equal(
-        fs.readFileSync(
-          path.join(root, "runtime/music-to-light/cargo/release/groby-audio-probe.exe"),
-          "utf8",
-        ),
-        "new probe",
+      const audioProbe = path.join(
+        root,
+        "runtime/music-to-light/cargo/release/groby-audio-probe.exe",
       );
+      if (disabled || Number(os.release().split(".")[2]) < 20348)
+        assert.equal(fs.existsSync(audioProbe), false);
+      else assert.equal(fs.readFileSync(audioProbe, "utf8"), "new probe");
       assert.equal(
         fs.readFileSync(path.join(root, "runtime/music-to-light/operator.json"), "utf8"),
         "private source selection",
@@ -252,7 +254,7 @@ test(
       "      const stat = fs.lstatSync(archivePath, { bigint: true });",
       "      fs.writeFileSync(path.join(rootDir, 'runtime/updates/staged.json'), JSON.stringify({",
       "        archivePath, bytes: Number(stat.size), archiveStamp: [stat.mtimeNs, stat.ctimeNs].join(':'),",
-      "        version: '0.8.22', verified: true, sha256,",
+      "        version: '0.8.41', verified: true, sha256,",
       "      }));",
       "      send(res, updates.status());",
       "    }",
@@ -298,8 +300,17 @@ test(
       throw Error("Timed out at " + route + "\n" + logs);
     }
 
-    install(root, "0.8.21");
-    install(release, "0.8.22");
+    const saved = [
+      "config/user.json",
+      "runtime/updates/settings.json",
+      "mods/custom/main.js",
+      "features/installed/custom/state.json",
+    ];
+    for (const file of saved) write(root, file, '{"saved":true}');
+    const placement = { x: 10, y: 10, width: 900, height: 600, maximized: 0 };
+    write(root, "runtime/desktop-window.json", JSON.stringify(placement));
+    install(root, "0.8.4");
+    install(release, "0.8.41");
     write(root, "runtime/user-settings.json", '{"saved":true}');
     const original = spawn(executable, ["--background"], {
       cwd: root,
@@ -313,10 +324,10 @@ test(
         await new Promise((resolve) => setTimeout(resolve, 100));
       fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     });
-    const before = await until("/health", (health) => health.version === "0.8.21");
+    const before = await until("/health", (health) => health.version === "0.8.4");
     assert.equal((await read("/status")).canRestart, true);
     write(root, "runtime/updates/downloads/candidate.zip", "corrupt archive");
-    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.22");
+    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.41");
     assert.equal((await read("/apply")).operation.phase, "preparing");
     await until("/status", (value) => value.operation?.phase === "failed");
     assert.equal((await read("/health")).pid, before.pid);
@@ -326,12 +337,19 @@ test(
       windowsHide: true,
     });
     assert.equal(zipped.status, 0, zipped.stderr);
-    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.22");
+    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.41");
     await read("/apply");
-    const after = await until("/health", (health) => health.version === "0.8.22");
+    const after = await until("/health", (health) => health.version === "0.8.41");
     assert.notEqual(after.pid, before.pid);
     const confirmed = await until("/status", (value) => value.operation?.phase === "installed");
-    assert.equal(confirmed.rollback.version, "0.8.21");
+    assert.equal(confirmed.rollback.version, "0.8.4");
+    const restored = JSON.parse(
+      fs.readFileSync(path.join(root, "runtime/desktop-window.json"), "utf8"),
+    );
+    assert.equal(restored.width, placement.width);
+    assert.equal(restored.height, placement.height);
+    for (const file of saved)
+      assert.equal(fs.readFileSync(path.join(root, file), "utf8"), '{"saved":true}', file);
     assert.equal(
       fs.readFileSync(path.join(root, "runtime/user-settings.json"), "utf8"),
       '{"saved":true}',

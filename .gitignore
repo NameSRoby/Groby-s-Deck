@@ -12,8 +12,8 @@ mod/*
 mods/*
 !mods/.gitkeep
 !mods/README.md
-!mods/twitch-clips/
-!mods/twitch-clips/**
+!mods/dice-roll/
+!mods/dice-roll/**
 features/installed/*
 !features/installed/.gitkeep
 config/*.enabled

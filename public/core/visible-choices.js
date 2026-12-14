@@ -8,7 +8,6 @@ function installVisibleChoices() {
   const shortIds = new Set([
     "twitchRoutingMode",
     "lightingProfileStrategy",
-    "labSpatialDirection",
     "songPlayerProvider",
     "catalogMode",
     "csvDelimiter",

@@ -8,7 +8,6 @@ const files = require("../test/public-suite.json");
 if (
   !Array.isArray(files) ||
   !files.length ||
-  files.length > 100 ||
   new Set(files).size !== files.length ||
   files.some(
     (name) =>

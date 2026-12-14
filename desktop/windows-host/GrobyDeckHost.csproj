@@ -21,6 +21,7 @@
     <Compile Include="DashboardWindow.cs" />
     <Compile Include="DesktopPolicy.cs" />
     <Compile Include="DesktopBrowserActions.cs" />
+    <Compile Include="YoutubeWatchPane.cs" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>../../runtime/desktop/Microsoft.Web.WebView2.Core.dll</HintPath></Reference>
     <Reference Include="Microsoft.Web.WebView2.WinForms"><HintPath>../../runtime/desktop/Microsoft.Web.WebView2.WinForms.dll</HintPath></Reference>

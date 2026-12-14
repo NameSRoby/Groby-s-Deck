@@ -128,6 +128,15 @@ module.exports = function createRoomAnimations({
       animationId: playing?.animationId ?? null,
       playbackId: playing?.playbackId ?? null,
       tuning: playing?.tuning ?? null,
+      timeline:
+        playing?.liveDraft && playing.started !== undefined && !playing.stopping
+          ? {
+              elapsed: Math.max(0, playhead(playing, performance.now())),
+              length: playing.animation.length,
+              loop: playing.animation.loop,
+              speed: playing.tuning.speed,
+            }
+          : null,
       fixtures,
       ...(playing?.started !== undefined &&
         reason && {

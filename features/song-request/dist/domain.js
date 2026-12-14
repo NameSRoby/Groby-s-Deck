@@ -31,54 +31,17 @@ const DEFAULTS = Object.freeze({
 });
 const RECENT_REQUESTER_LIMIT = 10;
 const MAX_MODERATION_ENTRIES = 250;
-const PROVIDER_RE = /^[a-z][a-z0-9-]{1,39}$/;
 const DRIVER_LEASE_MS = 15000;
-
-function stableId(value) {
-  let hash = 2166136261;
-  for (const codePoint of String(value)) {
-    hash ^= codePoint.codePointAt(0);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
-
-function candidateFrom(input, query) {
-  const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-  const title = text(source.title || query, 200);
-  const artists = Array.isArray(source.artists)
-    ? source.artists
-        .slice(0, 8)
-        .map((value) => text(value, 100))
-        .filter(Boolean)
-    : [];
-  const durationMs = integer(source.durationMs, 0, 86400000, 0);
-  const providerItemId = text(
-    source.providerItemId || stableId(`${title}\0${artists.join("\0")}`),
-    160,
-  );
-  if (!title || !providerItemId) return null;
-  const requestedProvider = text(source.provider || "manual", 40).toLowerCase();
-  const provider = PROVIDER_RE.test(requestedProvider) ? requestedProvider : "manual";
-  const album = text(source.album, 200);
-  const artworkUrl =
-    provider === "youtube" && /^[A-Za-z0-9_-]{11}$/.test(providerItemId)
-      ? `https://i.ytimg.com/vi/${providerItemId}/hqdefault.jpg`
-      : provider === "soundcloud"
-        ? require("./player-artwork").soundcloud(source.artworkUrl)
-        : provider === "spotify"
-          ? require("./player-artwork").spotify(source.artworkUrl)
-          : "";
-  return Object.freeze({
-    provider,
-    providerItemId,
-    title,
-    artists,
-    album,
-    artworkUrl,
-    durationMs,
-  });
-}
+const {
+  normalizePlaylist,
+  stableId,
+  candidateFrom,
+  PROVIDER_RE,
+  MAX_YOUTUBE_REPLACEMENTS,
+  YOUTUBE_ID,
+  restoreEntries,
+  legacyPlaylist,
+} = require("./queue-snapshot");
 
 function createSongQueue(options = {}) {
   const now = typeof options.now === "function" ? options.now : Date.now;
@@ -290,7 +253,40 @@ function createSongQueue(options = {}) {
     };
   }
 
-  function acknowledge(payload = {}) {
+  function youtubeReplacementEntry(payload) {
+    expireLease();
+    if (
+      payload.state !== "failed" ||
+      ![101, 150].includes(payload.embedError) ||
+      managedPlayback?.origin !== "queue" ||
+      managedPlayback.driverId !== payload.driverId ||
+      managedPlayback.leaseId !== payload.leaseId ||
+      managedPlayback.started ||
+      managedPlayback.candidate.provider !== "youtube"
+    )
+      return null;
+    return (
+      queue.find(
+        (row) =>
+          row.id === managedPlayback.entryId &&
+          YOUTUBE_ID.test(row.candidate.providerItemId) &&
+          (row.youtubeFallbackIds?.length || 0) < MAX_YOUTUBE_REPLACEMENTS,
+      ) || null
+    );
+  }
+
+  function youtubeReplacementSource(payload) {
+    const entry = youtubeReplacementEntry(payload);
+    if (!entry) return null;
+    managedPlayback.leaseExpiresAt = Number(now()) + DRIVER_LEASE_MS;
+    return {
+      title: entry.candidate.title,
+      videoId: entry.youtubeFallbackIds?.[0] || entry.candidate.providerItemId,
+      excludeVideoIds: [...(entry.youtubeFallbackIds || []), entry.candidate.providerItemId],
+    };
+  }
+
+  function acknowledge(payload = {}, replacement) {
     expireLease();
     const driverId = text(payload.driverId, 80);
     const leaseId = text(payload.leaseId, 80);
@@ -303,6 +299,39 @@ function createSongQueue(options = {}) {
       return { ok: false, code: "lease_stale" };
     if (!["started", "progress", "paused", "ended", "failed", "skipped"].includes(state))
       return { ok: false, code: "state_invalid" };
+    if (replacement) {
+      const entry = youtubeReplacementEntry(payload);
+      const candidate = candidateFrom(replacement, "");
+      if (
+        entry &&
+        candidate?.provider === "youtube" &&
+        YOUTUBE_ID.test(candidate.providerItemId) &&
+        !entry.youtubeFallbackIds?.includes(candidate.providerItemId) &&
+        candidate.durationMs > 0 &&
+        candidate.durationMs <= limits.maxDurationMs
+      ) {
+        const identity = `youtube:${candidate.providerItemId}`;
+        if (
+          !songRestrictions.reason(identity) &&
+          !replay.duplicate(identity, queue, managedPlayback)
+        ) {
+          entry.youtubeFallbackIds = [
+            ...(entry.youtubeFallbackIds || []),
+            entry.candidate.providerItemId,
+          ];
+          entry.candidate = candidate;
+          entry.identity = identity;
+          managedPlayback = null;
+          playbackRevision += 1;
+          return {
+            ok: true,
+            code: "replacement_queued",
+            entryId: entry.id,
+            revision: playbackRevision,
+          };
+        }
+      }
+    }
     const activeEntry =
       managedPlayback.origin === "playlist"
         ? playlist.find((row) => row.id === managedPlayback.entryId)
@@ -569,11 +598,23 @@ function createSongQueue(options = {}) {
     if (candidate.durationMs > limits.maxDurationMs)
       return response(false, "rejected", { reason: "duration_limit" });
     const identity = `${candidate.provider}:${candidate.providerItemId}`;
+    const originalVideoId = text(payload.replacedYoutubeId, 20);
+    const replacedYoutube =
+      candidate.provider === "youtube" &&
+      YOUTUBE_ID.test(originalVideoId) &&
+      originalVideoId !== candidate.providerItemId;
+    if (replacedYoutube) {
+      const reason = songRestrictions.reason(`youtube:${originalVideoId}`);
+      if (reason) return response(false, "rejected", { reason });
+    }
     if (songRestrictions.reason(identity))
       return response(false, "rejected", {
         reason: songRestrictions.reason(identity),
       });
-    if (replay.duplicate(identity, queue, managedPlayback)) {
+    if (
+      replay.duplicate(identity, queue, managedPlayback) ||
+      (replacedYoutube && replay.duplicate(`youtube:${originalVideoId}`, queue, managedPlayback))
+    ) {
       return response(false, "duplicate", { reason: "item_duplicate" });
     }
     sequence += 1;
@@ -587,6 +628,7 @@ function createSongQueue(options = {}) {
       query,
       identity,
       candidate,
+      ...(replacedYoutube ? { youtubeFallbackIds: [originalVideoId] } : {}),
       requestedAt: Number(now()),
     };
     queue.push(entry);
@@ -981,33 +1023,9 @@ function createSongQueue(options = {}) {
   }
 
   function importPlaylist(rows) {
-    if (!Array.isArray(rows)) return { ok: false, error: "playlist_invalid" };
-    const seen = new Set();
-    playlist = rows
-      .map((row, index) => {
-        const candidate = candidateFrom(row?.candidate, row?.candidate?.title);
-        if (
-          !candidate ||
-          !(candidate.provider === "youtube"
-            ? /^[A-Za-z0-9_-]{11}$/.test(candidate.providerItemId)
-            : candidate.provider === "soundcloud" &&
-              /^[1-9]\d{0,19}$/.test(candidate.providerItemId))
-        )
-          return null;
-        const identity = `${candidate.provider}:${candidate.providerItemId}`;
-        const id =
-          /^pl_[A-Za-z0-9_-]{1,64}$/.test(row.id || "") && !seen.has(row.id)
-            ? row.id
-            : `pl_${stableId(identity + ":" + index)}`;
-        seen.add(id);
-        return {
-          id,
-          identity,
-          candidate,
-          addedAt: Number(row.addedAt) || Number(now()),
-        };
-      })
-      .filter(Boolean);
+    const normalized = normalizePlaylist(rows, now);
+    if (!normalized) return { ok: false, error: "playlist_invalid" };
+    playlist = normalized;
     playlistCursor = playlist.length ? playlistCursor % playlist.length : 0;
     lastPlaylistIndex = -1;
     return { ok: true, restored: playlist.length };
@@ -1022,48 +1040,8 @@ function createSongQueue(options = {}) {
     ) {
       return { ok: false, error: "snapshot_invalid" };
     }
-    const restored = [];
-    for (const row of snapshot.queue.slice(0, DEFAULTS.maxQueue)) {
-      const candidate = candidateFrom(row?.candidate, row?.query);
-      const requestId = text(row?.requestId, 160);
-      const storedRequester = text(row?.requesterKey || row?.requesterId, 160);
-      if (!candidate || !requestId || !storedRequester) continue;
-      if (
-        requestProviders &&
-        (!requestProviders.has(candidate.provider) ||
-          (candidate.provider === "youtube" &&
-            !/^[A-Za-z0-9_-]{11}$/.test(candidate.providerItemId)))
-      )
-        continue;
-      restored.push({
-        id: text(row.id, 160) || `restored_${restored.length + 1}`,
-        requestId,
-        requesterKey: storedRequester.startsWith("req_")
-          ? storedRequester
-          : requesterKey(storedRequester),
-        requesterLabel: text(row.requesterLabel, 80) || "Twitch user",
-        requesterRole: requesterRole(row.requesterRole),
-        chatNotify: row.chatNotify === true,
-        query: text(row.query, 500),
-        identity: `${candidate.provider}:${candidate.providerItemId}`,
-        candidate,
-        requestedAt: Number.isFinite(row.requestedAt) ? row.requestedAt : Number(now()),
-      });
-    }
-    queue = restored;
-    playlist = [];
-    if (Array.isArray(snapshot.playlist)) importPlaylist(snapshot.playlist);
-    if (!Array.isArray(snapshot.playlist)) {
-      for (const row of restored)
-        if (!playlist.some((item) => item.identity === row.identity)) {
-          playlist.push({
-            id: `pl_${stableId(row.identity)}`,
-            identity: row.identity,
-            candidate: row.candidate,
-            addedAt: row.requestedAt,
-          });
-        }
-    }
+    queue = restoreEntries(snapshot, requestProviders, now, DEFAULTS.maxQueue);
+    playlist = normalizePlaylist(snapshot.playlist, now) ?? legacyPlaylist(queue);
     playlistMode = ["off", "sequential", "shuffle"].includes(snapshot.playlistMode)
       ? snapshot.playlistMode
       : "off";
@@ -1126,7 +1104,7 @@ function createSongQueue(options = {}) {
     volumeCeilingPercent = integer(snapshot.volumeCeilingPercent, 0, 100, 40);
     if (volumeFloorPercent > volumeCeilingPercent) volumeFloorPercent = 0;
     cleanExpiredTimeouts();
-    sequence = integer(snapshot.sequence, 0, Number.MAX_SAFE_INTEGER, restored.length);
+    sequence = integer(snapshot.sequence, 0, Number.MAX_SAFE_INTEGER, queue.length);
     paused = snapshot.paused === true;
     managedPlayback = null;
     playbackSource = PLAYBACK_SOURCES.includes(snapshot.playbackSource)
@@ -1163,6 +1141,7 @@ function createSongQueue(options = {}) {
     },
     release,
     acknowledge,
+    youtubeReplacementSource,
     configure,
     configureOverlay,
     overlayProfile,

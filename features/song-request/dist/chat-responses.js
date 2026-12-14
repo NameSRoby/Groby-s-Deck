@@ -125,6 +125,7 @@ const REASONS = Object.freeze({
   catalog_ambiguous: "the request matched multiple songs too closely",
   catalog_no_results: "YouTube returned no results",
   catalog_no_eligible_match: "no result passed the song safety filters",
+  catalog_no_matching_upload: "no matching YouTube upload was available for embedded playback",
   catalog_untrusted_link: "only supported YouTube, Spotify, and TIDAL track links are accepted",
   spotify_track_required: "the Spotify link must point to one track",
   spotify_track_not_found: "the Spotify track could not be found",

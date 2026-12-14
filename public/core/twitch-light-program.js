@@ -1,5 +1,6 @@
 import { renderViewerGroups } from "./viewer-fixture-groups.js";
 import { initViewerRave } from "./viewer-rave.js";
+import { initViewerMusicBehavior } from "./viewer-music-behavior.js";
 import { initAnimatedEffectCards } from "./animated-effect-cards.js";
 import { liveLightSettings } from "./live-light-settings.js";
 import "./browser-random-id.js";
@@ -17,12 +18,14 @@ export function initTwitchLightProgram({
 }) {
   const $ = (id) => document.getElementById(id);
   const viewerRave = initViewerRave({ request, getFixtures });
+  const viewerMusicBehavior = initViewerMusicBehavior(request);
   let section = "groups";
   for (const button of document.querySelectorAll("[data-viewer-section]")) {
     button.onclick = () => {
       section = button.dataset.viewerSection;
       $("saveTwitchProgram").hidden = section !== "groups";
       $("saveTwitchProgram").disabled = !state?.ok;
+      $("refreshTwitchProgram").hidden = section === "timing";
       document
         .querySelectorAll("[data-viewer-section]")
         .forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
@@ -30,6 +33,7 @@ export function initTwitchLightProgram({
         pane.hidden = pane.dataset.viewerPane !== button.dataset.viewerSection;
       });
       if (section === "effects") void loadEffects();
+      if (section === "timing") void viewerMusicBehavior.load();
     };
   }
   document.querySelector('[data-light-tab="viewer"]')?.addEventListener("click", () => {
