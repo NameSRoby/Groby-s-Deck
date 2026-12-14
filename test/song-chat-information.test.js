@@ -287,3 +287,20 @@ test("queue position pages beyond the first 25 requests and sanitizes bounded mu
   assert.match((await f.query("song")).message, /No song/);
   assert.match((await f.query("songqueue")).message, /no pending/);
 });
+
+test("Spotify counts only preceding music for both queue commands", async () => {
+  const f = fixture("spotify");
+  f.state.observedAt = Date.now();
+  f.state.queueTimingComplete = false;
+  f.state.capacity = { queued: 6 };
+  f.state.queueGapsMs = [30000, 20000, null, 0, 0, 0, 0];
+  const result = (await f.query("songqueue")).message;
+  assert.match(result, /Upcoming 1.*in ~2:30.*Upcoming 2.*in ~5:50.*Upcoming 3.*ETA unavailable/);
+  assert.match((await f.query("queue")).message, /#2.*in ~5:50/);
+  f.state.queueGapsMs = [0];
+  assert.doesNotMatch((await f.query("queue")).message, /in ~/);
+  f.state.queueGapsMs = [0, 0, 0, 0, 0, 0, null];
+  assert.match((await f.query("queue")).message, /in ~5:00/);
+  f.state.observedAt -= 20000;
+  assert.doesNotMatch((await f.query("queue")).message, /in ~/);
+});

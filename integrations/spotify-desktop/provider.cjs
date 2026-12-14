@@ -140,6 +140,7 @@ module.exports = function createSpotifyProvider(options) {
             : row.phase;
       if (phase !== row.phase) {
         row.phase = phase;
+        row.lastError = "";
         changed = true;
       }
     }
@@ -147,7 +148,7 @@ module.exports = function createSpotifyProvider(options) {
     options.onSnapshot?.(next);
     options.onQueueChanged?.();
   }
-  function status() {
+  function status(official) {
     const connection = bridge.status(),
       fresh = connection.connected && Date.now() - observedAt < 6000;
     const launching = launchState(connection.connected);
@@ -158,30 +159,57 @@ module.exports = function createSpotifyProvider(options) {
         matchesOccurrence(row, snapshot.current),
     );
     const reviewOnly = new Set();
-    const queueUris = new Set(fresh ? snapshot.queue.map((item) => item.uri) : []);
-    if (fresh && snapshot.complete)
-      for (const row of receipts.values())
-        if (
-          row.phase === "unknown" &&
-          onDevice(row, snapshot) &&
-          Date.now() - (row.createdAt || 0) >= 10000 &&
-          !queueUris.has(row.uri) &&
-          snapshot.current?.uri !== row.uri
+    // An occurrence already owned by another request cannot be evidence
+    // for an older, unresolved delivery of the same song.
+    const owned = [...receipts.values()].filter(
+      (row) => ["appended", "playing"].includes(row.phase) && onDevice(row, snapshot),
+    );
+    const unclaimed = fresh
+      ? [...snapshot.queue, snapshot.current].filter(
+          (item) => item && !owned.some((row) => matchesOccurrence(row, item)),
         )
-          reviewOnly.add(row.entryId);
+      : [];
+    const queueUris = new Set(unclaimed.map((item) => item.uri));
+    for (const row of receipts.values()) {
+      if (row.phase !== "unknown") continue;
+      const age = Date.now() - (row.createdAt || 0);
+      // A stale journal from an offline companion must not consume Premium
+      // slots forever. Leave interrupted writes with no outcome reserved.
+      const here = fresh && onDevice(row, snapshot);
+      if (
+        here
+          ? snapshot.complete && age >= 10000 && !queueUris.has(row.uri)
+          : row.lastError === "spotify_delivery_unconfirmed" && age >= 3600000
+      )
+        reviewOnly.add(row.entryId);
+    }
     const active = [...receipts.values()].filter(
       (row) =>
         !reviewOnly.has(row.entryId) && ["pending", "unknown", "appended"].includes(row.phase),
     );
-    const queueOrder = fresh
-      ? snapshot.queue
-          .map(
-            (item) =>
-              active.find((row) => onDevice(row, snapshot) && matchesOccurrence(row, item))
-                ?.entryId,
-          )
-          .filter(Boolean)
-      : [];
+    // After reconnecting, Premium requests have a different occurrence ID.
+    // Use their identity only for timing, never to authorize desktop removal.
+    const premiumByUri = new Map();
+    if (
+      fresh &&
+      snapshot.localDevice &&
+      snapshot.deviceId &&
+      snapshot.deviceId === official?.deviceId &&
+      official.ready
+    ) {
+      for (const row of official.handoffs) {
+        if (row.phase !== "appended" || !official.queueOrder.includes(row.entryId)) continue;
+        if (snapshot.queue.filter((item) => item.uri === row.uri).length !== 1) continue;
+        premiumByUri.set(row.uri, premiumByUri.has(row.uri) ? null : row.entryId);
+      }
+    }
+    const timing = require("./queue-timing.cjs")(
+      fresh ? snapshot.queue : [],
+      (item) =>
+        active.find((row) => onDevice(row, snapshot) && matchesOccurrence(row, item))?.entryId ||
+        premiumByUri.get(item.uri),
+      fresh && snapshot.complete,
+    );
     return {
       ok: true,
       enabled: true,
@@ -224,15 +252,13 @@ module.exports = function createSpotifyProvider(options) {
             fresh &&
             snapshot.localDevice &&
             (!row.deviceId || row.deviceId === snapshot.deviceId)
-              ? [...snapshot.queue, ...(snapshot.current ? [snapshot.current] : [])]
+              ? unclaimed
                   .filter((item) => item.uid && item.uri === row.uri)
                   .map((item) => ({ uid: item.uid }))
               : [],
         })),
-      queueOrder,
-      queueTimingComplete: Boolean(
-        fresh && snapshot.complete && snapshot.queue.length === queueOrder.length,
-      ),
+      observedAt,
+      ...timing,
       installation: installed(),
     };
   }
@@ -378,6 +404,20 @@ module.exports = function createSpotifyProvider(options) {
           ? "unknown"
           : "failed";
       row.lastError = result.error || "";
+      if (row.phase === "unknown" && result.acknowledgedUid) {
+        row.uid = result.acknowledgedUid;
+        if (onDevice(row, snapshot)) {
+          if (matchesOccurrence(row, snapshot.current)) row.phase = "playing";
+          else if (snapshot.queue.some((item) => matchesOccurrence(row, item)))
+            row.phase = "appended";
+          if (row.phase !== "unknown") {
+            row.lastError = "";
+            row.confirmedAt = Date.now();
+            persist();
+            return { ok: true, appended: true, uid: row.uid };
+          }
+        }
+      }
       if (result.ok) {
         row.uid = result.uid;
         row.confirmedAt = Date.now();

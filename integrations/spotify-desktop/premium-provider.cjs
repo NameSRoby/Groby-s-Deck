@@ -99,6 +99,7 @@ module.exports = function premiumProvider(options) {
     while (work) await work;
     if (!force && lastAttemptAt !== null && now() - lastAttemptAt < 5000) return;
     lastAttemptAt = now();
+    const readStartedAt = now();
     const started = generation,
       revision = options.auth.status().revision,
       isCurrent = () => started === generation && revision === options.auth.status().revision;
@@ -131,7 +132,7 @@ module.exports = function premiumProvider(options) {
               album: String(item.album?.name || "").slice(0, 200),
               artworkUrl: artworkUrl(item.album?.images?.[0]?.url),
               durationMs: Math.max(0, Number(item.duration_ms) || 0),
-              positionMs: position,
+              positionMs: Number.isFinite(playback.value?.progress_ms) ? position : null,
               paused: playback.value.is_playing !== true,
             }
           : null;
@@ -146,6 +147,10 @@ module.exports = function premiumProvider(options) {
         state = {
           current,
           queue: entries,
+          timingRows: rows.map((row) => ({
+            uri: trackUri(row?.uri),
+            durationMs: row?.duration_ms,
+          })),
           volumeAvailable:
             playback.value?.device?.supports_volume === true ||
             typeof playback.value?.device?.volume_percent === "number",
@@ -157,9 +162,38 @@ module.exports = function premiumProvider(options) {
         let changed = false;
         for (const row of receipts.values()) {
           // A different Connect device cannot settle ownership on our target.
-          if (!state.deviceId || state.deviceId !== options.getDevice()) {
+          if (
+            !state.deviceId ||
+            state.deviceId !== options.getDevice() ||
+            (row.deviceId && row.deviceId !== state.deviceId)
+          ) {
             row.missing = 0;
             continue;
+          }
+          // A successful POST can precede the queue update. A duplicate
+          // observation permanently rules out automatic attribution, even
+          // if one of those copies later disappears.
+          if (
+            row.phase === "unknown" &&
+            row.acceptedAt != null &&
+            row.deviceId === state.deviceId &&
+            readStartedAt >= row.acceptedAt
+          ) {
+            const count = entries.filter((uri) => uri === row.uri).length;
+            const competing = [...receipts.values()].some(
+              (other) =>
+                other !== row &&
+                other.uri === row.uri &&
+                ["pending", "unknown", "appended"].includes(other.phase),
+            );
+            if (count > 1 || competing || observedAt - row.acceptedAt > 30000) {
+              delete row.acceptedAt;
+              changed = true;
+            } else if (count === 1) {
+              row.phase = "appended";
+              row.lastError = "";
+              changed = true;
+            }
           }
           if (!["appended", "playing"].includes(row.phase)) continue;
           if (
@@ -213,17 +247,31 @@ module.exports = function premiumProvider(options) {
   function status() {
     const fresh = state && now() - observedAt < 12000,
       selected = fresh && state.deviceId && state.deviceId === options.getDevice();
-    const active = [...receipts.values()].filter((row) =>
-      ["pending", "unknown", "appended"].includes(row.phase),
+    const reviewOnly = (row) =>
+      row.phase === "unknown" &&
+      selected &&
+      state.complete &&
+      (!row.deviceId || state.deviceId === row.deviceId) &&
+      now() - (row.acceptedAt ?? row.createdAt ?? 0) > 30000 &&
+      !state.queue.includes(row.uri) &&
+      state.current?.uri !== row.uri;
+    const active = [...receipts.values()].filter(
+      (row) => ["pending", "unknown", "appended"].includes(row.phase) && !reviewOnly(row),
     );
     const currentOwner = [...receipts.values()].find(
       (row) => row.phase === "playing" && row.uid === state?.current?.uid,
     );
-    const remaining = [...receipts.values()].filter((row) => row.phase === "appended");
-    const queueOrder = (fresh ? state.queue : []).flatMap((uri) => {
-      const index = remaining.findIndex((row) => row.uri === uri);
-      return index < 0 ? [] : [remaining.splice(index, 1)[0].entryId];
-    });
+    const remaining = active.filter(
+      (row) => row.phase === "appended" && (!row.deviceId || row.deviceId === state?.deviceId),
+    );
+    const timing = require("./queue-timing.cjs")(
+      fresh ? state.timingRows : [],
+      (item) => {
+        const index = remaining.findIndex((row) => row.uri === item.uri);
+        return index < 0 ? null : remaining.splice(index, 1)[0].entryId;
+      },
+      Boolean(fresh && state.complete),
+    );
     return {
       ok: true,
       enabled: true,
@@ -259,15 +307,16 @@ module.exports = function premiumProvider(options) {
         )
         .map((row) => ({
           ...row,
+          ...(reviewOnly(row) ? { reviewOnly: true } : {}),
           possibleMatches:
             row.phase === "unknown" &&
             selected &&
+            (!row.deviceId || row.deviceId === state.deviceId) &&
             state.queue.filter((uri) => uri === row.uri).length === 1
               ? [{ uid: "official-queue-" + row.entryId }]
               : [],
         })),
-      queueOrder,
-      queueTimingComplete: Boolean(fresh && state.queue.length === queueOrder.length),
+      ...timing,
     };
   }
   async function resolve(payload) {
@@ -323,6 +372,7 @@ module.exports = function premiumProvider(options) {
         uri,
         trackId: uri.slice(14),
         uid: "official-queue-" + payload.entryId,
+        deviceId: device,
         initialUid: state.current?.uid || "",
         phase: "pending",
         createdAt: now(),
@@ -338,14 +388,11 @@ module.exports = function premiumProvider(options) {
         result.ok || result.error === "spotify_delivery_unconfirmed" ? "unknown" : "failed";
       row.lastError = result.error || "spotify_delivery_unconfirmed";
       if (result.ok) {
+        // Drain any read started before the append before marking it eligible.
+        while (work) await work;
+        row.acceptedAt = now();
+        save();
         await refresh(true);
-        if (
-          state?.deviceId === device &&
-          state.queue.filter((value) => value === uri).length === 1
-        ) {
-          row.phase = "appended";
-          row.lastError = "";
-        }
       }
       save();
       return row.phase === "appended"
@@ -440,6 +487,7 @@ module.exports = function premiumProvider(options) {
           !row ||
           !status().ready ||
           !state.complete ||
+          (row.deviceId && row.deviceId !== state.deviceId) ||
           !["unknown", "failed"].includes(row.phase)
         )
           return { ok: false, error: "spotify_review_unavailable" };

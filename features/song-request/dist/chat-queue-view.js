@@ -38,6 +38,10 @@ function queueView(queue, provider, currentId, state) {
   const local = [...first.queue];
   for (let offset = 25; offset < Math.min(200, first.counts.queued); offset += 25)
     local.push(...queue.status({ offset, limit: 25 }).queue);
+  return queueViewFromRows(local, provider, currentId, state);
+}
+
+function queueViewFromRows(local, provider, currentId, state) {
   const waiting = local.filter(
     (row) => row.candidate.provider === provider && rowId(row) !== currentId,
   );
@@ -59,4 +63,12 @@ function queueView(queue, provider, currentId, state) {
   return { rows, pending, review };
 }
 
-module.exports = { queueView, currentReceipt, managedCurrent, managedPosition, rowId, nativeReady };
+module.exports = {
+  queueView,
+  queueViewFromRows,
+  currentReceipt,
+  managedCurrent,
+  managedPosition,
+  rowId,
+  nativeReady,
+};

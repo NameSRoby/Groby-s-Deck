@@ -13,7 +13,14 @@ module.exports = function liveState(input) {
     const uri = trackUri(item?.uri),
       uid = clean(item?.uid, 200);
     return uri && uid
-      ? { uri, uid, origin: item.origin === "manual" ? "manual" : "playlist" }
+      ? {
+          uri,
+          uid,
+          origin: item.origin === "manual" ? "manual" : "playlist",
+          ...(Number.isFinite(item.durationMs) && item.durationMs > 0 && item.durationMs <= 86400000
+            ? { durationMs: item.durationMs }
+            : {}),
+        }
       : null;
   };
   const queue = input.queue.map(row);
@@ -46,7 +53,9 @@ module.exports = function liveState(input) {
           album: clean(input.current.album, 200),
           artworkUrl: artworkUrl(input.current.artworkUrl),
           durationMs: ms(input.current.durationMs),
-          positionMs: ms(input.current.positionMs),
+          positionMs: Number.isFinite(input.current.positionMs)
+            ? ms(input.current.positionMs)
+            : null,
           paused: input.current.paused === true,
           buffering: input.current.buffering === true,
         }

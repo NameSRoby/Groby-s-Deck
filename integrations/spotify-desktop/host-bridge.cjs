@@ -235,6 +235,13 @@ module.exports = function createSpotifyHostBridge(options = {}) {
       return {
         ok: false,
         error: known.has(raw.error) ? raw.error : "spotify_companion_action_failed",
+        ...(job.kind === "append" &&
+        raw.error === "spotify_delivery_unconfirmed" &&
+        typeof raw.acknowledgedUid === "string" &&
+        raw.acknowledgedUid.length > 0 &&
+        raw.acknowledgedUid.length <= 200
+          ? { acknowledgedUid: raw.acknowledgedUid }
+          : {}),
         retrySafe: false,
         ...(job.kind === "append" &&
         raw.safeToRetry === true &&

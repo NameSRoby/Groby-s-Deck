@@ -38,6 +38,11 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 
 </details>
 
+## Recent updates
+
+- **[0.8.42](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.42)** brings Spotify queue positions and estimated waits to the player, `!queue` and `!songqueue`. The app recognizes late confirmations without sending the song again.
+- **[0.8.41](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.41)** added dashboard updates, live lighting profiles and Twitch clips on Button Deck.
+
 ## Start here
 
 | I want to | Open |
@@ -120,7 +125,7 @@ Choose a player in **Song Request > Player > Setup**. Viewers can request songs 
 | TIDAL      | Signed-in catalog and desktop companion              |
 
 Availability, accounts, ads and playback restrictions depend on the provider.
-Desktop companions may need updating after player changes.
+Desktop companions may need updating after player changes. If you use Spotify Desktop, choose **Prepare companion** in Song Request setup after updating, fully quit Spotify and choose **Open Spotify with Groby’s Deck**.
 
 [Player setup and limitations](docs/USER_GUIDE.md#optional-features) · [Playlists and transfers](docs/USER_GUIDE.md#playlists-and-transfers)
 
