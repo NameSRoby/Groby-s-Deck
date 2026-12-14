@@ -6,6 +6,7 @@
  * Playlist pagination is bounded independently from small interactive searches.
  */
 const { AsyncLocalStorage } = require("node:async_hooks");
+const { recordingMatch, recordingQuery } = require("./youtube-recording-match");
 
 const MAX_RESULTS = 5;
 const MAX_VALIDATIONS = 3;
@@ -94,6 +95,22 @@ function musicVideoIds(result) {
       .map((item) => plainText(item?.id, 20))
       .filter(Boolean),
   );
+}
+
+function musicRecordingCandidates(result) {
+  const shelf = Array.from(result?.contents || []).find((item) => item?.type === "MusicShelf");
+  return Array.from(shelf?.contents || [])
+    .slice(0, MAX_RESULTS)
+    .filter((item) => item.item_type === "song" && item.artists?.length === 1)
+    .map((item, rank) => ({
+      id: plainText(item.id, 20),
+      title: plainText(item.title, 300),
+      channel: plainText(item.artists[0].name, 200),
+      durationMs: durationMs(item.duration),
+      views: null,
+      catalogRecording: true,
+      rank,
+    }));
 }
 
 function createRestrictedFetch(fetchImpl, requestScope) {
@@ -192,33 +209,36 @@ function createYoutubeKeylessCatalogProvider(options = {}) {
     };
   }
 
-  async function validate(api, candidate, signal) {
+  async function validate(api, candidate, signal, watchPage) {
     const info = await requestScope.run({ signal }, () =>
       api.getBasicInfo(candidate.id, { client: "ANDROID" }),
     );
     const basic = info?.basic_info || {};
     const playability = info?.playability_status || {};
-    if (playability.status !== "OK" || playability.embeddable === false)
-      return { ok: false, reason: "not_embeddable" };
     return {
-      ok: true,
+      ok: playability.status === "OK" && (watchPage || playability.embeddable !== false),
+      embeddable: playability.embeddable === true,
+      reason: "not_embeddable",
       candidate: {
         ...candidate,
         title: plainText(basic.title, 300) || candidate.title,
-        channel: plainText(basic.channel?.name, 200) || candidate.channel,
+        channel: plainText(basic.channel?.name || basic.author, 200) || candidate.channel,
         channelId: plainText(basic.channel_id || basic.channel?.id, 100) || candidate.channelId,
         durationMs: Math.round(Number(basic.duration || 0) * 1000) || candidate.durationMs,
         views: Number.isSafeInteger(basic.view_count) ? basic.view_count : candidate.views,
+        category: plainText(basic.category, 100),
       },
     };
   }
 
-  async function resolve(input = {}) {
+  async function resolve(input = {}, source) {
     const query = plainText(input.query, 300);
     const explicitId = /^[A-Za-z0-9_-]{11}$/.test(String(input.videoId || ""))
       ? String(input.videoId)
       : "";
     const policy = input.policy || {};
+    const directMedia = Boolean(policy.allowNonMusic && explicitId);
+    const minimumViews = Number(policy.minimumViews ?? 50000);
     if (!query && !explicitId) return { ok: false, code: "rejected", reason: "invalid_request" };
     if (!explicitId && !rateLimit())
       return {
@@ -249,36 +269,45 @@ function createYoutubeKeylessCatalogProvider(options = {}) {
         const searches = [
           requestScope.run({ signal: input.signal }, () => api.search(query, { type: "video" })),
         ];
-        if (policy.allowNonMusic !== true)
+        if (source || policy.allowNonMusic !== true)
           searches.push(
             requestScope.run({ signal: input.signal }, () =>
-              api.music.search(query, { type: "video" }),
+              api.music.search(query, { type: source ? "song" : "video" }),
             ),
           );
         const [normal, music] = await Promise.all(searches);
         candidates = normalCandidates(normal);
-        musicIds = musicVideoIds(music);
+        if (source) {
+          const recordings = musicRecordingCandidates(music);
+          candidates = [
+            ...recordings,
+            ...candidates.filter((row) => !recordings.some((song) => song.id === row.id)),
+          ];
+        } else musicIds = musicVideoIds(music);
       }
 
       const rejected = {};
       const eligible = [];
-      for (const candidate of candidates.slice(0, MAX_RESULTS)) {
+      for (const candidate of candidates) {
+        if (source && (candidate.id === source.id || input.excludeVideoIds?.includes(candidate.id)))
+          continue;
         let reason = "";
         if (!/^[A-Za-z0-9_-]{11}$/.test(candidate.id)) reason = "invalid_video_id";
-        else if (candidate.isShort) reason = "short_video";
+        else if (candidate.isShort && !policy.allowNonMusic) reason = "short_video";
         else if (
           candidate.durationMs &&
           candidate.durationMs > Number(policy.maxDurationMs || 600000)
         )
           reason = "duration_limit";
-        else if (candidate.views !== null && candidate.views < Number(policy.minimumViews || 50000))
+        else if (!directMedia && candidate.views !== null && candidate.views < minimumViews)
           reason = "insufficient_views";
         const derivative = rules.derivativeAllowed?.(query, candidate.title, policy) || {
           ok: true,
           blocked: [],
         };
-        if (!reason && !derivative.ok) reason = `derivative_${derivative.blocked[0]}`;
-        const musicCrossMatch = musicIds.has(candidate.id);
+        if (!reason && !policy.allowNonMusic && !derivative.ok)
+          reason = `derivative_${derivative.blocked[0]}`;
+        const musicCrossMatch = candidate.catalogRecording === true || musicIds.has(candidate.id);
         if (
           !reason &&
           !explicitId &&
@@ -304,10 +333,28 @@ function createYoutubeKeylessCatalogProvider(options = {}) {
         );
         if (!reason && !explicitId && score < Number(policy.minimumConfidence || 0.4))
           reason = "confidence_too_low";
+        const trustedArtist =
+          candidate.catalogRecording === true ||
+          candidate.verifiedArtist ||
+          (candidate.verified && musicCrossMatch);
+        const previewMatch = source ? recordingMatch(source, { ...candidate, trustedArtist }) : 0;
+        if (!reason && source && !previewMatch) reason = "not_matching_upload";
         if (reason) rejected[reason] = (rejected[reason] || 0) + 1;
-        else eligible.push({ ...candidate, score, musicCrossMatch });
+        else
+          eligible.push({
+            ...candidate,
+            score,
+            musicCrossMatch,
+            trustedArtist,
+            previewMatch,
+          });
       }
-      eligible.sort((left, right) => right.score - left.score || left.rank - right.rank);
+      eligible.sort(
+        (left, right) =>
+          right.previewMatch - left.previewMatch ||
+          right.score - left.score ||
+          left.rank - right.rank,
+      );
       if (!eligible.length)
         return {
           ok: false,
@@ -315,23 +362,59 @@ function createYoutubeKeylessCatalogProvider(options = {}) {
           reason: "catalog_no_eligible_match",
           rejected,
         };
-      for (const candidate of eligible.slice(0, MAX_VALIDATIONS)) {
-        const validated = await validate(api, candidate, input.signal);
-        if (!validated.ok) {
+      const validatedMatches = [];
+      const selected = eligible.slice(0, MAX_VALIDATIONS);
+      const checked = source
+        ? await Promise.allSettled(
+            selected.map((candidate) => validate(api, candidate, input.signal)),
+          )
+        : null;
+      for (const [index, candidate] of selected.entries()) {
+        if (checked && checked[index].status === "rejected") continue;
+        const validated = checked
+          ? checked[index].value
+          : await validate(api, candidate, input.signal, input.watchPage === true);
+        if (explicitId && (input.replaceOriginal || (input.replaceBlocked && !validated.ok))) {
+          const matchingQuery = recordingQuery(validated.candidate);
+          if (matchingQuery) {
+            const alternate = await resolve(
+              { ...input, query: matchingQuery, videoId: "" },
+              validated.candidate,
+            );
+            if (alternate.ok)
+              return {
+                ...alternate,
+                evidence: { ...alternate.evidence, replacedVideoId: explicitId },
+              };
+          }
+          return { ok: false, code: "rejected", reason: "catalog_no_matching_upload" };
+        }
+        if (!validated.ok || (source && !validated.embeddable)) {
           rejected[validated.reason] = (rejected[validated.reason] || 0) + 1;
           continue;
         }
         const row = validated.candidate;
+        if (
+          explicitId &&
+          !policy.allowNonMusic &&
+          row.category &&
+          row.category.toLowerCase() !== "music"
+        ) {
+          rejected.not_music = (rejected.not_music || 0) + 1;
+          continue;
+        }
         if (row.durationMs > Number(policy.maxDurationMs || 600000)) {
           rejected.duration_limit = (rejected.duration_limit || 0) + 1;
           continue;
         }
-        if (row.views !== null && row.views < Number(policy.minimumViews || 50000)) {
+        if (!directMedia && row.views !== null && row.views < minimumViews) {
           rejected.insufficient_views = (rejected.insufficient_views || 0) + 1;
           continue;
         }
+        const match = source ? recordingMatch(source, row) : 0;
+        if (source && !match) continue;
         lastError = "";
-        return {
+        const result = {
           ok: true,
           code: "resolved",
           candidate: {
@@ -350,11 +433,17 @@ function createYoutubeKeylessCatalogProvider(options = {}) {
             verified: row.verified,
             verifiedArtist: row.verifiedArtist,
             musicCrossMatch: row.musicCrossMatch,
-            embeddable: true,
+            embeddable: validated.embeddable,
             resolver: "youtubei",
           },
           considered: candidates.length,
         };
+        if (!source) return result;
+        validatedMatches.push({ match, result });
+      }
+      if (validatedMatches.length) {
+        validatedMatches.sort((left, right) => right.match - left.match);
+        return validatedMatches[0].result;
       }
       return {
         ok: false,

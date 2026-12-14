@@ -87,6 +87,16 @@ export function drawRoom(canvas, scene) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
   const stripContext = stripMonitor?.getContext("2d");
+  const styles = getComputedStyle(canvas);
+  const theme = (name, fallback) => styles.getPropertyValue(`--${name}`).trim() || fallback;
+  const shaded = theme("shaded", "#0b111c");
+  const panel = theme("panel", "#111a28");
+  const raised = theme("raised", "#222e40");
+  const tint = theme("tint", "#25364c");
+  const edge = theme("edge", "#516589");
+  const focus = theme("focus", "#80c9f8");
+  const muted = theme("muted", "#b8c5dc");
+  const text = theme("text", "#dde5f4");
   stripContext?.clearRect(0, 0, stripMonitor.width, stripMonitor.height);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const top = ctx.createRadialGradient(
@@ -97,9 +107,9 @@ export function drawRoom(canvas, scene) {
     height * 0.53,
     width * 0.65,
   );
-  top.addColorStop(0, "#222e40");
-  top.addColorStop(0.55, "#111a28");
-  top.addColorStop(1, "#0b111c");
+  top.addColorStop(0, raised);
+  top.addColorStop(0.55, panel);
+  top.addColorStop(1, shaded);
   ctx.fillStyle = top;
   ctx.fillRect(0, 0, width, height);
   const cameraMap = projection(width, height, room, camera);
@@ -125,20 +135,20 @@ export function drawRoom(canvas, scene) {
     ctx.stroke();
   };
   const floor = ctx.createLinearGradient(0, height * 0.4, 0, height);
-  floor.addColorStop(0, "#25364c");
-  floor.addColorStop(1, "#121c2c");
+  floor.addColorStop(0, tint);
+  floor.addColorStop(1, panel);
   quad(
     corners.map((point) => ({ ...point, z: 0 })),
     floor,
-    "#657593",
+    edge,
   );
   for (const [a, b] of [
     [corners[0], corners[1]],
     [corners[0], corners[3]],
   ]) {
     const wall = ctx.createLinearGradient(0, 0, 0, height);
-    wall.addColorStop(0, "#384d6810");
-    wall.addColorStop(1, "#56698251");
+    wall.addColorStop(0, `${tint}18`);
+    wall.addColorStop(1, `${tint}76`);
     quad(
       [
         { ...a, z: 0 },
@@ -147,19 +157,21 @@ export function drawRoom(canvas, scene) {
         { ...a, z: 1 },
       ],
       wall,
-      "#516589",
+      edge,
     );
   }
-  ctx.strokeStyle = "#2d3e56";
+  ctx.strokeStyle = edge;
+  ctx.globalAlpha = 0.58;
   for (let i = 1; i < 10; i++) {
     const tick = i / 10;
     line({ x: tick, y: 0, z: 0 }, { x: tick, y: 1, z: 0 });
     line({ x: 0, y: tick, z: 0 }, { x: 1, y: tick, z: 0 });
   }
+  ctx.globalAlpha = 1;
   ctx.font = "11px system-ui";
   ctx.textAlign = "center";
   const front = project({ x: 0.5, y: 0, z: 0 });
-  ctx.fillStyle = "#b8c5dc";
+  ctx.fillStyle = muted;
   ctx.fillText(camera.mode === "front" ? "Floor" : "Front", front.x, front.y - 7);
   const hits = [],
     labels = [];
@@ -179,7 +191,7 @@ export function drawRoom(canvas, scene) {
       model.point(id, placement, index, fixtures.length, fraction, zone);
     const pixel = (point) => (active ? sample(point) : null);
     ctx.setLineDash(here ? [4, 3] : [2, 4]);
-    ctx.strokeStyle = here ? "#80c9f8" : "#516580";
+    ctx.strokeStyle = here ? focus : edge;
     line({ ...point, z: 0 }, point);
     ctx.setLineDash([]);
     if (isStrip) {
@@ -206,11 +218,11 @@ export function drawRoom(canvas, scene) {
         const run = packed[zone];
         ctx.strokeStyle = run.dimming
           ? color({ rgb: [run.r, run.g, run.b], brightness: run.dimming })
-          : "#526481";
+          : edge;
         const gap = count > 100 && !useStripGroups ? 0 : Math.min((to - from) * 0.14, 0.006);
         line(makePoint(from + gap), makePoint(to - gap));
         if (here && stripContext && count) {
-          stripContext.fillStyle = run.dimming ? ctx.strokeStyle : "#232d3e";
+          stripContext.fillStyle = run.dimming ? ctx.strokeStyle : raised;
           const start = Math.round(from * stripMonitor.width);
           const width = Math.round(to * stripMonitor.width) - start;
           stripContext.fillRect(
@@ -234,7 +246,7 @@ export function drawRoom(canvas, scene) {
             here &&
             (zone + 1 === segment || (count <= 24 && Math.hypot(a.x - b.x, a.y - b.y) > 10))
           ) {
-            ctx.fillStyle = zone + 1 === segment ? "#75d7ff" : "#d6e0ef";
+            ctx.fillStyle = zone + 1 === segment ? focus : text;
             ctx.fillText(String(zone + 1), spot.x, spot.y - 9);
           }
         }
@@ -243,14 +255,14 @@ export function drawRoom(canvas, scene) {
       if (here && scene.editable)
         for (const [end, world] of ends.entries()) {
           const coord = project(world);
-          ctx.fillStyle = "#a9e0ff";
+          ctx.fillStyle = focus;
           ctx.fillRect(coord.x - 4, coord.y - 4, 8, 8);
           hits.push({ ...coord, id, end, radius: 11 });
         }
     } else {
       const frame = pixel(point);
-      ctx.fillStyle = frame?.brightness ? color(frame) : "#7589a9";
-      ctx.strokeStyle = here ? "#b9edff" : "#c2d0e76e";
+      ctx.fillStyle = frame?.brightness ? color(frame) : tint;
+      ctx.strokeStyle = here ? focus : muted;
       ctx.lineWidth = here ? 2 : 1;
       ctx.beginPath();
       ctx.arc(screen.x, screen.y, 7, 0, Math.PI * 2);
@@ -262,18 +274,18 @@ export function drawRoom(canvas, scene) {
     labels.push({ fixture, here, point, screen });
     if (here && scene.editable && camera.mode !== "top") {
       const handle = { x: screen.x, y: screen.y > 44 ? screen.y - 34 : screen.y + 34 };
-      ctx.strokeStyle = "#69d8ff";
+      ctx.strokeStyle = focus;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(screen.x, screen.y);
       ctx.lineTo(handle.x, handle.y);
       ctx.stroke();
       ctx.lineWidth = 1;
-      ctx.fillStyle = "#8ae2ff";
+      ctx.fillStyle = focus;
       ctx.beginPath();
       ctx.arc(handle.x, handle.y, 7, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#a9eaff";
+      ctx.fillStyle = text;
       ctx.save();
       ctx.textAlign = handle.x < width - 58 ? "left" : "right";
       ctx.fillText("Height", handle.x + (handle.x < width - 58 ? 11 : -11), handle.y + 4);
@@ -311,11 +323,11 @@ export function drawRoom(canvas, scene) {
             ),
         ) || chip(0, 21);
     occupied.push({ x, y, width: labelWidth });
-    ctx.fillStyle = here ? "#1c3d53" : "#111a29eb";
+    ctx.fillStyle = here ? tint : shaded;
     ctx.beginPath();
     ctx.roundRect(x - labelWidth / 2, y - 9, labelWidth, 18, 5);
     ctx.fill();
-    ctx.fillStyle = here ? "#bfedff" : "#dde5f4";
+    ctx.fillStyle = here ? focus : text;
     ctx.fillText(label, x, y + 3.5, labelWidth - 10);
     hits.push({ x, y, id: fixture.id, width: labelWidth, height: 18, label: true });
   }

@@ -79,7 +79,7 @@ The packaging audit found that Setup could reuse an old staged build, an
 update could omit the bundled clip mod, and source setup could trust a cache
 marker after a required dependency disappeared. Release and source exports now
 check generated files and resolve relative imports inside the staged artifact.
-The clip mod travels with the managed payload and still requires approval.
+The Dice Roll example travels with the managed payload and requires mod approval.
 Source setup verifies the installed runtime before accepting its cache.
 
 Deck regressions caught a second-click confirmation that cleared itself and

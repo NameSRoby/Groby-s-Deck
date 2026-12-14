@@ -143,7 +143,8 @@ for (const source of ["features/song-request", "features/installed/song-request"
     assert.equal(preferences.player, "tidal");
     const manifest = require(path.join(__dirname, "..", source, "groby.feature.json"));
     const legacy = manifest.provides.includes("song.youtube.browser.v1");
-    assert.equal(preferences.youtubePlayback, legacy ? "browser" : "embed");
+    const watchPage = Boolean(manifest.integrity.files["ui/player-youtube-watch.js"]);
+    assert.equal(preferences.youtubePlayback, legacy || watchPage ? "browser" : "embed");
     const status = await call("song.queue.read.v1", "status");
     assert.equal(status.limits.maxDurationMs, 900000);
     const restored = await call("song.overlay.read.v1", "status");

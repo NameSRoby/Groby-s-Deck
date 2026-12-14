@@ -27,17 +27,17 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     const locked = busy || working();
     check.disabled = locked;
     checkOnLaunch.disabled = locked || !current;
-    install.hidden = !(current?.canRestart && current.staged?.verified);
+    const ready =
+      current?.staged?.verified &&
+      (!current.latest?.available || current.latest.version === current.staged.version);
+    install.hidden = !(current?.canRestart && ready);
     install.disabled = locked;
-    download.hidden =
-      !current?.canRestart ||
-      !current?.latest?.available ||
-      current.staged?.version === current.latest.version;
+    download.hidden = !current?.canRestart || ready;
+    download.textContent = current?.latest?.available
+      ? "Update to " + current.latest.version
+      : "Update now";
     download.disabled = locked;
-    installer.hidden =
-      locked ||
-      !current ||
-      (current.canRestart && !["failed", "rolled-back"].includes(current.operation?.phase));
+    installer.hidden = locked || !current || current.canRestart;
     installer.href =
       current?.latest?.installerUrl || "https://github.com/NameSRoby/Groby-s-Deck/releases/latest";
     rollback.disabled = locked || !current?.canRestart || !current.rollback;
@@ -113,7 +113,7 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
       );
     } else if (value.latest?.available) {
       message("Update available", "Version " + value.latest.version + " is ready to download.");
-    } else if (phase === "installed" || phase === "restored") {
+    } else if (!value.latest && (phase === "installed" || phase === "restored")) {
       message(
         phase === "installed" ? "Update installed" : "Version restored",
         "Groby’s Deck " + target + " is running.",
@@ -121,7 +121,12 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     } else if (value.latest) {
       message("Up to date", "You have the latest stable release.");
     } else {
-      message("Not checked", "Check for a stable release.");
+      message(
+        "Not checked",
+        value.canRestart
+          ? "Update now checks for a release and restarts only if needed. Saved settings stay on this PC."
+          : "Check for a stable release.",
+      );
     }
     if (phase !== "restarting") reconnectUntil = 0;
     controls();
@@ -165,7 +170,10 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     try {
       render(await task());
     } catch (error) {
-      if (current?.downloading) current.downloading = false;
+      if (current) {
+        current.downloading = false;
+        current.checking = false;
+      }
       progress.hidden = true;
       checkOnLaunch.checked = current?.checkOnLaunch === true;
       message(
@@ -198,14 +206,23 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
   download.onclick = () =>
     run(
       async () => {
+        const checked = await post("check");
+        if (!checked.canRestart || !checked.latest?.available) return checked;
+        render(checked);
+        message("Downloading", "Downloading and verifying the update...");
         const staged = await post("download");
-        if (!staged.canRestart) return staged;
+        if (
+          !staged.canRestart ||
+          !staged.staged?.verified ||
+          staged.staged.version !== checked.latest.version
+        )
+          throw new Error("Update changed. Check again before restarting.");
         render(staged);
         message("Preparing", "Preparing to install the verified update…");
         return post("apply");
       },
-      "Downloading",
-      "Downloading the release and verifying its checksum…",
+      "Checking",
+      "Checking for a newer stable release…",
       "Could not finish the update.",
     );
   install.onclick = () =>

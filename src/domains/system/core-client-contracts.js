@@ -83,12 +83,16 @@ const updateStatus = success(
     checkOnLaunch: bool,
     checking: bool,
     downloading: bool,
-    latest: nullable({
-      version,
-      name: string(512),
-      publishedAt: string(64),
-      available: bool,
-    }),
+    latest: {
+      ...nullable({
+        version,
+        name: string(512),
+        publishedAt: string(64),
+        available: bool,
+        installerUrl: string(2048),
+      }),
+      required: ["version", "name", "publishedAt", "available"],
+    },
     staged: nullable({ version, verified: bool }),
     rollback: nullable({ version }),
     hosted: bool,
@@ -308,7 +312,7 @@ const operations = [
     empty,
     updateStatus,
     false,
-    180000,
+    930000,
   ),
   operation(
     "updates.apply",

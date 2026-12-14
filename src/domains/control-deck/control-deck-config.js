@@ -418,7 +418,7 @@ function defaults() {
           button("ban-requester", "Ban requester", "song.ban-requester", "⊗"),
           button("discord-mic", "Discord microphone", "native.hotkey", "🎙", { shortcut: "F13" }),
           button("discord-deafen", "Discord deafen", "native.hotkey", "🎧", { shortcut: "F14" }),
-          button("twitch-clip", "Clip broadcast", "mod:groby.twitch-clips:create", "✂", {
+          button("twitch-clip", "Clip broadcast", "twitch.action.clip", "✂", {
             duration: 30,
           }),
           button("music-toggle", "Music lights", "music.toggle", "\u23ef"),

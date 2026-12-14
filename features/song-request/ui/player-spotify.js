@@ -379,9 +379,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
     $("minimumViews").closest("label").hidden = true;
     $("allowNonMusic").parentElement.hidden = true;
     document.querySelector(".volumeControl").hidden = true;
-    const requesters = $("requesters").closest("table");
-    requesters.hidden = true;
-    requesters.previousElementSibling.hidden = true;
+    $("recentRequestersPanel").hidden = true;
     $("playerProviderHint").textContent = "Search songs · queue in order in Spotify Desktop";
     $("videoInput").placeholder = "Artist and song, YouTube, Spotify, or TIDAL track link";
     $("queue").closest("table").querySelectorAll("th")[2].textContent = "STATUS";

@@ -4,9 +4,15 @@
     module.exports = factory(
       require("./room-animation-sequence"),
       require("./light-effect-patterns"),
+      require("./room-effect-presets"),
     );
-  else root.GrobyRoomAnimation = factory(root.GrobyRoomSequence, root.GrobyLightEffects);
-})(globalThis, (sequence, patterns) => {
+  else
+    root.GrobyRoomAnimation = factory(
+      root.GrobyRoomSequence,
+      root.GrobyLightEffects,
+      root.GrobyRoomEffectPresets,
+    );
+})(globalThis, (sequence, patterns, presets) => {
   const types = {
     wash: "Color wash",
     wave: "Wave",
@@ -14,6 +20,7 @@
     stars: "Stars",
     confetti: "Confetti",
     burst: "Burst",
+    formula: "Custom motion",
     keyframes: "Keyframes",
     ...Object.fromEntries(patterns.catalog.map(({ id, name }) => ["fx-" + id, name])),
   };
@@ -26,6 +33,36 @@
     strips: "Along each strip",
   };
   const blends = { replace: "Replace", mix: "Mix", brightest: "Brightest wins" };
+  const formulaDirections = { ...patterns.directions, ...directions };
+  const directionsFor = (type) =>
+    type === "formula" ? formulaDirections : effect(type) ? patterns.directions : directions;
+  const formulaFor = (type) => patterns.recipes[type] || patterns.formulas.defaults;
+  function normalizeFormula(source, type) {
+    const formula = source ?? formulaFor(type);
+    try {
+      patterns.formulas.evaluator(formula);
+    } catch {
+      throw fault();
+    }
+    return formula.trim();
+  }
+  function normalizeMotion(item, type) {
+    const formula = normalizeFormula(item.formula, type);
+    const window = item.progressWindow;
+    if (
+      window !== undefined &&
+      (!Array.isArray(window) ||
+        window.length !== 2 ||
+        !window.every((value) => Number.isFinite(value) && value >= 0 && value <= 1) ||
+        window[0] >= window[1])
+    )
+      throw fault();
+    return {
+      formula,
+      ...patterns.formulas.savedGraph(item.graph, formula),
+      ...(window && { progressWindow: [...window] }),
+    };
+  }
   const effect = (type) =>
     typeof type === "string" && type.startsWith("fx-") ? patterns.byId[type.slice(3)] : null;
   const clamp = (n, low = 0, high = 1) => Math.min(high, Math.max(low, n));
@@ -37,15 +74,6 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const hex = (value) => [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16));
   const colorMix = patterns.mixColor;
-  const paletteAt = (palette, phase) => {
-    const position = wrap(phase) * palette.length;
-    const index = Math.floor(position);
-    return colorMix(
-      palette[index % palette.length],
-      palette[(index + 1) % palette.length],
-      wrap(position),
-    );
-  };
   const idPattern = /^[a-z\d][a-z\d_.-]{0,63}$/i;
   const colorPattern = /^#[\da-f]{6}$/i;
   const fault = () =>
@@ -93,6 +121,7 @@
     return {
       name: types[type],
       type,
+      ...(type !== "keyframes" && { formula: formulaFor(type) }),
       targets: [],
       enabled: true,
       colors: pattern ? [...pattern.colors] : ["#1759ed", "#b16aff"],
@@ -116,13 +145,17 @@
   function effectLayer(id, length, settings = {}) {
     const pattern = patterns.byId[id];
     if (!pattern) throw fault();
+    const template = presets["fx-" + id]?.layers[0];
+    const clip = { ...layer("fx-" + id, length), ...template, end: length };
     return {
-      ...layer("fx-" + id, length),
-      colors: [...(settings.palette || pattern.colors)],
-      brightness: settings.brightness ?? 100,
-      speed: patterns.speedPercent(settings.speed ?? pattern.defaultSpeed, pattern.strip),
-      direction: settings.direction || "left-right",
-      blend: "replace",
+      ...clip,
+      colors: [...(settings.palette || clip.colors)],
+      brightness: settings.brightness ?? clip.brightness,
+      speed:
+        settings.speed === undefined
+          ? clip.speed
+          : patterns.speedPercent(settings.speed, pattern.strip),
+      direction: settings.direction || clip.direction,
     };
   }
   function fitLayerFades(item) {
@@ -139,7 +172,9 @@
       typeof value.loop !== "boolean" ||
       !Array.isArray(value.layers) ||
       (!value.layers.length && value.mode !== "timeline") ||
-      value.layers.length > 12
+      value.layers.length > 64 ||
+      (value.fixtureClips !== undefined &&
+        (!Array.isArray(value.fixtureClips) || value.fixtureClips.length > 64))
     )
       throw fault();
     const targets = ids(value.targets);
@@ -151,9 +186,16 @@
             number,
             color,
             directions,
+            normalizeMotion,
             isId: (id) => typeof id === "string" && idPattern.test(id),
           });
-    if (value.mode === "timeline" && !value.layers.length && !steps?.length) throw fault();
+    if (
+      value.mode === "timeline" &&
+      !value.layers.length &&
+      !steps?.length &&
+      !value.fixtureClips?.length
+    )
+      throw fault();
     const length =
       value.mode === "steps"
         ? number(sequence.duration(steps || []), 0.1, 300)
@@ -178,6 +220,20 @@
       ...(value.mode === "timeline"
         ? { mode: "timeline", steps: steps || [] }
         : steps && { mode: value.mode === "steps" ? "steps" : "layers", steps }),
+      ...(value.fixtureClips?.length && {
+        fixtureClips: value.fixtureClips.map((clip) => {
+          if (!clip || typeof clip.name !== "string" || clip.name.length > 48) throw fault();
+          const start = number(clip.start, 0, length);
+          return {
+            name: clip.name.trim(),
+            targets: ids(clip.targets),
+            start,
+            end: number(clip.end, start + 0.01, length),
+            ...sequence.clipLink(clip),
+            ...sequence.clipTrack(clip),
+          };
+        }),
+      }),
       layers: value.layers.map((item) => {
         if (item?.type === "temperature")
           item = {
@@ -189,7 +245,7 @@
           !item ||
           !Object.hasOwn(types, item.type) ||
           !Object.hasOwn(blends, item.blend) ||
-          !Object.hasOwn(effect(item.type) ? patterns.directions : directions, item.direction) ||
+          !Object.hasOwn(directionsFor(item.type), item.direction) ||
           !Array.isArray(item.colors) ||
           item.colors.length < 1 ||
           item.colors.length > (item.type === "fx-breathe" ? 1 : effect(item.type) ? 8 : 6) ||
@@ -218,7 +274,11 @@
         if (new Set(frames.map((frame) => frame.time)).size !== frames.length) throw fault();
         return {
           name: item.name.trim(),
+          ...sequence.clipLink(item),
+          ...sequence.clipTrack(item),
+          ...(item.offset && { offset: number(item.offset, 0, 300) }),
           type: item.type,
+          ...(item.type !== "keyframes" && normalizeMotion(item, item.type)),
           targets: ids(item.targets),
           enabled: item.enabled,
           colors: item.colors.map(color),
@@ -242,106 +302,21 @@
     };
   }
   function preset(id, targets = []) {
-    const make = (type, options = {}) => ({ ...layer(type), ...options });
-    const star = make("stars", {
-      colors: ["#83c8ff", "#ffc268", "#766dff"],
-      brightness: 80,
-      blend: "brightest",
-      speed: 58,
-    });
-    if (id === "two-color") {
-      const length = 6;
-      return {
-        name: "Two-color fade",
-        mode: "steps",
-        loop: true,
-        length,
-        targets: [...targets],
-        layers: [make("keyframes", { end: length })],
-        layerLength: length,
-        steps: ["#2877ff", "#ffc16b"].map((color) => ({
+    const source = Object.hasOwn(presets, id) ? presets[id] : presets.blank;
+    const { layers, steps, ...settings } = structuredClone(source);
+    return {
+      ...settings,
+      targets: [...targets],
+      layers: layers.map((clip) => ({ ...layer(clip.type, settings.length), ...clip })),
+      ...(steps && {
+        steps: steps.map(({ color, ...clip }) => ({
           ...sequence.defaults(),
-          transition: "fade",
-          duration: 3,
-          fadeSeconds: 2,
+          ...clip,
           lights: targets.map((fixture) => sequence.assignment(fixture, 0, color)),
         })),
-      };
-    }
-    const presets = {
-      holiday: [
-        "Holiday lights",
-        [
-          make("chase", {
-            colors: ["#fa1229", "#05d753", "#ffab47"],
-            direction: "strips",
-            speed: 52,
-          }),
-          { ...star, name: "Gold sparkle", colors: ["#ffd277"], brightness: 55 },
-        ],
-      ],
-      sky: ["Starry sky", [make("wash", { colors: ["#08143f"], brightness: 22 }), star]],
-      celebration: [
-        "Celebration",
-        [
-          make("wave", {
-            colors: ["#005eff", "#ff087c", "#ff9d08"],
-            direction: "center",
-            speed: 61,
-          }),
-          make("confetti", {
-            colors: ["#ffac1a", "#ff358e", "#22ff94", "#5875ff"],
-            blend: "brightest",
-            speed: 55,
-          }),
-        ],
-      ],
-      winter: [
-        "Winter glow",
-        [
-          make("wave", { colors: ["#134ad3", "#55d9ff", "#747fff"], brightness: 45, speed: 40 }),
-          {
-            ...star,
-            name: "Warm glints",
-            colors: ["#ffb75d", "#ffdb9a"],
-            brightness: 68,
-            width: 18,
-          },
-        ],
-      ],
-      fireworks: [
-        "Fireworks",
-        [
-          make("wash", { colors: ["#121134"], brightness: 18 }),
-          make("burst", {
-            colors: ["#ffb735", "#ff256e", "#318eff"],
-            blend: "brightest",
-            direction: "center",
-            width: 33,
-            speed: 63,
-          }),
-          make("confetti", {
-            name: "Falling sparks",
-            colors: ["#ffc43c", "#b77bff"],
-            blend: "brightest",
-            speed: 45,
-            width: 24,
-          }),
-        ],
-      ],
-      blank: ["New animation", [make("keyframes")]],
-    };
-    const [name, layers] = presets[id] || presets.blank;
-    return {
-      name,
-      length: 12,
-      loop: true,
-      ...(id !== "blank" && Object.hasOwn(presets, id) && { blendLoop: true }),
-      targets: [...targets],
-      layers,
+      }),
     };
   }
-  const hash = (seed) => wrap(Math.sin(seed * 127.1 + 311.7) * 43758.5453);
   function identity(id) {
     return (
       [...id].reduce((sum, char) => (Math.imul(sum, 31) + char.charCodeAt(0)) >>> 0, 0) % 65521
@@ -370,55 +345,88 @@
       level: mix(a.brightness, b.brightness, t) / 100,
     };
   }
+  function motionClock(layer, local) {
+    const [from, to] = layer.progressWindow || [0, 1];
+    return [
+      ((local + (layer.offset || 0)) * layer.speed) / 100,
+      mix(from, to, clamp(local / (layer.end - layer.start || 1))),
+    ];
+  }
   function layerFrame(layer, local, location, colors = layer.colors.map(hex)) {
+    if (layer.type === "keyframes") return keyframe(layer, local / (layer.end - layer.start));
+    const [seconds, progress] = motionClock(layer, local);
+    const source = layer.formula ?? formulaFor(layer.type);
     const pattern = effect(layer.type);
     if (pattern)
       return patterns.sample(
         pattern,
-        (local * layer.speed) / 100,
+        seconds,
         location,
         colors,
         layer.direction,
         layer.width,
+        source,
+        progress,
       );
-    const phase = (local * layer.speed) / 300;
-    const x = spatial(layer, location);
-    const width = layer.width / 100;
-    if (layer.type === "keyframes") return keyframe(layer, local / (layer.end - layer.start));
-    if (layer.type === "wash") return { rgb: paletteAt(colors, phase), level: 1 };
-    if (layer.type === "wave") {
-      const point = x / (0.25 + width * 1.75) - phase;
-      return {
-        rgb: paletteAt(colors, point),
-        level: 0.2 + 0.8 * (0.5 + 0.5 * Math.cos(point * Math.PI * 2)),
-      };
+    const axis = Object.hasOwn(directions, layer.direction) ? spatial(layer, location) : undefined;
+    return patterns.sampleFormula(
+      source,
+      seconds,
+      location,
+      colors,
+      layer.direction,
+      layer.width,
+      axis,
+      progress,
+    );
+  }
+  function motionInputs(clip, kind, start, elapsed, point) {
+    const local = elapsed - start;
+    if (local < 0) return null;
+    if (kind === "step") {
+      const assignment = (segment) =>
+        clip.lights.findIndex((light) => light.fixtureId === point.id && light.segment === segment);
+      let index = assignment(point.segmentIndex ?? 0);
+      if (index < 0) index = assignment(0);
+      if (index < 0 || local > clip.duration) return null;
+      const delay = sequence.delayFor(clip, index);
+      if (local < delay) return null;
+      const clock = { ...clip, start: 0, end: clip.duration };
+      const [seconds, progress] = motionClock(clock, local - delay);
+      return patterns.formulaInputs(
+        seconds,
+        point,
+        2,
+        clip.direction,
+        clip.width,
+        spatial(clip, point),
+        progress,
+      );
     }
-    if (layer.type === "chase") {
-      const point = wrap(phase - x + 0.5) - 0.5;
-      const tail = Math.min(0.49, 0.15 + width * 0.64);
-      const head = Math.min(0.46, 0.07 + width * 0.36);
-      return {
-        rgb: paletteAt(colors, x * 0.65 + phase / colors.length),
-        level: 0.15 + 0.85 * ease(1 - Math.abs(point) / (point >= 0 ? tail : head)),
-      };
-    }
-    if (layer.type === "burst") {
-      const progress = wrap(phase);
-      const ring = ease(1 - Math.abs(x - progress * 1.15) / width);
-      const envelope = ease(progress / 0.16) * ease((1 - progress) / 0.38);
-      return {
-        rgb: colors[Math.floor(phase) % colors.length],
-        level: ring * envelope,
-      };
-    }
-    const pulse = phase * (layer.type === "stars" ? 1.25 : 2.8) + hash(location.seed);
-    const cell = Math.floor(pulse);
-    const seed = location.seed + cell * 37;
-    const progress = wrap(pulse);
-    const level = hash(seed) < width ? ease(progress / 0.27) * ease((1 - progress) / 0.73) : 0;
-    return { rgb: colors[Math.floor(hash(seed + 3) * colors.length)], level };
+    if (elapsed > clip.end) return null;
+    const location = point.layerPoint || point;
+    const [seconds, progress] = motionClock(clip, local);
+    const axis = Object.hasOwn(directions, clip.direction) ? spatial(clip, location) : undefined;
+    return patterns.formulaInputs(
+      seconds,
+      location,
+      clip.colors.length,
+      clip.direction,
+      clip.width,
+      effect(clip.type) ? undefined : axis,
+      progress,
+    );
   }
   function prepare(animation) {
+    if (animation.layers.some((item) => item.track)) {
+      animation = {
+        ...animation,
+        layers: animation.layers
+          .map((item, index) => ({ item, track: item.track || index + 1 }))
+          .sort((a, b) => a.track - b.track)
+          .map(({ item }) => item),
+      };
+    }
     const palettes = new WeakMap();
     function renderLayer(layer, local, location) {
       let colors = palettes.get(layer.colors);
@@ -447,8 +455,10 @@
       requiredIndex: (id) => stepFixtures.get(id) || 0,
       targets: animation.targets.filter(
         (id) =>
-          stepFixtures.has(id) ||
-          layers.some(({ targets }) => !targets.length || targets.includes(id)),
+          (!animation.fixtureClips?.length ||
+            animation.fixtureClips.some(({ targets }) => targets.includes(id))) &&
+          (stepFixtures.has(id) ||
+            layers.some(({ targets }) => !targets.length || targets.includes(id))),
       ),
     };
   }
@@ -457,6 +467,13 @@
       animation.loop && seconds !== animation.length
         ? wrap(seconds / animation.length) * animation.length
         : clamp(seconds, 0, animation.length);
+    if (
+      animation.fixtureClips?.length &&
+      !animation.fixtureClips.some(
+        ({ start, end, targets }) => time >= start && time < end && targets.includes(location.id),
+      )
+    )
+      return { rgb: [0, 0, 0], brightness: 0 };
     const steps = activeSteps(animation);
     if (steps.length) {
       const base = (
@@ -582,6 +599,7 @@
     normalize,
     tuning,
     preset,
+    presets,
     render,
     prepare,
     activeSteps,
@@ -592,6 +610,9 @@
     withStripGroup,
     maxStripUnits,
     keyframe,
+    directionsFor,
+    formulaFor,
+    motionInputs,
     sequence,
   };
 });

@@ -10,6 +10,7 @@ export function lightBrowser(ui, selectionChanged) {
     notice = $("ledGroupNotice");
   const multiButton = $("ledSelectMultiple"),
     saveSelection = $("ledSaveSelectionGroup");
+  const search = $("ledFixtureSearch");
   let state = { revision: 0, groups: [] },
     scope = "",
     busy = false,
@@ -18,6 +19,20 @@ export function lightBrowser(ui, selectionChanged) {
   const list = () => ui.fixtures();
   const group = (id) => state.groups.find((item) => item.id === id);
   const groupValue = (id) => (id ? "led-group:" + id : "all");
+  const brandName = (brand) =>
+    ({ wiz: "WiZ", hue: "Hue", govee: "Govee", wled: "WLED" })[brand] || brand || "";
+  const visibleFixtures = () => {
+    const active = group(scope);
+    const query = search.value.trim().toLowerCase();
+    return list().filter(
+      (fixture) =>
+        (!active || active.fixtureIds.includes(fixture.id)) &&
+        [fixture.name, brandName(fixture.brand), fixture.zone]
+          .join(" ")
+          .toLowerCase()
+          .includes(query),
+    );
+  };
   const selectedFixture = () => {
     const id = selection
       ? selection.size === 1 && [...selection][0]
@@ -44,7 +59,7 @@ export function lightBrowser(ui, selectionChanged) {
   function fixtureCard(title, value, label, fixtureId) {
     const card = make("button", { type: "button", className: "ledFixtureCard" });
     card.dataset.ledTarget = value;
-    card.dataset.lightShape = label === "WiZ strip" ? "strip" : "light";
+    card.dataset.lightShape = label.endsWith(" strip") ? "strip" : "light";
     card.setAttribute(
       "aria-pressed",
       String(selection ? selection.has(fixtureId) : value === target.value),
@@ -69,8 +84,9 @@ export function lightBrowser(ui, selectionChanged) {
     return card;
   }
   function render() {
-    const active = group(scope);
-    if (scope && !active) scope = "";
+    if (scope && !group(scope)) scope = "";
+    const showGroups = selection !== null && state.groups.length > 0;
+    $("ledRoomTabs").hidden = !showGroups;
     $("ledRoomTabs").replaceChildren(
       ...[{ id: "", name: "All lights" }, ...state.groups].map(({ id, name }) => {
         const chip = make("button", { type: "button", textContent: name });
@@ -91,7 +107,7 @@ export function lightBrowser(ui, selectionChanged) {
         return chip;
       }),
     );
-    const visible = list().filter(({ id }) => !active || active.fixtureIds.includes(id));
+    const visible = visibleFixtures();
     $("ledScopeName").textContent = `${visible.length} light${visible.length === 1 ? "" : "s"}`;
     const cards = visible.map((fixture) =>
       fixtureCard(
@@ -100,15 +116,16 @@ export function lightBrowser(ui, selectionChanged) {
         fixture.enabled === false
           ? "Disabled"
           : fixture.strip
-            ? { wiz: "WiZ strip", hue: "Hue strip", govee: "Govee strip", wled: "WLED strip" }[
-                fixture.brand
-              ] || "LED strip"
-            : { wiz: "WiZ", hue: "Hue", govee: "Govee", wled: "WLED" }[fixture.brand] ||
-              fixture.brand,
+            ? `${brandName(fixture.brand) || "LED"} strip`
+            : brandName(fixture.brand),
         fixture.id,
       ),
     );
     $("ledFixtureCards").replaceChildren(...cards);
+    if (!cards.length)
+      $("ledFixtureCards").textContent = search.value
+        ? "No matching lights."
+        : "No lights in this group.";
     $("ledCurrentTitle").textContent = selection
       ? selection.size > 0
         ? `${selection.size} ${selection.size === 1 ? "light" : "lights"} selected`
@@ -116,6 +133,11 @@ export function lightBrowser(ui, selectionChanged) {
       : selectedFixture()?.name || target.selectedOptions[0]?.textContent || "All lights";
     multiButton.setAttribute("aria-pressed", String(selection !== null));
     saveSelection.hidden = !selection?.size;
+    $("ledSelectionAll").hidden = $("ledSelectionClear").hidden = selection === null;
+    $("ledSelectionAll").disabled = !visible.some(
+      ({ id, enabled }) => enabled !== false && !selection?.has(id),
+    );
+    $("ledSelectionClear").disabled = !selection?.size;
     $("ledEditStrip").hidden = !selectedFixture()?.strip;
   }
   function fillEditor() {
@@ -177,6 +199,22 @@ export function lightBrowser(ui, selectionChanged) {
       selection ? null : new Set(current && current.enabled !== false ? [current.id] : []),
     );
   };
+  search.oninput = render;
+  search.onkeydown = (event) => {
+    if (event.key !== "ArrowDown") return;
+    const first = $("ledFixtureCards").querySelector("button:not(:disabled)");
+    if (first) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+  $("ledSelectionAll").onclick = () => {
+    const next = new Set(selection);
+    for (const { id, enabled } of visibleFixtures())
+      if (enabled !== false && next.size < 256) next.add(id);
+    updateSelection(next);
+  };
+  $("ledSelectionClear").onclick = () => updateSelection(new Set());
   saveSelection.onclick = () => {
     if (!selection?.size) return;
     groupSelect.value = "";
@@ -243,11 +281,6 @@ export function lightBrowser(ui, selectionChanged) {
       !group(scope)?.fixtureIds.includes(target.value.slice(8))
     )
       scope = "";
-    const menu = target.closest("details");
-    if (menu?.open) {
-      menu.open = false;
-      menu.querySelector("summary").focus();
-    }
     if (selection) updateSelection(null);
     else render();
   });
@@ -261,6 +294,8 @@ export function lightBrowser(ui, selectionChanged) {
       const current = target.value;
       if (current.startsWith("fixture:")) return [current.slice(8)];
       if (current.startsWith("led-group:")) return group(current.slice(10))?.fixtureIds;
+      if (current.startsWith("group:"))
+        return ui.fixtureGroups().find(({ id }) => id === current.slice(6))?.fixtureIds || [];
       const [dimension, value] = current.split(":");
       if (["brand", "zone"].includes(dimension))
         return list()

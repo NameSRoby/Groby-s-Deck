@@ -19,6 +19,7 @@ module.exports = function createModDropInbox(options = {}) {
   const legacyRoot = options.legacyInboxRoot && path.resolve(options.legacyInboxRoot);
   const bundledRoot = options.bundledInboxRoot && path.resolve(options.bundledInboxRoot);
   const roots = [...new Set([bundledRoot, inboxRoot, legacyRoot].filter(Boolean))];
+  const retiredModIds = new Set(options.retiredModIds);
   const packageManager = options.packageManager;
   const log = options.log || console;
   if (!packageManager?.inspectSource || !packageManager?.inspectArchive) {
@@ -96,7 +97,12 @@ module.exports = function createModDropInbox(options = {}) {
           (root === inboxRoot ? "" : root === bundledRoot ? "bundled/" : "mod/") + entry.name;
         try {
           const row = await inspectEntry(entry, root, sourceName);
-          if (!row || bundledFingerprints.has(row.packageFingerprint)) continue;
+          if (
+            !row ||
+            retiredModIds.has(row.manifest?.id) ||
+            bundledFingerprints.has(row.packageFingerprint)
+          )
+            continue;
           if (root === bundledRoot && row.valid) bundledFingerprints.add(row.packageFingerprint);
           next.push(row);
         } catch (error) {

@@ -125,10 +125,12 @@ module.exports = function createModHostRegistry(options = {}) {
     });
   let discoveryErrors = [];
   let discoveredAt = 0;
+  const retiredModIds = new Set(options.retiredModIds);
 
   function publicRow(row) {
     const supervisor = supervisors.get(row.id);
     const status = supervisor?.getStatus?.() || null;
+    const retired = retiredModIds.has(row.id);
     const packageFingerprint = row.valid ? fingerprintManifest(row.manifest) : "";
     return {
       id: row.id,
@@ -139,7 +141,7 @@ module.exports = function createModHostRegistry(options = {}) {
       valid: row.valid,
       lifecycle: status?.lifecycle || (row.valid ? "installed-disabled" : "incompatible"),
       enabled: activeLifecycle(status?.lifecycle),
-      error: status?.lastError || row.error || "",
+      error: retired ? "mod_moved_to_twitch_integration" : status?.lastError || row.error || "",
       permissions: row.valid ? { ...row.manifest.permissions } : null,
       resources: row.valid ? { ...row.manifest.resources } : null,
       provides: row.valid ? [...row.manifest.provides] : [],
@@ -147,9 +149,10 @@ module.exports = function createModHostRegistry(options = {}) {
       runtimeApproved:
         row.valid && options.hasRuntimeConsent?.(row.id, packageFingerprint) === true,
       packageFingerprint,
-      actions: row.valid
-        ? row.manifest.contributes.actions.map((action) => structuredClone(action))
-        : [],
+      actions:
+        row.valid && !retired
+          ? row.manifest.contributes.actions.map((action) => structuredClone(action))
+          : [],
       uiContributions:
         row.valid && row.manifest.permissions.ui
           ? row.manifest.contributes.panels.map((panel) => ({
@@ -300,6 +303,8 @@ module.exports = function createModHostRegistry(options = {}) {
     const id = String(modId || "");
     const row = catalog.get(id);
     if (!row) return { ok: false, error: "mod_not_found", modId: id };
+    if (retiredModIds.has(id))
+      return { ok: false, error: "mod_moved_to_twitch_integration", modId: id };
     if (!row.valid) return { ok: false, error: "manifest_invalid", modId: id };
     let supervisor = supervisors.get(id);
     const current = supervisor?.getStatus?.();
@@ -384,7 +389,8 @@ module.exports = function createModHostRegistry(options = {}) {
   async function startInstalled() {
     const results = [];
     for (const id of catalog.keys()) {
-      if (options.getEnabledPreference?.(id) === true) results.push(await enable(id));
+      if (!retiredModIds.has(id) && options.getEnabledPreference?.(id) === true)
+        results.push(await enable(id));
     }
     return results;
   }
@@ -425,14 +431,18 @@ module.exports = function createModHostRegistry(options = {}) {
       });
     return request(row.id, action.capability, action.method, params, requestOptions);
   }
-  function readActionState(modId, actionId) {
+  function readActionState(modId, actionId, options = {}) {
+    const timeoutMs =
+      Number.isSafeInteger(options.timeoutMs) && options.timeoutMs > 0
+        ? Math.min(options.timeoutMs, 5000)
+        : 5000;
     const row = catalog.get(String(modId || "")),
       action = row?.manifest.contributes.actions.find((a) => a.id === actionId);
     if (!action?.stateMethod || supervisors.get(row.id)?.getStatus()?.lifecycle !== "active")
       return Promise.resolve(null);
     // Windows accessibility can take over a second to start. Let the bounded
     // desktop owner finish (or enforce its own deadline) before cancelling it.
-    return request(row.id, action.capability, action.stateMethod, {}, { timeoutMs: 5000 });
+    return request(row.id, action.capability, action.stateMethod, {}, { timeoutMs });
   }
 
   async function readUiContribution(modId, panelId) {

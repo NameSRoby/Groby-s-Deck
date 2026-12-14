@@ -9,6 +9,11 @@ const path = require("node:path");
 const startCoreServer = require("../runtime/start-core-server");
 const createFeaturePlatformExtension = require("./create-default-platform-extension");
 const rootDir = path.resolve(__dirname, "../../..");
+if (!process.allowedNodeEnvironmentFlags.has("--allow-net")) {
+  console.warn(
+    "[SETUP] Use the bundled Windows runtime or Node 26 for feature and mod network isolation.",
+  );
+}
 startCoreServer({
   rootDir,
   label: "CORE+FEATURES+MODS",

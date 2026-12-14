@@ -40,7 +40,9 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
       api + path,
       body === undefined ? {} : { method: "POST", body: JSON.stringify(body) },
     );
-  const syncDeviceEffects = ledDeviceEffects(request);
+  const devices = ledDeviceEffects(request, () => {
+    if (filter === "device") syncDeviceLibrary();
+  });
   let state,
     selected,
     draft,
@@ -48,9 +50,12 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     busy = false,
     polling = false,
     revision = 0;
+  let rememberedLook;
+  const searchTerms = { regular: "", device: "" };
   const notice = $("ledEffectNotice");
   const drafts = new Map();
   const animationTuning = new Map();
+  const deviceTuning = new Map();
   const tuning = globalThis.GrobyLiveInput(
     async ({ path, playbackId, options }) => {
       if (state.playback?.playbackId !== playbackId || !isPlayingSelection()) return;
@@ -72,6 +77,7 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     },
   );
   const isPlayingSelection = () => {
+    if (selected?.kind === "device") return false;
     const active = state?.playback;
     return (
       !!active?.playbackId &&
@@ -93,7 +99,7 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     saved = JSON.parse(localStorage.getItem(favoritesKey) || "{}") || {};
   } catch {}
   const pins = () => (Array.isArray(saved[scope()]) ? saved[scope()] : []);
-  const items = () =>
+  const regularItems = () =>
     state
       ? [
           ...state.effects.map((effect) => ({
@@ -108,45 +114,68 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
           })),
         ]
       : [];
+  const items = () => (filter === "device" ? devices.items() : regularItems());
   const targetIds = () => lights.effectTarget() ?? state?.fixtures.map(({ id }) => id);
   const available = (item) => {
+    if (item?.kind === "device") return item.runs.length > 0;
     const ids = targetIds();
     return state?.fixtures.some(
       ({ id }) => ids.includes(id) && (!item?.fixtureIds || item.fixtureIds.includes(id)),
     );
   };
   const label = (item) =>
-    item.strip
-      ? "Spatial motion"
-      : item.kind === "animations"
-        ? item.preset
-          ? "Room preset"
-          : "Saved animation"
-        : "Effect";
+    item.kind === "device"
+      ? `${item.brand} · ${item.runs.length === 1 ? item.runs[0].fixture.name : `${item.runs.length} lights`}`
+      : item.strip
+        ? "Spatial motion"
+        : item.kind === "animations"
+          ? item.preset
+            ? "Room preset"
+            : "Saved animation"
+          : "Effect";
 
+  function loadDevices(force = false) {
+    const ids = targetIds() || [];
+    devices.load(
+      filter === "device" && !$("ledEffectWorkspace").closest("[data-led-pane]").hidden
+        ? (state?.fixtures || []).filter(
+            ({ id, deviceEffects }) => deviceEffects && ids.includes(id),
+          )
+        : [],
+      force,
+    );
+  }
+  function syncDeviceLibrary() {
+    if (selected?.kind === "device") {
+      const current = items().find(({ key }) => key === selected.key);
+      if (current || !devices.loading()) selected = current;
+      renderEditor();
+    }
+    showLibrary();
+    showPlayback();
+  }
   function showLibrary() {
     const device = filter === "device";
-    $("ledDeviceEffects").hidden = !device;
-    $("ledEffectWorkspace").hidden = device;
-    $("ledEffectSearch").disabled = device;
+    $("ledDeviceStatus").hidden = !device;
     if (device) {
-      const ids = targetIds() || [];
-      syncDeviceEffects(
-        (state?.fixtures || []).filter(
-          ({ id, deviceEffects }) => deviceEffects && ids.includes(id),
-        ),
-      );
-      return;
+      $("ledDeviceNotice").textContent = devices.status();
+      $("ledDeviceLoad").disabled = busy || devices.loading() || !devices.supported();
     }
     const search = $("ledEffectSearch").value.trim().toLowerCase();
     const root = $("ledEffectLibrary");
+    const focused =
+      root.contains(document.activeElement) &&
+      document.activeElement.closest(".ledLook")?.querySelector(".ledLookName")?.dataset.ledLook;
+    const focusPlay = document.activeElement.classList.contains("ledLookPlay");
     const ordered = items().filter(
       (item) =>
         (filter === "all" ||
           filter === item.kind ||
           (filter === "strip" && item.strip) ||
           (filter === "favorites" && pins().includes(item.key))) &&
-        `${item.name} ${item.description || ""}`.toLowerCase().includes(search),
+        `${item.name} ${item.description || ""} ${device ? `${item.brand} ${item.runs.map(({ fixture }) => fixture.name).join(" ")}` : ""}`
+          .toLowerCase()
+          .includes(search),
     );
     if (filter === "all" && !search)
       ordered.sort((a, b) => Number(pins().includes(b.key)) - Number(pins().includes(a.key)));
@@ -154,13 +183,15 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
       ...ordered.map((item) => {
         const card = make("article", { className: "ledLook" });
         card.classList.toggle("selected", item.key === selected?.key);
-        const palette = item.defaults?.palette || presetPalettes[item.id] || ["#5066c5", "#9e5ee8"];
+        const palette = item.palette ||
+          item.defaults?.palette ||
+          presetPalettes[item.id] || ["#5066c5", "#9e5ee8"];
         card.style.setProperty(
           "--look-color",
           palette.length === 1 ? palette[0] : `linear-gradient(112deg, ${palette.join(", ")})`,
         );
         const choose = make("button", { type: "button", className: "ledLookName" });
-        choose.dataset.ledEffect = item.id;
+        if (!device) choose.dataset.ledEffect = item.id;
         choose.dataset.ledLook = item.key;
         choose.setAttribute("aria-pressed", String(item.key === selected?.key));
         choose.append(
@@ -180,7 +211,10 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
           textContent: "▶",
           disabled: !available(item) || busy,
         });
-        play.setAttribute("aria-label", `Play ${item.name}`);
+        play.setAttribute("aria-label", `${device ? "Start" : "Play"} ${item.name}`);
+        play.title = device
+          ? `Start on ${item.runs.length} ${item.runs.length === 1 ? "light" : "lights"}`
+          : "Play";
         play.onclick = () => {
           if (select(item)) void playSelected(false);
         };
@@ -190,7 +224,17 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     );
     if (!ordered.length)
       root.textContent =
-        filter === "favorites" && !search ? "Pin a look to keep it here." : "No matching looks.";
+        device && (devices.loading() || !devices.supported())
+          ? ""
+          : filter === "favorites" && !search
+            ? "Pin a look to keep it here."
+            : device
+              ? "No matching device effects."
+              : "No matching looks.";
+    if (focused) {
+      const next = root.querySelector(`[data-led-look="${CSS.escape(focused)}"]`);
+      (focusPlay ? next?.nextElementSibling : next)?.focus({ preventScroll: true });
+    }
   }
   function showPalette() {
     const root = $("ledEffectPalette");
@@ -233,10 +277,34 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     $("ledEffectEditor").hidden = !selected;
     if (!selected) return;
     $("ledEffectName").textContent = selected.name;
-    $("ledEffectDescription").textContent = selected.description || "";
+    const device = selected.kind === "device";
+    $("ledEffectDescription").textContent = device
+      ? selected.runs.map(({ fixture }) => fixture.name || fixture.id).join(", ")
+      : selected.description || "";
     $("ledEffectForm").hidden = !draft;
     $("ledAnimationTuning").hidden = selected.kind !== "animations";
-    $("ledEditSavedAnimation").hidden = false;
+    $("ledEditSavedAnimation").hidden = device;
+    $("ledEffectFavorite").hidden = device;
+    $("ledEffectTest").hidden = device;
+    $("ledDeviceForm").hidden = !device || (!selected.speed && !selected.brightness);
+    $("ledEffectPlay").textContent = device
+      ? selected.runs.length === 1
+        ? "Start on light"
+        : `Start on ${selected.runs.length} lights`
+      : "Play";
+    if (device) {
+      const options = deviceOptions();
+      for (const [field, key] of [
+        ["Speed", "speed"],
+        ["Brightness", "brightness"],
+      ]) {
+        const id = "ledDevice" + field;
+        $(id + "Field").hidden = !selected[key];
+        $(id).value = options[key];
+        $(id + "Value").value = options[key] + "%";
+      }
+      return;
+    }
     $("ledEffectFavorite").setAttribute("aria-pressed", String(pins().includes(selected.key)));
     $("ledEffectFavorite").textContent = pins().includes(selected.key)
       ? "Unpin shortcut"
@@ -267,6 +335,18 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     );
     $("ledEffectDirection").value = draft.direction;
     showPalette();
+  }
+  function deviceOptions() {
+    return deviceTuning.get(selected.key) || { speed: 45, brightness: 70 };
+  }
+  for (const [field, key] of [
+    ["Speed", "speed"],
+    ["Brightness", "brightness"],
+  ]) {
+    $("ledDevice" + field).oninput = ({ target }) => {
+      deviceTuning.set(selected.key, { ...deviceOptions(), [key]: target.valueAsNumber });
+      $("ledDevice" + field + "Value").value = target.value + "%";
+    };
   }
   function getTuning() {
     const active = state?.playback;
@@ -338,7 +418,11 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     $("ledEffectPlayback").textContent = active?.active
       ? `${active.starting ? "Connecting" : "Playing"} ${active.name}${detail ? " · " + detail : ""}`
       : "";
-    $("ledEffectPlay").disabled = $("ledEffectTest").disabled = busy || !available(selected);
+    const selectable =
+      selected?.kind === "device"
+        ? items().some(({ key }) => key === selected.key)
+        : available(selected);
+    $("ledEffectPlay").disabled = $("ledEffectTest").disabled = busy || !selectable;
     $("ledEffectStop").disabled = busy;
     $("ledEffectLive").hidden = !isPlayingSelection();
     $("ledEffectSave").disabled = busy;
@@ -366,6 +450,11 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     if (!selected || (draft && !$("ledEffectForm").reportValidity())) return;
     return perform(async () => {
       tuning.cancel();
+      if (selected.kind === "device") {
+        const item = items().find(({ key }) => key === selected.key);
+        if (item) notice.textContent = await devices.play(item, deviceOptions());
+        return;
+      }
       const options = structuredClone(draft || getTuning());
       const body = {
         id: selected.id,
@@ -399,11 +488,41 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
   $("ledEffectSearch").oninput = showLibrary;
   for (const chip of document.querySelectorAll("[data-led-filter]"))
     chip.onclick = () => {
-      filter = chip.dataset.ledFilter;
+      const next = chip.dataset.ledFilter;
+      if (busy || next === filter) return;
+      const searchBox = $("ledEffectSearch");
+      searchTerms[filter === "device" ? "device" : "regular"] = searchBox.value;
+      if (next === "device") {
+        rememberedLook = selected?.key;
+        storeDraft();
+        selected = draft = null;
+        notice.textContent = "";
+      } else if (filter === "device") {
+        selected = draft = null;
+        notice.textContent = "";
+      }
+      filter = next;
+      searchBox.value = searchTerms[filter === "device" ? "device" : "regular"];
+      searchBox.placeholder = filter === "device" ? "Find a device effect" : "Search looks";
       for (const item of document.querySelectorAll("[data-led-filter]"))
         item.setAttribute("aria-pressed", String(item === chip));
-      showLibrary();
+      loadDevices();
+      const restore =
+        filter !== "device" &&
+        rememberedLook &&
+        regularItems().find(({ key }) => key === rememberedLook);
+      rememberedLook = filter === "device" ? rememberedLook : undefined;
+      if (restore) select(restore);
+      else {
+        renderEditor();
+        showLibrary();
+        showPlayback();
+      }
     };
+  $("ledDeviceLoad").onclick = () => {
+    loadDevices(true);
+    syncDeviceLibrary();
+  };
   $("ledEffectPlay").onclick = () => playSelected(false);
   $("ledEffectTest").onclick = () => playSelected(true);
   $("ledEditSavedAnimation").onclick = () =>
@@ -459,6 +578,7 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
       storeDraft();
       const changed = state?.playback?.playbackId !== data.playback?.playbackId;
       state = data;
+      loadDevices();
       selected = items().find(({ key }) => key === selected?.key);
       draft = selected?.defaults
         ? drafts.get(selected.key) || structuredClone(selected.defaults)
@@ -496,6 +616,11 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
     poll,
     targetChanged() {
       if (!isPlayingSelection()) tuning.cancel();
+      if (filter === "device") {
+        loadDevices();
+        syncDeviceLibrary();
+        return;
+      }
       showLibrary();
       renderEditor();
       showPlayback();

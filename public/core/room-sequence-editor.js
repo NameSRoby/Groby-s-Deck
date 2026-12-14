@@ -1,4 +1,5 @@
 import { savedLightColors } from "./light-saved-colors.js";
+import { bindClipEdit } from "./room-clip-edit.js";
 
 const $ = (id) => document.getElementById(id);
 const make = (name, value) => Object.assign(document.createElement(name), value);
@@ -13,12 +14,16 @@ export function sequenceEditor({
   seek,
   activate,
   selectStep,
+  extent,
+  settings,
+  isSelected,
+  commitTiming,
+  playhead,
 }) {
   const sequence = model.sequence;
   const panel = $("roomSequencePanel");
   let index = 0,
     segment = 0,
-    dragged = null,
     overrideColor = false;
   let multi = false,
     picked = new Set(),
@@ -44,7 +49,7 @@ export function sequenceEditor({
     animation().steps.reduce((sum, step) => sum + step.lights.length, 0);
   const seekStep = () => {
     const current = step();
-    const start = sequence.duration(animation().steps.slice(0, index));
+    const { start } = sequence.layout(active())[index];
     const fade = current.transition === "fade" ? current.fadeSeconds || current.duration : 0;
     seek(start + Math.min(current.duration - 0.001, fade));
   };
@@ -62,6 +67,11 @@ export function sequenceEditor({
     $(field).replaceChildren(...Object.entries(values).map(([id, title]) => option(title, id)));
     $(field).onchange = ({ target }) => {
       step()[key] = target.value;
+      if (key === "motion") {
+        delete step().formula;
+        delete step().graph;
+        delete step().progressWindow;
+      }
       changed();
       refreshSteps();
       showMotion();
@@ -82,36 +92,62 @@ export function sequenceEditor({
       const numeric = target.type === "number" || target.type === "range";
       const value = numeric ? target.valueAsNumber : target.value;
       if (numeric && !Number.isFinite(value)) return;
-      if (
-        key === "duration" &&
-        sequence.duration(animation().steps) - step().duration + value > 300
-      )
-        return;
+      if (key === "duration") return;
       step()[key] = value;
       if (key === "fadeSeconds") step().transition = value > 0 ? "fade" : "cut";
       if (key === "speed") $("roomStepSpeedValue").value = value + "%";
-      if (key === "duration" && step().fadeSeconds > value) {
-        step().fadeSeconds = value;
-        $("roomStepFade").value = value;
-      }
       changed();
       refreshSteps();
-      if (key === "duration" || key === "stagger") refreshAssignments();
+      if (key === "stagger") refreshAssignments();
     };
   $("roomStepDuration").onchange = ({ target }) => {
+    const clip = sequence.layout(active())[index];
+    if (target.validity.valid)
+      commitTiming(step(), clip.start, clip.start + target.valueAsNumber, "end");
     target.value = step().duration;
+  };
+  $("roomStepStart").onchange = ({ target }) => {
+    if (target.validity.valid)
+      commitTiming(step(), target.valueAsNumber, target.valueAsNumber + step().duration);
+    target.value = sequence.layout(active())[index].start;
+  };
+  $("roomStepLane").onchange = ({ target }) => {
+    const clip = sequence.layout(active())[index];
+    const lane = target.valueAsNumber;
+    if (
+      target.validity.valid &&
+      !sequence
+        .layout(active())
+        .some(
+          (row) =>
+            row.index !== index &&
+            (row.step.track || 1) === lane &&
+            row.start < clip.end &&
+            clip.start < row.end,
+        )
+    ) {
+      step().track = lane;
+      changed();
+    }
+    target.value = step().track || 1;
   };
 
   function showMotion() {
     const motion = step().motion;
     $("roomStepSpeed").closest("label").hidden = motion === "hold";
-    $("roomStepDirection").closest("label").hidden = !["wave", "burst", "chase"].includes(motion);
+    $("roomStepDirection").closest("label").hidden = ![
+      "wave",
+      "burst",
+      "chase",
+      "formula",
+    ].includes(motion);
     $("roomStepWidth").closest("label").hidden = ![
       "wave",
       "burst",
       "chase",
       "stars",
       "confetti",
+      "formula",
     ].includes(motion);
     $("roomStepAccent").closest("label").hidden = ["hold", "pulse"].includes(motion);
   }
@@ -119,10 +155,11 @@ export function sequenceEditor({
     const steps = active();
     const list = $("roomStepList");
     if (!steps.length) {
+      list.style.removeProperty("--color-lane-count");
       list.replaceChildren(
         make("span", {
           className: "roomEmptySteps",
-          textContent: "Add a color step to give the effects a base.",
+          textContent: "Add a color clip to set a base color.",
         }),
       );
       $("roomStepTotal").value = "";
@@ -132,19 +169,29 @@ export function sequenceEditor({
     }
     index = Math.min(index, steps.length - 1);
     $("roomStepActions").hidden = false;
-    const length = animation().length;
+    const length = extent();
+    const lanes = [...new Set(steps.map((clip) => clip.track || 1))].sort((a, b) => b - a);
+    list.style.setProperty("--color-lane-count", lanes.length);
     const scrollLeft = list.scrollLeft;
     const focusIndex = document.activeElement?.dataset?.step;
     list.replaceChildren(
-      ...steps.map((value, i) => {
+      ...sequence.layout(steps).map(({ step: value, index: i, start, end }) => {
         const button = make("button", {
           type: "button",
           className: "roomStepCard",
-          draggable: true,
         });
         button.dataset.step = i;
-        button.setAttribute("aria-pressed", String(!panel.hidden && i === index));
-        button.style.setProperty("--step-width", (100 * value.duration) / length + "%");
+        button.setAttribute(
+          "aria-pressed",
+          String((!panel.hidden && i === index) || isSelected(value)),
+        );
+        button.classList.toggle("linked", Boolean(value.link));
+        button.style.setProperty("--color-lane", lanes.indexOf(value.track || 1));
+        const place = (left, right) => {
+          button.style.left = `${(100 * left) / length}%`;
+          button.style.width = `${(100 * (right - left)) / length}%`;
+        };
+        place(start, end);
         button.style.setProperty(
           "--step-fade",
           value.transition === "fade"
@@ -153,9 +200,8 @@ export function sequenceEditor({
         );
         const colors = [...new Set(value.lights.map(({ color }) => color))].slice(0, 7);
         if (colors.length) button.style.setProperty("--step-color", colors[0]);
-        const order = make("i", { className: "roomStepNumber", textContent: String(i + 1) });
         const text = make("div", { className: "roomStepText" });
-        button.append(order, text);
+        button.append(text);
         text.append(
           make("strong", {
             textContent:
@@ -173,41 +219,45 @@ export function sequenceEditor({
                 : `${value.duration} s`,
           }),
         );
-        if (colors.length) {
-          const swatches = make("span", { className: "roomStepSwatches" });
-          swatches.setAttribute("aria-hidden", "true");
-          for (const color of colors) {
-            const swatch = make("i", {});
-            swatch.style.backgroundColor = color;
-            swatches.append(swatch);
-          }
-          text.append(swatches);
-        }
-        button.onclick = () => {
+        button.title = `${text.firstElementChild.textContent} · ${text.lastElementChild.textContent} · Color track ${value.track || 1}${value.link ? " · Linked" : ""}`;
+        if (colors.length > 1)
+          button.style.setProperty(
+            "--clip-swatches",
+            `linear-gradient(90deg, ${colors.join(", ")})`,
+          );
+        const select = (extend) => {
           index = i;
           overrideColor = false;
-          selectStep();
+          selectStep(value, extend);
           refresh();
-          seekStep();
+          if (!extend) seekStep();
           list.querySelector(`[data-step="${i}"]`)?.focus();
         };
-        button.ondragstart = (event) => {
-          dragged = i;
-          event.dataTransfer.setData("text/plain", String(i));
-          event.dataTransfer.effectAllowed = "move";
+        button.onclick = (event) => {
+          if (!event.detail) select(event.shiftKey);
         };
-        button.ondragover = (event) => {
-          if (dragged !== null) event.preventDefault();
-        };
-        button.ondragend = () => {
-          dragged = null;
-        };
-        button.ondrop = (event) => {
-          if (dragged === null) return;
-          event.preventDefault();
-          move(dragged, i);
-          dragged = null;
-        };
+        for (const edge of ["start", "end"]) {
+          const handle = make("span", {
+            className: "roomClipHandle",
+            title: edge === "start" ? "Trim start" : "Trim end",
+          });
+          handle.dataset.edge = edge;
+          button.append(handle);
+        }
+        bindClipEdit(button, {
+          width: () => list.getBoundingClientRect().width,
+          length: extent,
+          span: () => ({ start, end }),
+          settings: () => settings(value),
+          select,
+          place,
+          commit: (left, right, edge) => {
+            index = i;
+            commitTiming(value, left, right, edge);
+            list.querySelector(`[data-step="${i}"]`)?.focus({ preventScroll: true });
+          },
+          dragging() {},
+        });
         return button;
       }),
     );
@@ -225,12 +275,25 @@ export function sequenceEditor({
     $("roomStepTotal").value = `${sequence.duration(steps)} s`;
     $("roomStepHeading").textContent = `Step ${index + 1}${step().name ? " · " + step().name : ""}`;
     $("roomStepFade").max = step().duration;
-    $("roomStepDuration").max =
-      Math.round((300 + step().duration - sequence.duration(steps)) * 1000) / 1000;
+    $("roomStepDuration").max = 300 - sequence.layout(steps)[index].start;
   }
   function move(from, to) {
     const steps = animation().steps;
     if (from === to || to < 0 || to >= steps.length) return;
+    const layout = sequence.layout(steps);
+    const current = layout[from];
+    const lane = layout
+      .filter((row) => (row.step.track || 1) === (current.step.track || 1))
+      .sort((a, b) => a.start - b.start);
+    const neighbor = lane[lane.indexOf(current) + Math.sign(to - from)];
+    if (!neighbor || current.step.link || neighbor.step.link) return;
+    for (const { step, start } of layout) step.start = start;
+    const [left, right] =
+      current.start < neighbor.start ? [current, neighbor] : [neighbor, current];
+    const gap = right.start - left.end;
+    right.step.start = left.start;
+    left.step.start = sequence.roundTime(left.start + right.step.duration + gap);
+    to = neighbor.index;
     const [main] = steps.splice(from, 1);
     steps.splice(to, 0, main);
     index = to;
@@ -242,9 +305,23 @@ export function sequenceEditor({
   $("roomStepForward").onclick = () => move(index, index + 1);
   function add(value) {
     const list = animation().steps;
-    index = Math.min(index + 1, list.length);
-    list.splice(index, 0, value);
-    selectStep();
+    const layout = sequence.layout(list);
+    const at = sequence.roundTime(playhead());
+    const end = sequence.duration(list);
+    const gapEnd = Math.min(
+      300,
+      ...layout.filter((clip) => clip.start >= at).map(({ start }) => start),
+    );
+    const fits =
+      gapEnd - at >= value.duration && !layout.some((clip) => at >= clip.start && at < clip.end);
+    value.start = fits && !value.copyFrom ? at : end;
+    delete value.copyFrom;
+    delete value.link;
+    value.duration = Math.min(value.duration, sequence.roundTime(300 - value.start));
+    if (value.duration < 0.1) return;
+    value.fadeSeconds = Math.min(value.duration, value.fadeSeconds);
+    index = list.push(value) - 1;
+    selectStep(value);
     changed();
     refresh();
     seekStep();
@@ -268,7 +345,7 @@ export function sequenceEditor({
     value.fadeSeconds = Math.min(value.fadeSeconds || 0, value.duration);
     add(value);
   };
-  $("roomStepCopy").onclick = () => add(structuredClone(step()));
+  $("roomStepCopy").onclick = () => add({ ...structuredClone(step()), copyFrom: true });
   $("roomStepDelete").onclick = () => {
     animation().steps.splice(index, 1);
     index = Math.max(0, Math.min(index, animation().steps.length - 1));
@@ -581,6 +658,8 @@ export function sequenceEditor({
     }
     overrideColor = false;
     for (const [field, key] of [...fields, ...selects]) $(field).value = step()[key];
+    $("roomStepStart").value = sequence.layout(active())[index].start;
+    $("roomStepLane").value = step().track || 1;
     $("roomStepFade").value =
       step().transition === "fade" ? step().fadeSeconds || step().duration : 0;
     $("roomStepSpeedValue").value = step().speed + "%";
@@ -592,12 +671,10 @@ export function sequenceEditor({
   function followTime(time, select = false) {
     const list = active();
     if (!list.length) return;
-    let remaining = time;
-    const next = list.findIndex(({ duration }) => {
-      remaining -= duration;
-      return remaining < 0;
-    });
-    const visible = next === -1 ? list.length - 1 : next;
+    const visible = sequence
+      .layout(list)
+      .filter(({ start, end }) => time >= start && time < end)
+      .sort((a, b) => (b.step.track || 1) - (a.step.track || 1))[0]?.index;
     const cards = $("roomStepList");
     const nextCard = cards.querySelector(`[data-step="${visible}"]`);
     const old = cards.querySelector(".atPlayhead");
@@ -605,10 +682,19 @@ export function sequenceEditor({
       old?.classList.remove("atPlayhead");
       nextCard?.classList.add("atPlayhead");
     }
-    if (select && index !== visible) {
+    if (select && visible !== undefined && index !== visible) {
       index = visible;
       refresh();
     }
   }
-  return { refresh, refreshTarget, followTime, refreshSteps };
+  return {
+    refresh,
+    refreshTarget,
+    followTime,
+    refreshSteps,
+    selected: step,
+    select: (next) => {
+      index = next;
+    },
+  };
 }

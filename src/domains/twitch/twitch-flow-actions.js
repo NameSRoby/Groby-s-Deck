@@ -1,5 +1,6 @@
 /** These are action choices, never automatically-created Channel Points rewards. */
 const { createHash } = require("node:crypto");
+const clipActionId = "twitch.action.clip";
 const counterConditionId = (key) =>
   "twitch.counter:" + createHash("sha256").update(key).digest("hex").slice(0, 24);
 const definitions = [
@@ -83,14 +84,43 @@ module.exports = ({
   isActive = () => true,
   now = Date.now,
   getAutomations = () => null,
+  getClips = () => null,
 }) => {
   let adAfter = 0;
   const shoutouts = require("./shoutout-queue")({ getProvider, isActive, now });
+  function clipState(clips) {
+    const feedback = clips?.buttonFeedback();
+    return feedback
+      ? { ...feedback, text: feedback.label, tone: feedback.state }
+      : { available: false, text: "Enable Twitch Integration", tone: "unavailable" };
+  }
   function catalog() {
     const provider = isActive() ? getProvider() : null,
       status = provider?.status();
     const savedCounters = provider ? getAutomations()?.counterCatalog?.() || [] : [];
+    const clip = clipState(provider ? getClips() : null);
     return [
+      {
+        id: clipActionId,
+        label: "Clip stream",
+        group: "Twitch",
+        symbol: "\u2702",
+        description: "Create a clip of the current broadcast and wait for Twitch to confirm it.",
+        requiresLive: true,
+        stateful: true,
+        available: clip.available,
+        unavailableReason: clip.available ? "" : clip.text,
+        state: clip,
+        parameters: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            title: { type: "string", maxLength: 100 },
+            duration: { type: "number", minimum: 5, maximum: 60 },
+          },
+        },
+        defaults: { duration: 30 },
+      },
       ...definitions.map(([kind, label, scope, properties, defaults, description]) => ({
         id: "twitch.action." + kind,
         label,
@@ -188,6 +218,7 @@ module.exports = ({
     shoutouts,
     shutdown: () => shoutouts.clear(),
     catalog,
+    feedback: () => ({ [clipActionId]: clipState(isActive() ? getClips() : null) }),
     conditionState(id) {
       const owner = isActive() ? getAutomations() : null;
       if (id.startsWith("twitch.timer-state:"))
@@ -203,6 +234,10 @@ module.exports = ({
     async execute(id, params, signal) {
       if (signal?.aborted)
         throw Object.assign(Error("control_deck_cancelled"), { code: "control_deck_cancelled" });
+      if (id === clipActionId) {
+        const clips = isActive() ? getClips() : null;
+        return clips?.create(params) || { ok: false, error: "twitch_action_unavailable" };
+      }
       if (getAutomations()?.actions.handles(id)) {
         if (!isActive()) return { ok: false, error: "twitch_action_unavailable" };
         return getAutomations().actions.execute(id, params, signal);

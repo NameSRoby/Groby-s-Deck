@@ -2,6 +2,6 @@
 
 Drop a mod folder or `.grobydeckmod` archive here. Open **Mods** in the app to review its permissions and approve it before enabling it.
 
-`twitch-clips` is an editable example, discovered through this same process. It receives no automatic approval or special runtime exception. It calls the Core clipping capability after you connect Twitch and grant clip access.
+`dice-roll` is an editable example that requests no permissions. After approving and enabling it in Mods, add **Roll a die** from the Button Deck action library. Choose 2–100 sides. Each press shows the result on the button.
 
-Your installed copies and approvals live privately under `runtime/mods`. Removing the example source folder does not silently uninstall an approved copy. Disable or uninstall that copy through Mods.
+Your installed copies and approvals live privately under `runtime/mods`. Twitch Integration now provides the **Clip stream** button action. Previously saved clip buttons migrate automatically, and the old clip mod can be removed from Mods.

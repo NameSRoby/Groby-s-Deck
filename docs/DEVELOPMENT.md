@@ -297,7 +297,7 @@ these budgets. An otherwise valid IPC request that expires in transit must retur
 a retryable timeout on either side of the broker without disconnecting its worker.
 
 First-party feature activation has a six-second default allowance for cold startup.
-Song Request and Twitch declare 0.75% idle CPU per worker; the optional example clip mod
+Song Request and Twitch declare 0.75% idle CPU per worker; the optional Dice Roll example mod
 declares 0.1% and 128 MiB active RSS. These are monitored allowances, not CPU
 reservations or browser frame-rate limits. Deck feedback coalesces into animation
 frames; auto-fit reads and writes layout in batches, and unchanged slider values

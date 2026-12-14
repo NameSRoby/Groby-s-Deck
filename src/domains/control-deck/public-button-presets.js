@@ -40,7 +40,7 @@ const presets = [
   single("music-lights", "Toggle music-reactive lights", "Lights", "music.toggle", "\u266b"),
   single("auto-rave", "Toggle Auto-Rave", "Lights", "music.auto-toggle", "\u21bb"),
   single("rave", "Start / restore Rave", "Lights", "music.rave-toggle", "\u03df"),
-  single("clip", "Clip the broadcast", "Stream", "mod:groby.twitch-clips:create", "\u2702", {
+  single("clip", "Clip the broadcast", "Stream", "twitch.action.clip", "\u2702", {
     duration: 30,
   }),
   single("timestamp", "Save a stream timestamp", "Stream", "stream.timestamp", "\u25f7"),

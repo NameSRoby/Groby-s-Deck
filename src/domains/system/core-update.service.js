@@ -37,6 +37,13 @@ function compareVersions(left, right) {
   const a = parseVersion(left),
     b = parseVersion(right);
   if (!a || !b) throw new Error("invalid_release_version");
+  // The 0.8.21 through 0.8.26 lighting patches shipped between 0.8.2 and 0.8.3.
+  // 0.8.41 is the first patch after 0.8.4, before 0.8.5.
+  for (const parts of [a, b]) {
+    if (parts[0] === 0 && parts[1] === 8 && parts[2] === 41) parts[2] = 4.1;
+    if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 21 && parts[2] <= 26)
+      parts[2] = 2 + (parts[2] - 20) / 10;
+  }
   for (let index = 0; index < 4; index++)
     if ((a[index] || 0) !== (b[index] || 0)) return (a[index] || 0) < (b[index] || 0) ? -1 : 1;
   return 0;
@@ -102,7 +109,7 @@ async function readLimited(response, maximum) {
 async function downloadFile(fetchImpl, url, destination, maximum, progress) {
   const response = await fetchImpl(url, {
     redirect: "follow",
-    signal: AbortSignal.timeout(120000),
+    signal: AbortSignal.timeout(15 * 60 * 1000),
     headers: {
       "User-Agent": "RaveLink-Core-Updater",
       Accept: "application/octet-stream",
@@ -130,6 +137,8 @@ async function downloadFile(fetchImpl, url, destination, maximum, progress) {
       },
     });
     await pipeline(Readable.fromWeb(response.body), meter, output);
+    if (!received || (length && received !== length))
+      throw new Error("release_download_incomplete");
     fs.renameSync(temporary, destination);
     return { bytes: received, sha256: hash.digest("hex") };
   } catch (error) {
@@ -276,6 +285,7 @@ function createCoreUpdateService(options = {}) {
           : "",
       };
     } catch (error) {
+      latest = null;
       lastError = String(error?.message || "update_check_failed").slice(0, 160);
       throw error;
     } finally {
@@ -387,7 +397,7 @@ function createCoreUpdateService(options = {}) {
       writeJsonAtomic(operationPath, { ...operation, phase: "failed" });
       throw new Error("update_host_unavailable");
     }
-    return status();
+    return { ...status(), action: action.toLowerCase(), stopping: true };
   }
 
   function startLaunchCheck() {

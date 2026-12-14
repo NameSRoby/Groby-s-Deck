@@ -24,7 +24,8 @@
   },
   "webViewProfile": ["RaveLink", "Core", "WebView2"],
   "actionIds": {
-    "mod:ravelink.twitch-clips:create": "mod:groby.twitch-clips:create"
+    "mod:ravelink.twitch-clips:create": "twitch.action.clip",
+    "mod:groby.twitch-clips:create": "twitch.action.clip"
   },
   "nativeShortcuts": {
     "mod:ravelink.discord-controls:microphone": "F13",

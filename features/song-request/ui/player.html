@@ -369,6 +369,10 @@ else globalThis.GrobyRandomId = browserRandomId;
     <main>
       <section class="playerSide">
         <div id="playerFrame"></div>
+        <div id="youtubeWatchPane" hidden aria-label="YouTube watch page">
+          <p>Start playback to open the YouTube watch page here.</p>
+        </div>
+        <div id="youtubeWatchStatus" hidden role="status"></div>
         <div class="now">
           <div>
             <strong id="nowTitle">NOTHING PLAYING</strong><span id="nowArtist">QUEUE READY</span>
@@ -425,20 +429,20 @@ else globalThis.GrobyRandomId = browserRandomId;
               title="Map 100 on the player volume control to this maximum actual YouTube output" /></label
           ><button id="savePolicy" type="button">SAVE POLICY</button>
         </div>
-        <h2>ADD SONG</h2>
+        <h2 class="requestHeading">Add a song</h2>
         <form id="requestForm" class="requestForm" novalidate>
           <label
-            >SONG NAME OR TRUSTED LINK<input
+            >Song or link<input
               id="videoInput"
               autocomplete="off"
               placeholder="Artist and song, YouTube, or Spotify" /></label
           ><label
-            >OPTIONAL TITLE OVERRIDE<input
+            >Custom title (optional)<input
               id="titleInput"
               maxlength="200"
               autocomplete="off"
               placeholder="For a direct video ID without search" /></label
-          ><button id="addSong" class="primary" type="button">ADD</button>
+          ><button id="addSong" class="primary" type="button">Add song</button>
         </form>
         <div id="requestNotice" class="notice requestNotice" role="status">
           Enter a song name or a trusted YouTube or Spotify link.
@@ -464,22 +468,23 @@ else globalThis.GrobyRandomId = browserRandomId;
             </tr>
           </tbody>
         </table>
-        <h2>RECENT REQUESTERS</h2>
-        <table>
-          <thead>
-            <tr>
-              <th>USER</th>
-              <th>PENDING</th>
-              <th class="hideSmall">POSITION</th>
-              <th>ACTIONS</th>
-            </tr>
-          </thead>
-          <tbody id="requesters">
-            <tr>
-              <td class="empty" colspan="3">NO REQUESTERS YET</td>
-            </tr>
-          </tbody>
-        </table>
+        <details id="recentRequestersPanel">
+          <summary>Recent requesters</summary>
+          <table>
+            <thead>
+              <tr>
+                <th>USER</th>
+                <th>PENDING</th>
+                <th>ACTIONS</th>
+              </tr>
+            </thead>
+            <tbody id="requesters">
+              <tr>
+                <td class="empty" colspan="3">NO REQUESTERS YET</td>
+              </tr>
+            </tbody>
+          </table>
+        </details>
       </section>
     </main>
     <script>
@@ -494,6 +499,42 @@ else globalThis.GrobyRandomId = browserRandomId;
       let lease = null;
       let starting = false;
       let youtubeGuard;
+      let watchPlayer;
+      let watchMode = false;
+      let embedPlayer;
+      let embedReady = false;
+      function youtubePlayerState(state) {
+        if ($("songPlayerProvider")?.value !== "youtube") {
+          if (state === 1) player?.pauseVideo?.();
+          return;
+        }
+        if (state === 1) {
+          if (chatPlaybackPaused) { player?.pauseVideo?.(); return; }
+          startPlayer.textContent = "PLAY";
+          void youtubePlaybackGuard().started().then(refreshState);
+        }
+        if (state === 2 && watchMode) void youtubePlaybackGuard().heartbeat(state);
+        if (state === 0) void youtubePlaybackGuard().ended().then(() => {
+          if (watchMode && !lease) watchPlayer.stopVideo();
+        });
+      }
+      function selectYoutubeWatch(enabled) {
+        if (watchMode === enabled) return;
+        watchMode = enabled;
+        youtubeGuard?.dispose();
+        youtubeGuard = null;
+        player?.stopVideo?.();
+        watchPlayer.setEnabled(enabled);
+        $("youtubeWatchPane").hidden = !enabled;
+        $("playerFrame").hidden = enabled;
+        player = enabled ? watchPlayer : embedPlayer;
+        playerReady = enabled || embedReady;
+        if (playerReady) {
+          player.setVolume(outputVolume());
+          if (lease) player.loadVideoById(lease.candidate.providerItemId);
+          else void maybePull();
+        }
+      }
       const youtubeHeartbeat = setInterval(() => {
         if (lease && window.grobyPlayerActive?.("youtube")) void youtubePlaybackGuard().heartbeat(player?.getPlayerState?.());
       }, 5000);
@@ -533,11 +574,6 @@ else globalThis.GrobyRandomId = browserRandomId;
       startPlayer.textContent = "START PLAYBACK";
       startPlayer.title = "Start this playback session or resume the current track";
       document.querySelector(".playerSide .actions").prepend(startPlayer);
-      document
-        .querySelector("#requesters")
-        .closest("table")
-        .querySelector("thead .hideSmall")
-        ?.remove();
       const $ = (id) => document.getElementById(id);
       const clean = (value) => String(value ?? "");
       const RESPONSE_LABELS = Object.freeze({
@@ -676,11 +712,25 @@ else globalThis.GrobyRandomId = browserRandomId;
         policy.innerHTML =
           '<label id="subscriberPolicy">MINIMUM CHANNEL SUBSCRIBERS<input id="minimumSubscribers" disabled type="number" min="0" max="1000000000" value="100000"></label><label>MINIMUM VIDEO VIEWS<input id="minimumViews" type="number" min="0" max="1000000000" value="50000"></label><label>MINIMUM MATCH CONFIDENCE<input id="minimumConfidence" type="number" min="0.1" max="0.95" step="0.05" value="0.4"></label>';
         const mode = document.createElement("label");
-        mode.className = "toggleSwitch";
-        mode.style.margin = "10px 0";
-        mode.title =
-          "Permit search results that are not identified as music. This can make unrelated videos more likely.";
-        mode.innerHTML = '<input id="allowNonMusic" type="checkbox"> ALLOW NON-MUSIC VIDEOS';
+        mode.id = "youtubeRequestType";
+        mode.className = "youtubeRequestType";
+        mode.innerHTML = '<span>YouTube requests</span><select id="allowNonMusic" aria-label="YouTube request type"><option value="music">Music only</option><option value="media">Any video</option></select>';
+        $("requestForm").before(mode);
+        $("allowNonMusic").onchange = async ({ target }) => {
+          target.disabled = true;
+          try {
+            const result = await call("song.catalog.admin.v1", "configure", {
+              policy: { allowNonMusic: target.value === "media" },
+            });
+            if (!result.ok) throw new Error("Could not save your YouTube request type.");
+            applyYoutubeRequestType(result.policy.allowNonMusic);
+          } catch (error) {
+            setNotice(error.message, true);
+            await refreshCatalog();
+          } finally {
+            target.disabled = false;
+          }
+        };
         const filters = document.createElement("div");
         filters.id = "derivativeFilters";
         filters.style.cssText =
@@ -696,7 +746,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         actions.className = "actions";
         actions.innerHTML =
           '<button id="saveCatalogPolicy" type="button">SAVE SEARCH FILTERS</button><span id="catalogStatus" class="status">CHECKING PROVIDER</span>';
-        details.append(summary, setup, policy, mode, filters, actions);
+        details.append(summary, setup, policy, filters, actions);
         firstHeading.before(details);
         $("videoInput").closest("label").firstChild.textContent = "SONG QUERY OR TRUSTED LINK";
         $("videoInput").placeholder = "Artist and song, YouTube, or Spotify link";
@@ -761,7 +811,6 @@ else globalThis.GrobyRandomId = browserRandomId;
           try {
             await call("song.catalog.admin.v1", "configure", {
               policy: {
-                allowNonMusic: $("allowNonMusic").checked,
                 minimumSubscribers: Number($("minimumSubscribers").value),
                 minimumViews: Number($("minimumViews").value),
                 minimumConfidence: Number($("minimumConfidence").value),
@@ -774,6 +823,16 @@ else globalThis.GrobyRandomId = browserRandomId;
             setNotice(error.message, true);
           }
         };
+      }
+      function applyYoutubeRequestType(allowNonMusic) {
+        $("allowNonMusic").value = allowNonMusic ? "media" : "music";
+        $("derivativeFilters").hidden = allowNonMusic;
+        if ($("songPlayerProvider")?.value === "youtube") {
+          $("videoInput").closest("label").firstChild.textContent = allowNonMusic
+            ? "VIDEO SEARCH OR TRUSTED LINK" : "SONG QUERY OR TRUSTED LINK";
+          $("videoInput").placeholder = allowNonMusic
+            ? "Video title or YouTube link" : "Artist and song, YouTube, Spotify, or TIDAL track link";
+        }
       }
       async function refreshCatalog() {
         try {
@@ -801,7 +860,7 @@ else globalThis.GrobyRandomId = browserRandomId;
           $("minimumSubscribers").value = policy.minimumSubscribers ?? 100000;
           $("minimumViews").value = policy.minimumViews ?? 50000;
           $("minimumConfidence").value = policy.minimumConfidence ?? 0.4;
-          $("allowNonMusic").checked = policy.allowNonMusic === true;
+          applyYoutubeRequestType(policy.allowNonMusic === true);
           for (const input of document.querySelectorAll("#derivativeFilters input"))
             input.checked = policy.derivatives?.[input.dataset.derivative] !== false;
         } catch (error) {
@@ -915,7 +974,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         const body = $("queue"),
           rows = state.queue || [],
           total = state.counts?.queued || 0;
-        $("queueHeading").textContent = `PLAY NEXT // ${Math.min(3, total)} OF ${total} FIFO`;
+        $("queueHeading").textContent = `Up next · ${total} ${total === 1 ? "request" : "requests"}`;
         body.replaceChildren();
         if (!rows.length) {
           const row = body.insertRow(),
@@ -1119,6 +1178,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         }
         refreshing = true;
         let loaded = false;
+        const provider = $("songPlayerProvider")?.value;
         try {
           const [queueState, playback] = await Promise.all([
             call("song.queue.read.v1", "status", {
@@ -1135,12 +1195,16 @@ else globalThis.GrobyRandomId = browserRandomId;
             }),
             call("song.playback.read.v1", "status", null),
           ]);
+          if (provider && provider !== $("songPlayerProvider")?.value) {
+            refreshQueued = true;
+            return;
+          }
           loaded = true;
           $("connection").textContent = "Song Request connected";
           $("connection").className = "status ok";
           renderQueue(queueState);
           renderRequesters(queueState);
-          renderRestrictions(queueState);
+          if (document.body.dataset.songView === "moderation") renderRestrictions(queueState);
           renderPlayback(playback);
           renderResponses(queueState);
           if (!policyDraftDirty) {
@@ -1176,8 +1240,7 @@ else globalThis.GrobyRandomId = browserRandomId;
           refreshing = false;
           if (refreshQueued) {
             refreshQueued = false;
-            clearTimeout(eventRefreshTimer);
-            eventRefreshTimer = setTimeout(() => void refreshState(), 150);
+            scheduleRefresh();
           }
         }
       }
@@ -1209,15 +1272,17 @@ else globalThis.GrobyRandomId = browserRandomId;
           starting = false;
         }
       }
-      async function acknowledge(state, active = lease) {
+      async function acknowledge(state, active = lease, embedError) {
         if (!active || lease !== active) return null;
         try {
+          const durationMs = Math.max(0, Math.trunc(player?.getDuration?.() * 1000 || 0));
           const result = await call("song.playback.driver.v1", "acknowledge", {
             driverId: DRIVER,
             leaseId: active.leaseId,
             state,
+            ...(embedError ? { embedError } : {}),
             positionMs: Math.max(0, Math.trunc(player?.getCurrentTime?.() * 1000 || 0)),
-            durationMs: Math.max(0, Math.trunc(player?.getDuration?.() * 1000 || 0)),
+            ...(durationMs ? { durationMs } : {}),
           });
           if (lease === active && ["ended", "failed", "skipped"].includes(state)) lease = null;
           return result;
@@ -1231,13 +1296,16 @@ else globalThis.GrobyRandomId = browserRandomId;
         }
       }
       window.onYouTubeIframeAPIReady = () => {
-        if ($("songPlayerProvider") && $("songPlayerProvider").value !== "youtube") return;
-        player = new YT.Player("playerFrame", {
+        if (watchMode || embedPlayer || ($("songPlayerProvider") && $("songPlayerProvider").value !== "youtube")) return;
+        embedPlayer = new YT.Player("playerFrame", {
           width: "100%",
           height: "100%",
           playerVars: { origin: location.origin, playsinline: 1 },
           events: {
             onReady: () => {
+              embedReady = true;
+              if (watchMode) return;
+              player = embedPlayer;
               playerReady = true;
               player.setVolume(
                 Math.round(
@@ -1248,27 +1316,15 @@ else globalThis.GrobyRandomId = browserRandomId;
               void maybePull();
             },
             onStateChange: (event) => {
-              if (
-                document.getElementById("songPlayerProvider")?.value &&
-                document.getElementById("songPlayerProvider").value !== "youtube"
-              ) {
-                if (event.data === YT.PlayerState.PLAYING) player?.pauseVideo?.();
-                return;
-              }
-              if (event.data === YT.PlayerState.PLAYING) {
-                if (chatPlaybackPaused) { player?.pauseVideo?.(); return; }
-                startPlayer.textContent = "PLAY";
-                void youtubePlaybackGuard().started().then(refreshState);
-              }
-              if (event.data === YT.PlayerState.ENDED)
-                void youtubePlaybackGuard().ended();
+              if (!watchMode) youtubePlayerState(event.data);
             },
             onAutoplayBlocked: () => {
+              if (watchMode) return;
               startPlayer.textContent = "START PLAYBACK";
               youtubePlaybackGuard().autoplayBlocked();
             },
             onError: (event) => {
-              if (document.getElementById("songPlayerProvider")?.value !== "youtube") return;
+              if (watchMode || document.getElementById("songPlayerProvider")?.value !== "youtube") return;
               void youtubePlaybackGuard().failed(event?.data);
             },
           },
@@ -1415,20 +1471,22 @@ else globalThis.GrobyRandomId = browserRandomId;
           { channel: CHANNEL, type: "open", pageId: "overlay-editor" },
           PARENT_ORIGIN,
         );
+      function scheduleRefresh() {
+        if (eventRefreshTimer !== null) return;
+        eventRefreshTimer = setTimeout(() => {
+          eventRefreshTimer = null;
+          void refreshState();
+          void maybePull();
+        }, 150);
+      }
       eventListeners.add(() => {
-        if (document.body.dataset.songView !== "setup") {
-          clearTimeout(eventRefreshTimer);
-          eventRefreshTimer = setTimeout(() => {
-            void refreshState();
-            void maybePull();
-          }, 150);
-        }
+        if (document.body.dataset.songView !== "setup") scheduleRefresh();
       });
-      window.addEventListener("pagehide", () => { clearTimeout(eventRefreshTimer); clearInterval(youtubeHeartbeat); youtubeGuard?.dispose(); });
+      window.addEventListener("pagehide", () => { clearTimeout(eventRefreshTimer); clearInterval(youtubeHeartbeat); youtubeGuard?.dispose(); watchPlayer?.setEnabled(false); });
       void refreshState();
       let youtubeRequested = false;
       function ensureYoutubePlayer() {
-        if (player) return;
+        if (watchMode || embedPlayer) return;
         if (window.YT?.Player) {
           window.onYouTubeIframeAPIReady();
           return;
@@ -2244,6 +2302,104 @@ main {
   font-size: 13px;
   color: var(--muted);
 }
+#youtubeWatchPane {
+  width: 100%;
+  aspect-ratio: 16 / 11;
+  min-height: 260px;
+  background: var(--bg);
+  border: 1px solid var(--edge);
+}
+#youtubeWatchPane:not([hidden]) {
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  color: var(--muted);
+  text-align: center;
+}
+#youtubeWatchPane:is([data-phase="loading"], [data-phase="media"], [data-phase="advertisement"]) p {
+  visibility: hidden;
+}
+#youtubeWatchStatus {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 8px 0;
+}
+body[data-player-provider="youtube"] #songPlaybackPage {
+  grid-template-columns: minmax(0, 1.09fr) minmax(0, 1fr);
+}
+body[data-player-provider="youtube"] .playerSide > .actions {
+  margin: 0 0 14px;
+}
+body[data-player-provider="youtube"] .playerSide #startPlayer {
+  background: var(--player-fill);
+  border-color: var(--player-fill);
+  color: var(--player-ink);
+}
+.requestHeading,
+#queueHeading {
+  font-size: 16px;
+  color: var(--text);
+}
+.requestHeading {
+  margin-top: 0;
+}
+body[data-player-provider="youtube"] .requestForm {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto;
+}
+#recentRequestersPanel {
+  margin-top: 16px;
+  border-top: 1px solid var(--edge);
+}
+#recentRequestersPanel > summary,
+[data-queue-moderation] > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 700;
+}
+[data-queue-moderation] > summary {
+  color: var(--muted);
+}
+body[data-player-provider="youtube"] table:has(#queue) th:first-child {
+  width: 35%;
+}
+body[data-player-provider="youtube"] table:has(#queue) th:nth-child(3) {
+  width: 12%;
+}
+body[data-player-provider="youtube"] table:has(#queue) th:last-child {
+  width: 205px;
+}
+body[data-player-provider="youtube"] #queue td.rowActions > .rowActions {
+  flex-wrap: wrap;
+}
+@media (max-width: 1000px) {
+  body[data-player-provider="youtube"] #songPlaybackPage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 620px) {
+  body[data-player-provider="youtube"] .requestForm {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  body[data-player-provider="youtube"] .requestForm label:first-child {
+    grid-column: 1 / -1;
+  }
+}
+.youtubeWatchMode:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.youtubeRequestType:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.youtubeWatchMode,
+.youtubeWatchExtensions {
+  margin: 0 0 12px;
+}
 
 /**
  * Player now playing.
@@ -2537,25 +2693,34 @@ function createYoutubePlaybackGuard({
       );
       return Promise.resolve();
     }
-    if (state === "failed") {
-      failures++;
-      retryAt = now() + 2000;
-      if (failures >= 3)
-        stop(
-          `${reasons[code] || "YouTube rejected playback."} Automatic playback is stopped; remaining requests are kept. Select Start Playback after checking the player.`,
-        );
-      else notice(`${reasons[code]} Error ${code}; trying the next request in two seconds.`, true);
-    } else failures = 0;
+    const embedError = state === "failed" && [101, 150].includes(code) ? code : undefined;
+    if (embedError && startedLease !== active)
+      notice("This upload can't play here. Looking for the same recording on YouTube…");
     terminal = Promise.resolve()
       .then(async () => {
         await starting;
-        const result = await acknowledge(state, active);
+        const result = await acknowledge(state, active, embedError);
         if (!result?.ok) {
           stop(
             "The request outcome could not be confirmed. Automatic playback is stopped. Check the connection, then select Start Playback.",
           );
           return;
         }
+        if (result.code === "replacement_queued") {
+          retryAt = now();
+          notice("Trying another upload of the same recording.");
+        } else if (state === "failed") {
+          failures++;
+          retryAt = now() + 2000;
+          if (failures >= 3)
+            stop(
+              `${reasons[code]} Automatic playback is stopped; remaining requests are kept. Select Start Playback after checking the player.`,
+            );
+          else if (embedError && startedLease !== active)
+            notice("No matching YouTube upload could play here. Moving to the next request.", true);
+          else
+            notice(`${reasons[code]} Error ${code}; trying the next request in two seconds.`, true);
+        } else failures = 0;
         await refresh();
         if (stopped || blocked) return;
         cancel(timer);
@@ -2610,6 +2775,125 @@ function createYoutubePlaybackGuard({
       cancel(timer);
       timer = null;
     },
+  };
+}
+
+/** Adapter for the desktop shell's ordinary YouTube watch page. */
+/* exported createYoutubeWatchPlayer */
+function createYoutubeWatchPlayer(options) {
+  let ready = false;
+  let enabled = false;
+  let videoId = "";
+  let volume = 20;
+  let media = null;
+  let phase = "";
+  let reopen = false;
+  let layoutFrame = 0;
+  let lastLayout = "";
+  const { owner, slot, send } = options;
+  const request = (command, fields) =>
+    send({ type: "groby-youtube-watch", command, owner, ...fields });
+  function showPhase(value) {
+    if (value === phase) return;
+    phase = value;
+    options.onPhase(value);
+  }
+  function layout() {
+    layoutFrame = 0;
+    if (!enabled) return;
+    const bounds = slot.getBoundingClientRect();
+    const position = {
+      x: Math.round(bounds.left),
+      y: Math.round(bounds.top),
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
+    };
+    const signature = JSON.stringify(position);
+    if (signature !== lastLayout) {
+      lastLayout = signature;
+      request("layout", position);
+    }
+  }
+  function scheduleLayout() {
+    if (enabled && !layoutFrame) layoutFrame = requestAnimationFrame(layout);
+  }
+  const observer = new ResizeObserver(scheduleLayout);
+  return {
+    probe: () => request("hello"),
+    extensions: () => request("extensions"),
+    available: () => ready,
+    setEnabled(value) {
+      if (value === enabled) return;
+      enabled = value;
+      if (enabled) {
+        observer.observe(slot);
+        observer.observe(slot.parentElement);
+        window.addEventListener("scroll", scheduleLayout, true);
+        window.addEventListener("resize", scheduleLayout);
+        scheduleLayout();
+      } else {
+        observer.disconnect();
+        window.removeEventListener("scroll", scheduleLayout, true);
+        window.removeEventListener("resize", scheduleLayout);
+        cancelAnimationFrame(layoutFrame);
+        layoutFrame = 0;
+        lastLayout = "";
+        media = null;
+        videoId = "";
+        showPhase("idle");
+        request("close");
+      }
+    },
+    receive(data) {
+      if (data?.owner !== owner) return;
+      if (data.kind === "ready" && !ready) {
+        ready = true;
+        options.onAvailable();
+      }
+      if (!enabled || !videoId || data.videoId !== videoId) return;
+      if (data.kind === "unavailable") {
+        reopen = true;
+        showPhase("unavailable");
+        options.onUnavailable();
+      }
+      if (data.kind === "advertisement") showPhase("advertisement");
+      if (data.kind !== "media") return;
+      const afterAd = phase === "advertisement";
+      showPhase("media");
+      const previous = media;
+      media = data;
+      if (data.state !== previous?.state) options.onState(data.state);
+      else if (afterAd || Math.abs(data.position - previous.position) > 2)
+        options.onSeek(data.state);
+    },
+    loadVideoById(id) {
+      media = null;
+      reopen = false;
+      videoId = id;
+      showPhase("loading");
+      request("load", { videoId, volume });
+      lastLayout = "";
+      scheduleLayout();
+    },
+    stopVideo() {
+      request("stop");
+      videoId = "";
+      media = null;
+      showPhase("idle");
+    },
+    playVideo() {
+      if (reopen && videoId) this.loadVideoById(videoId);
+      else request("play");
+    },
+    pauseVideo: () => request("pause"),
+    setVolume(value) {
+      volume = value;
+      request("volume", { volume });
+    },
+    getCurrentTime: () => media?.position || 0,
+    getDuration: () => media?.duration || 0,
+    getPlayerState: () => (phase === "media" ? media?.state : undefined),
+    getVideoData: () => ({ video_id: videoId }),
   };
 }
 
@@ -3430,7 +3714,7 @@ function createTrackModeration(item, moderate) {
   if (item.requesterKey) toolbar.dataset.requester = item.requesterLabel || "Requester";
   return toolbar;
 }
-function compactQueueModeration(body, rows, moderate) {
+function compactQueueModeration(body, rows, moderate, expanded = null) {
   [...body.rows].forEach((row, index) => {
     const item = rows[index];
     if (!item) return;
@@ -3438,13 +3722,20 @@ function compactQueueModeration(body, rows, moderate) {
       controls = document.createElement("div");
     controls.className = "rowActions";
     if (remove) controls.append(remove);
-    controls.append(createTrackModeration(item, moderate));
+    const toolbar = createTrackModeration(item, moderate);
+    if (expanded) {
+      const details = document.createElement("details");
+      details.dataset.queueModeration = item.id;
+      details.open = expanded.has(item.id);
+      const summary = document.createElement("summary");
+      summary.textContent = "Moderate";
+      details.append(summary, toolbar);
+      controls.append(details);
+    } else controls.append(toolbar);
     row.cells[3].replaceChildren(controls);
   });
 }
 (() => {
-  const requesterTable = $("requesters").closest("table");
-  requesterTable.querySelector("thead .hideSmall")?.remove();
   const requesterColumns = document.createElement("style");
   requesterColumns.textContent = "table:has(#requesters) th:last-child{width:230px}";
   document.head.append(requesterColumns);
@@ -5042,9 +5333,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
     $("minimumViews").closest("label").hidden = true;
     $("allowNonMusic").parentElement.hidden = true;
     document.querySelector(".volumeControl").hidden = true;
-    const requesters = $("requesters").closest("table");
-    requesters.hidden = true;
-    requesters.previousElementSibling.hidden = true;
+    $("recentRequestersPanel").hidden = true;
     $("playerProviderHint").textContent = "Search songs · queue in order in Spotify Desktop";
     $("videoInput").placeholder = "Artist and song, YouTube, Spotify, or TIDAL track link";
     $("queue").closest("table").querySelectorAll("th")[2].textContent = "STATUS";
@@ -5177,50 +5466,8 @@ function installPlayerFavorites({ selected }) {
   return { sync };
 }
 
-/**
- * Provider workspace composition and selection.
- * Install helpers in the builder-defined order, then switch playback/setup/moderation
- * surfaces without confusing hidden controls with unavailable provider capability.
- * Provider status refresh and user actions can race; retain actual action outcomes
- * and clear obsolete errors instead of replacing success with a stale poll result.
- */
-(function installPlayerProviders() {
-  let view = "player",
-    providerReady = false,
-    savedPlayer = "youtube";
-  const picker = document.createElement("div");
-  picker.className = "playerProviderPicker";
-  picker.innerHTML =
-    '<label for="songPlayerProvider">PLAYER</label><select id="songPlayerProvider"><option value="youtube">YouTube</option><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="soundcloud">SoundCloud</option></select><span id="playerProviderHint">Embedded YouTube playback</span>';
-  document.querySelector("main").prepend(picker);
-  const providerNotices = installProviderNotices();
-  const embedWarning = document.createElement("aside");
-  embedWarning.id = "youtubeEmbedWarning";
-  embedWarning.setAttribute("role", "note");
-  embedWarning.innerHTML =
-    "<strong>YouTube playback</strong><p>Uploader, account, age and region restrictions can prevent embedded playback. A successful search does not guarantee playback.</p><p>Unavailable videos are skipped at paced intervals. After three consecutive failures, automatic playback stops and keeps the remaining requests. Use Start Playback after checking the player. Autoplay or player-identification problems keep the current request.</p>";
-  document.querySelector(".playerSide").prepend(embedWarning);
-  const warningStyle = document.createElement("style");
-  warningStyle.textContent =
-    "#youtubeEmbedWarning{border:1px solid #e5b647;border-left:5px solid #e5b647;background:#322818;color:#fff0c0;border-radius:8px;padding:14px;margin-bottom:16px;font-size:13px;line-height:1.5}#youtubeEmbedWarning strong{font-size:16px}#youtubeEmbedWarning p{margin:8px 0 0}";
-  document.head.append(warningStyle);
-  const tabs = document.createElement("nav");
-  tabs.className = "playerViewTabs";
-  tabs.setAttribute("role", "tablist");
-  tabs.setAttribute("aria-label", "Selected player controls");
-  const views = [
-    ["player", "songPlaybackPage", "Playback"],
-    ["setup", "songSetupPage", "Setup"],
-    ["chat", "songChatResponses", "Chat Responses"],
-    ["moderation", "songModerationPage", "Moderation"],
-  ];
-  tabs.innerHTML = views
-    .map(
-      ([id, panelId, label]) =>
-        `<button id="playerTab-${id}" type="button" role="tab" data-view="${id}" aria-controls="${panelId}" aria-selected="${id === "player"}" tabindex="${id === "player" ? 0 : -1}">${label}</button>`,
-    )
-    .join("");
-  picker.after(tabs);
+/* exported installPlayerTabs, installPlaylistStart */
+function installPlayerTabs(tabs, showView) {
   tabs.onclick = (event) => {
     const button = event.target.closest("[data-view]");
     if (button) showView(button.dataset.view);
@@ -5245,6 +5492,184 @@ function installPlayerFavorites({ selected }) {
     showView(buttons[next].dataset.view);
     buttons[next].focus();
   };
+}
+function installPlaylistStart(playerRestored, showView, startPlayer) {
+  let libraryStarting = false;
+  window.addEventListener("message", async (event) => {
+    if (
+      event.source !== parent ||
+      event.origin !== location.origin ||
+      event.data?.channel !== CHANNEL ||
+      event.data.type !== "playlist-start" ||
+      !["youtube", "soundcloud"].includes(event.data.provider) ||
+      libraryStarting
+    )
+      return;
+    libraryStarting = true;
+    try {
+      await playerRestored;
+      if ($("songPlayerProvider").value !== event.data.provider) {
+        $("songPlayerProvider").value = event.data.provider;
+        await $("songPlayerProvider").onchange();
+      }
+      if ($("songPlayerProvider").value !== event.data.provider)
+        throw new Error("Could not select the playlist player.");
+      showView("player");
+      if (event.data.provider === "soundcloud") await $("soundcloudStart").onclick();
+      else {
+        const deadline = Date.now() + 12000;
+        while (!playerReady && Date.now() < deadline)
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        await startPlayer.onclick();
+      }
+    } catch (error) {
+      setNotice(error.message, true);
+    } finally {
+      libraryStarting = false;
+    }
+  });
+}
+
+/**
+ * Provider workspace composition and selection.
+ * Install helpers in the builder-defined order, then switch playback/setup/moderation
+ * surfaces without confusing hidden controls with unavailable provider capability.
+ * Provider status refresh and user actions can race; retain actual action outcomes
+ * and clear obsolete errors instead of replacing success with a stale poll result.
+ */
+(function installPlayerProviders() {
+  let view = "player",
+    providerReady = false,
+    savedPlayer = "youtube",
+    savedYoutubePlayback = "embed";
+  const picker = document.createElement("div");
+  picker.className = "playerProviderPicker";
+  picker.innerHTML =
+    '<label for="songPlayerProvider">PLAYER</label><select id="songPlayerProvider"><option value="youtube">YouTube</option><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="soundcloud">SoundCloud</option></select><span id="playerProviderHint">Embedded YouTube playback</span>';
+  document.querySelector("main").prepend(picker);
+  const providerNotices = installProviderNotices();
+  const embedWarning = document.createElement("aside");
+  embedWarning.id = "youtubeEmbedWarning";
+  embedWarning.setAttribute("role", "note");
+  embedWarning.innerHTML =
+    "<strong>YouTube playback</strong><p>Uploader, account, age and region restrictions can prevent embedded playback. A successful search does not guarantee playback.</p><p>Unavailable videos are skipped at paced intervals. After three consecutive failures, automatic playback stops and keeps the remaining requests. Use Start Playback after checking the player. Autoplay or player-identification problems keep the current request.</p>";
+  document.querySelector(".playerSide").prepend(embedWarning);
+  const modePicker = document.createElement("label");
+  modePicker.className = "youtubeWatchMode";
+  modePicker.hidden = true;
+  modePicker.innerHTML =
+    'YouTube mode <select aria-label="YouTube playback mode"><option value="embed">Embedded player</option><option value="browser">YouTube watch page</option></select>';
+  embedWarning.before(modePicker);
+  const extensions = document.createElement("details");
+  extensions.className = "youtubeWatchExtensions";
+  extensions.hidden = true;
+  extensions.innerHTML = `
+    <summary>Browser extensions</summary>
+    <p>For uBlock Origin Lite, open the release page and download the file ending in
+      <strong><code>.edge.zip</code></strong> under Assets. Groby’s Deck uses Microsoft Edge WebView2 for the YouTube watch page.</p>
+    <p>Extract the ZIP, then choose <strong>Manage extensions → Add extension</strong>
+      and select <code>manifest.json</code> from the extracted folder.</p>
+    <div class="actions">
+      <a href="https://github.com/uBlockOrigin/uBOL-home/releases/latest" target="_blank" rel="noopener noreferrer">Open uBlock Origin Lite releases</a>
+      <button type="button">Manage extensions</button>
+    </div>`;
+  modePicker.after(extensions);
+  const playbackControls = document.querySelector(".playerSide > .actions");
+  extensions.querySelector("button").onclick = () => watchPlayer.extensions();
+  const mode = modePicker.querySelector("select");
+  const updateYoutubeMode = () => {
+    const youtube = selected() === "youtube";
+    if (youtube && modePicker.previousElementSibling !== playbackControls)
+      modePicker.before(playbackControls);
+    if (!youtube && modePicker.previousElementSibling === playbackControls)
+      document.querySelector(".playerSide > .now").after(playbackControls);
+    const watchAvailable = watchPlayer.available();
+    modePicker.hidden = !youtube;
+    mode.querySelector('[value="browser"]').disabled = !watchAvailable;
+    mode.querySelector('[value="browser"]').textContent = watchAvailable
+      ? "YouTube watch page"
+      : "YouTube watch page (Windows desktop)";
+    mode.value = watchAvailable ? savedYoutubePlayback : "embed";
+    selectYoutubeWatch(youtube && watchAvailable && savedYoutubePlayback === "browser");
+    extensions.hidden = !watchMode;
+    embedWarning.hidden = view !== "player" || !youtube || watchMode;
+    $("playerFrame").hidden = !youtube || watchMode;
+    if (youtube && view === "player" && !watchMode && providerReady) ensureYoutubePlayer();
+  };
+  watchPlayer = createYoutubeWatchPlayer({
+    owner: DRIVER,
+    slot: $("youtubeWatchPane"),
+    send: (request) =>
+      parent.postMessage(
+        { channel: CHANNEL, type: "youtube-watch-native", request },
+        PARENT_ORIGIN,
+      ),
+    onState: youtubePlayerState,
+    onSeek: (state) => void youtubePlaybackGuard().heartbeat(state),
+    onAvailable: updateYoutubeMode,
+    onPhase(phase) {
+      const status = $("youtubeWatchStatus");
+      const message = {
+        loading: "Opening YouTube…",
+        advertisement: "YouTube is playing an ad. Track playback resumes after the ad.",
+        unavailable: "The YouTube watch page closed.",
+      }[phase];
+      status.hidden = !message;
+      status.textContent = message || "";
+      $("youtubeWatchPane").dataset.phase = phase;
+    },
+    onUnavailable: () =>
+      setNotice("The YouTube watch page closed. Select Start Playback to reopen it.", true),
+  });
+  window.addEventListener("message", (event) => {
+    if (
+      event.source === parent &&
+      event.origin === PARENT_ORIGIN &&
+      event.data?.channel === CHANNEL &&
+      event.data.type === "youtube-watch-event"
+    )
+      watchPlayer.receive(event.data.data);
+  });
+  mode.onchange = async () => {
+    mode.disabled = true;
+    try {
+      const saved = await call("song.player.preferences.v1", "select", {
+        player: "youtube",
+        youtubePlayback: mode.value,
+      });
+      if (!saved.ok) throw new Error("Could not save your YouTube mode.");
+      savedYoutubePlayback = saved.youtubePlayback;
+      setNotice("");
+    } catch (error) {
+      setNotice(error.message, true);
+    } finally {
+      mode.disabled = false;
+      choosePlayer();
+    }
+  };
+  watchPlayer.probe();
+  const warningStyle = document.createElement("style");
+  warningStyle.textContent =
+    "#youtubeEmbedWarning{border:1px solid #e5b647;border-left:5px solid #e5b647;background:#322818;color:#fff0c0;border-radius:8px;padding:14px;margin-bottom:16px;font-size:13px;line-height:1.5}#youtubeEmbedWarning strong{font-size:16px}#youtubeEmbedWarning p{margin:8px 0 0}";
+  document.head.append(warningStyle);
+  const tabs = document.createElement("nav");
+  tabs.className = "playerViewTabs";
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Selected player controls");
+  const views = [
+    ["player", "songPlaybackPage", "Playback"],
+    ["setup", "songSetupPage", "Setup"],
+    ["chat", "songChatResponses", "Chat Responses"],
+    ["moderation", "songModerationPage", "Moderation"],
+  ];
+  tabs.innerHTML = views
+    .map(
+      ([id, panelId, label]) =>
+        `<button id="playerTab-${id}" type="button" role="tab" data-view="${id}" aria-controls="${panelId}" aria-selected="${id === "player"}" tabindex="${id === "player" ? 0 : -1}">${label}</button>`,
+    )
+    .join("");
+  picker.after(tabs);
+  installPlayerTabs(tabs, showView);
   const policyGrid = document.querySelector(".queueSide > .settingsGrid"),
     policy = document.createElement("section");
   policy.className = "playerAdvancedPolicy";
@@ -5388,7 +5813,6 @@ function installPlayerFavorites({ selected }) {
   searchFilters.innerHTML = "<h3>Song matching & version filters</h3>";
   searchFilters.append(
     $("minimumSubscribers").closest(".settingsGrid"),
-    $("allowNonMusic").parentElement,
     $("derivativeFilters"),
     $("saveCatalogPolicy").parentElement,
   );
@@ -5457,7 +5881,7 @@ function installPlayerFavorites({ selected }) {
     view = next;
     providerNotices.update(view);
     document.body.dataset.songView = view;
-    embedWarning.hidden = view !== "player" || selected() !== "youtube";
+    embedWarning.hidden = view !== "player" || selected() !== "youtube" || watchMode;
     playbackPage.hidden = view !== "player";
     workspace.hidden = view === "player";
     setupPage.hidden = view !== "setup";
@@ -5523,10 +5947,28 @@ function installPlayerFavorites({ selected }) {
     }
     if (selected() === "youtube") {
       const body = $("queue"),
-        signature = JSON.stringify([state.queue || [], state.counts?.queued]);
+        rows = state.queue || [],
+        signature = JSON.stringify([
+          state.counts?.queued,
+          rows.map(({ id, query, requesterKey, requesterLabel, requesterRole, candidate }) => [
+            id,
+            query,
+            requesterKey,
+            requesterLabel,
+            requesterRole,
+            candidate?.title,
+            candidate?.provider,
+            candidate?.providerItemId,
+          ]),
+        ]);
       if (body.dataset.youtubeSignature !== signature) {
+        const expanded = new Set(
+          [...body.querySelectorAll("[data-queue-moderation][open]")].map(
+            (details) => details.dataset.queueModeration,
+          ),
+        );
         originalRenderQueue(state);
-        compactQueueModeration(body, state.queue || [], moderate);
+        compactQueueModeration(body, rows, moderate, expanded);
         body.dataset.youtubeSignature = signature;
       }
       return;
@@ -5855,7 +6297,7 @@ function installPlayerFavorites({ selected }) {
   function choosePlayer() {
     providerNotices.update(view);
     applyPlayerBranding(selected());
-    embedWarning.hidden = view !== "player" || selected() !== "youtube";
+    updateYoutubeMode();
     delete $("queue").dataset.youtubeSignature;
     delete $("queue").dataset.signature;
     const tidal = selected() === "tidal";
@@ -5863,7 +6305,7 @@ function installPlayerFavorites({ selected }) {
     if (tidal) player?.pauseVideo?.();
     panel.hidden = !tidal;
     playbackPanel.hidden = !tidal;
-    $("playerFrame").hidden = tidal;
+    $("playerFrame").hidden = tidal || watchMode;
     startPlayer.hidden = tidal;
     $("skip").hidden = tidal;
     document.querySelector(".volumeControl").hidden = false;
@@ -5873,7 +6315,7 @@ function installPlayerFavorites({ selected }) {
     $("volumeCeiling").closest("label").hidden = tidal;
     $("minimumSubscribers").closest("label").hidden = tidal;
     $("minimumViews").closest("label").hidden = tidal;
-    $("allowNonMusic").parentElement.hidden = tidal;
+    $("youtubeRequestType").hidden = selected() !== "youtube";
     $("catalogStatus").hidden = tidal;
     $("songSearchFilters").hidden = false;
     nativeLimit.hidden = !tidal;
@@ -5881,23 +6323,24 @@ function installPlayerFavorites({ selected }) {
     policy.hidden = false;
     $("playerProviderHint").textContent = tidal
       ? "Search songs · queue in order in TIDAL Desktop"
-      : "Embedded YouTube playback";
+      : watchMode
+        ? "Play using the regular YouTube page"
+        : "Embedded YouTube playback";
     $("videoInput").closest("label").firstChild.textContent = "SONG QUERY OR TRUSTED LINK";
     $("videoInput").placeholder = "Artist and song, YouTube, Spotify, or TIDAL track link";
     $("requestNotice").textContent = tidal
       ? "Add an artist and song. Accepted requests are sent to TIDAL automatically, in order."
       : "Enter a song name or a YouTube, Spotify, or TIDAL track link.";
     $("requestNotice").className = "notice requestNotice";
-    const requesterTable = $("requesters").closest("table");
-    requesterTable.hidden = tidal;
-    requesterTable.previousElementSibling.hidden = tidal;
+    $("recentRequestersPanel").hidden = tidal;
     $("queue").closest("table").querySelectorAll("th")[2].textContent = tidal
       ? "STATUS"
       : "POSITION";
     $("clear").textContent = tidal ? "CLEAR WAITING REQUESTS" : "CLEAR QUEUE";
     if ($("tidalQueueTools")) $("tidalQueueTools").hidden = !tidal;
 
-    if (view === "moderation" || (view === "setup" && !tidal)) void refreshCatalog();
+    if (selected() === "youtube" || view === "moderation" || (view === "setup" && !tidal))
+      void refreshCatalog();
     if (tidal) void refreshTidal();
     else if (selected() === "youtube" && view === "player") ensureYoutubePlayer();
     const staleControls = $("tidalNowControls");
@@ -6001,6 +6444,7 @@ function installPlayerFavorites({ selected }) {
       if (!saved.ok)
         throw new Error("Could not restore your player selection. Choose a player to retry.");
       savedPlayer = saved.player;
+      savedYoutubePlayback = saved.youtubePlayback || "embed";
       $("songPlayerProvider").value = saved.player;
       providerReady = true;
       choosePlayer();
@@ -6012,40 +6456,7 @@ function installPlayerFavorites({ selected }) {
   })();
   const favorites = installPlayerFavorites({ selected });
   void playerRestored.then(() => favorites.sync());
-  let libraryStarting = false;
-  window.addEventListener("message", async (event) => {
-    if (
-      event.source !== parent ||
-      event.origin !== location.origin ||
-      event.data?.channel !== CHANNEL ||
-      event.data.type !== "playlist-start" ||
-      !["youtube", "soundcloud"].includes(event.data.provider) ||
-      libraryStarting
-    )
-      return;
-    libraryStarting = true;
-    try {
-      await playerRestored;
-      if ($("songPlayerProvider").value !== event.data.provider) {
-        $("songPlayerProvider").value = event.data.provider;
-        await $("songPlayerProvider").onchange();
-      }
-      if ($("songPlayerProvider").value !== event.data.provider)
-        throw new Error("Could not select the playlist player.");
-      showView("player");
-      if (event.data.provider === "soundcloud") await $("soundcloudStart").onclick();
-      else {
-        const deadline = Date.now() + 12000;
-        while (!playerReady && Date.now() < deadline)
-          await new Promise((resolve) => setTimeout(resolve, 100));
-        await startPlayer.onclick();
-      }
-    } catch (error) {
-      setNotice(error.message, true);
-    } finally {
-      libraryStarting = false;
-    }
-  });
+  installPlaylistStart(playerRestored, showView, startPlayer);
 })();
 
 </script>

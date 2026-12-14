@@ -1,106 +1,147 @@
-const $ = (id) => document.getElementById(id);
+const brands = { hue: "Hue", wiz: "WiZ", govee: "Govee", wled: "WLED" };
 const messages = {
   led_native_choose_fixture: "Choose an available light.",
   led_native_start_failed:
-    "The light did not confirm the effect. Check its connection and try another effect.",
-  led_native_refresh: "Load effects again to refresh this light’s choices.",
+    "The light did not confirm the effect. Check its connection and try again.",
+  led_native_refresh: "This light’s effects changed. Refresh the list and choose the effect again.",
   led_native_brightness_unavailable:
-    "This device effect has no brightness control. The Fixture Lab brightness limit applies.",
+    "This effect uses the light’s own brightness. Check the Fixture Lab brightness limit.",
   native_hue_unavailable:
-    "The Hue bridge could not list effects. Check the bridge connection and firmware.",
+    "The Hue bridge could not list effects. Check its connection and firmware.",
   native_device_unavailable: "The device could not list effects. Check its connection.",
-  native_govee_key_required:
-    "Govee scenes use its cloud API. Set GOVEE_API_KEY on the machine running Core.",
+  native_govee_key_required: "Set a Govee API key on the machine running Core to load its scenes.",
   native_govee_discovery_required:
     "Use Find Govee lights in Fixtures to add this light with its model and device ID.",
   native_govee_unavailable:
     "Govee could not list scenes. Check the device, account key and internet connection.",
 };
+const explain = (code) => messages[code] || "The device could not complete the request.";
+const signature = ({ name, speed, brightness }) => JSON.stringify([name, speed, brightness]);
+const palettes = {
+  hue: ["#604fda", "#cb77d5"],
+  wiz: ["#277bc7", "#28bdb4"],
+  govee: ["#3259b9", "#6dbbc9"],
+  wled: ["#884fba", "#f07a63"],
+};
 
-export function ledDeviceEffects(request) {
-  const fixture = $("ledDeviceFixture");
-  const load = $("ledDeviceLoad");
-  const form = $("ledDeviceForm");
-  const choice = $("ledDeviceChoice");
-  const notice = $("ledDeviceNotice");
-  let catalog;
-  let pending = false;
-  let revision = 0;
-  const report = (code) => {
-    notice.textContent = messages[code] || "The device could not complete the request.";
-  };
-  function refreshControls() {
-    const effect = catalog?.effects[Number(choice.value)];
-    $("ledDeviceSpeedField").hidden = !effect?.speed;
-    $("ledDeviceBrightnessField").hidden = !effect?.brightness;
-    form.hidden = !effect;
-    form.querySelector("button").disabled = pending;
-    load.disabled = pending || !fixture.value;
+export function ledDeviceEffects(request, updated) {
+  let fixtures = [];
+  const cache = new Map();
+  const loading = new Map();
+
+  function remember(id, data) {
+    cache.set(id, { ...data, expires: Date.now() + (data.error ? 30_000 : 240_000) });
   }
-  function reset() {
-    ++revision;
-    catalog = null;
-    notice.textContent = "";
-    refreshControls();
-  }
-  async function run(submit) {
-    if (pending || !fixture.value) return;
-    const token = revision;
-    pending = true;
-    notice.textContent = "";
-    refreshControls();
+  async function fetchCatalog(id) {
     try {
-      await submit(token);
+      return (await request("/device/list", { fixtureId: id })).device;
     } catch (error) {
-      if (token === revision) report(error.message);
-    } finally {
-      pending = false;
-      refreshControls();
+      return { error: error.message, effects: [] };
     }
   }
-  fixture.onchange = reset;
-  choice.onchange = refreshControls;
-  for (const setting of ["Speed", "Brightness"]) {
-    const id = "ledDevice" + setting;
-    $(id).oninput = () => {
-      $(id + "Value").value = $(id).value + "%";
-    };
+  function current(id) {
+    const saved = cache.get(id);
+    return saved?.expires > Date.now() ? saved : undefined;
   }
-  load.onclick = () => {
-    reset();
-    void run(async (token) => {
-      const { device } = await request("/device/list", { fixtureId: fixture.value });
-      if (token !== revision) return;
-      if (device.error) return report(device.error);
-      catalog = device;
-      choice.replaceChildren(...device.effects.map(({ name, id }) => new Option(name, id)));
-      if (!device.effects.length)
-        notice.textContent = "This light reported no available device effects.";
-    });
-  };
-  form.onsubmit = (event) => {
-    event.preventDefault();
-    if (!catalog) return;
-    void run(async (token) => {
-      const result = await request("/device/play", {
-        fixtureId: fixture.value,
-        catalogId: catalog.catalogId,
-        id: Number(choice.value),
-        speed: $("ledDeviceSpeed").valueAsNumber,
-        brightness: $("ledDeviceBrightness").valueAsNumber,
-      });
-      if (token === revision)
-        notice.textContent = result.dryRun ? "Device effect simulated." : "Started on the light.";
-    });
-  };
-  return (fixtures) => {
-    const previous = fixture.value;
-    fixture.replaceChildren(
-      ...fixtures.map(({ name, brand, id }) => new Option(`${name} · ${brand.toUpperCase()}`, id)),
+  function pump() {
+    for (const { id } of fixtures) {
+      if (loading.size >= 3) break;
+      if (loading.has(id) || current(id)) continue;
+      loading.set(
+        id,
+        fetchCatalog(id).then((catalog) => {
+          remember(id, catalog);
+          loading.delete(id);
+          pump();
+          if (fixtures.some((fixture) => fixture.id === id)) updated();
+        }),
+      );
+    }
+  }
+  function items() {
+    const looks = new Map();
+    for (const fixture of fixtures) {
+      const { id, brand } = fixture;
+      const catalog = cache.get(id);
+      if (!catalog?.effects) continue;
+      const counts = new Map();
+      for (const effect of catalog.effects) {
+        const traits = signature(effect);
+        const occurrence = (counts.get(traits) || 0) + 1;
+        counts.set(traits, occurrence);
+        const key = `device:${brand}:${traits}:${occurrence}`;
+        if (!looks.has(key))
+          looks.set(key, {
+            ...effect,
+            key,
+            kind: "device",
+            brand: brands[brand] || brand,
+            palette: palettes[brand],
+            runs: [],
+          });
+        looks.get(key).runs.push({ fixture, effect, catalogId: catalog.catalogId });
+      }
+    }
+    return [...looks.values()].sort(
+      (a, b) => a.name.localeCompare(b.name) || a.brand.localeCompare(b.brand),
     );
-    if (fixtures.some(({ id }) => id === previous)) fixture.value = previous;
-    if (!fixtures.length) fixture.append(new Option("No compatible light selected", ""));
-    if (fixture.value !== previous) reset();
-    refreshControls();
+  }
+  function status() {
+    if (!fixtures.length) return "Select a light that supports device effects.";
+    const pending = fixtures.filter(({ id }) => loading.has(id) || !cache.has(id)).length;
+    const problems = fixtures.filter(({ id }) => cache.get(id)?.error);
+    if (pending) return `Loading effects from ${pending} ${pending === 1 ? "light" : "lights"}…`;
+    if (problems.length === fixtures.length && problems.length === 1)
+      return explain(cache.get(problems[0].id).error);
+    if (problems.length)
+      return `Effects unavailable on ${problems.map(({ name, id }) => name || id).join(", ")}.`;
+    return "Device effects keep running after Groby’s Deck closes.";
+  }
+  async function start({ fixture, effect, catalogId }, tuning) {
+    const body = { fixtureId: fixture.id, catalogId, id: effect.id, ...tuning };
+    try {
+      return await request("/device/play", body);
+    } catch (error) {
+      if (error.message !== "led_native_refresh") throw error;
+      const fresh = await fetchCatalog(fixture.id);
+      remember(fixture.id, fresh);
+      if (fresh.error) throw Error(fresh.error);
+      const matches = fresh.effects.filter((entry) => signature(entry) === signature(effect));
+      if (matches.length !== 1) throw error;
+      return request("/device/play", { ...body, catalogId: fresh.catalogId, id: matches[0].id });
+    }
+  }
+  return {
+    load(next, force = false) {
+      fixtures = next;
+      if (force) for (const { id } of fixtures) cache.delete(id);
+      pump();
+    },
+    items,
+    status,
+    loading: () => fixtures.some(({ id }) => loading.has(id) || !cache.has(id)),
+    supported: () => fixtures.length > 0,
+    async play(item, tuning) {
+      let sent = 0;
+      let simulated = 0;
+      const failed = [];
+      for (const run of item.runs) {
+        try {
+          const result = await start(run, tuning);
+          ++sent;
+          if (result.dryRun) ++simulated;
+        } catch (error) {
+          failed.push(`${run.fixture.name || run.fixture.id} · ${explain(error.message)}`);
+        }
+      }
+      const result = sent
+        ? simulated === sent
+          ? `Simulated on ${sent} ${sent === 1 ? "light" : "lights"}.`
+          : sent === 1
+            ? "Started on the light."
+            : `Started on ${sent} lights.`
+        : "";
+      return [result, ...failed].filter(Boolean).join(" ");
+    },
   };
 }

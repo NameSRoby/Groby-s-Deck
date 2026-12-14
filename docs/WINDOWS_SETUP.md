@@ -15,9 +15,11 @@ Windows 10 x64 build 19041 or later is required. App audio capture requires buil
 
 ## Install or upgrade
 
-Run **Grobys-Deck-Windows-v0.8.21-setup-installer.exe**. Setup detects a registered or running installation by its location, including custom folder names. If you use a portable copy that Setup has yet to find, choose its folder on the destination page. Setup upgrades or repairs in place and keeps your accounts, runtime data, mods and feature settings.
+For an existing Windows installation, save open edits and choose **Dashboard > Core updates > Update now**. On 0.8.4, use **Check for updates** and **Download and restart**. The app verifies the ZIP, keeps saved settings and retains the previous version for recovery. Use the installer below for first-time setup or an older launcher without restart support.
 
-For portable use, extract **Grobys-Deck-Windows-v0.8.21-self-contained.zip** completely and run **Groby's Deck.exe**. If WebView2 is missing or outdated, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-webview2.ps1`. The helper skips supported installations and repairs older ones. The desktop viewer also checks this minimum after an app update and offers browser recovery when it is not met.
+Run `Grobys-Deck-Windows-v<version>-setup-installer.exe`. Setup detects a registered or running installation by its location, including custom folder names. If you use a portable copy that Setup has yet to find, choose its folder on the destination page. Setup upgrades or repairs in place and keeps your accounts, runtime data, mods and feature settings.
+
+For portable use, extract `Grobys-Deck-Windows-v<version>-self-contained.zip` completely and run **Groby's Deck.exe**. If WebView2 is missing or outdated, run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/install-webview2.ps1`. The helper skips supported installations and repairs older ones. The desktop viewer also checks this minimum after an app update and offers browser recovery when it is not met.
 
 Setup and portable archives include Microsoft’s full Evergreen Standalone Installer. No internet is needed to install WebView2. The portable helper verifies its checksum and Microsoft signature; Setup verifies its pinned checksum. A failed install blocks an incomplete first launch.
 

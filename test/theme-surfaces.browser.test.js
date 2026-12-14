@@ -7,6 +7,7 @@ const { chromium, firefox } = require("playwright");
 const createCore = require("../src/app/core/create-core-server");
 const createExtension = require("../src/app/optional/create-feature-platform-extension");
 const derive = require("../public/core/presentation-colors");
+const profiles = require("../public/core/presentation-profiles");
 const rgb = (hex) =>
   "rgb(" + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ") + ")";
 
@@ -14,8 +15,30 @@ test("the legacy default palette migrates while custom surfaces and readable acc
   const old = { bg: "#050507", surface: "#121a2f", accent: "#8b001f", text: "#eaeaea", glow: 65 };
   assert.equal(derive(old).surface, "#19191f");
   assert.equal(derive({ ...old, glow: 24 }).surface, "#121a2f");
-  assert.equal(derive({ ...old, accent: "#eeee22" })["accent-text"], "#08080b");
+  assert.equal(derive({ ...old, accent: "#eeee22" })["accent-text"], "#000000");
   assert.equal(derive(old)["accent-text"], "#ffffff");
+});
+
+test("the built-in profiles keep primary buttons and selected states readable", () => {
+  const luminance = (hex) =>
+    [1, 3, 5].reduce((sum, offset, index) => {
+      const value = parseInt(hex.slice(offset, offset + 2), 16) / 255;
+      return (
+        sum +
+        (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) *
+          [0.2126, 0.7152, 0.0722][index]
+      );
+    }, 0);
+  const contrast = (a, b) => {
+    const values = [luminance(a), luminance(b)];
+    return (Math.max(...values) + 0.05) / (Math.min(...values) + 0.05);
+  };
+  for (const [name, profile] of Object.entries(profiles)) {
+    const theme = derive(profile);
+    assert.ok(contrast(theme["accent-text"], theme.accent) >= 4.5, name);
+    assert.ok(contrast(theme["accent-ink"], theme.shaded) >= 4.5, name);
+    assert.ok(contrast(theme.focus, theme.raised) >= 3, name);
+  }
 });
 
 for (const engine of [chromium, firefox])
@@ -76,6 +99,7 @@ for (const engine of [chromium, firefox])
     await sources.locator('.sourceCard[aria-pressed="true"]').waitFor();
     await page.locator("#themeButton").click();
     let palette;
+    const secondaryColors = new Set();
     for (const preset of [
       "midnight",
       "ember",
@@ -96,6 +120,26 @@ for (const engine of [chromium, firefox])
       palette = derive(
         await page.evaluate(() => JSON.parse(localStorage.getItem("ravelink.hud.theme"))),
       );
+      secondaryColors.add(palette.secondary);
+      assert.notEqual(palette.raised, palette.surface, preset);
+      assert.notEqual(palette.focus, palette.accent, preset);
+      await sources
+        .locator(".section")
+        .first()
+        .evaluate(
+          (el, expected) =>
+            new Promise((resolve, reject) => {
+              let frames = 0;
+              function check() {
+                if (getComputedStyle(el).getPropertyValue("--secondary").trim() === expected)
+                  resolve();
+                else if (++frames > 120) reject(Error("Secondary color did not reach the feature"));
+                else requestAnimationFrame(check);
+              }
+              check();
+            }),
+          palette.secondary,
+        );
       assert.equal(
         await page.locator("#themePanel").evaluate((el) => getComputedStyle(el).backgroundColor),
         rgb(palette.panel),
@@ -143,6 +187,7 @@ for (const engine of [chromium, firefox])
         rgb(palette.edge),
       );
     }
+    assert.equal(secondaryColors.size, 14);
     await page.locator("h1").click();
     assert.equal(await page.locator("#themePanel").isVisible(), false);
     await page.evaluate(() => {

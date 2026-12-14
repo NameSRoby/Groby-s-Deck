@@ -3,7 +3,7 @@ param([string]$OutputPath = "")
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $source = Join-Path $root "desktop\windows-host\GrobyDeckHost.cs"
-$desktopSources = @('DashboardWindow.cs', 'DesktopPolicy.cs', 'DesktopBrowserActions.cs') | ForEach-Object { Join-Path $root ("desktop\windows-host\" + $_) }
+$desktopSources = @('DashboardWindow.cs', 'DesktopPolicy.cs', 'DesktopBrowserActions.cs', 'YoutubeWatchPane.cs') | ForEach-Object { Join-Path $root ("desktop\windows-host\" + $_) }
 & (Join-Path $PSScriptRoot 'restore-webview2.ps1')
 $webview = Join-Path $root 'runtime\desktop'
 $manifest = Join-Path $root "desktop\windows-host\app.manifest"

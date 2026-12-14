@@ -581,13 +581,59 @@
     max-height: none;
   }
 }
+.viewerBehaviorGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: 12px;
+  margin-top: 16px;
+}
+@media (max-width: 1150px) {
+  .viewerBehaviorGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.viewerBehaviorForm fieldset {
+  border: 0;
+  margin: 0;
+  min-width: 0;
+  padding: 0;
+}
+.viewerBehaviorCard {
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  background: var(--panel);
+}
+.viewerBehaviorCard + .viewerBehaviorCard {
+  margin-top: 10px;
+}
+.viewerBehaviorCard h4 {
+  margin: 0 0 8px;
+}
+.viewerBehaviorCard .effectHelp {
+  margin: 8px 0 12px;
+}
+.viewerPriorityField {
+  max-width: 420px;
+}
+.viewerBehaviorCard .switchLabel {
+  margin-top: 14px;
+}
 .labSettingsGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  align-items: start;
   gap: 12px;
 }
-.labSettingsGrid .switchLabel {
-  align-self: end;
+.viewerMusicTransitions {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 12px;
+}
+@media (max-width: 560px) {
+  .viewerMusicTransitions {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .labFixtureGrid {
   display: grid;
@@ -675,9 +721,6 @@
   flex: 0 0 auto;
 }
 @media (max-width: 900px) {
-  .labSettingsGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .labFixtureGrid,
   .labPreviewWorkspace,
   .labPresetGrid {
@@ -685,9 +728,6 @@
   }
 }
 @media (max-width: 560px) {
-  .labSettingsGrid {
-    grid-template-columns: 1fr;
-  }
   .labPresetGrid article {
     align-items: flex-start;
     flex-direction: column;

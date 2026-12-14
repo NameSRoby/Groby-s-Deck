@@ -6,7 +6,7 @@ const os = require("node:os");
 const { verify } = require("../scripts/verify-source-runtime");
 const { spawnSync } = require("node:child_process");
 
-test("source setup rejects a different runtime graph and missing production dependencies", (t) => {
+test("source setup rejects a different runtime graph and missing production dependencies", async (t) => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ravelink-runtime-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "source");
@@ -39,28 +39,43 @@ test("source setup rejects a different runtime graph and missing production depe
     "runtime/desktop/LICENSE.WebView2.txt",
   ])
     write(runtime, name, "fixture");
-  assert.throws(() => verify(source, runtime), /ENOENT/);
+  await assert.rejects(() => verify(source, runtime), /ENOENT/);
   write(runtime, "node_modules/required/package.json", { version: "1.0.0" });
   const installer = "optional-components/prerequisites/fixture-installer.exe";
-  assert.throws(() => verify(source, runtime), /offline WebView2 installer/);
+  await assert.rejects(() => verify(source, runtime), /offline WebView2 installer/);
   write(runtime, installer, "short");
-  assert.throws(() => verify(source, runtime), /offline WebView2 installer/);
+  await assert.rejects(() => verify(source, runtime), /offline WebView2 installer/);
   write(runtime, installer, "fixture");
-  assert.throws(() => verify(source, runtime), /offline feature package.*song-request/);
+  await assert.rejects(() => verify(source, runtime), /offline feature package.*song-request/);
   for (const id of ["song-request", "twitch-integration"])
-    write(runtime, `optional-components/feature-packages/${id}/groby.feature.json`, { id });
-  assert.doesNotThrow(() => verify(source, runtime));
+    fs.cpSync(
+      path.join(__dirname, "../features", id),
+      path.join(runtime, "optional-components/feature-packages", id),
+      { recursive: true },
+    );
+  await verify(source, runtime);
+  const player = path.join(
+    runtime,
+    "optional-components/feature-packages/song-request/ui/player.html",
+  );
+  const bytes = fs.readFileSync(player);
+  fs.unlinkSync(player);
+  await assert.rejects(verify(source, runtime), /offline feature package.*song-request/);
+  fs.writeFileSync(player, bytes.subarray(0, 40));
+  await assert.rejects(verify(source, runtime), /offline feature package.*song-request/);
+  fs.writeFileSync(player, bytes);
+  await verify(source, runtime);
   const loader = "runtime/desktop/WebView2Loader.dll";
   fs.unlinkSync(path.join(runtime, loader));
-  assert.throws(() => verify(source, runtime), /WebView2Loader/);
+  await assert.rejects(() => verify(source, runtime), /WebView2Loader/);
   write(runtime, loader, "fixture");
   lock.packages["node_modules/required"].integrity = "sha512-different";
   write(runtime, "package-lock.json", lock);
-  assert.throws(() => verify(source, runtime), /differs from source lock/);
+  await assert.rejects(() => verify(source, runtime), /differs from source lock/);
   lock.packages["node_modules/required"].integrity = "sha512-example";
   write(runtime, "package-lock.json", lock);
   write(runtime, "node_modules/required/package.json", { version: "2.0.0" });
-  assert.throws(() => verify(source, runtime), /incompatible/);
+  await assert.rejects(() => verify(source, runtime), /incompatible/);
 });
 
 test(

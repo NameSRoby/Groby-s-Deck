@@ -56,6 +56,7 @@ function compiled() {
       "DashboardWindow.cs",
       "DesktopPolicy.cs",
       "DesktopBrowserActions.cs",
+      "YoutubeWatchPane.cs",
     ].map((name) => path.join(root, "desktop/windows-host", name)),
     path.join(__dirname, "support/windows-desktop-harness.cs"),
   ];
@@ -137,6 +138,7 @@ test(
       "toolbar stays dark and aligned after resize and tray hide/show",
     );
     assert.equal(result.retained, true);
+    assert.equal(result.watchLayoutAligned, true, "watch pane aligns and clips at 110% scale");
     assert.equal(result.fullscreenKeys, true, "Escape and F11 exit both DOM and native fullscreen");
     assert.equal(result.retried, true, "Retry must recover after the SDK loader has already run");
     assert.equal(

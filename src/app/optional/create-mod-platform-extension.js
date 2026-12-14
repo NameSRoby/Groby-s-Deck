@@ -7,6 +7,7 @@ const createModPackageManager = require("../../capabilities/mod-platform/package
 const createModDropInbox = require("../../capabilities/mod-platform/packages/mod-drop-inbox");
 const createModHostRegistry = require("../../capabilities/mod-platform/host/mod-host-registry");
 const registerModPlatformRoutes = require("../../capabilities/mod-platform/http/register-mod-platform.routes");
+const retiredModIds = ["groby.twitch-clips", "ravelink.twitch-clips"];
 
 module.exports = function createModPlatformExtension(options = {}) {
   return function attachModPlatform(context) {
@@ -27,6 +28,7 @@ module.exports = function createModPlatformExtension(options = {}) {
       maxActiveMods: options.maxActiveMods,
       egressGovernor: context.egressGovernor,
       resourceMonitorOptions: options.resourceMonitorOptions,
+      retiredModIds,
       onEnabledPreference: preferences.set,
       getEnabledPreference: preferences.get,
       hasRuntimeConsent: preferences.hasConsent,
@@ -46,6 +48,7 @@ module.exports = function createModPlatformExtension(options = {}) {
     });
     const inbox = createModDropInbox({
       inboxRoot,
+      retiredModIds,
       legacyInboxRoot: options.inboxRoot ? undefined : path.join(rootDir, "mod"),
       bundledInboxRoot: options.inboxRoot
         ? undefined

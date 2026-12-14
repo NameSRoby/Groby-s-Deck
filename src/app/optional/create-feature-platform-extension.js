@@ -128,6 +128,7 @@ function createFeaturePlatformExtension(options = {}) {
     });
     twitchFlowActions = require("../../domains/twitch/twitch-flow-actions")({
       getProvider: twitchProvider,
+      getClips: () => twitchClips,
       getAutomations: () => automations,
       isActive: () =>
         !!registry

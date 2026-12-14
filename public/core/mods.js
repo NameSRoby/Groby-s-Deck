@@ -16,6 +16,7 @@ function activationError(code) {
         "Runtime approval is required. Choose Enable and review the activation prompt.",
       permission_approval_required: "Review and approve this mod's API access before enabling it.",
       mod_activation_failed: "The mod did not become active. Review its status and try again.",
+      mod_moved_to_twitch_integration: "Clipping is built into Twitch Integration.",
       active_mod_limit: "The active mod limit has been reached. Disable another mod first.",
       dependencies_unavailable:
         "A service this mod needs is unavailable. Check its required connections.",
@@ -90,17 +91,18 @@ function renderInstalled() {
           const resource = mod.resource || {};
           const approved = approval.approved === true;
           const active = mod.enabled === true;
+          const retired = mod.error === "mod_moved_to_twitch_integration";
           const actions = [
             ...(mod.uiContributions || []).map(
               (panel) =>
                 `<button data-action="open-ui" data-id="${escapeHtml(mod.id)}" data-panel="${escapeHtml(panel.id)}" ${!approved ? "disabled" : ""}>${escapeHtml(panel.title)}</button>`,
             ),
-            approval.needsApproval
+            approval.needsApproval && !retired
               ? `<button data-action="approve" data-id="${escapeHtml(mod.id)}">APPROVE</button>`
               : "",
             active
               ? `<button data-action="disable" data-id="${escapeHtml(mod.id)}">DISABLE</button>`
-              : `<button data-action="enable" data-id="${escapeHtml(mod.id)}" ${!approved || !mod.valid ? "disabled" : ""}>${mod.lifecycle === "permission-required" ? "REVIEW &amp; ENABLE" : "ENABLE"}</button>`,
+              : `<button data-action="enable" data-id="${escapeHtml(mod.id)}" ${retired || !approved || !mod.valid ? "disabled" : ""}>${mod.lifecycle === "permission-required" ? "REVIEW &amp; ENABLE" : "ENABLE"}</button>`,
             `<button data-action="rollback" data-id="${escapeHtml(mod.id)}" ${active || !mod.rollbackAvailable ? "disabled" : ""}>ROLLBACK</button>`,
             `<button class="danger" data-action="uninstall" data-id="${escapeHtml(mod.id)}" ${active ? "disabled" : ""}>UNINSTALL</button>`,
           ].join("");

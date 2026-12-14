@@ -314,8 +314,9 @@ device login** or **Update Twitch access** and check authorization. The setup
 shortcut opens the same permission chooser. Clip access uses the broadcaster
 connection with the additional `clips:edit` scope. A selected checkbox is a choice
 for the next authorization; the **Granted** badge confirms current access.
-**Clip broadcast** requests a clip from the current channel. The button stays
-pending until Twitch confirms the clip, then shows success or failure.
+**Clip broadcast** uses the built-in **Twitch → Clip stream** action. It requests a
+clip from the current channel and stays pending until Twitch confirms the result.
+Existing clip buttons keep their title and duration settings when upgrading.
 
 **Allow !clip in chat** defaults off. When enabled, viewers can use `!clip` or a
 title such as `!clip 3k on tracer`. Choose everyone or broadcaster/moderators.
@@ -344,8 +345,9 @@ second, while slower external checks run independently; confirmed action results
 appear immediately. Unchanged views send no updates and hidden decks disconnect.
 Opening more LAN screens does not start more polling loops.
 
-The included clip adapter starts with the app. Add your own mods by dropping a
-folder or ZIP into `mods`, then confirm Activate in Mods. A mod contributes an action
+The included **Dice Roll** example adds a configurable die and shows each result
+on its button. Add your own mods by dropping a folder or ZIP into `mods`, then
+confirm Activate in Mods. A mod contributes an action
 that names an existing provided capability method, parameter schema and defaults,
 plus an optional state method for live feedback. Those functions appear in the
 button library with the mod's symbol and title.

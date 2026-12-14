@@ -6,6 +6,34 @@
   background-color: var(--bg);
   color: var(--text);
 }
+body {
+  background-image:
+    radial-gradient(
+      ellipse at 12% 0%,
+      color-mix(in srgb, var(--accent) 15%, transparent),
+      transparent 49%
+    ),
+    radial-gradient(
+      ellipse at 88% 0%,
+      color-mix(in srgb, var(--secondary, var(--accent)) 10%, transparent),
+      transparent 44%
+    );
+  background-repeat: no-repeat;
+  background-size: 100% min(540px, 85vh);
+}
+.hudHeader h1 {
+  color: var(--accent-ink, var(--text));
+}
+.panel {
+  background-image: linear-gradient(
+    157deg,
+    color-mix(in srgb, var(--raised, var(--surface)) 52%, var(--panel)),
+    var(--panel) 235px
+  );
+}
+.themeColors {
+  grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));
+}
 button,
 input,
 select,
@@ -24,7 +52,7 @@ textarea:focus,
 button:focus-visible,
 summary:focus-visible {
   border-color: var(--button-accent, var(--accent));
-  outline-color: var(--button-accent, var(--accent));
+  outline-color: var(--focus, var(--accent));
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--button-accent, var(--accent)) 24%, transparent);
 }
 .themePanel,
@@ -89,10 +117,15 @@ button:disabled {
 .presetGrid button {
   --button-accent: var(--preset-accent, var(--accent));
   --button-glow: color-mix(in srgb, var(--preset-accent, var(--accent)) 35%, transparent);
+  background-image: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--preset-accent) 24%, var(--surface)),
+    color-mix(in srgb, var(--preset-secondary) 15%, var(--surface))
+  );
   box-shadow: inset 3px 0 var(--preset-accent, var(--accent));
 }
 .presetGrid button[aria-pressed="true"] {
-  border-color: var(--accent);
+  border-color: var(--focus, var(--accent));
 }
 * {
   scrollbar-color: var(--edge) var(--bg);

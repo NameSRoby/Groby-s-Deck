@@ -18,6 +18,7 @@ module.exports =
       return readTwitch?.(actionId) || { available: false };
     if (actionId === "livesplit.phase") return (await readLiveSplit?.()) || { available: false };
     const before = catalog().find((row) => row.id === actionId);
+    if (actionId === "twitch.action.clip") return before;
     if (field === "available" && !before) return before;
     if (actionId.startsWith("mod:")) {
       const [, modId, id] = actionId.split(":"),

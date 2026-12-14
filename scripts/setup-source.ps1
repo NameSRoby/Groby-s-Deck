@@ -99,7 +99,7 @@ try {
     @{ lock = $lockHash; archive = $spec.sha256 } | ConvertTo-Json | Set-Content -LiteralPath $stamp -Encoding UTF8
   }
   $hostStamp = Join-Path $cache 'host.sha256'
-  $hostHash = (@('desktop\windows-host\GrobyDeckHost.cs', 'desktop\windows-host\DashboardWindow.cs', 'desktop\windows-host\DesktopBrowserActions.cs', 'desktop\windows-host\DesktopPolicy.cs', 'desktop\windows-host\webview2-sdk.json', 'desktop\windows-host\app.manifest', 'assets\Grobys-Deck.ico', 'scripts\build-windows-host.ps1', 'scripts\restore-webview2.ps1') | ForEach-Object {
+  $hostHash = (@('desktop\windows-host\GrobyDeckHost.cs', 'desktop\windows-host\DashboardWindow.cs', 'desktop\windows-host\DesktopBrowserActions.cs', 'desktop\windows-host\YoutubeWatchPane.cs', 'desktop\windows-host\DesktopPolicy.cs', 'desktop\windows-host\webview2-sdk.json', 'desktop\windows-host\app.manifest', 'assets\Grobys-Deck.ico', 'scripts\build-windows-host.ps1', 'scripts\restore-webview2.ps1') | ForEach-Object {
     (Get-FileHash -LiteralPath (Join-Path $root $_) -Algorithm SHA256).Hash
   }) -join ':'
   if (!(Test-Path -LiteralPath (Join-Path $root 'Groby''s Deck.exe')) -or

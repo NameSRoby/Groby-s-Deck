@@ -776,7 +776,9 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
   assert.equal(created.extension.registry.list().features[0].error, "");
 });
 
-test("local player waits for a user start, then plays and permits re-request after skip", async (t) => {
+test("local player supports embed recovery and the desktop YouTube watch page", async (t) => {
+  const alternateId = "M7lc1UVf-VE";
+  let replacementRequests = 0;
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ravelink-player-"));
   const installed = path.join(root, "installed", "song-request");
   fs.cpSync(path.join(__dirname, "..", "features", "song-request"), installed, {
@@ -798,10 +800,13 @@ test("local player waits for a user start, then plays and permits re-request aft
           mode: "keyless",
           keyless: { version: "test" },
         }),
-        "youtube.catalog.host.v1/resolve": async () => ({
-          ok: true,
-          candidate: VIDEO,
-        }),
+        "youtube.catalog.host.v1/resolve": async (request) => {
+          if (!request.replaceOriginal) return { ok: true, candidate: VIDEO };
+          replacementRequests++;
+          await new Promise((resolve) => setTimeout(resolve, 2900));
+          assert.equal(request.videoId, VIDEO.providerItemId);
+          return { ok: true, candidate: { ...VIDEO, providerItemId: alternateId } };
+        },
       },
     }),
   });
@@ -813,17 +818,42 @@ test("local player waits for a user start, then plays and permits re-request aft
   t.after(async () => {
     await browser.close();
     await created.extension.shutdown();
+    await created.services.lifecycle.stopAll();
+    server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     fs.rmSync(root, { recursive: true, force: true });
   });
 
   const context = await browser.newContext();
+  await context.addInitScript(() => {
+    if (window !== window.top) return;
+    const bridge = new EventTarget();
+    window.chrome ||= {};
+    window.chrome.webview = bridge;
+    window.watchCommands = [];
+    window.watchReply = (owner, fields) =>
+      bridge.dispatchEvent(
+        new MessageEvent("message", {
+          data: { type: "groby-youtube-watch", owner, ...fields },
+        }),
+      );
+    bridge.postMessage = (request) => {
+      if (request.type !== "groby-youtube-watch") return;
+      window.watchCommands.push(request);
+      if (request.command === "hello") window.watchReply(request.owner, { kind: "ready" });
+    };
+  });
   await context.route("https://www.youtube.com/iframe_api", (route) =>
     route.fulfill({
       contentType: "application/javascript",
       body: `window.YT={PlayerState:{PLAYING:1,ENDED:0},Player:function(id,options){
       const api={setVolume(){},stopVideo(){api.stops=(api.stops||0)+1},getCurrentTime(){return 1},getDuration(){return 180},
-        loadVideoById(videoId){api.videoId=videoId;setTimeout(()=>options.events.onStateChange({data:1}),0)},
+        getVideoData(){return {video_id:api.videoId}},
+        loadVideoById(videoId){api.videoId=videoId;setTimeout(()=>{
+          if (!api.rejected && videoId===${JSON.stringify(VIDEO.providerItemId)}) {
+            api.rejected=true;options.events.onError({data:150});
+          } else options.events.onStateChange({data:1});
+        },0)},
         playVideo(){setTimeout(()=>options.events.onStateChange({data:1}),0)}};
       window.__testYT=api;setTimeout(()=>options.events.onReady({target:api}),0);return api}};window.onYouTubeIframeAPIReady();`,
     }),
@@ -860,13 +890,15 @@ test("local player waits for a user start, then plays and permits re-request aft
   assert.equal((await status("song.playback.read.v1")).primary, null);
   await surface.locator("#startPlayer").click();
   await assert.doesNotReject(async () => {
-    for (let attempt = 0; attempt < 30; attempt += 1) {
+    for (let attempt = 0; attempt < 80; attempt += 1) {
       if ((await status("song.playback.read.v1")).primary?.status === "playing") return;
-      await new Promise((resolve) => setTimeout(resolve, 25));
+      await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error("playback_not_started");
   });
   const beforeTabs = await status("song.playback.read.v1");
+  assert.equal(replacementRequests, 1);
+  assert.equal(beforeTabs.managed.candidate.providerItemId, alternateId);
   await surface.locator("body").evaluate(() => {
     window.__retainedPlayer = window.__testYT;
     window.__stopsBeforeTabs = window.__testYT.stops || 0;
@@ -927,6 +959,145 @@ test("local player waits for a user start, then plays and permits re-request aft
     await moderate({ action: "remove", entryId: "missing-entry" }, "Song removed.");
   });
   assert.equal(await surface.locator("#notice").textContent(), "entry_not_found");
+
+  const mode = surface.getByRole("combobox", { name: "YouTube playback mode" });
+  await mode.selectOption("browser");
+  await surface.locator("#youtubeWatchPane").waitFor();
+  assert.equal(await surface.locator("#playerFrame").isHidden(), true);
+  await surface.locator(".youtubeWatchExtensions > summary").click();
+  const extensionHelp = surface.locator(".youtubeWatchExtensions");
+  assert.equal(await extensionHelp.getByText(".edge.zip", { exact: true }).isVisible(), true);
+  assert.equal(await extensionHelp.getByText("manifest.json", { exact: true }).isVisible(), true);
+  await surface.getByRole("button", { name: "Manage extensions" }).click();
+  await page.waitForFunction(() =>
+    window.watchCommands.some(({ command }) => command === "extensions"),
+  );
+  const requestType = surface.getByRole("combobox", { name: "YouTube request type" });
+  await requestType.selectOption("media");
+  await surface.locator("#videoInput[placeholder='Video title or YouTube link']").waitFor();
+  await requestType.selectOption("music");
+  await surface.locator("#videoInput[placeholder^='Artist and song']").waitFor();
+  await add();
+  await surface.locator("#startPlayer").click();
+  await page.waitForFunction(() => window.watchCommands.some(({ command }) => command === "load"));
+  const watch = await page.evaluate(() =>
+    window.watchCommands.find(({ command }) => command === "load"),
+  );
+  assert.equal(watch.videoId, VIDEO.providerItemId);
+  const watchBounds = await surface.locator("#youtubeWatchPane").boundingBox();
+  await page.waitForFunction(
+    ({ x, y, width, height }) =>
+      window.watchCommands.some(
+        (message) =>
+          message.command === "layout" &&
+          message.viewportWidth === innerWidth &&
+          Math.abs(message.x - x) <= 1 &&
+          Math.abs(message.y - y) <= 1 &&
+          Math.abs(message.width - width) <= 1 &&
+          Math.abs(message.height - height) <= 1,
+      ),
+    watchBounds,
+  );
+  const layoutCount = () =>
+    page.evaluate(() => window.watchCommands.filter(({ command }) => command === "layout").length);
+  const unchangedLayouts = await layoutCount();
+  await page.waitForTimeout(500);
+  assert.equal(await layoutCount(), unchangedLayouts);
+  await page.evaluate(
+    ({ owner, videoId }) => window.watchReply(owner, { kind: "advertisement", videoId }),
+    watch,
+  );
+  await surface
+    .locator("#youtubeWatchStatus")
+    .filter({ hasText: "YouTube is playing an ad" })
+    .waitFor();
+  for (const [state, position] of [
+    [1, 3],
+    [1, 73],
+    [2, 73],
+    [1, 74],
+    [0, 180],
+  ]) {
+    await page.evaluate(
+      ({ owner, videoId, state, position }) =>
+        window.watchReply(owner, {
+          kind: "media",
+          videoId,
+          state,
+          position,
+          duration: 180,
+        }),
+      { ...watch, state, position },
+    );
+    if (state === 0) {
+      await surface.locator("#queue").filter({ hasText: "QUEUE EMPTY" }).waitFor();
+      continue;
+    }
+    await page.waitForFunction(
+      async ({ state, position }) => {
+        const response = await fetch("/api/features/song-request/call", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            capability: "song.playback.read.v1",
+            method: "status",
+            payload: {},
+          }),
+        });
+        if (!response.ok) return false;
+        const { value } = await response.json();
+        return (
+          value.primary?.status === (state === 2 ? "paused" : "playing") &&
+          value.primary.positionMs === position * 1000 &&
+          value.primary.durationMs === 180000
+        );
+      },
+      { state, position },
+      { polling: 150 },
+    );
+  }
+  await page.waitForFunction(() => window.watchCommands.some(({ command }) => command === "stop"));
+
+  await page.goto(base);
+  await page.locator('[data-tab="feature:song-request"]').click();
+  const songPanel = page.locator('[data-panel="feature:song-request"]');
+  await songPanel.getByRole("button", { name: "Player", exact: true }).click();
+  const panelPlayer = songPanel
+    .locator('iframe[data-page-id="player"]')
+    .contentFrame()
+    .locator("#surface")
+    .contentFrame();
+  await panelPlayer.locator("#youtubeWatchPane").waitFor();
+  assert.equal(
+    await panelPlayer.getByRole("combobox", { name: "YouTube playback mode" }).inputValue(),
+    "browser",
+  );
+  await page.waitForFunction(() =>
+    window.watchCommands.some(
+      (message) =>
+        message.command === "layout" && message.width > 0 && message.height > 0 && message.y > 0,
+    ),
+  );
+  const beforeScroll = await page.evaluate(
+    () => window.watchCommands.findLast(({ command }) => command === "layout").y,
+  );
+  const scrolled = await page.evaluate(() => {
+    const before = scrollY;
+    document.body.style.minHeight = "300vh";
+    window.scrollBy(0, 100);
+    return scrollY - before;
+  });
+  assert.ok(scrolled > 0);
+  await page.waitForFunction(
+    (y) => window.watchCommands.findLast(({ command }) => command === "layout")?.y === y,
+    beforeScroll - scrolled,
+  );
+  await page.locator('[data-tab="dashboard"]').click();
+  await page.waitForFunction(() =>
+    window.watchCommands.some(
+      (message) => message.command === "layout" && message.width === 0 && message.height === 0,
+    ),
+  );
 });
 
 test("Moderation edits shared command permissions and scope through the supervised host", async (t) => {

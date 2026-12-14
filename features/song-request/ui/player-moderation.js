@@ -124,7 +124,7 @@ function createTrackModeration(item, moderate) {
   if (item.requesterKey) toolbar.dataset.requester = item.requesterLabel || "Requester";
   return toolbar;
 }
-function compactQueueModeration(body, rows, moderate) {
+function compactQueueModeration(body, rows, moderate, expanded = null) {
   [...body.rows].forEach((row, index) => {
     const item = rows[index];
     if (!item) return;
@@ -132,13 +132,20 @@ function compactQueueModeration(body, rows, moderate) {
       controls = document.createElement("div");
     controls.className = "rowActions";
     if (remove) controls.append(remove);
-    controls.append(createTrackModeration(item, moderate));
+    const toolbar = createTrackModeration(item, moderate);
+    if (expanded) {
+      const details = document.createElement("details");
+      details.dataset.queueModeration = item.id;
+      details.open = expanded.has(item.id);
+      const summary = document.createElement("summary");
+      summary.textContent = "Moderate";
+      details.append(summary, toolbar);
+      controls.append(details);
+    } else controls.append(toolbar);
     row.cells[3].replaceChildren(controls);
   });
 }
 (() => {
-  const requesterTable = $("requesters").closest("table");
-  requesterTable.querySelector("thead .hideSmall")?.remove();
   const requesterColumns = document.createElement("style");
   requesterColumns.textContent = "table:has(#requesters) th:last-child{width:230px}";
   document.head.append(requesterColumns);

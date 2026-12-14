@@ -64,7 +64,13 @@ module.exports = function createFeaturePackageManager(options = {}) {
         const verified = await verifyFeaturePackageDirectory(source, {
           limits: options.packageLimits,
         });
-        if (!verified.ok || packages.has(verified.manifest.id)) continue;
+        if (!verified.ok) continue;
+        const existing = packages.get(verified.manifest.id);
+        if (
+          existing &&
+          compareVersions(verified.manifest.version, existing.verified.manifest.version) <= 0
+        )
+          continue;
         packages.set(verified.manifest.id, { source, verified });
       }
     }

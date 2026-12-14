@@ -20,6 +20,8 @@ let songRequestAvailable = false;
 window.RaveLinkCoreUi = {
   request: (...args) => request(...args),
   fixtures: () => fixtures.slice(),
+  fixtureGroups: () =>
+    fixtureGroups.filter(({ enabled, fixtureIds }) => enabled !== false && fixtureIds?.length),
   setLedGroups: (groups) => {
     ledGroups = groups;
     renderLightTargets();
@@ -156,13 +158,27 @@ const saveSharedTheme = createSharedThemeSaver(() => {
   byId("glowValue").title = "App colors are local; overlay theme sync could not be saved.";
 });
 function applyTheme(theme, persist = true) {
-  const value = { ...themes.midnight, ...(theme || {}) };
+  const { accent, bg, surface, text, glow } = themes.midnight;
+  const defaults = { accent, bg, surface, text, glow };
+  const value = { ...defaults, ...(theme || {}) };
   value.surface = window.GrobyPresentationColors(value).surface;
+  const fields = ["accent", "bg", "surface", "text", "glow"];
+  const presetMatch = Object.values(themes).find((preset) =>
+    fields.every((key) => preset[key] === value[key]),
+  );
+  value.secondary = window.GrobyPresentationColors({
+    ...value,
+    secondary: value.secondary ?? presetMatch?.secondary,
+  }).secondary;
   const root = document.documentElement.style;
   for (const [key, color] of Object.entries(window.GrobyPresentationColors(value)))
     root.setProperty("--" + key, color);
+  const chromeColor = document.querySelector('meta[name="theme-color"]');
+  if (chromeColor) chromeColor.content = value.bg;
+  window.dispatchEvent(new Event("groby:presentation-colors"));
   root.setProperty("--glow", String(value.glow / 100));
   byId("themeAccent").value = value.accent;
+  byId("themeSecondary").value = value.secondary;
   byId("themeBg").value = value.bg;
   byId("themeSurface").value = value.surface;
   byId("themeText").value = value.text;
@@ -172,9 +188,7 @@ function applyTheme(theme, persist = true) {
     const preset = themes[button.dataset.theme];
     button.setAttribute(
       "aria-pressed",
-      String(
-        ["accent", "bg", "surface", "text", "glow"].every((key) => preset[key] === value[key]),
-      ),
+      String([...fields, "secondary"].every((key) => preset[key] === value[key])),
     );
   });
   if (persist) {
@@ -187,6 +201,7 @@ function applyTheme(theme, persist = true) {
 function customTheme() {
   return {
     accent: byId("themeAccent").value,
+    secondary: byId("themeSecondary").value,
     bg: byId("themeBg").value,
     surface: byId("themeSurface").value,
     text: byId("themeText").value,
@@ -203,9 +218,17 @@ byId("closeTheme").onclick = () => {
 byId("resetTheme").onclick = () => applyTheme(themes.midnight);
 document.querySelectorAll("[data-theme]").forEach((button) => {
   button.style.setProperty("--preset-accent", themes[button.dataset.theme].accent);
+  button.style.setProperty("--preset-secondary", themes[button.dataset.theme].secondary);
   button.onclick = () => applyTheme(themes[button.dataset.theme]);
 });
-for (const id of ["themeAccent", "themeBg", "themeSurface", "themeText", "themeGlow"])
+for (const id of [
+  "themeAccent",
+  "themeSecondary",
+  "themeBg",
+  "themeSurface",
+  "themeText",
+  "themeGlow",
+])
   byId(id).oninput = () => applyTheme(customTheme());
 try {
   applyTheme(JSON.parse(localStorage.getItem("ravelink.hud.theme")), false);
@@ -342,34 +365,45 @@ function fixtureTestFailure(error) {
 function renderLightTargets() {
   const select = byId("lightTarget");
   const current = select.value || "all";
-  const options = [
-    ["all", "All lights"],
+  const brands = [
     ["brand:hue", "All Hue"],
     ["brand:wiz", "All WiZ"],
     ["brand:govee", "All Govee"],
+    ...(fixtures.some(({ brand }) => brand === "wled") ? [["brand:wled", "All WLED"]] : []),
+  ];
+  const groups = [
     ...ledGroups.map(({ id, name }) => [`led-group:${id}`, name]),
     ...fixtureGroups
       .filter((row) => row.enabled !== false && row.fixtureIds?.length)
       .map((row) => [`group:${row.id}`, `Group: ${row.name}`]),
-    ...[...new Set(fixtures.map((row) => row.zone).filter(Boolean))]
-      .sort()
-      .map((zone) => [`zone:${zone}`, `Zone: ${zone}`]),
-    ...fixtures.map((row) => [
-      `fixture:${row.id}`,
-      `${row.name || row.id} (${{ hue: "Hue", wiz: "WiZ", govee: "Govee" }[row.brand] || row.brand})`,
-    ]),
   ];
-  if (current.startsWith("group:") && !options.some(([value]) => value === current))
-    options.push([current, "GROUP UNAVAILABLE"]);
+  const zones = [...new Set(fixtures.map((row) => row.zone).filter(Boolean))]
+    .sort()
+    .map((zone) => [`zone:${zone}`, zone]);
+  const individual = fixtures.map((row) => [
+    `fixture:${row.id}`,
+    `${row.name || row.id} (${{ hue: "Hue", wiz: "WiZ", govee: "Govee", wled: "WLED" }[row.brand] || row.brand})`,
+  ]);
+  if (current.startsWith("group:") && !groups.some(([value]) => value === current))
+    groups.push([current, "Group unavailable"]);
   select.replaceChildren(
-    ...options.map(([value, label]) => {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      return option;
-    }),
+    new Option("All lights", "all"),
+    ...[
+      ["Groups", groups],
+      ["Zones", zones],
+      ["Brands", brands],
+      ["Lights", individual],
+    ]
+      .filter(([, entries]) => entries.length)
+      .map(([label, entries]) => {
+        const group = document.createElement("optgroup");
+        group.label = label;
+        group.append(...entries.map(([value, title]) => new Option(title, value)));
+        return group;
+      }),
   );
-  select.value = options.some(([value]) => value === current) ? current : "all";
+  select.value = current;
+  if (!select.value) select.value = "all";
   twitchProgramUi?.refreshFixtures();
 }
 

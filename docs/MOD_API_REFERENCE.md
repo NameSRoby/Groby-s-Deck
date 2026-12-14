@@ -187,9 +187,8 @@ Host validators check returned results; audit entries omit secret values/payload
 
 ### `twitch.clips.host.v1` — provider `groby.twitch-clips`
 
-Consumed by the reviewed clip adapter; other approved consumers still require a
-mod-enabled host and explicit declaration. Optional Twitch Integration must be
-active and authorized for the requested feature.
+Available to approved mods that declare the host capability. The built-in
+**Clip stream** button calls the Twitch Integration clip service directly.
 
 | Method   | Payload               | Behavior                                                                                                                     |
 | -------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -203,8 +202,6 @@ Core applies the operator's clip-title moderation before creating a clip, includ
 calls made by a mod. Default custom-title masking replaces matches with `****`.
 `twitch_clip_title_rejected` means no clip was requested and no cooldown consumed.
 Mods cannot override this policy in `create`; operators manage it in Connections.
-The adapter's provided `stream.clip.v1` interface is separate from this host
-contract; use its declared contributed action for dashboard operation.
 
 ### Discord controls
 

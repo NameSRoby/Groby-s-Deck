@@ -1,13 +1,20 @@
 import "./room-animation-sequence.js";
 import "./wiz-segment-runs.js";
+import "./room-effect-formulas.js";
+import "./room-strip-color-recipes.js";
+import "./room-strip-motion-recipes.js";
+import "./room-effect-recipes.js";
 import "./light-effect-patterns.js";
+import "./room-effect-presets.js";
 import "./room-animation-model.js";
 import { fixtureChecks, renderInspector } from "./room-animation-inspector.js";
 import { geometryEditor } from "./room-geometry-editor.js";
 import { sequenceEditor } from "./room-sequence-editor.js";
 import { initRoomStudioDivider } from "./room-studio-divider.js";
-import { initLayerTimeline } from "./room-editor-timeline.js";
-
+import { initStudioClips } from "./room-studio-clips.js";
+import { initStudioPreview } from "./room-studio-preview.js";
+import { initStudioPlayback } from "./room-studio-playback.js";
+import { initStudioLayers } from "./room-studio-layers.js";
 const model = globalThis.GrobyRoomAnimation;
 
 export function initRoomAnimationStudio(ui) {
@@ -17,29 +24,75 @@ export function initRoomAnimationStudio(ui) {
   const api = "/api/room-animations";
   const stage = $("roomEditorStage");
   const notice = $("roomAnimationStatus");
-  let studioPlaybackId;
+  // Each editor reads the current draft and playhead, including after undo or a library switch.
+  const session = {
+    state: null,
+    animation: null,
+    id: "",
+    originalLibraryId: "",
+    busy: false,
+    layerIndex: 0,
+    fixtureIndex: 0,
+    selectedTrack: "step",
+    editingPlacement: false,
+    time: 0,
+    previewStart: null,
+    liveClock: null,
+    studioPlaybackId: null,
+    editorView: "tracks",
+    nodeCurve: undefined,
+    render: null,
+    drawRequest: 0,
+  };
   initRoomStudioDivider(studio, $("roomStudioDivider"));
   const history = [];
   const future = [];
   let draftSnapshot = "";
   let savedSnapshot = "";
-  let state,
-    animation,
-    render,
-    id = "",
-    layerIndex = 0,
-    dirty = false,
-    busy = false;
-  let editingPlacement = false;
-  let playbackRevision = 0;
-  let polling = false;
-  let selectedTrack = "step";
-  let originalLibraryId = "";
-  let time = 0,
-    previewStart = null,
-    drawRequest = 0,
-    pollTimer = 0,
-    opening = null;
+  let dirty = false;
+  const picked = new Set();
+  const fixtureClips = () => session.animation.fixtureClips || [];
+  const round = model.sequence.roundTime;
+  const extent = () => Math.min(300, Math.max(8, Math.ceil(session.animation.length + 2)));
+  const rows = () => [
+    ...model.sequence
+      .layout(model.activeSteps(session.animation))
+      .map((row) => ({ ...row, item: row.step, kind: "step" })),
+    ...model
+      .activeLayers(session.animation)
+      .map((item, index) => ({ item, index, kind: "layer", start: item.start, end: item.end })),
+    ...fixtureClips().map((item, index) => ({
+      item,
+      index,
+      kind: "fixture",
+      start: item.start,
+      end: item.end,
+    })),
+  ];
+  const primary = () =>
+    session.selectedTrack === "step"
+      ? steps.selected()
+      : session.selectedTrack === "fixture"
+        ? fixtureClips()[session.fixtureIndex]
+        : session.animation.layers[session.layerIndex];
+  const isSelected = (item) =>
+    picked.has(item) || Boolean(item.link && [...picked].some((clip) => clip.link === item.link));
+  const settings = (item) => ({
+    snap: $("roomClipSnap").checked,
+    points: [
+      session.time,
+      ...rows()
+        .filter((row) => row.item !== item && !(item.link && row.item.link === item.link))
+        .flatMap(({ start, end }) => [start, end]),
+    ],
+  });
+  function pick(item, extend = false) {
+    if (!extend) picked.clear();
+    if (item) {
+      if (extend && picked.has(item)) picked.delete(item);
+      else picked.add(item);
+    }
+  }
   const fixtures = () => ui.fixtures().filter((fixture) => fixture.enabled !== false);
   const displayed = () => !!stage.getClientRects().length && !document.hidden;
   const names = {
@@ -73,137 +126,125 @@ export function initRoomAnimationStudio(ui) {
     fixtures: ui.fixtures,
     redraw,
     selectionChanged: (selected) => steps.refreshTarget(selected),
-    canMove: () => editingPlacement,
+    canMove: () => session.editingPlacement,
   });
   const steps = sequenceEditor({
     model,
     geometry,
-    animation: () => animation,
+    animation: () => session.animation,
     fixtures,
     changed: mark,
     seek,
     activate: () => activateTimeline("step"),
-    selectStep() {
-      selectedTrack = model.activeSteps(animation).length ? "step" : "layer";
-      editingPlacement = false;
+    extent,
+    settings,
+    isSelected,
+    commitTiming: (...args) => commitTiming(...args),
+    playhead: () => session.time,
+    selectStep(item, extend) {
+      if (item) pick(item, extend);
+      session.selectedTrack = model.activeSteps(session.animation).length ? "step" : "layer";
+      session.editingPlacement = false;
       modeUi();
     },
   });
-  const timeline = initLayerTimeline($("roomAnimationTracks"), {
-    seek(next) {
-      seek(next);
-      steps.followTime(next, selectedTrack === "step");
-    },
-    stepTrack: $("roomStepTrack"),
-    select(index, focus, keyframe) {
-      layerIndex = index;
-      selectedTrack = "layer";
-      editingPlacement = false;
-      const { start, end } = animation.layers[index];
-      if (previewStart === null && (time < start || time > end)) seek(start);
-      modeUi();
-      if (focus) timeline.focus(index);
-      if (keyframe !== undefined)
-        $("roomLayerFields")
-          .querySelector(`[data-keyframe="${keyframe}"] input[type=color]`)
-          ?.focus({ preventScroll: true });
-    },
-    commit(index, start, end) {
-      const item = animation.layers[index];
-      item.start = start;
-      item.end = end;
-      model.fitLayerFades(item);
-      layerIndex = index;
-      selectedTrack = "layer";
-      mark();
-      modeUi();
-    },
-    mute(index) {
-      const item = animation.layers[index];
-      item.enabled = !item.enabled;
-      layerIndex = index;
-      selectedTrack = "layer";
-      mark();
-      modeUi();
-      timeline.focus(index);
-    },
-    moveKeyframe(index, frame, position, brightness) {
-      layerIndex = index;
-      selectedTrack = "layer";
-      const item = animation.layers[index];
-      item.frames[frame].time = position;
-      item.frames[frame].brightness = brightness;
-      seek(item.start + position * (item.end - item.start));
-      mark();
-      modeUi();
-      timeline.focus(index, frame);
-    },
-    sampleKeyframe: model.keyframe,
+  const { nodeCurveSelection, curves, showEditor, refreshVisual, draw } = initStudioPreview({
+    session,
+    model,
+    $,
+    studio,
+    rows,
+    primary,
+    fixtures,
+    displayed,
+    geometry,
+    steps,
+    getTimeline: () => timeline,
+    seek,
+    redraw,
+    mark,
+  });
+  const {
+    timeline,
+    focusClip,
+    commitTiming,
+    element,
+    syncClipTools,
+    duplicateClip,
+    renderFixtureTracks,
+    editFixtureClip,
+  } = initStudioClips({
+    session,
+    model,
+    ui,
+    $,
+    studio,
+    notice,
+    picked,
+    fixtureClips,
+    round,
+    extent,
+    rows,
+    primary,
+    isSelected,
+    settings,
+    pick,
+    fixtures,
+    geometry,
+    steps,
+    curves,
+    showEditor,
+    seek,
+    trackList,
+    mark,
+    modeUi,
+    activateTimeline,
   });
   function seek(next) {
-    previewStart = null;
+    if (session.liveClock) return;
+    session.previewStart = null;
     $("roomPreviewToggle").textContent = "Play preview";
-    time = next;
+    session.time = next;
+    syncClipTools();
     redraw();
   }
 
-  function draw() {
-    if (!displayed()) return;
-    if (!animation) {
-      geometry.draw({ lightTargets: [], sample: () => null });
-      return;
-    }
-    if (previewStart !== null) {
-      time = ((performance.now() - previewStart) * model.tuning(animation.playback).speed) / 100000;
-      if (animation.loop) time %= animation.length;
-      else if (time >= animation.length) {
-        time = animation.length;
-        previewStart = null;
-        $("roomPreviewToggle").textContent = "Play preview";
-      }
-    }
-    $("roomAnimationScrub").value = time;
-    $("roomAnimationTime").value = time.toFixed(1) + " s";
-    timeline.setTime(time);
-    steps.followTime(time);
-    render ||= model.prepare(animation);
-    geometry.draw({
-      lightTargets: animation.targets,
-      useStripGroups: !model.activeSteps(animation).length,
-      sample(point) {
-        const frame = render(time, point);
-        return {
-          ...frame,
-          brightness: frame.brightness * ((animation.playback?.brightness ?? 100) / 100),
-        };
-      },
-    });
-    if (previewStart !== null) drawRequest = requestAnimationFrame(draw);
-  }
   function redraw() {
-    cancelAnimationFrame(drawRequest);
-    drawRequest = requestAnimationFrame(draw);
+    cancelAnimationFrame(session.drawRequest);
+    session.drawRequest = requestAnimationFrame(draw);
   }
+  window.addEventListener("groby:presentation-colors", redraw);
   function trackList() {
     timeline.render(
-      { ...animation, layers: model.activeLayers(animation) },
-      selectedTrack === "layer" ? layerIndex : -1,
-      time,
+      { ...session.animation, layers: model.activeLayers(session.animation) },
+      session.selectedTrack === "layer" ? session.layerIndex : -1,
+      session.time,
+      extent(),
+      Number($("roomClipZoom").value),
     );
     steps.refreshSteps();
+    renderFixtureTracks();
+    syncClipTools();
   }
   function mark(updatePlaying = true) {
-    render = null;
-    const stepDuration = model.sequence.duration(model.activeSteps(animation));
-    animation.length =
-      stepDuration && !model.activeLayers(animation).length
-        ? stepDuration
-        : Math.max(animation.length, stepDuration);
-    time = Math.min(time, animation.length);
-    $("roomAnimationScrub").max = animation.length;
-    $("roomAnimationLength").value = animation.length;
+    session.render = null;
+    const active = new Set(rows().map(({ item }) => item));
+    for (const item of picked) if (!active.has(item)) picked.delete(item);
+    const stepDuration = model.sequence.duration(model.activeSteps(session.animation));
+    const clippedEnd = Math.max(stepDuration, 0.1, ...fixtureClips().map(({ end }) => end));
+    session.animation.length =
+      stepDuration && !model.activeLayers(session.animation).length
+        ? clippedEnd
+        : Math.max(
+            session.animation.length,
+            clippedEnd,
+            ...model.activeLayers(session.animation).map(({ end }) => end),
+          );
+    session.time = Math.min(session.time, session.animation.length);
+    $("roomAnimationScrub").max = session.animation.length;
+    $("roomAnimationLength").value = session.animation.length;
     trackList();
-    const snapshot = JSON.stringify(animation);
+    const snapshot = JSON.stringify(session.animation);
     if (snapshot !== draftSnapshot) {
       history.push(draftSnapshot);
       if (history.length > 40) history.shift();
@@ -212,50 +253,51 @@ export function initRoomAnimationStudio(ui) {
       if (updatePlaying) tuneDraft();
     }
     updateHistory();
-    $("roomAnimationTargetCount").textContent = `(${animation.targets.length} selected)`;
+    $("roomAnimationTargetCount").textContent = `(${session.animation.targets.length} selected)`;
     refreshActions();
+    refreshVisual();
     redraw();
   }
   function previewEdit() {
-    render = null;
+    session.render = null;
     tuneDraft();
     redraw();
   }
   function edit() {
-    if (selectedTrack !== "layer" || !model.activeLayers(animation).length) return;
+    if (session.selectedTrack !== "layer" || !model.activeLayers(session.animation).length) return;
     trackList();
     renderInspector($("roomLayerFields"), {
-      animation,
-      layer: animation.layers[layerIndex],
+      animation: session.animation,
+      layer: session.animation.layers[session.layerIndex],
       model,
       fixtures: fixtures(),
       change: mark,
       rebuild: edit,
-      getTime: () => time,
       previewEdit,
-      seek,
+      openVisual: (type) => showEditor(type === "keyframes" ? "curves" : "motion"),
     });
-    $("roomLayerUp").disabled = layerIndex >= animation.layers.length - 1;
-    $("roomLayerDown").disabled = layerIndex === 0;
+    $("roomLayerUp").disabled = session.layerIndex >= session.animation.layers.length - 1;
+    $("roomLayerDown").disabled = session.layerIndex === 0;
     $("roomLayerRemove").disabled =
-      animation.layers.length === 1 && !model.activeSteps(animation).length;
-    $("roomLayerCopy").disabled = $("roomLayerAdd").disabled = animation.layers.length >= 12;
+      session.animation.layers.length === 1 && !model.activeSteps(session.animation).length;
+    $("roomLayerCopy").disabled = $("roomLayerAdd").disabled =
+      session.animation.layers.length >= 64;
   }
   function library() {
     const select = $("roomAnimationLibrary");
     select.replaceChildren(
       new Option("New draft", ""),
-      ...state.animations.map((item) => new Option(item.animation.name, item.id)),
+      ...session.state.animations.map((item) => new Option(item.animation.name, item.id)),
     );
-    select.value = id;
-    $("roomAnimationDelete").disabled = !id || busy;
+    select.value = session.id;
+    $("roomAnimationDelete").disabled = !session.id || session.busy;
   }
   function refreshFixtures() {
     geometry.refresh();
-    if (!animation) return;
-    $("roomAnimationTargetCount").textContent = `(${animation.targets.length} selected)`;
-    fixtureChecks($("roomAnimationTargets"), fixtures(), animation.targets, (ids) => {
-      animation.targets = ids;
+    if (!session.animation) return;
+    $("roomAnimationTargetCount").textContent = `(${session.animation.targets.length} selected)`;
+    fixtureChecks($("roomAnimationTargets"), fixtures(), session.animation.targets, (ids) => {
+      session.animation.targets = ids;
       mark();
       edit();
     });
@@ -264,52 +306,58 @@ export function initRoomAnimationStudio(ui) {
     redraw();
   }
   function modeUi(reset = false) {
-    const simple = selectedTrack === "step";
+    const simple = session.selectedTrack === "step";
     studio.dataset.editor = simple ? "steps" : "layers";
-    studio.classList.toggle("editingPlacement", editingPlacement);
-    $("roomStageHelp").textContent = editingPlacement
+    studio.classList.toggle("editingPlacement", session.editingPlacement);
+    $("roomStageHelp").textContent = session.editingPlacement
       ? "Drag a light to move it. Use its height handle or drag a strip end to resize it."
       : "";
-    $("roomPlacementPanel").hidden = !editingPlacement;
-    $("roomEditPlacement").setAttribute("aria-pressed", String(editingPlacement));
-    $("roomSequencePanel").hidden = !simple || editingPlacement;
-    $("roomLayersPanel").hidden = simple || editingPlacement;
-    $("roomAnimationLength").closest("label").hidden = !model.activeLayers(animation).length;
-    $("roomAnimationLength").value = animation.length;
-    $("roomAnimationScrub").max = animation.length;
+    $("roomPlacementPanel").hidden = !session.editingPlacement;
+    $("roomEditPlacement").setAttribute("aria-pressed", String(session.editingPlacement));
+    $("roomSequencePanel").hidden = !simple || session.editingPlacement;
+    $("roomLayersPanel").hidden = session.selectedTrack !== "layer" || session.editingPlacement;
+    $("roomFixtureClipPanel").hidden =
+      session.selectedTrack !== "fixture" || session.editingPlacement;
+    $("roomAnimationLength").closest("label").hidden = !model.activeLayers(session.animation)
+      .length;
+    $("roomAnimationLength").value = session.animation.length;
+    $("roomAnimationScrub").max = session.animation.length;
     trackList();
     if (simple) steps.refresh(reset);
+    else if (session.selectedTrack === "fixture") editFixtureClip();
     else edit();
+    refreshVisual();
     refreshActions();
     redraw();
   }
   function activateTimeline(track) {
     if (
-      animation.mode === "timeline" ||
-      (track === "step" && animation.mode === "steps") ||
-      (track === "layer" && animation.mode !== "steps")
+      session.animation.mode === "timeline" ||
+      (track === "step" && session.animation.mode === "steps") ||
+      (track === "layer" && session.animation.mode !== "steps")
     )
       return;
-    const stepsTrack = model.activeSteps(animation);
-    const effectTrack = model.activeLayers(animation);
-    const inactive = animation.mode === "steps" ? animation.layers : animation.steps;
-    originalLibraryId ||= inactive?.length ? id : "";
-    id = originalLibraryId ? "" : id;
-    animation.name = originalLibraryId
-      ? animation.name.slice(0, 61).trimEnd() + " (timeline)"
-      : animation.name;
-    $("roomAnimationName").value = animation.name;
-    Object.assign(animation, { mode: "timeline", steps: stepsTrack, layers: effectTrack });
+    const stepsTrack = model.activeSteps(session.animation);
+    const effectTrack = model.activeLayers(session.animation);
+    const inactive =
+      session.animation.mode === "steps" ? session.animation.layers : session.animation.steps;
+    session.originalLibraryId ||= inactive?.length ? session.id : "";
+    session.id = session.originalLibraryId ? "" : session.id;
+    session.animation.name = session.originalLibraryId
+      ? session.animation.name.slice(0, 61).trimEnd() + " (timeline)"
+      : session.animation.name;
+    $("roomAnimationName").value = session.animation.name;
+    Object.assign(session.animation, { mode: "timeline", steps: stepsTrack, layers: effectTrack });
     library();
   }
   $("roomEditPlacement").onclick = () => {
-    editingPlacement = !editingPlacement;
-    if (animation) modeUi();
+    session.editingPlacement = !session.editingPlacement;
+    if (session.animation) modeUi();
   };
   function editPlacement(fixtureId) {
     if (fixtureId) geometry.select(fixtureId);
-    editingPlacement = true;
-    if (animation) modeUi();
+    session.editingPlacement = true;
+    if (session.animation) modeUi();
     $("roomGeometrySettings").open = true;
   }
   $("roomOpenStripSettings").onclick = () => editPlacement();
@@ -350,38 +398,69 @@ export function initRoomAnimationStudio(ui) {
     };
   }
   function loadDraft(value, savedId = "", keepHistory = false) {
+    const previous =
+      keepHistory && session.editorView !== "tracks"
+        ? rows().find(({ item }) => item === primary())
+        : null;
+    const previousCurve = previous && session.nodeCurve?.id;
+    const previousTime = session.time;
     if (!keepHistory) {
-      studioPlaybackId = null;
-      originalLibraryId = "";
+      session.editorView = "tracks";
+      session.studioPlaybackId = null;
+      session.liveClock = null;
+      $("roomAnimationScrub").disabled = false;
+      $("roomAnimationClockLabel").textContent = "Playhead";
+      session.originalLibraryId = "";
     }
-    animation = structuredClone(value);
-    animation.mode ||= "layers";
-    selectedTrack = model.activeSteps(animation).length ? "step" : "layer";
-    render = null;
-    id = savedId;
-    editingPlacement = false;
-    draftSnapshot = JSON.stringify(animation);
+    session.animation = structuredClone(value);
+    session.animation.mode ||= "layers";
+    session.nodeCurve = undefined;
+    picked.clear();
+    session.fixtureIndex = 0;
+    session.selectedTrack = model.activeSteps(session.animation).length
+      ? "step"
+      : model.activeLayers(session.animation).length
+        ? "layer"
+        : "fixture";
+    session.render = null;
+    session.id = savedId;
+    session.editingPlacement = false;
+    draftSnapshot = JSON.stringify(session.animation);
     if (!keepHistory) {
       history.length = future.length = 0;
       savedSnapshot = draftSnapshot;
     }
-    layerIndex = time = 0;
-    previewStart = null;
+    session.layerIndex = session.time = 0;
+    if (previous) {
+      const restored = rows().find(
+        ({ kind, index }) => kind === previous.kind && index === previous.index,
+      );
+      if (restored) {
+        focusClip(restored);
+        pick(restored.item);
+        session.time = Math.min(previousTime, session.animation.length);
+        const node = restored.item.graph?.find(
+          ({ id, op }) => id === previousCurve && op === "curve",
+        );
+        if (node) session.nodeCurve = nodeCurveSelection(node);
+      }
+    }
+    session.previewStart = null;
     $("roomPreviewToggle").textContent = "Play preview";
     updateHistory();
-    $("roomAnimationName").value = animation.name;
-    $("roomAnimationLength").value = animation.length;
-    $("roomAnimationLoop").checked = animation.loop;
+    $("roomAnimationName").value = session.animation.name;
+    $("roomAnimationLength").value = session.animation.length;
+    $("roomAnimationLoop").checked = session.animation.loop;
     for (const [id, setting] of [
       ["roomAnimationBrightness", "brightness"],
       ["roomAnimationSpeed", "speed"],
     ])
-      $(id).value = model.tuning(animation.playback)[setting];
+      $(id).value = model.tuning(session.animation.playback)[setting];
     renderTuning();
-    $("roomAnimationScrub").max = animation.length;
+    $("roomAnimationScrub").max = session.animation.length;
     library();
     refreshFixtures();
-    modeUi(true);
+    modeUi(!previous);
   }
   function canReplace() {
     return !dirty || confirm("Replace the unsaved animation draft?");
@@ -397,355 +476,106 @@ export function initRoomAnimationStudio(ui) {
     if (!snapshot) return;
     to.push(draftSnapshot);
     const restored = JSON.parse(snapshot);
-    const restoredId = originalLibraryId
+    const restoredId = session.originalLibraryId
       ? restored.mode === "timeline"
         ? ""
-        : originalLibraryId
-      : id;
+        : session.originalLibraryId
+      : session.id;
     loadDraft(restored, restoredId, true);
     tuneDraft();
   }
   $("roomAnimationUndo").onclick = () => restoreEdit(history, future);
   $("roomAnimationRedo").onclick = () => restoreEdit(future, history);
-  function showPlayback(playback) {
-    if (!playback) return;
-    state.playback = playback;
-    refreshActions();
-    $("roomAnimationStop").disabled = busy || !playback.active;
-    $("roomAnimationDelete").disabled = busy || !id;
-    $("roomAnimationPlayback").textContent = playback.active
-      ? `${playback.starting ? "Connecting" : "Playing"} ${playback.name}${playback.fixtures.length ? ` on ${playback.fixtures.length} fixture${playback.fixtures.length === 1 ? "" : "s"}` : ""}.` +
-        (playback.reason ? " " + message(playback.reason) : "")
-      : playback.reason
-        ? message(playback.reason)
-        : "";
-  }
-  function refreshActions() {
-    const { targets } = model.targetPlan(animation);
-    const ready =
-      model.activeSteps(animation).some(({ lights }) => lights.length) ||
-      model.activeLayers(animation).some(({ enabled, opacity }) => enabled && opacity);
-    const hasTargets = fixtures().some(({ id }) => targets.includes(id));
-    $("roomPreviewToggle").disabled = !ready && previewStart === null;
-    $("roomAnimationPlay").disabled = busy || !ready || !hasTargets;
-    $("roomAnimationPlay").textContent = state?.playback?.active
-      ? "Replace playback"
-      : "Play on lights";
-    $("roomAnimationSave").disabled = busy;
-    $("roomAuthorHint").textContent = !fixtures().length
-      ? "Add a light in Fixtures to see your animation in the room."
-      : originalLibraryId && !id
-        ? "Save this timeline as a new animation. The original, including its inactive edits, is still in Library."
-        : ready
-          ? ""
-          : "Choose a light and color for the first step, or add an effect.";
-    $("roomLayerAdd").disabled = model.activeLayers(animation).length >= 12;
-  }
-  async function action(work) {
-    if (!state || busy) return;
-    ++playbackRevision;
-    busy = true;
-    showPlayback(state.playback);
-    try {
-      await work();
-    } catch (error) {
-      notice.textContent = message(error);
-    } finally {
-      busy = false;
-      showPlayback(state.playback);
-    }
-  }
-  async function poll() {
-    clearTimeout(pollTimer);
-    if (!displayed() || polling) return;
-    polling = true;
-    const revision = playbackRevision;
-    try {
-      if (state && !busy) {
-        const { playback } = await ui.request(api + "/status");
-        if (revision !== playbackRevision || busy || !displayed()) return;
-        if (JSON.stringify(playback) !== JSON.stringify(state.playback)) showPlayback(playback);
-      }
-    } finally {
-      polling = false;
-      if (displayed()) pollTimer = setTimeout(() => void poll().catch(() => {}), 1250);
-    }
-  }
-  function open() {
-    opening ||= load().finally(() => {
-      opening = null;
-    });
-    return opening;
-  }
-  async function load() {
-    ++playbackRevision;
-    if (!state) {
-      try {
-        state = await ui.request(api);
-        loadDraft(blank());
-        showPlayback(state.playback);
-      } catch {
-        notice.textContent =
-          "The animation service could not be loaded. Restart the server and reopen Animation Studio.";
-        return;
-      }
-    } else {
-      try {
-        state = await ui.request(api);
-        library();
-      } catch {
-        // Keep the draft and the last known library available during a connection interruption.
-      }
-      refreshFixtures();
-    }
-    await geometry.open();
-    void poll().catch(() => {});
-  }
-  const presets = [
-    ["two-color", "Two-color fade", "#7d80ff"],
-    ["sky", "Starry Sky", "#88a6ff"],
-    ["holiday", "Holiday Lights", "#ee4057"],
-    ["celebration", "Celebration", "#f7ab4c"],
-    ["winter", "Winter Glow", "#9deaff"],
-    ["fireworks", "Fireworks", "#ff5188"],
-    ["blank", "Blank", "#a176de"],
-  ];
-  function loadPreset(key) {
-    loadDraft(
-      key === "blank"
-        ? blank()
-        : model.preset(
-            key,
-            fixtures().map(({ id }) => id),
-          ),
-    );
-    $("roomStudioLibraryMenu").open = false;
-  }
-  function choosePreset(key) {
-    if (state && canReplace()) loadPreset(key);
-  }
-  $("roomNewSequence").onclick = () => choosePreset("blank");
-  async function selectAnimation(selection, playback) {
-    await open();
-    if (!state || !canReplace()) return;
-    if (selection.startsWith("preset:")) {
-      const key = selection.slice(7);
-      if (!presets.some(([preset]) => preset === key)) return;
-      loadPreset(key);
-    } else {
-      const selected = state.animations.find((entry) => entry.id === selection);
-      if (!selected) return;
-      loadDraft(selected.animation, selected.id);
-    }
-    if (playback) {
-      const current = model.tuning(animation.playback);
-      if (current.brightness === playback.brightness && current.speed === playback.speed) return;
-      animation.playback = model.tuning(playback);
-      $("roomAnimationBrightness").value = animation.playback.brightness;
-      $("roomAnimationSpeed").value = animation.playback.speed;
-      renderTuning();
-      mark();
-    }
-  }
-  async function selectEffect(effectId, options, targets) {
-    await open();
-    if (!state || !canReplace()) return;
-    const pattern = model.patterns.byId[effectId];
-    if (!pattern) return;
-    const length = options.seconds || 12;
-    loadDraft({
-      name: pattern.name,
-      mode: "layers",
-      length,
-      loop: !options.seconds,
-      blendLoop: !options.seconds,
-      targets: targets ?? fixtures().map(({ id }) => id),
-      layers: [model.effectLayer(effectId, length, options)],
-    });
-  }
-  for (const [key, name, color] of presets) {
-    const button = Object.assign(document.createElement("button"), {
-      type: "button",
-      textContent: name,
-    });
-    button.style.setProperty("--preset-accent", color);
-    button.onclick = () => choosePreset(key);
-    $("roomAnimationPresets").append(button);
-  }
+  const {
+    showPlayback,
+    refreshActions,
+    action,
+    poll,
+    open,
+    selectAnimation,
+    selectEffect,
+    renderTuning,
+    previewWallStart,
+    tuneDraft,
+    stopPolling,
+  } = initStudioPlayback({
+    session,
+    model,
+    ui,
+    $,
+    api,
+    notice,
+    primary,
+    fixtures,
+    displayed,
+    message,
+    post,
+    geometry,
+    showEditor,
+    element,
+    redraw,
+    mark,
+    library,
+    refreshFixtures,
+    blank,
+    loadDraft,
+    canReplace,
+  });
   $("roomAnimationLibrary").onchange = ({ target }) => {
-    const selected = state?.animations.find((item) => item.id === target.value);
-    if (!state || !canReplace()) {
-      target.value = id;
+    const selected = session.state?.animations.find((item) => item.id === target.value);
+    if (!session.state || !canReplace()) {
+      target.value = session.id;
       return;
     }
     loadDraft(selected?.animation || blank(), selected?.id);
     $("roomStudioLibraryMenu").open = false;
   };
   $("roomAnimationName").oninput = ({ target }) => {
-    animation.name = target.value;
+    session.animation.name = target.value;
     mark();
   };
   $("roomAnimationLoop").onchange = ({ target }) => {
-    animation.loop = target.checked;
+    session.animation.loop = target.checked;
     mark();
   };
-  function renderTuning() {
-    const tuning = model.tuning(animation.playback);
-    $("roomAnimationBrightnessValue").value = tuning.brightness + "%";
-    $("roomAnimationSpeedValue").value = tuning.speed + "%";
-  }
-  const previewWallStart = () =>
-    performance.now() - (time * 100000) / (animation.playback?.speed ?? 100);
-  const tuning = globalThis.GrobyLiveInput(
-    async ({ playbackId, options, animation }) => {
-      if (state.playback?.playbackId !== playbackId) return;
-      ++playbackRevision;
-      const { playback } = await post("/tuning", { playbackId, options, animation });
-      if (state.playback?.playbackId === playbackId) {
-        ++playbackRevision;
-        showPlayback(playback);
-      }
-    },
-    {
-      merge: (previous, next) =>
-        previous.playbackId === next.playbackId
-          ? { ...next, animation: next.animation ?? previous.animation }
-          : next,
-      onError(error) {
-        if (error.message !== "room_animation_playback_changed")
-          notice.textContent = message(error);
-      },
-    },
-  );
-  function tuneDraft(includeContent = true) {
-    const playbackId = studioPlaybackId;
-    if (!playbackId || state?.playback?.playbackId !== playbackId) return;
-    let draft;
-    try {
-      if (includeContent) draft = model.normalize(animation);
-    } catch {
-      return;
-    }
-    tuning.push({ playbackId, options: model.tuning(animation.playback), animation: draft });
-  }
-  for (const [id, setting] of [
-    ["roomAnimationBrightness", "brightness"],
-    ["roomAnimationSpeed", "speed"],
-  ]) {
-    $(id).oninput = ({ target }) => {
-      animation.playback = { ...model.tuning(animation.playback), [setting]: target.valueAsNumber };
-      if (previewStart !== null) previewStart = previewWallStart();
-      renderTuning();
-      redraw();
-      tuneDraft(false);
-    };
-    $(id).onchange = () => mark(false);
-  }
-  $("roomAnimationLength").onchange = ({ target }) => {
-    const previous = animation.length;
-    const length = Number(target.value);
-    const combined = model.activeSteps(animation).length > 0;
-    const minimum = combined
-      ? Math.max(
-          model.sequence.duration(model.activeSteps(animation)),
-          ...animation.layers.map(({ end }) => end),
-        )
-      : 1;
-    if (!target.validity.valid || length < minimum) {
-      target.value = previous;
-      return;
-    }
-    animation.length = length;
-    for (const key of combined ? [] : animation.layers) {
-      key.start = Math.round((key.start / previous) * length * 10) / 10;
-      key.end = Math.min(
-        length,
-        Math.max(key.start + 0.1, Math.round((key.end / previous) * length * 10) / 10),
-      );
-      key.start = Math.min(key.start, Math.round((key.end - 0.1) * 10) / 10);
-      model.fitLayerFades(key);
-    }
-    time = Math.min(time, length);
-    $("roomAnimationScrub").max = length;
-    mark();
-    edit();
-  };
-  function addLayer(item) {
-    activateTimeline("layer");
-    if (animation.layers.length >= 12) return;
-    animation.layers.push(item);
-    layerIndex = animation.layers.length - 1;
-    selectedTrack = "layer";
-    editingPlacement = false;
-    mark();
-    modeUi();
-    timeline.focus(layerIndex);
-  }
-  const effectPicker = $("roomLayerPick");
-  for (const [label, entries] of [
-    ["Build a layer", Object.entries(model.types).filter(([id]) => !model.effect(id))],
-    [
-      "Room effects",
-      model.patterns.catalog
-        .filter(({ strip }) => !strip)
-        .map(({ id, name }) => ["fx-" + id, name]),
-    ],
-    [
-      "Strip patterns",
-      model.patterns.catalog.filter(({ strip }) => strip).map(({ id, name }) => ["fx-" + id, name]),
-    ],
-  ]) {
-    const group = Object.assign(document.createElement("optgroup"), { label });
-    group.append(...entries.map(([value, name]) => new Option(name, value)));
-    effectPicker.add(group);
-  }
-  $("roomLayerAdd").onclick = () => {
-    const effect = model.effect(effectPicker.value);
-    const item = effect
-      ? model.effectLayer(effect.id, animation.length)
-      : model.layer(effectPicker.value, animation.length);
-    if (time < animation.length - 0.1) item.start = Math.floor(time * 10) / 10;
-    addLayer(item);
-  };
-  $("roomLayerCopy").onclick = () => addLayer(structuredClone(animation.layers[layerIndex]));
-  $("roomLayerRemove").onclick = () => {
-    animation.layers.splice(layerIndex, 1);
-    layerIndex = Math.min(layerIndex, animation.layers.length - 1);
-    selectedTrack = animation.layers.length ? "layer" : "step";
-    mark();
-    modeUi();
-  };
-  function move(change) {
-    const next = layerIndex + change;
-    [animation.layers[next], animation.layers[layerIndex]] = [
-      animation.layers[layerIndex],
-      animation.layers[next],
-    ];
-    layerIndex = next;
-    mark();
-    edit();
-  }
-  $("roomLayerUp").onclick = () => move(1);
-  $("roomLayerDown").onclick = () => move(-1);
+  initStudioLayers({
+    session,
+    model,
+    $,
+    round,
+    pick,
+    showEditor,
+    timeline,
+    duplicateClip,
+    mark,
+    edit,
+    modeUi,
+    activateTimeline,
+  });
   $("roomAnimationScrub").oninput = ({ target }) => {
-    time = Number(target.value);
-    if (previewStart !== null) previewStart = previewWallStart();
-    else steps.followTime(time, selectedTrack === "step");
+    session.time = Number(target.value);
+    if (session.previewStart !== null) session.previewStart = previewWallStart();
+    else if (!picked.size || (picked.size === 1 && !primary()?.link)) {
+      picked.clear();
+      steps.followTime(session.time, session.selectedTrack === "step");
+    }
+    syncClipTools();
     redraw();
   };
   $("roomPreviewToggle").onclick = () => {
-    if (!animation) return;
-    if (previewStart === null && time >= animation.length) time = 0;
-    previewStart = previewStart === null ? previewWallStart() : null;
-    $("roomPreviewToggle").textContent = previewStart === null ? "Play preview" : "Pause preview";
+    if (!session.animation) return;
+    if (session.previewStart === null && session.time >= session.animation.length) session.time = 0;
+    session.previewStart = session.previewStart === null ? previewWallStart() : null;
+    $("roomPreviewToggle").textContent =
+      session.previewStart === null ? "Play preview" : "Pause preview";
     redraw();
   };
-  $("roomAnimationSave").onclick = () => void action(() => save(id));
+  $("roomAnimationSave").onclick = () => void action(() => save(session.id));
   $("roomAnimationCopy").onclick = () => void action(() => save(""));
   $("roomAnimationDelete").onclick = () => {
-    if (!id || !confirm("Delete this saved animation from the library?")) return;
+    if (!session.id || !confirm("Delete this saved animation from the library?")) return;
     void action(async () => {
-      state = await post("/delete", { revision: state.revision, id });
+      session.state = await post("/delete", { revision: session.state.revision, id: session.id });
       loadDraft(blank());
       notice.textContent = "Animation deleted.";
     });
@@ -753,13 +583,13 @@ export function initRoomAnimationStudio(ui) {
   async function save(savingId) {
     const snapshot = draftSnapshot;
     const result = await post("/save", {
-      revision: state.revision,
-      animation: model.normalize(animation),
+      revision: session.state.revision,
+      animation: model.normalize(session.animation),
       id: savingId,
     });
-    state = result;
-    id = result.id;
-    originalLibraryId = "";
+    session.state = result;
+    session.id = result.id;
+    session.originalLibraryId = "";
     savedSnapshot = snapshot;
     updateHistory();
     $("roomStudioLibraryMenu").open = false;
@@ -769,11 +599,11 @@ export function initRoomAnimationStudio(ui) {
   $("roomAnimationPlay").onclick = () =>
     void action(async () => {
       const result = await post("/play", {
-        animation: model.normalize(animation),
+        animation: model.normalize(session.animation),
         placements: geometry.getPlacements(),
         liveDraft: true,
       });
-      studioPlaybackId = result.playbackId;
+      session.studioPlaybackId = result.playbackId;
       showPlayback(result);
       notice.textContent = "";
     });
@@ -783,15 +613,15 @@ export function initRoomAnimationStudio(ui) {
       notice.textContent = "Room playback stopped.";
     });
   function hide() {
-    clearTimeout(pollTimer);
-    cancelAnimationFrame(drawRequest);
-    previewStart = null;
+    stopPolling();
+    cancelAnimationFrame(session.drawRequest);
+    session.previewStart = null;
     $("roomPreviewToggle").textContent = "Play preview";
   }
   document.addEventListener("visibilitychange", () => {
     if (displayed()) {
       redraw();
-      if (state) void poll().catch(() => {});
+      if (session.state) void poll().catch(() => {});
     }
   });
   return {

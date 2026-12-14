@@ -104,10 +104,11 @@ test("playlist management presents an explicit delete dialog and bounded toggle 
   assert.match(html, /class="switchLabel"/);
 });
 
-test("player exposes only embedded YouTube playback and useful playback errors", () => {
+test("player exposes both YouTube modes and useful embedded playback errors", () => {
   const html = fs.readFileSync(path.join(root, "ui", "player.html"), "utf8");
   assert.doesNotMatch(html, /requestProvider|externalPlayerPanel/i);
   assert.match(html, /www\.youtube\.com\/iframe_api/);
+  assert.match(html, /id="youtubeWatchPane"/);
   assert.match(html, /code\s*===\s*153/);
 });
 

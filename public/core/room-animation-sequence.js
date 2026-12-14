@@ -10,6 +10,7 @@
     stars: "Twinkle",
     confetti: "Confetti",
     burst: "Burst",
+    formula: "Custom motion",
   };
   const clamp = (value) => Math.max(0, Math.min(1, value));
   const dark = { rgb: [0, 0, 0], brightness: 0 };
@@ -51,9 +52,26 @@
       return assignment(fixtureId, segment, "#" + color.join(""), brightness);
     });
   }
-  const duration = (steps) =>
-    Math.round(1000 * steps.reduce((sum, step) => sum + step.duration, 0)) / 1000;
-  function normalize(steps, { fault, number, color, directions, isId }) {
+  const roundTime = (time) => Math.round(time * 1000) / 1000;
+  function layout(steps) {
+    let end = 0;
+    return steps.map((step, index) => {
+      const start = step.start ?? end;
+      end = roundTime(start + step.duration);
+      return { step, index, start, end };
+    });
+  }
+  const duration = (steps) => Math.max(0, ...layout(steps).map(({ end }) => end));
+  const delayFor = (step, index) =>
+    Math.min(Math.max(0, step.duration - 0.06), index * step.stagger);
+  const linkPattern = /^[a-z\d][a-z\d-]{0,47}$/i;
+  const clipLink = (item) =>
+    typeof item.link === "string" && linkPattern.test(item.link) ? { link: item.link } : {};
+  const clipTrack = (item) =>
+    Number.isInteger(item.track) && item.track >= 1 && item.track <= 64
+      ? { track: item.track }
+      : {};
+  function normalize(steps, { fault, number, color, directions, isId, normalizeMotion }) {
     if (
       !Array.isArray(steps) ||
       steps.length > limits.steps ||
@@ -77,7 +95,12 @@
       return {
         name: step.name.trim(),
         duration: length,
+        ...(step.start !== undefined && { start: number(step.start, 0, 300) }),
+        ...clipLink(step),
+        ...clipTrack(step),
         motion: step.motion,
+        ...((step.motion !== "hold" || step.formula !== undefined) &&
+          normalizeMotion(step, step.motion)),
         transition: step.transition,
         fadeSeconds: number(step.fadeSeconds ?? 0, 0, length),
         speed: number(step.speed, 10, 300),
@@ -107,39 +130,71 @@
     });
   }
   function compile(steps, layerFrame, loop, colorMix) {
-    let start = 0;
-    const timeline = steps.map((step) => {
-      const row = {
-        ...step,
-        start,
-        assignments: new Map(
-          step.lights.map((light, index) => [
-            key(light.fixtureId, light.segment),
-            {
-              ...light,
-              delay: Math.min(Math.max(0, step.duration - 0.06), index * step.stagger),
-              rgb: hex(light.color),
-              layer: {
-                type: step.motion,
-                colors: [light.color, step.accent],
-                speed: step.speed,
-                width: step.width,
-                direction: step.direction,
-              },
-            },
-          ]),
-        ),
+    if (steps.some((step) => (step.track || 1) > 1)) {
+      const tracks = new Map();
+      for (const clip of layout(steps)) {
+        const track = clip.step.track || 1;
+        if (!tracks.has(track)) tracks.set(track, []);
+        tracks.get(track).push({ ...clip.step, start: clip.start, track: 1 });
+      }
+      const lanes = [...tracks]
+        .sort(([a], [b]) => b - a)
+        .map(([track, clips]) => ({
+          track,
+          clips,
+          sample: compile(clips, layerFrame, loop, colorMix),
+        }));
+      return (at, location) => {
+        const active = lanes.find(
+          ({ track, clips }) =>
+            track === 1 ||
+            clips.some(
+              (clip) =>
+                at >= clip.start &&
+                at < clip.start + clip.duration &&
+                clip.lights.some(
+                  ({ fixtureId, segment }) =>
+                    fixtureId === location.id && (!segment || segment === location.segmentIndex),
+                ),
+            ),
+        );
+        return active ? active.sample(at, location) : dark;
       };
-      start += step.duration;
-      return row;
-    });
+    }
+    const timeline = layout(steps)
+      .sort((a, b) => a.start - b.start)
+      .map(({ step, start }) => {
+        const row = {
+          ...step,
+          start,
+          assignments: new Map(
+            step.lights.map((light, index) => [
+              key(light.fixtureId, light.segment),
+              {
+                ...light,
+                delay: delayFor(step, index),
+                rgb: hex(light.color),
+                layer: {
+                  type: step.motion,
+                  formula: step.formula,
+                  progressWindow: step.progressWindow,
+                  start: 0,
+                  end: step.duration,
+                  colors: [light.color, step.accent],
+                  speed: step.speed,
+                  width: step.width,
+                  direction: step.direction,
+                },
+              },
+            ]),
+          ),
+        };
+        return row;
+      });
     function evaluate(step, light, location, elapsed) {
       const local = Math.max(0, elapsed - light.delay);
-      if (step.motion === "hold") return { rgb: light.rgb, brightness: light.brightness };
-      if (step.motion === "pulse") {
-        const pulse = (1 - Math.cos((2 * Math.PI * local * step.speed) / 140)) / 2;
-        return { rgb: light.rgb, brightness: Math.round(light.brightness * (0.12 + pulse * 0.88)) };
-      }
+      if (step.motion === "hold" && !step.formula)
+        return { rgb: light.rgb, brightness: light.brightness };
       const result = layerFrame(light.layer, local, location);
       return result
         ? {
@@ -197,5 +252,19 @@
       priority,
     };
   }
-  return { motions, limits, defaults, assignment, gradient, duration, normalize, compile };
+  return {
+    motions,
+    limits,
+    defaults,
+    assignment,
+    gradient,
+    layout,
+    roundTime,
+    duration,
+    delayFor,
+    clipLink,
+    clipTrack,
+    normalize,
+    compile,
+  };
 });

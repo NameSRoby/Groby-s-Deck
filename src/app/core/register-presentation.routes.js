@@ -10,32 +10,36 @@ const {
   isLocalOrSameHostRequest,
   validateBrowserOrigin,
 } = require("../runtime/request-security.middleware");
-const DEFAULT_THEME = Object.freeze({
-  accent: "#8b001f",
-  bg: "#050507",
-  surface: "#19191f",
-  text: "#eaeaea",
-  glow: 65,
-});
+const profiles = require("../../../public/core/presentation-profiles");
+const presentationColors = require("../../../public/core/presentation-colors");
+const DEFAULT_THEME = Object.freeze({ ...profiles.midnight });
 module.exports = function registerPresentationRoutes(app, { runtimeDir, rateLimitOptions = {} }) {
   const file = path.join(runtimeDir, "system", "presentation-theme.json");
   let theme = { ...DEFAULT_THEME },
     revision = 0;
   const valid = (value) =>
     value &&
+    (value.secondary === undefined ||
+      (typeof value.secondary === "string" && /^#[0-9a-f]{6}$/i.test(value.secondary))) &&
     ["accent", "bg", "surface", "text"].every(
       (k) => typeof value[k] === "string" && /^#[0-9a-f]{6}$/i.test(value[k]),
     ) &&
     Number.isInteger(value.glow) &&
     value.glow >= 0 &&
     value.glow <= 100;
-  const project = (value) =>
-    Object.fromEntries(Object.keys(DEFAULT_THEME).map((k) => [k, value[k]]));
+  const project = (value) => {
+    const projected = Object.fromEntries(Object.keys(DEFAULT_THEME).map((k) => [k, value[k]]));
+    projected.surface = presentationColors(projected).surface;
+    projected.secondary ??= Object.values(profiles).find((preset) =>
+      ["accent", "bg", "surface", "text", "glow"].every((key) => preset[key] === projected[key]),
+    )?.secondary;
+    if (projected.secondary === undefined) delete projected.secondary;
+    return projected;
+  };
   try {
     const stored = JSON.parse(fs.readFileSync(file, "utf8"));
     if (valid(stored.theme)) {
       theme = project(stored.theme);
-      theme.surface = require("../../../public/core/presentation-colors")(theme).surface;
       revision = Number.isSafeInteger(stored.revision) && stored.revision > 0 ? stored.revision : 1;
     }
   } catch {}

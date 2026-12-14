@@ -7,19 +7,17 @@ export function initLightingLab() {
   const ui = window.RaveLinkCoreUi;
   if (!ui) return null;
   const element = (id) => document.getElementById(id);
+  const timingFields = element("viewerTimingFields"),
+    timingSave = element("saveLightingLab"),
+    timingReload = element("refreshLightingLab"),
+    protectionSave = element("saveLightingProtection");
   let state = null,
     layout = null,
-    loaded = false;
+    busy = false;
   const fixtureName = (id) => ui.fixtures().find((row) => row.id === id)?.name || id;
 
-  function payload() {
-    const excludedFixtureIds = [...document.querySelectorAll("[data-lab-excluded]:checked")].map(
-      (row) => row.dataset.labExcluded,
-    );
+  function timingPayload() {
     return {
-      revision: state.revision,
-      excludedFixtureIds,
-      latencyOffsets: {},
       playbackPriority: element("labPlaybackPriority").value,
       brightnessLimit: Number(element("labBrightnessLimit").value),
       durationSeconds: Number(element("labDurationSeconds").value),
@@ -29,13 +27,17 @@ export function initLightingLab() {
       spatialDirection: element("labSpatialDirection").value,
       spatialOriginFixtureId: element("labSpatialOrigin").value,
       chaseGapMs: Number(element("labChaseGap").value),
-      chaseRoutes: state.chaseRoutes,
-      presets: state.presets,
     };
   }
-  function notice(text, bad = false) {
-    element("lightingLabNotice").textContent = text;
-    element("lightingLabNotice").className = `notice${bad ? " bad" : ""}`;
+  function notice(text, bad = false, id = "lightingDiagnosticsNotice") {
+    element(id).textContent = text;
+    element(id).className = `notice${bad ? " bad" : ""}`;
+  }
+  function updateButtons() {
+    timingFields.disabled = busy || !state;
+    timingSave.disabled = timingFields.disabled;
+    timingReload.disabled = busy;
+    protectionSave.disabled = busy || !state;
   }
   function renderFixtures(draft = new Map()) {
     const host = element("lightingLabFixtures");
@@ -96,14 +98,21 @@ export function initLightingLab() {
             body: JSON.stringify({ text: preset.command }),
           });
           notice(`${preset.name.toUpperCase()} RUN // ${result.targets?.length || 0} TARGETS`);
-          await load(true);
+          const { history } = await ui.request("/lighting-lab");
+          state.history = history;
+          renderHistory();
         } catch (error) {
           notice(error.message, true);
         }
       };
       card.querySelector("[data-remove]").onclick = async () => {
-        state.presets = state.presets.filter((row) => row.id !== preset.id);
-        await save();
+        await save(
+          { presets: state.presets.filter((row) => row.id !== preset.id) },
+          {
+            message: "Command preset removed.",
+            render: renderPresets,
+          },
+        );
       };
       host.append(card);
     }
@@ -152,7 +161,7 @@ export function initLightingLab() {
       map.append(marker);
     }
   }
-  function render() {
+  function renderTiming() {
     element("labPlaybackPriority").value = state.playbackPriority || "latest";
     element("labBrightnessLimit").value = state.brightnessLimit;
     element("labBrightnessLimitValue").value = `${state.brightnessLimit}%`;
@@ -163,54 +172,92 @@ export function initLightingLab() {
     element("labRestorePrevious").checked = state.restorePrevious;
     element("labSpatialDirection").value = state.spatialDirection;
     renderOrigin(state.spatialOriginFixtureId);
-    renderFixtures();
-    renderPresets();
-    renderHistory();
-    renderMap();
   }
   function renderOrigin(previous) {
     const origin = element("labSpatialOrigin");
     origin.replaceChildren(
-      new Option("ROOM CENTER", ""),
+      new Option("Room center", ""),
       ...ui.fixtures().map((row) => new Option(row.name || row.id, row.id)),
     );
     origin.value = [...origin.options].some((option) => option.value === previous) ? previous : "";
   }
   async function load(force = false) {
-    if (loaded && !force) return;
-    [state, layout] = await Promise.all([
-      ui.request("/lighting-lab"),
-      ui.request("/lighting-layout"),
-    ]);
-    loaded = true;
-    render();
-  }
-  async function save() {
+    if (busy || (state && !force)) return;
+    const firstLoad = !state;
+    busy = true;
+    updateButtons();
     try {
-      state = await ui.request("/lighting-lab", {
+      [state, layout] = await Promise.all([
+        ui.request("/lighting-lab"),
+        ui.request("/lighting-layout"),
+      ]);
+      renderTiming();
+      if (firstLoad) {
+        renderFixtures();
+        renderPresets();
+      }
+      renderHistory();
+      renderMap();
+      if (force) notice("Saved effect settings loaded.", false, "lightingLabNotice");
+    } catch (error) {
+      notice(error.message, true, "lightingLabNotice");
+      if (firstLoad) notice(error.message, true);
+    } finally {
+      busy = false;
+      updateButtons();
+    }
+  }
+  async function save(values, { message, render, noticeId } = {}) {
+    if (!state || busy) return false;
+    busy = true;
+    updateButtons();
+    try {
+      const saved = await ui.request("/lighting-lab", {
         method: "POST",
-        body: JSON.stringify(payload()),
+        body: JSON.stringify({ revision: state.revision, ...values }),
       });
-      notice("EFFECT SETTINGS SAVED");
-      await load(true);
+      state = { ...state, ...saved };
+      render?.();
+      notice(message, false, noticeId);
+      return true;
     } catch (error) {
       notice(
         error.message === "lighting_lab_conflict"
-          ? "Settings changed in another window. Refresh and try again."
+          ? "Settings changed in another window. Reload saved settings and try again."
           : error.message,
         true,
+        noticeId,
       );
+      return false;
+    } finally {
+      busy = false;
+      updateButtons();
     }
   }
 
   element("labBrightnessLimit").oninput = () => {
     element("labBrightnessLimitValue").value = `${element("labBrightnessLimit").value}%`;
   };
-  element("saveLightingLab").onclick = save;
-  element("saveLightingProtection").onclick = save;
-  element("refreshLightingLab").onclick = () =>
-    load(true).catch((error) => notice(error.message, true));
+  element("viewerTimingForm").onsubmit = (event) => {
+    event.preventDefault();
+    void save(timingPayload(), {
+      message: "Viewer effects and playback priority saved.",
+      render: renderTiming,
+      noticeId: "lightingLabNotice",
+    });
+  };
+  protectionSave.onclick = () =>
+    save(
+      {
+        excludedFixtureIds: [...document.querySelectorAll("[data-lab-excluded]:checked")].map(
+          (row) => row.dataset.labExcluded,
+        ),
+      },
+      { message: "Fixture protection saved." },
+    );
+  timingReload.onclick = () => load(true);
   element("calibrateLightingLatency").onclick = async (event) => {
+    if (!state) return;
     const button = event.currentTarget;
     button.disabled = true;
     button.textContent = "TESTING";
@@ -247,11 +294,13 @@ export function initLightingLab() {
     button.textContent = "TEST ALL CONNECTIONS";
   };
   element("addLabPreset").onclick = async () => {
+    if (!state) return;
     const name = element("labPresetName").value.trim(),
       command = element("labPresetCommand").value.trim();
     if (!name || !command) return notice("Enter both a preset name and command.", true);
-    state.presets.push({ id: `preset-${Date.now()}`, name, command });
-    await save();
+    const presets = [...state.presets, { id: `preset-${Date.now()}`, name, command }];
+    if (!(await save({ presets }, { message: "Command preset saved.", render: renderPresets })))
+      return;
     element("labPresetName").value = "";
     element("labPresetCommand").value = "";
   };
@@ -278,12 +327,19 @@ export function initLightingLab() {
     }
   };
   element("clearLightingHistory").onclick = async () => {
-    state = await ui.request("/lighting-lab/history", { method: "DELETE" });
-    renderHistory();
+    try {
+      const { history } = await ui.request("/lighting-lab/history", { method: "DELETE" });
+      if (state) {
+        state.history = history;
+        renderHistory();
+      }
+    } catch (error) {
+      notice(error.message, true);
+    }
   };
   let fixtureRefresh = 0;
   window.addEventListener("ravelink:fixtures-changed", async () => {
-    if (!loaded) return;
+    if (!state) return;
     const sequence = ++fixtureRefresh;
     try {
       const latest = await ui.request("/lighting-lab");
@@ -302,6 +358,5 @@ export function initLightingLab() {
       notice(error.message, true);
     }
   });
-  void load(true).catch((error) => notice(error.message, true));
-  return { refresh: () => load(true) };
+  return { load };
 }

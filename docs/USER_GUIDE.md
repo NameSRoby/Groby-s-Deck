@@ -220,7 +220,7 @@ brightness limits remain under operator control.
 Hue connection setup retries a lost cookie handshake with bounded backoff.
 The dashboard shows connection setup separately from waiting for audio.
 
-**Lights > Viewer controls > Chat Rave** contains the autosaving **Allow viewers
+**Lights > Viewer controls > Music & Rave** contains the autosaving **Allow viewers
 to start Rave** toggle and readiness check. Viewers redeem the connected Change
 my lights Channel Points reward with `rave` as input; `rave stop` ends it.
 Dynamic commands must be enabled and routed to music lights. The panel links to
@@ -520,7 +520,7 @@ Capacity defaults to 5,000 tracks and can increase to 10,000. Original order and
 
 ## Updates, privacy and uninstall
 
-Optional GitHub checks detect stable releases. Updates verify checksums, preserve local data and retain a rollback snapshot. Failed startup health checks can restore the previous version; Updates also offers manual rollback.
+Save open edits and select **Dashboard > Core updates > Update now** in the Windows app. It checks GitHub, downloads the stable release and restarts only after verification. **Check for updates** lets you check without installing. Updates verify checksums, preserve local data and retain a rollback snapshot. Failed startup health checks can restore the previous version; Updates also offers manual rollback.
 
 Core binds to loopback by default. Credentials, grants, playlists, exports, tab choices and logs are created locally and excluded from publication. Supported secrets are protected for the current Windows user. Network connections occur for services you use, including GitHub downloads and update checks, Twitch, Spotify, TIDAL, YouTube and SoundCloud.
 
@@ -598,7 +598,7 @@ Twitch Integration > Watchtime & points lets the streamer choose **Followers** o
 
 The selected mode never changes automatically based on chat size or a raid. Subscriber history comes from verified follower chat badges and current Twitch subscriptions; Twitch does not supply a complete history of expired subscriptions before tracking began. Watchtime and points are stored on disk indefinitely, with an 8 GiB default runtime-history budget. Set the cap in Watchtime & points. At capacity, the least recently active users are removed first across accounts. Quotes and settings are protected; there is no fixed user-count cutoff. Indexed storage uses a bounded memory cache. Arena XP remains separate.
 
-**Twitch Clip Button** is bundled and appears in **Mods** for review. Approve and enable it there to use its deck actions. The public clipping button preset can be saved before this setup.
+**Clip stream** comes with Twitch Integration and appears under **Twitch** in the Button Deck action library. Grant **Create stream clips** in Twitch Connection to use it. The public clipping button preset can be saved before connecting.
 
 ### Music favorites
 

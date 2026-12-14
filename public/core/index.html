@@ -120,7 +120,8 @@
         <button type="button" data-theme="cobalt">COBALT</button>
       </div>
       <div class="themeColors">
-        <label>ACTIVE<input id="themeAccent" type="color" /></label
+        <label>ACCENT<input id="themeAccent" type="color" /></label
+        ><label>SECONDARY<input id="themeSecondary" type="color" /></label
         ><label>BACKGROUND<input id="themeBg" type="color" /></label
         ><label>SURFACE<input id="themeSurface" type="color" /></label
         ><label>TEXT<input id="themeText" type="color" /></label>
@@ -436,7 +437,6 @@
           <button data-light-tab="music" type="button">MUSIC-TO-LIGHT</button>
           <button data-light-tab="profiles" type="button">ANIMATION STUDIO</button>
           <button data-light-tab="commands" type="button">LIGHT COMMANDS</button>
-          <button data-light-tab="timing" type="button">EFFECT TIMING &amp; LIMITS</button>
           <button data-light-tab="fixtures" type="button">FIXTURES</button>
         </div>
         <p id="lightWorkspaceHelp" class="effectHelp" hidden>
@@ -459,11 +459,21 @@
                   <button id="ledAddLights" type="button">Add lights</button>
                 </div>
               </div>
-              <div id="ledRoomTabs" class="actions" aria-label="Light groups"></div>
+              <label class="ledTargetPicker"
+                >Control target
+                <select id="lightTarget">
+                  <option value="all">All lights</option>
+                  <option value="brand:hue">All Hue</option>
+                  <option value="brand:wiz">All WiZ</option>
+                  <option value="brand:govee">All Govee</option>
+                </select>
+              </label>
               <div class="ledSelectionTools">
                 <button id="ledSelectMultiple" type="button" aria-pressed="false">
                   Select multiple
                 </button>
+                <button id="ledSelectionAll" type="button" hidden>Select visible</button>
+                <button id="ledSelectionClear" type="button" hidden>Clear</button>
                 <button id="ledSaveSelectionGroup" type="button" hidden>Save as group</button>
               </div>
               <details id="ledGroupEditor" class="ledGroupEditor" hidden>
@@ -490,7 +500,16 @@
                   </div>
                 </form>
               </details>
-              <p id="ledScopeName" class="ledScopeCount"></p>
+              <div class="ledFixtureSearchRow">
+                <input
+                  id="ledFixtureSearch"
+                  type="search"
+                  placeholder="Find lights"
+                  aria-label="Find lights"
+                />
+                <span id="ledScopeName" class="ledScopeCount"></span>
+              </div>
+              <div id="ledRoomTabs" class="actions" aria-label="Browse light groups"></div>
               <div
                 id="ledFixtureCards"
                 class="ledFixtureCards"
@@ -501,18 +520,6 @@
               <div class="ledTargetRow">
                 <h3 id="ledCurrentTitle">All lights</h3>
                 <div class="ledTargetUtilities">
-                  <details class="ledTargetMenu" data-dismiss-menu>
-                    <summary>More targets</summary>
-                    <label
-                      >Light or room
-                      <select id="lightTarget">
-                        <option value="all">All lights</option>
-                        <option value="brand:hue">All Hue</option>
-                        <option value="brand:wiz">All WiZ</option>
-                        <option value="brand:govee">All Govee</option>
-                      </select>
-                    </label>
-                  </details>
                   <div class="actions ledPower" role="group" aria-label="Power">
                     <button id="ledPowerOn" type="button" aria-label="Turn on">On</button>
                     <button id="ledPowerOff" type="button" aria-label="Turn off">Off</button>
@@ -641,38 +648,10 @@
                   </button>
                 </div>
                 <output id="ledEffectNotice" class="notice" role="status"></output>
-                <section id="ledDeviceEffects" class="ledSelectedEffect" hidden>
-                  <h3>Device effects</h3>
-                  <p class="effectHelp">
-                    These effects run on the light after Groby’s Deck closes. Use the Light tab to
-                    change its color or power.
-                  </p>
-                  <div class="actions">
-                    <label>Light<select id="ledDeviceFixture"></select></label>
-                    <button id="ledDeviceLoad" type="button">Load effects</button>
-                  </div>
-                  <form id="ledDeviceForm" hidden>
-                    <label>Device effect<select id="ledDeviceChoice"></select></label>
-                    <div class="actions">
-                      <label id="ledDeviceSpeedField"
-                        >Speed <output id="ledDeviceSpeedValue">45%</output>
-                        <input id="ledDeviceSpeed" type="range" min="20" max="100" value="45" />
-                      </label>
-                      <label id="ledDeviceBrightnessField"
-                        >Brightness <output id="ledDeviceBrightnessValue">70%</output>
-                        <input
-                          id="ledDeviceBrightness"
-                          type="range"
-                          min="20"
-                          max="100"
-                          value="70"
-                        />
-                      </label>
-                      <button class="primary" type="submit">Start on light</button>
-                    </div>
-                  </form>
-                  <output id="ledDeviceNotice" class="notice" role="status"></output>
-                </section>
+                <div id="ledDeviceStatus" class="ledDeviceStatus" hidden>
+                  <output id="ledDeviceNotice" role="status"></output>
+                  <button id="ledDeviceLoad" type="button">Refresh effects</button>
+                </div>
                 <div class="ledEffectWorkspace" id="ledEffectWorkspace">
                   <div id="ledEffectLibrary" class="ledUnifiedLibrary"></div>
                   <section
@@ -721,6 +700,30 @@
                           max="300"
                           step="1"
                           value="100"
+                        />
+                      </label>
+                    </div>
+                    <div id="ledDeviceForm" class="ledAnimationTuning" hidden>
+                      <label id="ledDeviceSpeedField">
+                        <span>Speed <output id="ledDeviceSpeedValue">45%</output></span>
+                        <input
+                          id="ledDeviceSpeed"
+                          type="range"
+                          min="20"
+                          max="100"
+                          value="45"
+                          aria-label="Device effect speed"
+                        />
+                      </label>
+                      <label id="ledDeviceBrightnessField">
+                        <span>Brightness <output id="ledDeviceBrightnessValue">70%</output></span>
+                        <input
+                          id="ledDeviceBrightness"
+                          type="range"
+                          min="20"
+                          max="100"
+                          value="70"
+                          aria-label="Device effect brightness"
                         />
                       </label>
                     </div>
@@ -780,16 +783,46 @@
                 </div>
               </div>
               <div data-led-pane="profiles" hidden>
-                <div class="profileQuickAccess">
-                  <div>
-                    <span>Light profiles</span>
-                    <div id="lightingProfileQuickBar" class="actions">
-                      <span class="effectHelp">NO SAVED PROFILES</span>
-                    </div>
+                <div class="ledProfileWorkspace">
+                  <div class="ledProfileLibrary">
+                    <div
+                      id="lightingProfileQuickBar"
+                      class="ledUnifiedLibrary"
+                      aria-label="Light profiles"
+                    ></div>
+                    <button id="ledEditProfiles" type="button">Manage profiles</button>
                   </div>
-                  <span id="lightingProfileQuickStatus" class="statusLine"></span>
+                  <section
+                    id="ledProfileEditor"
+                    class="ledSelectedEffect"
+                    aria-labelledby="ledProfileTitle"
+                    hidden
+                  >
+                    <h3 id="ledProfileTitle"></h3>
+                    <p id="ledProfileTargets"></p>
+                    <p class="effectHelp">
+                      Adjustments update the selected lights live. Save to keep them in the profile.
+                    </p>
+                    <label id="ledProfileFixtureField"
+                      >Fixture
+                      <select id="ledProfileFixture"></select>
+                    </label>
+                    <div id="ledProfileControls"></div>
+                    <label id="ledProfileCopyField" hidden
+                      >Profile name
+                      <input id="ledProfileCopyName" maxlength="72" />
+                    </label>
+                    <div class="ledInspectorFooter">
+                      <button id="ledProfileSave" class="primary" type="button">
+                        Save changes
+                      </button>
+                      <button id="ledProfileReset" type="button" aria-label="Reset changes">
+                        Reset
+                      </button>
+                    </div>
+                  </section>
                 </div>
-                <button id="ledEditProfiles" type="button">Edit profiles</button>
+                <output id="lightingProfileQuickStatus" class="notice" role="status"></output>
               </div>
               <pre id="colorResult" class="result" hidden=""></pre>
             </div>
@@ -826,6 +859,8 @@
                 Music &amp; Rave</button
               ><button type="button" data-viewer-section="effects" aria-pressed="false">
                 Animated effects</button
+              ><button type="button" data-viewer-section="timing" aria-pressed="false">
+                Effect timing &amp; limits</button
               ><button type="button" data-viewer-section="options" aria-pressed="false">
                 Command options</button
               ><button type="button" data-viewer-section="teaching" aria-pressed="false">
@@ -1063,6 +1098,196 @@
                   <div id="twitchEffectsNotice" class="notice" role="status"></div>
                 </section>
               </section>
+              <section data-viewer-pane="timing" hidden aria-labelledby="viewerTimingTitle">
+                <div class="viewerPaneHeading">
+                  <div>
+                    <h3 id="viewerTimingTitle">Effect timing &amp; limits</h3>
+                    <p>Set playback limits and choose what happens when effects share a light.</p>
+                  </div>
+                </div>
+                <div class="viewerBehaviorGrid">
+                  <form id="viewerTimingForm" class="viewerBehaviorForm">
+                    <fieldset id="viewerTimingFields" disabled>
+                      <div class="viewerBehaviorCard">
+                        <h4>Shared playback priority</h4>
+                        <label class="viewerPriorityField">
+                          When programs use the same light
+                          <select id="labPlaybackPriority" aria-describedby="labPriorityHelp">
+                            <option value="latest">Last started takes over</option>
+                            <option value="program">Use program priority</option>
+                          </select>
+                        </label>
+                        <p id="labPriorityHelp" class="effectHelp">
+                          Program priority puts viewer effects and Rave first, then Music-to-Light,
+                          then room animations. Priority applies to lights used by both programs.
+                        </p>
+                      </div>
+                      <div class="viewerBehaviorCard">
+                        <h4>Viewer effect limits</h4>
+                        <p class="effectHelp">
+                          Set duration and repeat count to 0 to play until stopped.
+                        </p>
+                        <div class="labSettingsGrid">
+                          <label>
+                            Maximum brightness
+                            <input
+                              id="labBrightnessLimit"
+                              type="range"
+                              min="10"
+                              max="100"
+                              value="100"
+                            />
+                            <output id="labBrightnessLimitValue" for="labBrightnessLimit"
+                              >100%</output
+                            >
+                          </label>
+                          <label>
+                            Duration (seconds)
+                            <input
+                              id="labDurationSeconds"
+                              type="number"
+                              min="0"
+                              max="3600"
+                              value="0"
+                              required
+                            />
+                          </label>
+                          <label>
+                            Repeat count
+                            <input
+                              id="labRepeatCount"
+                              type="number"
+                              min="0"
+                              max="100"
+                              value="0"
+                              required
+                            />
+                          </label>
+                          <label>
+                            Cooldown (seconds)
+                            <input
+                              id="labCooldownSeconds"
+                              type="number"
+                              min="0"
+                              max="600"
+                              value="0"
+                              required
+                            />
+                          </label>
+                        </div>
+                      </div>
+                      <div class="viewerBehaviorCard">
+                        <h4>Viewer effect movement &amp; return</h4>
+                        <div class="labSettingsGrid">
+                          <label>
+                            Chase gap (ms)
+                            <input
+                              id="labChaseGap"
+                              type="number"
+                              min="50"
+                              max="2000"
+                              value="250"
+                              required
+                            />
+                          </label>
+                          <label>
+                            Spatial direction
+                            <select id="labSpatialDirection">
+                              <option value="left-right">Left to right</option>
+                              <option value="right-left">Right to left</option>
+                              <option value="front-rear">Front to rear</option>
+                              <option value="rear-front">Rear to front</option>
+                              <option value="clockwise">Clockwise</option>
+                              <option value="from-fixture">Outward from fixture</option>
+                            </select>
+                          </label>
+                          <label
+                            title="Starting point for ripples and the Outward from fixture direction."
+                          >
+                            Spatial origin
+                            <select id="labSpatialOrigin">
+                              <option value="">Room center</option>
+                            </select>
+                          </label>
+                        </div>
+                        <label class="switchLabel">
+                          <input id="labRestorePrevious" type="checkbox" />
+                          <span class="toggleSwitch" aria-hidden="true"></span>
+                          <span
+                            >Restore previous light state immediately when animated return is
+                            off</span
+                          >
+                        </label>
+                      </div>
+                    </fieldset>
+                    <div class="actions">
+                      <button id="saveLightingLab" type="submit" class="primary" disabled>
+                        Save viewer effects &amp; priority
+                      </button>
+                      <button id="refreshLightingLab" type="button">Reload saved</button>
+                    </div>
+                    <div id="lightingLabNotice" class="notice" role="status"></div>
+                  </form>
+                  <form id="viewerMusicBehaviorForm" class="viewerBehaviorForm viewerBehaviorCard">
+                    <h4>Music-to-Light behavior</h4>
+                    <p class="effectHelp">
+                      Set brightness bounds for Music-to-Light and Rave. Opening and ending changes
+                      apply the next time playback starts.
+                    </p>
+                    <fieldset id="viewerMusicBehaviorFields" disabled>
+                      <div class="labSettingsGrid">
+                        <label>
+                          Minimum brightness (%)
+                          <input
+                            name="minimumBrightness"
+                            type="number"
+                            min="1"
+                            max="100"
+                            step="any"
+                            required
+                          />
+                        </label>
+                        <label>
+                          Maximum brightness (%)
+                          <input
+                            name="maximumBrightness"
+                            type="number"
+                            min="1"
+                            max="100"
+                            step="any"
+                            required
+                          />
+                        </label>
+                      </div>
+                      <div class="labSettingsGrid viewerMusicTransitions">
+                        <label>
+                          Opening animation
+                          <select name="openingStyle"></select>
+                        </label>
+                        <label>
+                          Opening length (ms)
+                          <input name="openingMs" type="number" required />
+                        </label>
+                        <label>
+                          Ending animation
+                          <select name="endingStyle"></select>
+                        </label>
+                        <label>
+                          Ending length (ms)
+                          <input name="endingMs" type="number" required />
+                        </label>
+                      </div>
+                    </fieldset>
+                    <div class="actions">
+                      <button id="saveViewerMusicBehavior" type="submit" class="primary" disabled>
+                        Save Music-to-Light behavior
+                      </button>
+                      <button id="reloadViewerMusicBehavior" type="button">Reload saved</button>
+                    </div>
+                    <div id="viewerMusicBehaviorNotice" class="notice" role="status"></div>
+                  </form>
+                </div>
+              </section>
               <section data-viewer-pane="preview" hidden="">
                 <h3>Test a command</h3>
                 <p class="effectHelp">Check the saved route without changing your lights.</p>
@@ -1110,103 +1335,6 @@
             </div>
           </div>
         </div>
-        <div data-light-panel="timing" hidden>
-          <h2>Effect timing &amp; limits</h2>
-          <div class="cluster">
-            <h3>Playback priority</h3>
-            <label
-              >When programs use the same light
-              <select id="labPlaybackPriority">
-                <option value="latest">Last started takes over</option>
-                <option value="program">Use program priority</option>
-              </select>
-            </label>
-            <p class="effectHelp">
-              Program priority puts viewer effects and Rave above Music-to-Light, then room
-              animations. Takeover between different programs applies to their shared lights.
-            </p>
-          </div>
-          <div class="cluster">
-            <div class="sectionHead">
-              <div>
-                <h3>EFFECT BEHAVIOR</h3>
-                <p>
-                  These limits apply to viewer-run dynamic effects. Zero duration and repeat count
-                  allow an effect to continue until stopped.
-                </p>
-              </div>
-            </div>
-            <div class="labSettingsGrid">
-              <label
-                >MAXIMUM BRIGHTNESS<input
-                  id="labBrightnessLimit"
-                  type="range"
-                  min="10"
-                  max="100"
-                  value="100"
-                /><output id="labBrightnessLimitValue">100%</output></label
-              >
-              <label
-                >DURATION SECONDS<input
-                  id="labDurationSeconds"
-                  type="number"
-                  min="0"
-                  max="3600"
-                  value="0"
-              /></label>
-              <label
-                >REPEAT COUNT<input id="labRepeatCount" type="number" min="0" max="100" value="0"
-              /></label>
-              <label
-                >COOLDOWN SECONDS<input
-                  id="labCooldownSeconds"
-                  type="number"
-                  min="0"
-                  max="600"
-                  value="0"
-              /></label>
-              <label
-                >CHASE GAP MS<input
-                  id="labChaseGap"
-                  type="number"
-                  min="50"
-                  max="2000"
-                  step="25"
-                  value="250"
-              /></label>
-              <label
-                >SPATIAL DIRECTION<select id="labSpatialDirection">
-                  <option value="left-right">LEFT TO RIGHT</option>
-                  <option value="right-left">RIGHT TO LEFT</option>
-                  <option value="front-rear">FRONT TO REAR</option>
-                  <option value="rear-front">REAR TO FRONT</option>
-                  <option value="clockwise">CLOCKWISE</option>
-                  <option value="from-fixture">OUTWARD FROM FIXTURE</option>
-                </select></label
-              >
-              <label
-                >SPATIAL ORIGIN<select id="labSpatialOrigin">
-                  <option value="">ROOM CENTER</option>
-                </select></label
-              >
-              <label
-                class="switchLabel"
-                title="Restore the last state immediately when the main Dynamic Commands animated-return option is off."
-                ><input id="labRestorePrevious" type="checkbox" /><span
-                  class="toggleSwitch"
-                  aria-hidden="true"
-                ></span
-                ><span>IMMEDIATE RESTORE WHEN RETURN ANIMATION IS OFF</span></label
-              >
-            </div>
-            <div class="actions">
-              <button id="saveLightingLab" type="button">SAVE EFFECT SETTINGS</button>
-            </div>
-            <button id="refreshLightingLab" type="button">REFRESH SETTINGS</button>
-            <div id="lightingLabNotice" class="notice" role="status"></div>
-          </div>
-        </div>
-
         <div data-light-panel="profiles" hidden="">
           <div class="ledStudioHeader">
             <h2>Animation Studio</h2>
@@ -1346,6 +1474,20 @@
                   aria-orientation="vertical"
                 ></div>
                 <aside class="roomStudioInspector" aria-label="Animation settings">
+                  <div
+                    id="roomVisualInspectorTabs"
+                    class="roomVisualToolbar roomVisualInspectorTabs"
+                    role="group"
+                    aria-label="Inspector view"
+                    hidden
+                  >
+                    <button id="roomInspectSelection" type="button" aria-pressed="true">
+                      Selection
+                    </button>
+                    <button id="roomInspectClip" type="button" aria-pressed="false">
+                      Clip settings
+                    </button>
+                  </div>
                   <section id="roomPlacementPanel" aria-label="Room and fixture placement" hidden>
                     <div id="roomPositionShelf" class="roomPositionShelf" hidden>
                       <label class="roomFixtureSelect"
@@ -1546,6 +1688,14 @@
                     </div>
                     <div class="roomStepSettings roomTimingBasics">
                       <label
+                        >Start (s)
+                        <input id="roomStepStart" type="number" min="0" max="299.9" step="any"
+                      /></label>
+                      <label
+                        >Color track
+                        <input id="roomStepLane" type="number" min="1" max="64" step="1"
+                      /></label>
+                      <label
                         >Duration (s)
                         <input id="roomStepDuration" type="number" min="0.1" max="300" step="0.1"
                       /></label>
@@ -1643,6 +1793,12 @@
                     </div>
                     <div id="roomLayerFields"></div>
                   </section>
+                  <section id="roomFixtureClipPanel" hidden></section>
+                  <section
+                    id="roomVisualInspector"
+                    aria-label="Selection controls"
+                    hidden
+                  ></section>
                 </aside>
                 <section class="roomEditorTimeline" aria-label="Animation timeline">
                   <div class="roomTimelineControls">
@@ -1674,7 +1830,8 @@
                       </label>
                     </div>
                     <label class="roomTimeLabel">
-                      Playhead <output id="roomAnimationTime">0.0 s</output>
+                      <span id="roomAnimationClockLabel">Playhead</span>
+                      <output id="roomAnimationTime">0.0 s</output>
                       <input
                         id="roomAnimationScrub"
                         type="range"
@@ -1686,13 +1843,27 @@
                     </label>
                   </div>
 
+                  <div class="roomVisualTabs">
+                    <div class="roomVisualToolbar" role="group" aria-label="Timeline editor view">
+                      <button id="roomViewTracks" type="button" aria-pressed="true">Tracks</button>
+                      <button id="roomViewMotion" type="button" aria-pressed="false">
+                        Motion graph
+                      </button>
+                      <button id="roomViewCurves" type="button" aria-pressed="false">
+                        Keyframes
+                      </button>
+                    </div>
+                    <span id="roomVisualClipName"></span>
+                    <div id="roomMotionTools" hidden></div>
+                  </div>
                   <section id="roomLayerTimeline">
                     <div class="roomTracksHeader">
                       <div class="roomTimelineTitle">
                         <h3>Timeline</h3>
-                        <button id="roomStepAdd" type="button">Add color step</button>
+                        <button id="roomStepAdd" type="button">Add color clip</button>
+                        <button id="roomFixtureClipAdd" type="button">Add fixture clip</button>
                         <details id="roomStepActions" class="roomStepActions" data-dismiss-menu>
-                          <summary>Move, copy or remove</summary>
+                          <summary>Arrange color clips</summary>
                           <div class="actions" aria-label="Edit steps">
                             <button id="roomStepCopy" type="button">Copy step</button>
                             <button id="roomStepBack" type="button">Move earlier</button>
@@ -1709,15 +1880,45 @@
                         </button>
                       </div>
                     </div>
+                    <div class="roomClipToolbar">
+                      <button id="roomClipSplit" type="button" title="Split at playhead">
+                        Split
+                      </button>
+                      <button id="roomClipCut" type="button">Cut</button>
+                      <button id="roomClipCopy" type="button">Copy</button>
+                      <button id="roomClipPaste" type="button">Paste</button>
+                      <button id="roomClipDuplicate" type="button">Duplicate</button>
+                      <button id="roomClipDelete" type="button">Delete</button>
+                      <button
+                        id="roomClipLink"
+                        type="button"
+                        title="Shift-click clips to select several"
+                      >
+                        Link
+                      </button>
+                      <button id="roomClipUnlink" type="button">Unlink</button>
+                      <div class="roomClipViewControls">
+                        <label><input id="roomClipSnap" type="checkbox" checked /> Snap</label>
+                        <label
+                          >Zoom
+                          <select id="roomClipZoom">
+                            <option value="1">Fit</option>
+                            <option value="2">2×</option>
+                            <option value="4">4×</option>
+                          </select></label
+                        >
+                      </div>
+                    </div>
                     <div
                       id="roomAnimationTracks"
                       class="roomTimelineTracks"
-                      aria-label="Color steps and effect layers"
+                      aria-label="Color, effect and fixture tracks"
                     ></div>
                     <div id="roomStepTrack" class="roomStepTrack">
-                      <span class="roomBaseTrackLabel">Color steps</span>
-                      <div id="roomStepList" class="roomStepList" aria-label="Ordered steps"></div>
+                      <span class="roomBaseTrackLabel">Color</span>
+                      <div id="roomStepList" class="roomStepList" aria-label="Color clips"></div>
                     </div>
+                    <div id="roomFixtureTracks" aria-label="Fixture tracks"></div>
                     <details id="roomStudioLayerTargets" class="roomTrackTargets">
                       <summary>
                         Lights in this animation <span id="roomAnimationTargetCount"></span>
@@ -1725,9 +1926,17 @@
                       <div id="roomAnimationTargets" class="roomFixtureChecks"></div>
                     </details>
                     <p class="roomTimelineHelp">
-                      Effects play over the color steps. Select a step or effect to edit it.
+                      Drag clips to move them and drag their edges to trim. Shift-click to select
+                      several, then Link to move them together.
                     </p>
                   </section>
+                  <section
+                    id="roomMotionWorkspace"
+                    aria-label="Motion graph editor"
+                    hidden
+                  ></section>
+                  <section id="roomCurveWorkspace" aria-label="Keyframe editor" hidden></section>
+                  <p id="roomVisualStatus" class="roomVisualStatus" role="status"></p>
                 </section>
               </div>
               <p id="roomAnimationStatus" class="notice" role="status"></p>
@@ -1870,8 +2079,9 @@
                 <p>
                   Choose <strong>Keyframes</strong> and select <strong>Add effect</strong>. Move the
                   playhead, then choose <strong>Add keyframe at playhead</strong>. Use the color and
-                  brightness fields to set that moment. Drag a diamond sideways for time or up and
-                  down for brightness. The line shows the brightness between keyframes.
+                  brightness fields in Selection to set that moment. Drag a diamond sideways for
+                  time or up and down for brightness. Shift-click diamonds to adjust several
+                  together.
                 </p>
                 <button
                   class="roomGuidePicture"
@@ -2083,7 +2293,10 @@
           </div>
           <details id="lightingDiagnostics">
             <summary>Routing diagnostics, fixture protection and command presets</summary>
-            <button id="saveLightingProtection" type="button">SAVE FIXTURE PROTECTION</button>
+            <button id="saveLightingProtection" type="button" disabled>
+              SAVE FIXTURE PROTECTION
+            </button>
+            <div id="lightingDiagnosticsNotice" class="notice" role="status"></div>
             <div class="cluster">
               <div class="sectionHead">
                 <div>
@@ -2782,8 +2995,9 @@
                   </div>
                 </div>
                 <p class="musicSmallHint">
-                  Enable viewer Rave under <strong>Lights → Viewer controls → Chat Rave</strong>.
-                  These submission choices save immediately.
+                  Enable viewer Rave under
+                  <strong>Lights → Viewer controls → Music &amp; Rave</strong>. These submission
+                  choices save immediately.
                 </p>
                 <p class="musicSmallHint">
                   Use the existing Change my lights Channel Points reward.
@@ -3515,11 +3729,13 @@
           </div>
           <div class="cluster">
             <h3>APP UPDATE</h3>
+            <p>
+              Save any open edits first. Updates restart the app and keep your saved settings,
+              profiles and decks.
+            </p>
             <div class="actions">
               <button id="checkForUpdate" type="button">Check for updates</button>
-              <button id="downloadUpdate" class="primary" type="button" hidden>
-                Download and restart
-              </button>
+              <button id="downloadUpdate" class="primary" type="button" hidden>Update now</button>
               <button id="applyUpdate" class="primary" type="button" hidden>
                 Restart to install
               </button>
@@ -3709,6 +3925,7 @@
         ></iframe>
       </section>
     </main>
+    <script src="/browser-random-id.js"></script>
     <script src="/browser-clipboard.js"></script>
     <script src="/network-sharing.js"></script>
     <script src="/theme-state.js"></script>

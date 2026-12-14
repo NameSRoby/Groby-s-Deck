@@ -98,11 +98,13 @@ function Remove-Managed([string]$Base) {
   }
 }
 
-function Copy-Managed([string]$Source, [string]$Destination) {
+function Copy-Managed([string]$Source, [string]$Destination, [switch]$ApplyUpdate) {
   foreach ($relative in $managedDirectories + $managedFiles) {
     Copy-TreeItem (Join-Path $Source $relative) (Join-Path $Destination $relative)
   }
   foreach ($relative in $managedRuntimeFiles) {
+    if ($ApplyUpdate -and $relative -eq "music-to-light\cargo\release\groby-audio-probe.exe" -and
+        ([Environment]::OSVersion.Version.Build -lt 20348 -or (Test-Path -LiteralPath (Join-Path $Destination "config\music-to-light.disabled")))) { continue }
     Copy-TreeItem (Join-Path $Source "runtime\$relative") (Join-Path $Destination "runtime\$relative")
   }
 }
@@ -189,7 +191,7 @@ try {
   $hostStopped = $true
   Write-JsonAtomic $pendingPath $rollback
   Remove-Managed $rootPath
-  Copy-Managed $extractPath $rootPath
+  Copy-Managed $extractPath $rootPath -ApplyUpdate
   Write-UpdateLog "Applied version $($staged.version); awaiting health confirmation"
   Start-Core "--post-update"
 } catch {
