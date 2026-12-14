@@ -5,6 +5,23 @@
  * An unconfirmed append must stay reviewable; retrying it blindly can queue twice.
  * Use host capabilities rather than giving the feature direct desktop/network access.
  */
+const { queueViewFromRows, currentReceipt, nativeReady, rowId } = require("./chat-queue-view");
+const queueTiming = require("./chat-queue-timing");
+
+function estimates(queue, local, state) {
+  if (!nativeReady(state)) return [];
+  const current = state.current && { ...currentReceipt(state), ...state.current };
+  const { rows, pending } = queueViewFromRows(local, "spotify", current?.entryId, state);
+  if (!rows.length || pending.length) return [];
+  const playback = queue.playbackStatus?.() || {};
+  const observation =
+    (playback.primary?.candidate?.provider || playback.primary?.provider) === "spotify"
+      ? playback.primary
+      : null;
+  const labels = queueTiming({ rows, current, observation, playback, state, native: true });
+  return rows.map((row, index) => ({ entryId: rowId(row), label: labels[index] }));
+}
+
 module.exports = function createSpotifyPlayer({
   queue,
   context,
@@ -103,9 +120,20 @@ module.exports = function createSpotifyPlayer({
     if (method === "flush") return trigger();
     if (method === "status") {
       const status = await provider("status", null);
+      const queueRows = entries();
+      const localIds = new Set(queueRows.map((row) => row.id));
       return {
         ...status,
-        queue: entries(),
+        // A missing legacy receipt without a local request is history, not
+        // a queued song. Keep it in the host journal for replay protection.
+        handoffs: (status.handoffs || []).filter(
+          (row) =>
+            !row.reviewOnly ||
+            localIds.has(row.entryId) ||
+            Date.now() - (row.createdAt || 0) < 3600000,
+        ),
+        estimates: estimates(queue, queueRows, status),
+        queue: queueRows,
         delivery: { processing: Boolean(work), lastError },
       };
     }

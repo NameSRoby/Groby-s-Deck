@@ -170,6 +170,19 @@ test("Spotify can confirm a UID assigned by the append acknowledgement", async (
     { verifyLocalDevice: () => true, confirmationMs: 0 },
   );
   assert.equal((await client.append(A, { uid: "requested" })).uid, "spotify-assigned");
+  const delayed = desktop(
+    {
+      Queue: queue,
+      addToQueue: async () => ({ track: { uri: A, uid: "late" } }),
+    },
+    { verifyLocalDevice: () => true, confirmationMs: 0 },
+  );
+  assert.deepEqual(await delayed.append(A, { uid: "sent" }), {
+    ok: false,
+    error: "spotify_delivery_unconfirmed",
+    acknowledgedUid: "late",
+    retrySafe: false,
+  });
   const unchanged = desktop(
     {
       Queue: queue,

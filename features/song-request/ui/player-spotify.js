@@ -263,6 +263,18 @@ function installSpotifyPlayer({ showView, volumeControls }) {
     rendered = "";
     await refresh();
   }
+  function updateEstimates() {
+    const labels = new Map(
+      (state?.estimates || []).map(({ entryId, label }, i) => [
+        entryId,
+        "#" + (i + 1) + " \u00b7 " + label,
+      ]),
+    );
+    for (const element of $("queue").querySelectorAll("[data-spotify-eta]")) {
+      const value = labels.get(element.dataset.spotifyEta) || "";
+      if (element.textContent !== value) element.textContent = value;
+    }
+  }
   function renderQueue() {
     if (!active()) return;
     const rows = new Map((state?.queue || []).map((row) => [row.id, { ...row, phase: "waiting" }]));
@@ -277,7 +289,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
       rendered === signature ||
       ($("queue").contains(document.activeElement) && document.activeElement.tagName === "SELECT")
     )
-      return;
+      return updateEstimates();
     rendered = signature;
     const body = $("queue");
     body.replaceChildren();
@@ -293,9 +305,15 @@ function installSpotifyPlayer({ showView, volumeControls }) {
       const row = body.insertRow();
       row.insertCell().textContent = item.candidate?.title || "Spotify track";
       row.insertCell().textContent = item.requesterLabel || "Requester not recorded";
-      row.insertCell().textContent = item.reviewOnly
-        ? "Needs review · no matching track in the current Spotify queue"
+      const delivery = row.insertCell();
+      delivery.textContent = item.reviewOnly
+        ? "Needs review · delivery could not be verified"
         : description[item.phase];
+      if (["waiting", "appended"].includes(item.phase)) {
+        const estimate = document.createElement("div");
+        estimate.dataset.spotifyEta = item.id;
+        delivery.append(estimate);
+      }
       const actions = row.insertCell();
       actions.className = "rowActions";
       const controls = document.createElement("div");
@@ -335,6 +353,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
         actions.append(review);
       }
     }
+    updateEstimates();
     if (!rows.size) {
       const cell = body.insertRow().insertCell();
       cell.colSpan = 4;

@@ -93,7 +93,7 @@ test("Spotify refuses saved installations with missing files, and waits for pair
   assert.equal(provider.status().launchError, "spotify_connection_timeout");
 });
 
-async function setup(t, history = []) {
+async function setup(t, history = [], overrides = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "spotify-host-"));
   if (history.length) {
     fs.mkdirSync(path.join(root, "spotify-desktop"), { recursive: true });
@@ -118,6 +118,8 @@ async function setup(t, history = []) {
     current = {
       uri: "spotify:track:BBBBBBBBBBBBBBBBBBBBBB",
       uid: "personal-current",
+      durationMs: 200000,
+      positionMs: 20000,
       paused: true,
     },
     count = 0;
@@ -126,6 +128,7 @@ async function setup(t, history = []) {
       ok: true,
       complete: true,
       localDevice,
+      deviceId: "desktop-a",
       queue: [...queue],
       current,
     }),
@@ -156,6 +159,7 @@ async function setup(t, history = []) {
     },
     control: async () => ({ ok: true, accepted: true }),
   };
+  Object.assign(client, overrides);
   const worker = createWorker(client, {
     coreUrl,
     token,
@@ -453,7 +457,13 @@ test("Spotify modern registry resolves only named services and checks the active
     },
     _queue: {
       getInternalQueue: () => ({
-        nextTracks: [{ contextTrack: { uri: URI }, uid: "native", provider: "queue" }],
+        nextTracks: [
+          {
+            contextTrack: { uri: URI, metadata: { duration: "123000" } },
+            uid: "native",
+            provider: "queue",
+          },
+        ],
         track: { contextTrack: { uri: URI }, uid: "current-native" },
       }),
     },
@@ -492,6 +502,7 @@ test("Spotify modern registry resolves only named services and checks the active
   });
   assert.equal(facade.localDevice(), true);
   assert.equal(facade.snapshot().queue[0].uid, "native");
+  assert.equal(facade.snapshot().queue[0].durationMs, 123000);
   assert.equal(facade.snapshot().current.uid, "current-native");
   assert.equal(facade.snapshot().volumeAvailable, true);
   player._state.item = { uri: "spotify:track:" + "B".repeat(22), uid: "current-player" };
@@ -502,4 +513,89 @@ test("Spotify modern registry resolves only named services and checks the active
   return facade.CosmosAsync.get(
     "https://api.spotify.com/v1/search?q=artist&type=track&limit=10",
   ).then(() => assert.equal(sent, "https://api.spotify.com"));
+});
+
+test("late Spotify desktop confirmation restores the ETA even when history contains the same track", async (t) => {
+  let writes = 0;
+  const f = await setup(t, [{ entryId: "old", phase: "unknown", uri: URI, uid: "old-uid" }], {
+    append: async () => {
+      writes++;
+      return { ok: false, error: "spotify_delivery_unconfirmed", acknowledgedUid: "late" };
+    },
+  });
+  const queue = {
+    status: () => ({ queue: [], counts: { queued: 0 } }),
+    playbackStatus: () => ({}),
+  };
+  const spotify = createPlayer({
+    queue,
+    context: {
+      callCapability: async (_, method) => {
+        assert.equal(method, "status");
+        return f.provider.status();
+      },
+    },
+  });
+  const query = async () =>
+    (
+      await require("../features/song-request/dist/chat-information")(
+        {
+          queue,
+          spotify,
+          preferences: async () => ({ ok: true, player: "spotify" }),
+        },
+        { command: "songqueue" },
+      )
+    ).message;
+  assert.match(await query(), /no pending/);
+  const request = {
+    entryId: "new",
+    candidate: {
+      provider: "spotify",
+      providerItemId: URI,
+      title: "Requested song",
+      durationMs: 180000,
+    },
+  };
+  assert.equal(
+    (await f.complete(f.provider.handle("enqueue", request))).error,
+    "spotify_delivery_unconfirmed",
+  );
+  assert.match(await query(), /awaiting player confirmation/);
+  f.queue.push(
+    { uri: "spotify:track:" + "C".repeat(22), uid: "before", origin: "manual", durationMs: 15000 },
+    { uri: URI, uid: "late", origin: "manual" },
+    { uri: "spotify:track:" + "D".repeat(22), uid: "after", origin: "manual" },
+  );
+  await f.worker.step();
+  const status = f.provider.status();
+  assert.deepEqual(status.queueOrder, ["new"]);
+  assert.deepEqual(status.queueGapsMs, [15000, null]);
+  assert.equal(status.capacity.queued, 1);
+  assert.deepEqual(status.handoffs[0].possibleMatches, []);
+  assert.equal(status.handoffs[1].lastError, "");
+  const reply = await query();
+  assert.match(reply, /1\. Requested song.*~3:15 after resume/);
+  assert.doesNotMatch(reply, /review|unavailable|before|after-uid/);
+  assert.equal((await f.provider.handle("enqueue", request)).appended, true);
+  assert.equal(writes, 1);
+});
+
+test("reconnecting desktop times unique Premium requests on the selected device without adopting them", async (t) => {
+  const f = await setup(t);
+  const remote = {
+    deviceId: "desktop-a",
+    ready: true,
+    queueOrder: ["premium"],
+    handoffs: [{ phase: "appended", entryId: "premium", uri: URI }],
+  };
+  f.queue.push({ uri: URI, uid: "native-copy", origin: "manual", durationMs: 120000 });
+  await f.worker.step();
+  assert.deepEqual(f.provider.status(remote).queueOrder, ["premium"]);
+  assert.deepEqual(f.provider.status(remote).handoffs, []);
+  assert.deepEqual(f.provider.status({ ...remote, deviceId: "elsewhere" }).queueOrder, []);
+  assert.deepEqual(f.provider.status({ ...remote, ready: false }).queueOrder, []);
+  f.queue.push({ uri: URI, uid: "personal", origin: "manual", durationMs: 120000 });
+  await f.worker.step();
+  assert.deepEqual(f.provider.status(remote).queueOrder, []);
 });

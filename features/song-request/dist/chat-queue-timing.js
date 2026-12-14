@@ -20,10 +20,10 @@ module.exports = function queueTiming({
     native &&
     Number.isFinite(state?.current?.positionMs) &&
     duration(state.current) !== null &&
-    Number.isFinite(state.observedAt || state.lastSeenAt)
+    Number.isFinite(state.observedAt ?? state.lastSeenAt)
       ? {
           ...state.current,
-          observedAt: state.observedAt || state.lastSeenAt,
+          observedAt: state.observedAt ?? state.lastSeenAt,
           status: state.current.paused ? "paused" : "playing",
         }
       : null;
@@ -53,13 +53,21 @@ module.exports = function queueTiming({
   if (
     native &&
     !direct &&
-    current?.candidate?.title &&
-    observation?.title &&
-    current.candidate.title.normalize("NFKC").toLowerCase() !==
-      observation.title.normalize("NFKC").toLowerCase()
+    (current?.candidate?.title || current?.title) &&
+    (observation?.candidate?.title || observation?.title) &&
+    (current.candidate?.title || current.title).normalize("NFKC").toLowerCase() !==
+      (observation.candidate?.title || observation.title).normalize("NFKC").toLowerCase()
   )
     wait = null;
-  if (native && state?.queueTimingComplete === false) wait = null;
+  const order = state?.queueOrder || [];
+  const gaps =
+    native &&
+    Array.isArray(state?.queueGapsMs) &&
+    state.queueGapsMs.length === order.length + 1 &&
+    order.every((id, i) => rows[i]?.entryId === id)
+      ? state.queueGapsMs
+      : null;
+  if (native && state?.queueTimingComplete === false && !gaps) wait = null;
   if (
     native &&
     Number.isInteger(state?.capacity?.queued) &&
@@ -70,7 +78,11 @@ module.exports = function queueTiming({
     const seconds = Math.ceil(ms / 1000);
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   };
-  return rows.map((row) => {
+  return rows.map((row, index) => {
+    if (gaps && index < gaps.length && wait !== null) {
+      const gap = gaps[index];
+      wait = Number.isFinite(gap) && gap >= 0 ? wait + gap : null;
+    }
     const label =
       wait === null
         ? "ETA unavailable"

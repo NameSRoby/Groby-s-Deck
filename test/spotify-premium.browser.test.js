@@ -179,6 +179,10 @@ test(
     await surface.locator("#videoInput").fill("Artist Track");
     await surface.locator("#addSong").click();
     await surface.locator("#queue").getByText("Queued in Spotify").waitFor();
+    await surface
+      .locator("#queue")
+      .getByText(/#1 .*~3:48 after resume/)
+      .waitFor();
     assert.equal(queue.length, 1);
     assert.equal(
       await surface

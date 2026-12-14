@@ -526,6 +526,7 @@ module.exports = function createSpotifyDesktopAdapter(api, options = {}) {
           : {
               ok: false,
               error: "spotify_delivery_unconfirmed",
+              ...(deliveredUid ? { acknowledgedUid: deliveredUid } : {}),
               retrySafe: false,
             };
       });
@@ -782,6 +783,14 @@ module.exports = function createNativeFacade(platform, options = {}) {
             uri: trackUri(row.contextTrack?.uri || row.uri),
             uid: row.contextTrack?.uid || row.uid || "",
             origin: "manual",
+            durationMs: milliseconds(
+              row.contextTrack?.metadata?.duration ??
+                row.contextTrack?.metadata?.duration_ms ??
+                row.metadata?.duration ??
+                row.metadata?.duration_ms ??
+                row.durationMs ??
+                row.duration,
+            ),
           }))
           .filter(
             (row) => row.uri && typeof row.uid === "string" && row.uid.length <= 200 && row.uid,
@@ -810,8 +819,13 @@ module.exports = function createNativeFacade(platform, options = {}) {
                 ]
                   .map(artworkUrl)
                   .find(Boolean) || "",
-              durationMs: milliseconds(value?.duration),
-              positionMs: value ? progress(value) : 0,
+              durationMs:
+                milliseconds(value?.duration) ||
+                milliseconds(metadata.duration ?? metadata.duration_ms) ||
+                (uri === queueUri
+                  ? milliseconds(current?.metadata?.duration ?? current?.metadata?.duration_ms)
+                  : 0),
+              positionMs: value?.positionAsOfTimestamp != null ? progress(value) : null,
               paused: value?.isPaused !== false,
               buffering: value?.isBuffering === true,
             }

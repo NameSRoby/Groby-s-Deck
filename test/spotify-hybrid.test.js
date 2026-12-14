@@ -284,3 +284,40 @@ test("hybrid refuses to mix distinct devices, shares one ten-slot limit, and nee
   assert.equal(state.mode, "desktop");
   assert.equal(state.account.connected, false);
 });
+
+test("Premium queue ignores orphaned desktop history but retains the original transport and local reviews", async (t) => {
+  const { options } = fixture(t);
+  const old = {
+    entryId: "old",
+    phase: "unknown",
+    lastError: "spotify_delivery_unconfirmed",
+    uri: URI,
+  };
+  const journal = path.join(options.runtimeDir, "spotify-desktop/requests.json");
+  fs.writeFileSync(
+    journal,
+    JSON.stringify([old, { ...old, entryId: "still-local", createdAt: Date.now() - 7200000 }]),
+  );
+  const provider = create({ ...options, createDesktop: undefined });
+  t.after(() => provider.close());
+  const state = await provider.handle("status");
+  assert.equal(state.mode, "official");
+  assert.equal(state.capacity.queued, 0);
+  assert.equal(state.handoffs[0].transport, "desktop");
+  const player = require("../features/song-request/dist/spotify-player")({
+    queue: {
+      status: () => ({
+        counts: { queued: 1 },
+        queue: [{ id: "still-local", candidate: { provider: "spotify" } }],
+      }),
+    },
+    context: { callCapability: async () => state },
+  });
+  const result = await player("status");
+  assert.deepEqual(
+    result.handoffs.map((row) => row.entryId),
+    ["still-local"],
+  );
+  assert.equal(result.handoffs[0].reviewOnly, true);
+  assert.equal(JSON.parse(fs.readFileSync(journal, "utf8")).length, 2);
+});

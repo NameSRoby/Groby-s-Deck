@@ -208,6 +208,7 @@ module.exports = function createSpotifyDesktopAdapter(api, options = {}) {
           : {
               ok: false,
               error: "spotify_delivery_unconfirmed",
+              ...(deliveredUid ? { acknowledgedUid: deliveredUid } : {}),
               retrySafe: false,
             };
       });

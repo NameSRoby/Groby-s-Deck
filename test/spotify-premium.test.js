@@ -352,3 +352,60 @@ test("Premium official transport sends bounded playback controls and treats fail
   fail = true;
   assert.equal((await adapter.append(URI, "device-a")).error, "spotify_delivery_unconfirmed");
 });
+
+test("Premium reconciles an accepted append on a later read without replaying it or guessing between copies", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "spotify-late-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  let clock = Date.now(),
+    writes = 0,
+    device = "selected";
+  const queue = [{ uri: PERSONAL, duration_ms: 51000 }];
+  const provider = createPremium({
+    root,
+    now: () => clock,
+    auth: { status: () => ({ connected: true }) },
+    getDevice: () => device,
+    api: {
+      profile: async () => ({ ok: true, value: { id: "fixture-account" } }),
+      playback: async () => ({ ok: true, value: { device: { id: device } } }),
+      queue: async () => ({ ok: true, value: { queue } }),
+      append: async () => {
+        writes++;
+        return { ok: true };
+      },
+    },
+  });
+  const payload = { entryId: "late", candidate: { providerItemId: URI } };
+  assert.equal((await provider.handle("enqueue", payload)).error, "spotify_delivery_unconfirmed");
+  queue.push({ uri: URI });
+  device = "other";
+  clock += 5001;
+  await provider.refresh();
+  assert.deepEqual(provider.status().queueOrder, []);
+  device = "selected";
+  queue.push({ uri: PERSONAL });
+  clock += 5001;
+  await provider.refresh();
+  assert.deepEqual(provider.status().queueOrder, ["late"]);
+  assert.deepEqual(provider.status().queueGapsMs, [51000, null]);
+  assert.equal((await provider.handle("enqueue", payload)).appended, true);
+  assert.equal(writes, 1);
+  const duplicate = "spotify:track:" + "C".repeat(22);
+  const second = { entryId: "second", candidate: { providerItemId: duplicate } };
+  assert.equal((await provider.handle("enqueue", second)).error, "spotify_delivery_unconfirmed");
+  queue.push({ uri: duplicate }, { uri: duplicate });
+  clock += 5001;
+  await provider.refresh();
+  queue.pop();
+  clock += 5001;
+  await provider.refresh();
+  assert.deepEqual(provider.status().queueOrder, ["late"]);
+  assert.equal(provider.status().handoffs[1].phase, "unknown");
+  queue.pop();
+  clock += 31000;
+  await provider.refresh();
+  assert.equal(provider.status().handoffs[1].reviewOnly, true);
+  assert.equal(provider.status().capacity.queued, 1);
+  assert.equal((await provider.handle("enqueue", second)).error, "spotify_delivery_needs_review");
+  assert.equal(writes, 2);
+});

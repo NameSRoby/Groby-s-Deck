@@ -90,13 +90,13 @@ function playbackProvider(options) {
     onQueueChanged: () => options.onQueueChanged?.(),
   });
   const active = (row) => ["pending", "unknown", "appended", "playing"].includes(row.phase);
-  const rows = () => [
-    ...(desktop.status().handoffs || []).map((row) => ({
+  const rows = (native = desktop.status(), official = premium.status()) => [
+    ...(native.handoffs || []).map((row) => ({
       ...row,
       transport: "desktop",
       nativeRemoval: true,
     })),
-    ...(premium.status().handoffs || []).map((row) => ({
+    ...(official.handoffs || []).map((row) => ({
       ...row,
       transport: "official",
       nativeRemoval: false,
@@ -110,12 +110,17 @@ function playbackProvider(options) {
       (!premium.status().historyLoaded || (settings.deviceId && !nativePreferred()))
     )
       await premium.refresh();
-    const native = desktop.status(),
-      official = premium.status(),
+    const official = premium.status(),
+      native = desktop.status({
+        deviceId: settings.deviceId,
+        ready: auth.status().connected && official.ready,
+        handoffs: official.handoffs || [],
+        queueOrder: official.queueOrder || [],
+      }),
       useNative = nativePreferred(native);
     const selected =
       useNative || !auth.status().connected || !settings.deviceId ? native : official;
-    const all = [...new Map(rows().map((row) => [row.entryId, row])).values()],
+    const all = [...new Map(rows(native, official).map((row) => [row.entryId, row])).values()],
       count = all.filter(
         (row) => !row.reviewOnly && ["pending", "unknown", "appended"].includes(row.phase),
       ).length;
