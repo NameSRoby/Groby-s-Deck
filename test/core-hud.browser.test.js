@@ -47,6 +47,8 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
         apiRequests.push(new URL(request.url()).pathname);
     });
     await page.goto(url, { waitUntil: "networkidle" });
+    await page.locator('[data-dashboard-tab="updates"]').click();
+    await page.locator('[data-panel="features"] #coreUpdates').waitFor();
     await page.locator('[data-tab="lights"]').click();
     await page.locator("#health").waitFor({ state: "visible" });
     assert.equal(await page.locator('[data-tab="features"]').isVisible(), false);

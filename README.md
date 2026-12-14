@@ -23,7 +23,7 @@ Runs locally on Windows with bundled Twitch Integration and Song Request. Your s
 
 Open **Dashboard > Core updates** and choose **Update now**. The app checks GitHub, verifies the download and restarts when a newer version is available. Saved settings, paired lights, profiles and decks stay on your PC. Save open edits first.
 
-On 0.8.4, choose **Check for updates** followed by **Download and restart**. If your older launcher cannot restart automatically, run the Windows installer in your existing installation folder.
+On 0.8.4, open **More > Updates & packages**, then choose **Check for updates** followed by **Download and restart**. If your older launcher cannot restart automatically, run the Windows installer in your existing installation folder.
 
 1. Download the Windows setup installer.
 2. Run Setup. Twitch Integration and Song Request are selected by default.

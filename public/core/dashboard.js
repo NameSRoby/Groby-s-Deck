@@ -49,7 +49,8 @@ async function request(url, method = "GET", body) {
 const featureCall = (capability, method, payload) =>
   request("/api/features/song-request/call", "POST", { capability, method, payload });
 function openTab(id) {
-  const button = document.querySelector(`[data-tab="${id}"]`);
+  const workspace = id === "updates" ? "features" : id;
+  const button = document.querySelector(`[data-tab="${workspace}"]`);
   if (!button || button.hidden) {
     note("Notice", "This workspace is unavailable. Enable its package in Packages.", true);
     return;
