@@ -95,13 +95,27 @@ module.exports = function createWindowsBridge({
       if (waiting?.state === state && waiting.id === message.id) {
         const pending = waiting;
         waiting = null;
-        message.ok
+        message.ok === true
           ? pending.resolve(message.value)
           : pending.reject(
-              fault(
-                /^[a-z][a-z0-9_]{1,79}$/.test(message.code)
-                  ? message.code
-                  : "desktop_action_failed",
+              Object.assign(
+                fault(
+                  /^[a-z][a-z0-9_]{1,79}$/.test(message.code)
+                    ? message.code
+                    : "desktop_action_failed",
+                ),
+                {
+                  // A valid rejection of one clip must not stop other playing voices.
+                  recoverable:
+                    message.ok === false &&
+                    [
+                      "soundboard_output_unavailable",
+                      "soundboard_duration_limit",
+                      "soundboard_playback_busy",
+                      "soundboard_request_invalid",
+                      "soundboard_playback_failed",
+                    ].includes(message.code),
+                },
               ),
             );
       }
@@ -127,7 +141,7 @@ module.exports = function createWindowsBridge({
         jobs.delete(job);
         clearTimeout(timer);
         signal?.removeEventListener("abort", abort);
-        if (error && job.started) terminate(current, error);
+        if (error && job.started && !error.recoverable) terminate(current, error);
         error ? reject(error) : resolve(value);
       };
     });

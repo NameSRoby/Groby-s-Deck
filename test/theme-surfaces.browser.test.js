@@ -7,7 +7,7 @@ const { chromium, firefox } = require("playwright");
 const createCore = require("../src/app/core/create-core-server");
 const createExtension = require("../src/app/optional/create-feature-platform-extension");
 const derive = require("../public/core/presentation-colors");
-const profiles = require("../public/core/presentation-profiles");
+const { profiles, restorePresentationProfile } = require("../public/core/presentation-profiles");
 const rgb = (hex) =>
   "rgb(" + [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(", ") + ")";
 
@@ -17,6 +17,18 @@ test("the legacy default palette migrates while custom surfaces and readable acc
   assert.equal(derive({ ...old, glow: 24 }).surface, "#121a2f");
   assert.equal(derive({ ...old, accent: "#eeee22" })["accent-text"], "#000000");
   assert.equal(derive(old)["accent-text"], "#ffffff");
+});
+
+test("only unmodified saved presets receive the contrast update", () => {
+  const saved = { ...profiles.midnight, accent: "#8b001f", surface: "#19191f" };
+  assert.deepEqual(restorePresentationProfile(saved), profiles.midnight);
+  const { secondary, ...older } = saved;
+  assert.deepEqual(restorePresentationProfile(older), profiles.midnight);
+  for (const key of Object.keys(saved)) {
+    const custom = { ...saved, [key]: key === "glow" ? 51 : "#aabbcc" };
+    assert.deepEqual(restorePresentationProfile(custom), custom);
+  }
+  assert.deepEqual(restorePresentationProfile(profiles.twilight), profiles.twilight);
 });
 
 test("the built-in profiles keep primary buttons and selected states readable", () => {
@@ -35,11 +47,41 @@ test("the built-in profiles keep primary buttons and selected states readable", 
   };
   for (const [name, profile] of Object.entries(profiles)) {
     const theme = derive(profile);
+    assert.ok(contrast(theme.surface, theme.bg) >= 1.35, name);
+    assert.ok(contrast(theme.surface, theme.panel) >= 1.14, name);
+    assert.ok(contrast(theme.accent, theme.panel) >= 2.9, name);
+    assert.ok(contrast(theme.muted, theme.raised) >= 5, name);
     assert.ok(contrast(theme["accent-text"], theme.accent) >= 4.5, name);
     assert.ok(contrast(theme["accent-ink"], theme.shaded) >= 4.5, name);
     assert.ok(contrast(theme.focus, theme.raised) >= 3, name);
   }
 });
+
+// Sampling the actual composite catches gradients that differ at the iframe
+// edge even when both documents report the same CSS background color.
+async function assertSeamlessPlayer(page) {
+  const frame = page.locator('iframe[data-page-id="player"]');
+  await frame
+    .contentFrame()
+    .frameLocator("#surface")
+    .locator("html.native-feature .playerProviderPicker")
+    .waitFor();
+  const bounds = await frame.boundingBox();
+  const clip = { x: Math.round(bounds.x) - 6, y: Math.round(bounds.y) + 14, width: 12, height: 1 };
+  const pixels = await page.screenshot({ clip });
+  const difference = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const context = document.createElement("canvas").getContext("2d");
+    context.drawImage(image, 0, 0);
+    const row = context.getImageData(0, 0, image.width, 1).data;
+    return Math.max(
+      ...[0, 1, 2].map((channel) => Math.abs(row[channel] - row[row.length - 4 + channel])),
+    );
+  }, pixels.toString("base64"));
+  assert.ok(difference <= 1, "The player edge must blend into the feature panel");
+}
 
 for (const engine of [chromium, firefox])
   test(`${engine.name()}: palettes cover Core, feature frames and standalone tools; outside clicks dismiss surfaces`, async (t) => {
@@ -89,6 +131,7 @@ for (const engine of [chromium, firefox])
     const base = "http://127.0.0.1:" + server.address().port;
     await page.goto(base, { waitUntil: "domcontentloaded" });
     await page.locator('[data-tab="feature:song-request"]').click();
+    await assertSeamlessPlayer(page);
     await page
       .locator('[data-panel="feature:song-request"]')
       .getByRole("button", { name: "Now Playing Sources", exact: true })
@@ -100,27 +143,36 @@ for (const engine of [chromium, firefox])
     await page.locator("#themeButton").click();
     let palette;
     const secondaryColors = new Set();
-    for (const preset of [
-      "midnight",
-      "ember",
-      "ocean",
-      "matrix",
-      "aurora",
-      "solar",
-      "slate",
-      "rosewood",
-      "forest",
-      "graphite",
-      "violet",
-      "ice",
-      "copper",
-      "cobalt",
-    ]) {
+    const names = Object.keys(profiles);
+    assert.equal(await page.locator(".presetGrid [data-theme]").count(), names.length);
+    assert.equal(
+      await page.locator('[data-theme="midnight"]').getAttribute("aria-pressed"),
+      "true",
+    );
+    for (const preset of names) {
       await page.locator(`[data-theme="${preset}"]`).click();
       palette = derive(
         await page.evaluate(() => JSON.parse(localStorage.getItem("ravelink.hud.theme"))),
       );
       secondaryColors.add(palette.secondary);
+      const labels = await page
+        .locator(
+          ".tabButton.active, .lightSubtabs button.active, #music-live, .musicCalibrationButton",
+        )
+        .evaluateAll((buttons) =>
+          buttons.map((button) => {
+            const style = getComputedStyle(button);
+            return [style.backgroundColor, style.color];
+          }),
+        );
+      assert.ok(
+        labels.some(([background]) => background === rgb(palette.accent)),
+        preset,
+      );
+      for (const [background, color] of labels) {
+        if (background === rgb(palette.accent))
+          assert.equal(color, rgb(palette["accent-text"]), preset);
+      }
       assert.notEqual(palette.raised, palette.surface, preset);
       assert.notEqual(palette.focus, palette.accent, preset);
       await sources
@@ -187,7 +239,7 @@ for (const engine of [chromium, firefox])
         rgb(palette.edge),
       );
     }
-    assert.equal(secondaryColors.size, 14);
+    assert.equal(secondaryColors.size, names.length);
     await page.locator("h1").click();
     assert.equal(await page.locator("#themePanel").isVisible(), false);
     await page.evaluate(() => {
@@ -228,6 +280,7 @@ for (const engine of [chromium, firefox])
       .locator('[data-panel="feature:song-request"]')
       .getByRole("button", { name: "Player", exact: true })
       .click();
+    await assertSeamlessPlayer(page);
     await feature
       .locator(
         '[data-choice-for="songPlayerProvider"] [data-choice-value="spotify"]:not([disabled])',
@@ -293,6 +346,18 @@ for (const engine of [chromium, firefox])
         .locator("html")
         .evaluate((el) => getComputedStyle(el).getPropertyValue("--surface").trim()),
       palette.surface,
+    );
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.locator("#themeButton").click();
+    assert.deepEqual(
+      await page
+        .locator(".presetGrid button")
+        .evaluateAll((buttons) =>
+          buttons
+            .filter((button) => button.scrollWidth > button.clientWidth)
+            .map((button) => button.textContent),
+        ),
+      [],
     );
     assert.deepEqual(errors, []);
   });

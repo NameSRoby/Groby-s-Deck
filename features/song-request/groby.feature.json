@@ -3,7 +3,7 @@
   "id": "song-request",
   "name": "Song Request",
   "description": "Song requests, portable playlists and reviewed cross-service transfers with moderation and OBS overlays.",
-  "version": "0.45.54",
+  "version": "0.45.55",
   "publisher": "grobys-deck",
   "entry": "dist/main.js",
   "engine": {
@@ -199,7 +199,7 @@
   "integrity": {
     "algorithm": "sha256",
     "files": {
-      "contracts/song-request-v1.contracts.json": "3e07b6a6dc96105331e9a669970d7f2e0ecf53ac0451b909d903561446bd52c3",
+      "contracts/song-request-v1.contracts.json": "d2c561dea2c7c04a2ee5361ff67038e7af4a9d2daabfdda1cad5abc17a7859a4",
       "dist/catalog-policy.js": "123754a7652d229b1a80dee02b99b7bd51facf6c50e689bb44a151a9cea62f7d",
       "dist/chat-information.js": "cc48c70564a1cfcf2ecaee20389c6ebc0881c1f09df83d405c4455a81a328c26",
       "dist/chat-player-commands.js": "4b8d9b29561b60b32c5e799cd1bb28a3753bc731ea2b57d33ff5c015f95bbbe1",
@@ -239,11 +239,12 @@
       "dist/playlist-transfer-matching.js": "65ac339a5f290b6d14b1cf72eabc917e346d45c54c145a3389fb8b558d456146",
       "dist/playlist-transfer-plan.js": "5fdf7603e9325b25e23c8d7ba65f8c6225f3b569f90e8252929645ece4237c50",
       "dist/playlist-transfer-report-row.js": "64715a09a0407b6bb516010f8ec9d449a75124a0741e38cb40caedad24e820f5",
+      "dist/playlist-transfer-requests.js": "1df733e90d592d07de875797e52db84f30c02ccba4a56706014ce20ffd83e9db",
       "dist/playlist-transfer-review.js": "338fb6292a882dad2914afa7dad57b3aaa2ac1b90b21b97f0aef2614580b2394",
       "dist/playlist-transfer-sources.js": "cbd7053ddef4554b4e18e85c5e45f90596b2a6e1b08bd1493edb4e30958bc9cb",
-      "dist/playlist-transfer-store.js": "4a33d26f6c5ddbf4eb58f63295ffbb74b6ab7a4fccf9ccaf9cb6358ce59f99b3",
+      "dist/playlist-transfer-store.js": "848b82de1516d774aaff204584948d47dd66739bcce2daa5aba8891dd1c19507",
       "dist/playlist-transfer-writer.js": "234a4cd45007c5cca6747675f2e91491f07a7967a94f7d1a3ab89467a7d3313e",
-      "dist/playlist-transfers.js": "12c9663bb63b279e55501f787c4763b3056556f7327eb625efdd28987f59ab7d",
+      "dist/playlist-transfers.js": "eba4ebfa0ba56e08cd6cd088090221ff5cb4fa058f6ea333cbab181c91a37e4b",
       "dist/portable-track.js": "c2584e60bb3f1a1032be8dc32e56749bb5a357bc5265ce5179a5f026cc67ad5b",
       "dist/queue-snapshot.js": "944d33ff3944af1c8f6fe9c4dbab4b5381d032b57e479ef8e7033328192f32a1",
       "dist/replay-policy.js": "8fad8dedccacea24b68d25c04b82d2c1a5e6e6e80def6ed28bc16d79818ff388",
@@ -307,11 +308,11 @@
       "ui/playlist-match-review.js": "e9420702f1324d28239e73c3e11e21a77313d02e8fc384392598c1a544ff24a2",
       "ui/playlist-provider-ui.js": "a73a0f6be3eee48e7ed96098f52997562aa616857ff8f14c545e3dc66d201ba6",
       "ui/playlist-transfer-flow.js": "a60670e0aaa8ea30970166e942ff9b69fa45b42221b632440b5d88ddd229e7b3",
-      "ui/playlist-transfers.js": "b0d5b45410e0c96fce99f2d2970910c4c41f88c46b9452238e73bea45d2f7813",
+      "ui/playlist-transfers.js": "3a7898e06ed7e280f1b2660da0700106ce43bdf96f2bdd59b44f26bfa9fa7a84",
       "ui/playlist-workspace.js": "595dc814dfcf83b8259ce451776091095af3c315940d82e4f3cc2ff245a469bf",
       "ui/provider-marks.js": "d9105fa2243175e54a02acf1e66fe9d554c91b190adb19717d9460b65f4bfab3",
       "ui/request-queue.html": "c477bb822cc1166ae8293beecec9dbc8fe71552d2bc20b9245d0f99511de18a0",
-      "ui/server-playlist.html": "238263e5500a25fb2aabfe15713a94a14a6888d721dafeae8e79f83dd4122307"
+      "ui/server-playlist.html": "369e6c8ccb4a1b24539aa129a0b44b2603e2036935b93f81631210483a545c3e"
     }
   }
 }

@@ -217,6 +217,7 @@ body.musicWorkspace {
 }
 .musicWorkspace #music-live {
   background: var(--accent);
+  color: var(--accent-text, #fff);
   border-color: var(--accent);
   padding: 8px 20px;
 }
@@ -944,6 +945,7 @@ body.musicWorkspace {
 }
 .musicCalibrationButton {
   background: var(--accent);
+  color: var(--accent-text, #fff);
   border-color: var(--accent);
   margin: 12px 0;
 }

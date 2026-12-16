@@ -29,7 +29,13 @@ module.exports = ({
           }
         }
       clearCatalog();
-      persist();
+      if (persist() === false)
+        return {
+          ok: false,
+          error: "twitch_vault_save_failed",
+          remoteApplied: true,
+          retryable: false,
+        };
     }
     return result;
   }
@@ -58,13 +64,18 @@ module.exports = ({
           if (
             !Object.values(profile.managedRewards).some((row) => row.rewardId === input.rewardId)
           ) {
+            const previous = profile.managedRewards[input.purpose];
             profile.managedRewards[input.purpose] = {
               purpose: input.purpose,
               rewardId: input.rewardId,
               title: inspected.title || "",
               cost: 1,
             };
-            persist();
+            if (persist() === false) {
+              if (previous) profile.managedRewards[input.purpose] = previous;
+              else delete profile.managedRewards[input.purpose];
+              return { ok: false, error: "twitch_vault_save_failed" };
+            }
             clearCatalog();
           }
           return { ok: true };

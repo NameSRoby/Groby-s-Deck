@@ -40,8 +40,8 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 
 ## Recent updates
 
+- **[0.8.43](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.43)** adds the navy and berry Twilight theme, protects playlist edits during interrupted saves and checks rollback files before restoring an update.
 - **[0.8.42](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.42)** brings Spotify queue positions and estimated waits to the player, `!queue` and `!songqueue`. The app recognizes late confirmations without sending the song again.
-- **[0.8.41](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.41)** added dashboard updates, live lighting profiles and Twitch clips on Button Deck.
 
 ## Start here
 

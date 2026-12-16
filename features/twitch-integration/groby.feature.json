@@ -3,7 +3,7 @@
   "id": "twitch-integration",
   "name": "Twitch Integration",
   "description": "Optional Twitch Device Code authorization, redemption settlement, EventSub foundation, and chat transport.",
-  "version": "0.12.75",
+  "version": "0.12.76",
   "publisher": "grobys-deck",
   "entry": "dist/main.js",
   "engine": {
@@ -147,7 +147,7 @@
       "ui/automations-controller.js": "341c444f4584d1ba0fc4d67c8930b4544001e66eac676ed6dd93548783f520c9",
       "ui/automations-layout.css": "2b1089eefada5f869c2433527118e8bb6ae9e91af57169340152dc09a45bbbb7",
       "ui/automations-list.js": "3f3867054aaa14becea7319c97bd7b91b555c6ce50a31dfd7ccd6e40d2f24a47",
-      "ui/automations.html": "fab51528368462fd47830ae46eaa1cdfc72fd68fe276fa2cfb0e0596a8b96e44",
+      "ui/automations.html": "73f37fc0257c324c9934c2b4f20afca4cb5761ea07a3fdaf81caf7ab335bbb45",
       "ui/command-list-controller.js": "cc5160ec799060d5c317abf08e14a7c0383c05eb8d594078cf3b1b61481971c4",
       "ui/command-list-layout.html": "bf27a77e4269c30223aa8f65ac23e1c449bdb8494e3f0f47139aff42efb47536",
       "ui/command-list-model.js": "ea0435955cd61fad7e49a062141b52733900fbaf7352a30abb3ac9791c8c4ed3",

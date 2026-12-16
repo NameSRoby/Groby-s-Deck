@@ -1673,7 +1673,7 @@
 .deckSettingsTabs [aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 .deckSettingsButtonList {
   display: grid;
@@ -2863,7 +2863,7 @@
 }
 .controlDeck #deckEdit[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
   border-color: var(--accent);
   box-shadow: 0 3px 12px #a9003633;
   opacity: 1;
@@ -4564,7 +4564,7 @@ dialog::backdrop {
 </div>
       </div>
       <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText"><div class="visibleDialogContent"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div><div class="toolbar"><button id="confirmCancel" autofocus>Cancel</button><button id="confirmProceed" class="danger">Delete</button></div></dialog>
-<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.75</span></p>
+<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.76</span></p>
     </main>
     
 <!-- TWITCH_FLOW_SCRIPT_START -->

@@ -38,7 +38,7 @@ function Write-UpdateLog([string]$Value) {
 
 function Read-Json([string]$Path) {
   if (!(Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Missing update state: $Path" }
-  return Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+  return Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
 function Write-JsonAtomic([string]$Path, $Value) {
@@ -118,9 +118,41 @@ function Start-Core([string]$Argument) {
   Start-Process -FilePath $executable -ArgumentList $arguments -WorkingDirectory $rootPath -WindowStyle Hidden
 }
 
+# Fingerprint the actual backup, including optional components only when present.
+# Keep the digest in the transaction record outside the copied directory.
+function Get-BackupDigest([string]$Base) {
+  $paths = [IO.Directory]::GetFiles($Base, '*', [IO.SearchOption]::AllDirectories)
+  [Array]::Sort($paths, [StringComparer]::Ordinal)
+  $inventory = New-Object Text.StringBuilder
+  $sha = [Security.Cryptography.SHA256]::Create()
+  try {
+    foreach ($file in $paths) {
+      $stream = [IO.File]::OpenRead($file)
+      try { $hash = [Convert]::ToBase64String($sha.ComputeHash($stream)) }
+      finally { $stream.Dispose() }
+      [void]$inventory.Append($file.Substring($Base.Length + 1)).Append('|').Append($hash).Append("`n")
+    }
+    return [Convert]::ToBase64String($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($inventory.ToString())))
+  } finally { $sha.Dispose() }
+}
+
+function Assert-Backup($State) {
+  $base = Assert-ChildPath "$($State.backupPath)" (Join-Path $updateRoot "rollback")
+  # Older snapshots lack a digest. Always require the host, runtime and entry point.
+  foreach ($entry in @("Groby's Deck.exe", "runtime\Grobys-Deck-Node.exe", "src\app\optional\feature-enabled-server.js")) {
+    $file = Join-Path $base $entry
+    if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-Item -LiteralPath $file).Length -eq 0) {
+      throw "Rollback snapshot is incomplete: $entry"
+    }
+  }
+  if ($State.PSObject.Properties['backupDigest'] -and (Get-BackupDigest $base) -cne $State.backupDigest) {
+    throw "Rollback snapshot verification failed"
+  }
+}
+
 function Restore-Backup($State) {
   $backupPath = Assert-ChildPath "$($State.backupPath)" (Join-Path $updateRoot "rollback")
-  if (!(Test-Path -LiteralPath $backupPath -PathType Container)) { throw "Rollback snapshot is missing" }
+  Assert-Backup $State
   Remove-Managed $rootPath
   Copy-Managed $backupPath $rootPath
 }
@@ -135,9 +167,7 @@ try {
     $statePath = if ($automatic) { $pendingPath } else { $availablePath }
     $state = Read-Json $statePath
     $backupPath = Assert-ChildPath "$($state.backupPath)" (Join-Path $updateRoot "rollback")
-    if (!(Test-Path -LiteralPath (Join-Path $backupPath "Groby's Deck.exe") -PathType Leaf)) {
-      throw "Rollback snapshot is incomplete"
-    }
+    Assert-Backup $state
     Wait-ForHost
     $hostStopped = $true
     Restore-Backup $state
@@ -185,8 +215,10 @@ try {
     previousVersion = "$previousVersion"
     updatedVersion = "$($staged.version)"
     backupPath = $backupPath
+    backupDigest = Get-BackupDigest $backupPath
     createdAt = [DateTimeOffset]::UtcNow.ToString("o")
   }
+  Assert-Backup $rollback
   Wait-ForHost
   $hostStopped = $true
   Write-JsonAtomic $pendingPath $rollback

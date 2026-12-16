@@ -10,7 +10,10 @@ const {
   isLocalOrSameHostRequest,
   validateBrowserOrigin,
 } = require("../runtime/request-security.middleware");
-const profiles = require("../../../public/core/presentation-profiles");
+const {
+  profiles,
+  restorePresentationProfile,
+} = require("../../../public/core/presentation-profiles");
 const presentationColors = require("../../../public/core/presentation-colors");
 const DEFAULT_THEME = Object.freeze({ ...profiles.midnight });
 module.exports = function registerPresentationRoutes(app, { runtimeDir, rateLimitOptions = {} }) {
@@ -39,7 +42,7 @@ module.exports = function registerPresentationRoutes(app, { runtimeDir, rateLimi
   try {
     const stored = JSON.parse(fs.readFileSync(file, "utf8"));
     if (valid(stored.theme)) {
-      theme = project(stored.theme);
+      theme = restorePresentationProfile(project(stored.theme));
       revision = Number.isSafeInteger(stored.revision) && stored.revision > 0 ? stored.revision : 1;
     }
   } catch {}

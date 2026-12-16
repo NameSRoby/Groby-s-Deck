@@ -6,11 +6,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const createTransactionJournal = require("./twitch-transaction-journal");
-const { readJsonFileWithMetadata, writeJsonFile } = require("../../../shared/fs/json-file-store");
-const {
-  protectTextMapWithWindowsDpapi,
-  unprotectTextMapWithWindowsDpapi,
-} = require("../../../shared/security/windows-dpapi");
 const { normalizeScopes, createTwitchApiClient } = require("./twitch-api-client");
 const createTwitchEventSubMonitor = require("./twitch-eventsub-monitor");
 const { normalizeCommandPermissions } = require("./twitch-command-policy");
@@ -168,27 +163,22 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       return;
     }
     try {
-      const raw = readJsonFileWithMetadata(vaultPath, null).value;
-      if (!raw || raw.provider !== "windows_dpapi") throw new Error("twitch_vault_invalid");
-      const decoded = unprotectTextMapWithWindowsDpapi(raw.encrypted || {});
-      if (!decoded.ok) throw new Error(decoded.error || "twitch_vault_decrypt_failed");
+      const plain = readProfile();
       profile = {
-        clientId: text(decoded.plain.clientId, 80),
-        accessToken: text(decoded.plain.accessToken),
-        refreshToken: text(decoded.plain.refreshToken),
-        userId: text(decoded.plain.userId, 80),
-        login: text(decoded.plain.login, 80),
-        scopes: normalizeScopes(JSON.parse(decoded.plain.scopes || "[]"), []),
+        clientId: text(plain.clientId, 80),
+        accessToken: text(plain.accessToken),
+        refreshToken: text(plain.refreshToken),
+        userId: text(plain.userId, 80),
+        login: text(plain.login, 80),
+        scopes: normalizeScopes(JSON.parse(plain.scopes || "[]"), []),
         selectedPermissionGroups: permissions.normalizeGroups(
-          JSON.parse(decoded.plain.selectedPermissionGroups || "null") ?? undefined,
+          JSON.parse(plain.selectedPermissionGroups || "null") ?? undefined,
         ),
-        expiresAt: Math.max(0, Number(decoded.plain.expiresAt || 0)),
-        managedRewards: normalizeManagedRewards(JSON.parse(decoded.plain.managedRewards || "{}")),
-        monitorConfig: normalizeMonitorConfig(JSON.parse(decoded.plain.monitorConfig || "{}")),
-        rewardOwnerUserId: text(decoded.plain.rewardOwnerUserId || decoded.plain.userId, 80),
-        authorizationRecovery: recovery.normalize(
-          JSON.parse(decoded.plain.authorizationRecovery || "{}"),
-        ),
+        expiresAt: Math.max(0, Number(plain.expiresAt || 0)),
+        managedRewards: normalizeManagedRewards(JSON.parse(plain.managedRewards || "{}")),
+        monitorConfig: normalizeMonitorConfig(JSON.parse(plain.monitorConfig || "{}")),
+        rewardOwnerUserId: text(plain.rewardOwnerUserId || plain.userId, 80),
+        authorizationRecovery: recovery.normalize(JSON.parse(plain.authorizationRecovery || "{}")),
       };
       if (recovery.snapshot().reauthorizationRequired)
         profile = {
@@ -204,40 +194,26 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
     publishIntakeMode();
   }
 
-  function persist() {
-    if (!vaultPath) return false;
-    if (process.platform !== "win32") return true;
-    const encoded = protectTextMapWithWindowsDpapi({
-      clientId: profile.clientId,
-      accessToken: profile.accessToken,
-      refreshToken: profile.refreshToken,
-      userId: profile.userId,
-      login: profile.login,
-      scopes: JSON.stringify(profile.scopes),
-      selectedPermissionGroups: JSON.stringify(
-        profile.selectedPermissionGroups || permissions.DEFAULT_GROUPS,
-      ),
-      expiresAt: String(profile.expiresAt),
-      rewardOwnerUserId: profile.rewardOwnerUserId || profile.userId,
-      authorizationRecovery: JSON.stringify(recovery.snapshot()),
-      managedRewards: JSON.stringify(profile.managedRewards || {}),
-      monitorConfig: JSON.stringify(profile.monitorConfig || DEFAULT_MONITOR_CONFIG),
-    });
-    if (!encoded.ok) {
-      lastError = text(encoded.error || "twitch_vault_encrypt_failed", 120);
-      return false;
+  const { readProfile, writeProfile } = require("./twitch-profile-vault")({
+    vaultPath,
+    protect: options.protect,
+    now,
+    recovery,
+    defaultMonitorConfig: DEFAULT_MONITOR_CONFIG,
+  });
+  let unsaved = false;
+  function persist(candidate = profile) {
+    if (writeProfile(candidate)) {
+      unsaved = false;
+      if (lastError === "twitch_vault_save_failed") lastError = "";
+      return true;
     }
-    writeJsonFile(
-      vaultPath,
-      {
-        version: 1,
-        provider: "windows_dpapi",
-        updatedAt: now(),
-        encrypted: encoded.encrypted,
-      },
-      { mode: 0o600 },
-    );
-    return true;
+    if (candidate === profile) unsaved = true;
+    lastError = "twitch_vault_save_failed";
+    return false;
+  }
+  function saveFailure() {
+    return { ...status(), ok: false, error: "twitch_vault_save_failed" };
   }
 
   function status() {
@@ -256,7 +232,9 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       configured: Boolean(profile.clientId),
       connected,
       authorizationRecovery: recovery.snapshot(),
-      authorizationStored: Boolean(profile.clientId && profile.refreshToken && profile.userId),
+      authorizationStored: Boolean(
+        !unsaved && profile.clientId && profile.refreshToken && profile.userId,
+      ),
       authorizationRefreshing: Boolean(refreshInFlight),
       authorizationValidating: Boolean(validationInFlight),
       rewardSyncing: Boolean(rewardReconcileInFlight),
@@ -326,31 +304,35 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
     const clientId = input.clientId === undefined ? profile.clientId : text(input.clientId, 80);
     if (!/^[a-z0-9]{10,80}$/i.test(clientId))
       return { ...status(), ok: false, error: "twitch_client_id_invalid" };
-    if (clientId !== profile.clientId) {
+    const changed = clientId !== profile.clientId;
+    const next = changed
+      ? {
+          selectedPermissionGroups: selected,
+          clientId,
+          accessToken: "",
+          refreshToken: "",
+          userId: "",
+          login: "",
+          scopes: [],
+          expiresAt: 0,
+          managedRewards: {},
+          monitorConfig: { ...DEFAULT_MONITOR_CONFIG },
+        }
+      : { ...profile, selectedPermissionGroups: selected };
+    if (!persist(next)) return saveFailure();
+    if (changed) {
       recovery.invalidate();
       monitor?.stop?.();
       clearRewardCatalog();
-      profile = {
-        clientId,
-        accessToken: "",
-        refreshToken: "",
-        userId: "",
-        login: "",
-        scopes: [],
-        expiresAt: 0,
-        managedRewards: {},
-        monitorConfig: { ...DEFAULT_MONITOR_CONFIG },
-      };
       roleDirectory = new Map();
       roleDirectoryAfter = 0;
       roleDirectoryUpdatedAt = 0;
       roleDirectoryLastError = "";
-      publishIntakeMode();
     }
-    profile.selectedPermissionGroups = selected;
+    profile = next;
+    if (changed) publishIntakeMode();
     deviceRevision += 1;
     session = null;
-    persist();
     return status();
   }
 
@@ -378,13 +360,13 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
     publishIntakeMode();
     session = null;
     lastError = "";
-    persist();
+    const saved = persist();
     syncMonitor();
     await rawApi.revokeToken?.({
       clientId: previous.clientId,
       accessToken: previous.accessToken,
     });
-    return status();
+    return saved ? status() : saveFailure();
   }
 
   async function begin(input = {}) {
@@ -418,8 +400,8 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
     } catch {
       return { ...status(), ok: false, error: "twitch_permission_groups_invalid" };
     }
+    if (!persist({ ...profile, selectedPermissionGroups: selected })) return saveFailure();
     profile.selectedPermissionGroups = selected;
-    persist();
     const revision = ++deviceRevision;
     session = null;
     const result = await api.beginDeviceAuthorization({
@@ -471,8 +453,7 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       lastError = validated.error || "twitch_token_client_mismatch";
       return { ...status(), ok: false, error: lastError };
     }
-    recovery.invalidate();
-    profile = {
+    const authenticated = {
       clientId: profile.clientId,
       accessToken: result.accessToken,
       refreshToken: result.refreshToken,
@@ -490,10 +471,12 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       monitorConfig: profile.monitorConfig || { ...DEFAULT_MONITOR_CONFIG },
     };
     session = null;
+    if (!persist(authenticated)) return saveFailure();
+    recovery.invalidate();
+    profile = authenticated;
     validatedSinceLoad = true;
     validationAfter = now() + TOKEN_VALIDATE_INTERVAL_MS;
     lastError = "";
-    persist();
     monitor?.clearRevocations?.();
     syncMonitor();
     runBackground(() => refreshRoleDirectory(true), "twitch_role_refresh_failed");
@@ -521,12 +504,12 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
     session = null;
     monitor?.stop?.();
     lastError = "";
-    persist();
+    const saved = persist();
     await rawApi.revokeToken?.({
       clientId: previous.clientId,
       accessToken: previous.accessToken,
     });
-    return status();
+    return saved ? status() : saveFailure();
   }
 
   function credentials() {
@@ -760,9 +743,20 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
         ["channel:manage:redemptions"],
       );
       if (!inspected?.ok) return inspected;
-      if (inspected.exists) return { ok: false, error: "twitch_reward_purpose_exists" };
+      if (inspected.exists) {
+        if (unsaved && !persist())
+          return {
+            ok: false,
+            error: lastError,
+            remoteApplied: true,
+            retryable: false,
+            rewardId: existing.rewardId,
+            purpose,
+          };
+        return { ok: false, error: "twitch_reward_purpose_exists" };
+      }
       delete profile.managedRewards[purpose];
-      persist();
+      if (!persist()) return { ok: false, error: lastError };
     }
     const result = await withAuthorization(
       (current) => api.createReward({ ...input, credentials: current }),
@@ -779,7 +773,15 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       },
     };
     rewardCatalogAfter = 0;
-    persist();
+    if (!persist())
+      return {
+        ok: false,
+        error: lastError,
+        remoteApplied: true,
+        retryable: false,
+        rewardId: result.rewardId,
+        purpose,
+      };
     return { ...result, purpose };
   }
   async function setManagedRewardPaused(input = {}) {
@@ -880,9 +882,9 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
   async function configureMonitor(input = {}) {
     const next = normalizeMonitorConfig({ ...profile.monitorConfig, ...input });
     const subscriptionsChanged = next.intakeMode !== profile.monitorConfig.intakeMode;
+    if (!persist({ ...profile, monitorConfig: next })) return saveFailure();
     profile.monitorConfig = next;
     publishIntakeMode();
-    persist();
     syncMonitor(subscriptionsChanged);
     return status();
   }

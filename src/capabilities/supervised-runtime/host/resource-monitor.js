@@ -104,34 +104,43 @@ module.exports = function createResourceMonitor(options = {}) {
     sampling = true;
     const at = Number(now());
     try {
-      const measured = await sample([...entries.values()].map((row) => row.pid));
-      for (const row of entries.values()) {
+      const registered = [...entries.values()];
+      const measured = await sample(registered.map((row) => row.pid));
+      for (const row of registered) {
+        if (entries.get(row.workloadId) !== row) continue;
         const metric = measured.get(row.pid);
         if (!metric) continue;
         const rssMiB = Number(metric.memoryBytes || 0) / (1024 * 1024);
-        let cpuPercent = 0;
-        if (row.previous && at > row.previous.at)
-          cpuPercent = Math.max(
-            0,
-            ((Number(metric.cpuTimeMs) - row.previous.cpuTimeMs) / (at - row.previous.at)) * 100,
-          );
-        row.previous = { at, cpuTimeMs: Number(metric.cpuTimeMs || 0) };
+        const cpuTimeMs = Number(metric.cpuTimeMs);
+        const previous = row.previous;
+        const valid = Number.isFinite(cpuTimeMs) && cpuTimeMs >= 0;
+        const continuous = valid && previous && at > previous.at && cpuTimeMs >= previous.cpuTimeMs;
+        const cpuPercent = continuous
+          ? (100 * (cpuTimeMs - previous.cpuTimeMs)) / (at - previous.at)
+          : 0;
+        row.previous = valid ? { at, cpuTimeMs } : null;
         row.lastCpuPercent = cpuPercent;
         row.lastRssMiB = rssMiB;
-        if (!isIdle(row.workloadId)) {
+        const idle = isIdle(row.workloadId);
+        if (!continuous || !idle) {
           row.samples.length = 0;
           row.cpuBreaches = 0;
-        } else row.samples.push({ at, cpuPercent });
-        while (row.samples.length && row.samples[0].at < at - cpuWindowMs) row.samples.shift();
+        }
+        if (valid && idle) row.samples.push(row.previous);
+        // Keep the interval straddling the cutoff. Real sample timers drift.
+        const cutoff = at - cpuWindowMs;
+        while (row.samples.length > 1 && row.samples[1].at <= cutoff) row.samples.shift();
         const rssLimit = Number(row.manifest?.resources?.activeRssMiB || 192);
         const rssTolerance = Math.max(8, rssLimit * 0.1);
         row.rssBreaches = rssMiB > rssLimit + rssTolerance ? row.rssBreaches + 1 : 0;
-        const windowCovered =
-          row.samples.length > 1 &&
-          row.samples[row.samples.length - 1].at - row.samples[0].at >= cpuWindowMs;
-        const averageCpu =
-          row.samples.reduce((sum, item) => sum + item.cpuPercent, 0) /
-          Math.max(1, row.samples.length);
+        const [first, second] = row.samples;
+        const windowCovered = second !== undefined && first.at <= cutoff;
+        let averageCpu = 0;
+        if (windowCovered) {
+          const fraction = (cutoff - first.at) / (second.at - first.at);
+          const baseline = first.cpuTimeMs + fraction * (second.cpuTimeMs - first.cpuTimeMs);
+          averageCpu = (100 * (cpuTimeMs - baseline)) / cpuWindowMs;
+        }
         const cpuLimit = Number(row.manifest?.resources?.idleCpuPercent || 0.25);
         row.cpuBreaches = windowCovered && averageCpu > cpuLimit + 0.1 ? row.cpuBreaches + 1 : 0;
         const violation =

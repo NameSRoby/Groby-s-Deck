@@ -311,7 +311,7 @@ html[data-developer-mode="true"] [data-developer-only] {
   font-weight: 500;
 }
 .moreNavMenu .tabButton.active small {
-  color: #fff;
+  color: inherit;
 }
 .moreNavMenu .tabButton[hidden] {
   display: none;
