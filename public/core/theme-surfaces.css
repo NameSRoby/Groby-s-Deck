@@ -25,11 +25,13 @@ body {
   color: var(--accent-ink, var(--text));
 }
 .panel {
-  background-image: linear-gradient(
-    157deg,
-    color-mix(in srgb, var(--raised, var(--surface)) 52%, var(--panel)),
-    var(--panel) 235px
-  );
+  --panel-highlight: color-mix(in srgb, var(--raised, var(--surface)) 52%, var(--panel));
+  background-image: linear-gradient(157deg, var(--panel-highlight), var(--panel) 235px);
+}
+/* Embedded pages paint a solid panel. Finish the highlight in the heading
+   so the entire perimeter of the frame shares the same background. */
+.panel.featureWorkspace {
+  background-image: linear-gradient(var(--panel-highlight), var(--panel) 64px);
 }
 .themeColors {
   grid-template-columns: repeat(auto-fit, minmax(78px, 1fr));

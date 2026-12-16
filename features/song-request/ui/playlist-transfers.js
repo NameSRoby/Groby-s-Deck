@@ -117,7 +117,15 @@
     $("transferNotice").textContent = value;
     $("transferNotice").classList.toggle("bad", bad);
   };
+  const retryLoad = document.createElement("button");
+  retryLoad.type = "button";
+  retryLoad.textContent = "Retry saved transfer";
+  retryLoad.hidden = true;
+  retryLoad.onclick = () => void perform("retry_load");
+  $("transferNotice").after(retryLoad);
   const errors = {
+    transfer_recovery_required:
+      "The saved transfer could not be verified. Check storage and retry before making changes.",
     transfer_sources_invalid: "Select between 1 and 100 distinct playlists.",
     playlist_track_limit:
       "These playlists exceed this transfer capacity. Select fewer playlists or increase capacity under library settings.",
@@ -165,6 +173,13 @@
       ...(state?.job ? { jobId: state.job.id } : {}),
       ...extra,
     });
+    if (reply.code === "transfer_recovery_required") {
+      retryLoad.hidden = false;
+      $("transferReview").hidden = true;
+      clearTimeout(poll);
+    } else if (reply.ok && (action === "retry_load" || action === "status")) {
+      retryLoad.hidden = true;
+    }
     if (!reply.ok)
       throw new Error(
         errors[reply.code || reply.error] || reply.code || reply.error || "Transfer failed",
@@ -194,6 +209,7 @@
           save_local: "Playlist saved in Library.",
           save_matched: "Matched playlists saved in Library.",
           accept_matches: "Strong matches selected. Review the remaining tracks before saving.",
+          retry_load: "Saved transfer checked.",
           choose: "Track selection updated.",
           pause: "Transfer paused. Progress is saved.",
           resume: "Transfer resumed.",

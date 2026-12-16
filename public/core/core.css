@@ -141,7 +141,7 @@ h1 {
   border-color: var(--accent);
   background: var(--accent);
   box-shadow: 0 0 18px var(--accent-glow);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 main {
   max-width: 1380px;
@@ -337,6 +337,11 @@ tr:last-child td {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+@media (max-width: 389px) {
+  .presetGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .themeColors {
   display: grid;

@@ -911,3 +911,140 @@ test("background Twitch refresh failures remain provider state instead of proces
   assert.equal(provider.status().lastError, "ROLE_NETWORK");
   assert.equal(provider.status().connected, true);
 });
+
+test(
+  "failed Twitch vault writes keep the previous configuration and report the failure",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const fs = require("node:fs"),
+      path = require("node:path"),
+      os = require("node:os");
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "groby-config-"));
+    const vaultPath = path.join(directory, "oauth.json");
+    let fail = false;
+    const p = createTwitchOAuthProvider({
+      vaultPath,
+      api: {},
+      protect: () => (fail ? { ok: false, error: "private details" } : { ok: true, encrypted: {} }),
+    });
+    t.after(async () => {
+      await p.shutdown();
+      fs.rmSync(directory, { recursive: true, force: true });
+    });
+    assert.equal(
+      (await p.configure({ clientId: "oldclientid1234", permissionGroups: ["clips"] })).ok,
+      true,
+    );
+    const old = fs.readFileSync(vaultPath, "utf8");
+    fail = true;
+    const error = await p.configure({ clientId: "otherclient9876", permissionGroups: [] });
+    assert.equal(error.ok, false);
+    assert.equal(error.error, "twitch_vault_save_failed");
+    assert.deepEqual(p.status().selectedPermissionGroups, ["clips"]);
+    assert.equal(fs.readFileSync(vaultPath, "utf8"), old);
+    assert.equal((await p.configureMonitor({ songRequestChatEnabled: true })).ok, false);
+    fail = false;
+    fs.unlinkSync(vaultPath);
+    fs.mkdirSync(vaultPath);
+    assert.equal(
+      (await p.configure({ clientId: "otherclient9876" })).error,
+      "twitch_vault_save_failed",
+    );
+    fs.rmdirSync(vaultPath);
+    assert.equal((await p.configure({ clientId: "otherclient9876" })).ok, true);
+    assert.equal(p.status().lastError, "");
+  },
+);
+
+test(
+  "Twitch rejects unsaved login and reconciles a created reward before saving it on retry",
+  { skip: process.platform !== "win32" },
+  async (t) => {
+    const fs = require("node:fs"),
+      os = require("node:os"),
+      path = require("node:path");
+    const { protectTextMapWithWindowsDpapi } = require("../src/shared/security/windows-dpapi");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "groby-reward-"));
+    let now = 1000,
+      fail = false,
+      creates = 0,
+      checks = 0;
+    const options = {
+      now: () => now,
+      defaultClientId: "clientid12345",
+      vaultPath: path.join(dir, "oauth.json"),
+      eventSubMonitorFactory: () => ({}),
+      protect: (input) => (fail ? { ok: false } : protectTextMapWithWindowsDpapi(input)),
+      api: {
+        beginDeviceAuthorization: async () => ({
+          ok: true,
+          deviceCode: "device",
+          userCode: "CODE",
+          interval: 1,
+          expiresIn: 600,
+        }),
+        pollDeviceAuthorization: async () => ({
+          ok: true,
+          accessToken: "access",
+          refreshToken: "refresh",
+          expiresIn: 3600,
+        }),
+        validateToken: async () => ({
+          ok: true,
+          clientId: "clientid12345",
+          userId: "viewer",
+          login: "streamer",
+          scopes: ["channel:manage:redemptions"],
+          expiresIn: 3600,
+        }),
+
+        inspectReward: async ({ rewardId }) => {
+          assert.equal(rewardId, "remote-1");
+          checks++;
+          return { ok: true, exists: true };
+        },
+        createReward: async () => ({
+          ok: true,
+          rewardId: "remote-" + ++creates,
+          title: "Request",
+          cost: 50,
+        }),
+      },
+    };
+    const p = createTwitchOAuthProvider(options);
+    let reopened;
+    t.after(async () => {
+      await p.shutdown();
+      await reopened?.shutdown();
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    await p.begin();
+    now += 1000;
+    fail = true;
+    assert.equal((await p.poll()).error, "twitch_vault_save_failed");
+    assert.equal(p.status().connected, false);
+    fail = false;
+    await p.begin();
+    now += 1000;
+    assert.equal((await p.poll()).connected, true);
+    fail = true;
+    const input = { purpose: "song_request", title: "Request", cost: 50 };
+    const reply = await p.createReward(input);
+    assert.deepEqual(reply, {
+      ok: false,
+      error: "twitch_vault_save_failed",
+      remoteApplied: true,
+      retryable: false,
+      rewardId: "remote-1",
+      purpose: input.purpose,
+    });
+    assert.equal(p.status().authorizationStored, false);
+    fail = false;
+    assert.equal((await p.createReward(input)).error, "twitch_reward_purpose_exists");
+    assert.equal(creates, 1);
+    assert.equal(checks, 1);
+    assert.equal(p.status().authorizationStored, true);
+    reopened = createTwitchOAuthProvider(options);
+    assert.equal(reopened.status().managedRewards[0].rewardId, "remote-1");
+  },
+);

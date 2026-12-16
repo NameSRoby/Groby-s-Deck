@@ -80,7 +80,15 @@ test("fresh offline installation has public presets, styles and free navigation 
     (await api("/api/presentation/setup")).features.find((f) => f.id === "lights").done,
     false,
   );
-  assert.equal(await page.locator("[data-theme]").count(), 14);
+  const themes = await page
+    .locator("[data-theme]")
+    .evaluateAll((buttons) => buttons.map((button) => button.dataset.theme).sort());
+  assert.equal(themes.length, 15);
+  assert.ok(themes.includes("twilight"));
+  assert.deepEqual(
+    themes,
+    Object.keys(require("../public/core/presentation-profiles").profiles).sort(),
+  );
   await page.locator('[data-tab="feature:twitch-integration"]').click();
   await page
     .locator('[data-panel="feature:twitch-integration"]')

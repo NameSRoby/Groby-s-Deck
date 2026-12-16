@@ -65,7 +65,10 @@ module.exports = function createAuthorization(state, hooks) {
         refreshToken: refreshed.refreshToken,
         expiresAt: now() + Math.max(1, refreshed.expiresIn) * 1000,
       };
-      persist();
+      if (persist() === false) {
+        state.validationAfter = 0;
+        return { ok: false, error: "twitch_vault_save_failed", retryable: true };
+      }
       const validated = await api.validateToken(refreshed.accessToken);
       if (
         !validated.ok ||
@@ -99,10 +102,14 @@ module.exports = function createAuthorization(state, hooks) {
         expiresAt: now() + Math.max(1, validated.expiresIn || refreshed.expiresIn) * 1000,
       };
       state.session = null;
+      if (persist() === false) {
+        state.validatedSinceLoad = false;
+        state.validationAfter = now() + VALIDATION_RETRY_MS;
+        return { ok: false, error: "twitch_vault_save_failed", retryable: true };
+      }
       state.validatedSinceLoad = true;
       state.validationAfter = now() + TOKEN_VALIDATE_INTERVAL_MS;
       state.lastError = "";
-      persist();
       syncMonitor(true);
       runBackground(() => reconcileManagedRewards(true), "twitch_reward_sync_failed");
       runBackground(() => refreshRoleDirectory(true), "twitch_role_refresh_failed");
@@ -197,10 +204,14 @@ module.exports = function createAuthorization(state, hooks) {
         scopes: validated.scopes,
         expiresAt: now() + Math.max(1, validated.expiresIn) * 1000,
       };
+      if (persist() === false) {
+        state.validatedSinceLoad = false;
+        state.validationAfter = now() + VALIDATION_RETRY_MS;
+        return { ok: false, error: "twitch_vault_save_failed", retryable: true };
+      }
       state.validatedSinceLoad = true;
       state.validationAfter = now() + TOKEN_VALIDATE_INTERVAL_MS;
       state.lastError = "";
-      persist();
       syncMonitor(previousScopes.join("\0") !== state.profile.scopes.join("\0"));
       runBackground(() => refreshRoleDirectory(true), "twitch_role_refresh_failed");
       return { ok: true };

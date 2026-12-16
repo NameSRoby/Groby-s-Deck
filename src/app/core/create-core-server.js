@@ -241,7 +241,7 @@ module.exports = function createCoreServer(options = {}) {
     colorApply: async (body) => {
       const result = await core.colorCommandService.applyColorText(
         body?.text || body?.colorText || "",
-        body || {},
+        { ...body, viewerPower: true },
       );
       return { status: result.ok === false ? 400 : 200, body: result };
     },

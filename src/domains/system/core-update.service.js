@@ -38,9 +38,9 @@ function compareVersions(left, right) {
     b = parseVersion(right);
   if (!a || !b) throw new Error("invalid_release_version");
   // The 0.8.21 through 0.8.26 lighting patches shipped between 0.8.2 and 0.8.3.
-  // 0.8.41 and 0.8.42 follow 0.8.4 and precede 0.8.5.
+  // 0.8.41 through 0.8.43 follow 0.8.4 and precede 0.8.5.
   for (const parts of [a, b]) {
-    if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 41 && parts[2] <= 42)
+    if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 41 && parts[2] <= 43)
       parts[2] = 4 + (parts[2] - 40) / 10;
     if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 21 && parts[2] <= 26)
       parts[2] = 2 + (parts[2] - 20) / 10;
@@ -176,7 +176,6 @@ function createCoreUpdateService(options = {}) {
     const currentVersion = localVersion(rootDir);
     const staged = readJson(stagedPath);
     const stageValid = usableStage(staged, currentVersion);
-    const rollback = readJson(availableRollbackPath);
     const operation = readJson(operationPath);
     let phase = operation?.phase;
     if (activeOperation(operation)) {
@@ -189,6 +188,9 @@ function createCoreUpdateService(options = {}) {
       else if (!canRestart || Date.now() - Date.parse(operation.startedAt) > 600000)
         phase = "failed";
     }
+    // The host renames pending-health to available-rollback before marking the
+    // operation installed. Read the rollback record after observing that transition.
+    const rollback = readJson(availableRollbackPath);
     return {
       ok: true,
       currentVersion,

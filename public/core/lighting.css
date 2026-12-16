@@ -536,7 +536,7 @@
 .lightSubtabs button.active {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 .commandGuideGrid {
   display: grid;

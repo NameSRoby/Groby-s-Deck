@@ -13,9 +13,35 @@ function uniqueCloseName(query, names) {
     : "";
 }
 
-const shortcuts = new Map(
-  require("./animated-effect-catalog").map(({ name, command }) => [name.toLowerCase(), command]),
-);
+// Consider whole leading words only. Two different commands sharing a
+// prefix are ambiguous even if one of them is currently disabled.
+function shortCommand(input, entries) {
+  const clean = (name) =>
+    String(name)
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim();
+  const query = clean(input);
+  if (query.length < 4 || query.length > 96) return "";
+  const count = query.split(" ").length;
+  const prefixes = new Map();
+  for (const { name, command } of entries) {
+    const aliases = command.startsWith("animate ") ? [name, command.slice(8)] : [name];
+    for (const alias of aliases) {
+      const words = clean(alias).split(" ");
+      if (words.length <= count) continue;
+      const key = words.slice(0, count).join(" ");
+      if (!prefixes.has(key)) prefixes.set(key, new Set());
+      prefixes.get(key).add(command);
+    }
+  }
+  const matches = prefixes.get(query) || prefixes.get(uniqueCloseName(query, [...prefixes.keys()]));
+  return matches?.size === 1 ? matches.values().next().value : "";
+}
+
+const effects = require("./animated-effect-catalog");
+const shortcuts = new Map(effects.map(({ name, command }) => [name.toLowerCase(), command]));
 function resolveEffectName(input, allowFuzzy) {
   const name = input.toLowerCase().replace(/[-_]/g, " ").trim();
   return (
@@ -36,9 +62,19 @@ function createEffectResolution({ directiveService, viewerAnimations, getConfig,
     return shortcut ? { ...parseEffect(shortcut), command: shortcut } : parsed;
   };
   const animationAlias = (input, fuzzy = false) => {
-    if (directiveService.parseTwitchColorDirective(input, { allowFuzzy: false }).ok)
+    if (
+      directiveService.parseTwitchColorDirective(input, { allowFuzzy: false, allowPower: true }).ok
+    )
       return { matched: false };
-    return viewerAnimations?.parseAlias(input, fuzzy) || { matched: false };
+    const exact = viewerAnimations?.parseAlias(input, false);
+    if (exact?.matched) return exact;
+    const named = resolveEffectName(input, false);
+    if (named) return { matched: true, command: named };
+    if (allowFuzzy?.() === true) {
+      const command = shortCommand(input, [...effects, ...(viewerAnimations?.catalog?.() || [])]);
+      if (command) return { matched: true, command };
+    }
+    return (fuzzy && viewerAnimations?.parseAlias(input, true)) || { matched: false };
   };
   return {
     parse,
@@ -55,4 +91,4 @@ function createEffectResolution({ directiveService, viewerAnimations, getConfig,
   };
 }
 
-module.exports = { uniqueCloseName, createEffectResolution };
+module.exports = { uniqueCloseName, shortCommand, createEffectResolution };

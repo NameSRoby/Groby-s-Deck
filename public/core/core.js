@@ -160,8 +160,9 @@ const saveSharedTheme = createSharedThemeSaver(() => {
 function applyTheme(theme, persist = true) {
   const { accent, bg, surface, text, glow } = themes.midnight;
   const defaults = { accent, bg, surface, text, glow };
-  const value = { ...defaults, ...(theme || {}) };
-  value.surface = window.GrobyPresentationColors(value).surface;
+  const input = { ...defaults, ...(theme || {}) };
+  input.surface = window.GrobyPresentationColors(input).surface;
+  const value = persist ? input : window.GrobyRestorePresentationProfile(input);
   const fields = ["accent", "bg", "surface", "text", "glow"];
   const presetMatch = Object.values(themes).find((preset) =>
     fields.every((key) => preset[key] === value[key]),

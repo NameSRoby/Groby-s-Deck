@@ -1665,7 +1665,7 @@
 .deckSettingsTabs [aria-pressed="true"] {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
 }
 .deckSettingsButtonList {
   display: grid;
@@ -2855,7 +2855,7 @@
 }
 .controlDeck #deckEdit[aria-pressed="true"] {
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-text, #fff);
   border-color: var(--accent);
   box-shadow: 0 3px 12px #a9003633;
   opacity: 1;

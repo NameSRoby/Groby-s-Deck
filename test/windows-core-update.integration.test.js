@@ -15,14 +15,14 @@ function write(root, relative, value) {
   fs.writeFileSync(target, value);
 }
 
-for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.42"])
+for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43"])
   test(
     "Windows updater preserves mutable data and can restore managed files: " + targetVersion,
     { skip: !windows },
     (t) => {
       const fixture = fs.mkdtempSync(path.join(os.tmpdir(), "ravelink-update-integration-"));
       t.after(() => fs.rmSync(fixture, { recursive: true, force: true }));
-      const root = path.join(fixture, "install");
+      const root = path.join(fixture, "install-\u00e7-\u6771");
       const release = path.join(fixture, "release");
       const updateRoot = path.join(root, "runtime", "updates");
       const archive = path.join(
@@ -33,10 +33,11 @@ for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.42"])
 
       write(root, "RELEASE_BUILD.json", JSON.stringify({ version: "0.6.1", channel: "release" }));
       write(root, "src/old.js", "old program");
+      write(root, "src/app/optional/feature-enabled-server.js", "old entry");
       write(root, "Groby's Deck.exe", "old host");
       write(root, "runtime/Grobys-Deck-Node.exe", "old node");
       write(root, "integrations/music-to-light/controller.cjs", "old controller");
-      const disabled = targetVersion === "0.8.42";
+      const disabled = targetVersion === "0.8.43";
       if (disabled) write(root, "config/music-to-light.disabled", "Disabled during setup");
       write(root, "runtime/music-to-light/cargo/release/groby-audio-probe.exe", "old probe");
       write(root, "runtime/music-to-light/operator.json", "private source selection");
@@ -65,7 +66,7 @@ for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.42"])
         [
           "-NoProfile",
           "-Command",
-          "Compress-Archive -Path (Join-Path $env:RAVELINK_TEST_RELEASE '*') -DestinationPath $env:RAVELINK_TEST_ARCHIVE -Force",
+          "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory($env:RAVELINK_TEST_RELEASE, $env:RAVELINK_TEST_ARCHIVE)",
         ],
         {
           encoding: "utf8",
@@ -154,6 +155,44 @@ for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.42"])
         "preserve feature",
       );
 
+      if (targetVersion === "0.8.43") {
+        const pending = path.join(updateRoot, "pending-health.json");
+        const { backupPath } = JSON.parse(fs.readFileSync(pending, "utf8"));
+        for (const entry of [
+          "runtime/Grobys-Deck-Node.exe",
+          "src/app/optional/feature-enabled-server.js",
+          "src/old.js",
+        ]) {
+          const file = path.join(backupPath, entry);
+          const original = fs.readFileSync(file);
+          if (entry === "src/old.js") fs.writeFileSync(file, "truncated");
+          else fs.unlinkSync(file);
+          const failed = spawnSync(
+            "powershell.exe",
+            [
+              "-NoProfile",
+              "-ExecutionPolicy",
+              "Bypass",
+              "-File",
+              helper,
+              "-Action",
+              "Rollback",
+              "-Root",
+              root,
+              "-NoLaunch",
+            ],
+            { windowsHide: true, encoding: "utf8" },
+          );
+          assert.notEqual(failed.status, 0);
+          assert.match(failed.stderr, /Rollback snapshot/);
+          assert.equal(
+            fs.readFileSync(path.join(root, "runtime/Grobys-Deck-Node.exe"), "utf8"),
+            "new node",
+          );
+          assert.equal(fs.existsSync(pending), true);
+          fs.writeFileSync(file, original);
+        }
+      }
       const rollback = spawnSync(
         "powershell.exe",
         [
@@ -254,7 +293,7 @@ test(
       "      const stat = fs.lstatSync(archivePath, { bigint: true });",
       "      fs.writeFileSync(path.join(rootDir, 'runtime/updates/staged.json'), JSON.stringify({",
       "        archivePath, bytes: Number(stat.size), archiveStamp: [stat.mtimeNs, stat.ctimeNs].join(':'),",
-      "        version: '0.8.42', verified: true, sha256,",
+      "        version: '0.8.43', verified: true, sha256,",
       "      }));",
       "      send(res, updates.status());",
       "    }",
@@ -309,8 +348,8 @@ test(
     for (const file of saved) write(root, file, '{"saved":true}');
     const placement = { x: 10, y: 10, width: 900, height: 600, maximized: 0 };
     write(root, "runtime/desktop-window.json", JSON.stringify(placement));
-    install(root, "0.8.41");
-    install(release, "0.8.42");
+    install(root, "0.8.42");
+    install(release, "0.8.43");
     write(root, "runtime/user-settings.json", '{"saved":true}');
     const original = spawn(executable, ["--background"], {
       cwd: root,
@@ -324,10 +363,10 @@ test(
         await new Promise((resolve) => setTimeout(resolve, 100));
       fs.rmSync(fixture, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
     });
-    const before = await until("/health", (health) => health.version === "0.8.41");
+    const before = await until("/health", (health) => health.version === "0.8.42");
     assert.equal((await read("/status")).canRestart, true);
     write(root, "runtime/updates/downloads/candidate.zip", "corrupt archive");
-    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.42");
+    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.43");
     assert.equal((await read("/apply")).operation.phase, "preparing");
     await until("/status", (value) => value.operation?.phase === "failed");
     assert.equal((await read("/health")).pid, before.pid);
@@ -337,12 +376,12 @@ test(
       windowsHide: true,
     });
     assert.equal(zipped.status, 0, zipped.stderr);
-    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.42");
+    assert.equal((await read("/stage-fixture")).staged?.version, "0.8.43");
     await read("/apply");
-    const after = await until("/health", (health) => health.version === "0.8.42");
+    const after = await until("/health", (health) => health.version === "0.8.43");
     assert.notEqual(after.pid, before.pid);
     const confirmed = await until("/status", (value) => value.operation?.phase === "installed");
-    assert.equal(confirmed.rollback.version, "0.8.41");
+    assert.equal(confirmed.rollback.version, "0.8.42");
     const restored = JSON.parse(
       fs.readFileSync(path.join(root, "runtime/desktop-window.json"), "utf8"),
     );

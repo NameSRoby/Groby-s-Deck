@@ -469,6 +469,7 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
     try {
       res.setHeader("Cache-Control", "no-store");
       const result = await core.colorCommandService.applyColorText(viewerTestText(req.body?.text), {
+        viewerPower: true,
         preview: true,
       });
       res.status(result.ok ? 200 : 400).json(result);
@@ -483,7 +484,9 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       return res.status(403).json({ ok: false, error: "same_origin_required" });
     try {
       res.setHeader("Cache-Control", "no-store");
-      const result = await core.colorCommandService.applyColorText(viewerTestText(req.body?.text));
+      const result = await core.colorCommandService.applyColorText(viewerTestText(req.body?.text), {
+        viewerPower: true,
+      });
       res.status(result.ok ? 200 : 400).json(result);
     } catch (error) {
       next(error);

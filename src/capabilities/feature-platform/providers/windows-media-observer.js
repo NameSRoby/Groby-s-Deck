@@ -123,7 +123,21 @@ module.exports = function createWindowsMediaObserver(options = {}) {
     };
   }
 
+  // A pipe can drain after exit. Invalidate queued lines and async completions
+  // together, without letting an old callback release a new worker's slot.
+  let generation = 0;
+  let detach = null;
+  function retire() {
+    generation++;
+    detach?.();
+    detach = null;
+    forwarding = false;
+    pending = null;
+    buffer = "";
+  }
+
   async function flush() {
+    const started = generation;
     if (forwarding || !pending) return;
     forwarding = true;
     const payload = pending;
@@ -140,10 +154,12 @@ module.exports = function createWindowsMediaObserver(options = {}) {
           sourceId: delivered.sourceId,
           available: false,
         });
+        if (started !== generation) return;
         delivered = null;
       }
       if (payload.provider === "auto" && !payload.available) return;
       const result = await onSnapshot(payload);
+      if (started !== generation) return;
       if (result?.ok === true) {
         counters.forwarded += 1;
         delivered = payload.available ? payload : null;
@@ -152,11 +168,14 @@ module.exports = function createWindowsMediaObserver(options = {}) {
         lastError = "media_observation_rejected";
       }
     } catch {
+      if (started !== generation) return;
       counters.rejected += 1;
       lastError = "media_observation_unavailable";
     } finally {
-      forwarding = false;
-      if (pending) void flush();
+      if (started === generation) {
+        forwarding = false;
+        if (pending) void flush();
+      }
     }
   }
 
@@ -230,17 +249,24 @@ module.exports = function createWindowsMediaObserver(options = {}) {
       child = worker;
       counters.starts += 1;
       worker.stdout?.setEncoding?.("utf8");
-      worker.stdout?.on?.("data", acceptChunk);
+      const started = generation;
+      const receive = (chunk) => {
+        if (started === generation && child === worker) acceptChunk(chunk);
+      };
+      worker.stdout?.on?.("data", receive);
+      detach = () => worker.stdout?.off?.("data", receive);
       worker.stderr?.resume?.();
       worker.once?.("error", () => {
-        lastError = "media_observer_spawn_failed";
         if (child === worker) {
+          retire();
+          lastError = "media_observer_spawn_failed";
           child = null;
           scheduleRetry();
         }
       });
       worker.once?.("exit", (code) => {
         if (child !== worker) return;
+        retire();
         child = null;
         if (stopping) {
           counters.stops += 1;
@@ -274,6 +300,7 @@ module.exports = function createWindowsMediaObserver(options = {}) {
     clearTimeout(retryTimer);
     retryTimer = null;
     playback.close();
+    retire();
     const worker = child;
     if (!worker) return status();
     stopping = true;

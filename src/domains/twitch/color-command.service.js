@@ -184,7 +184,7 @@ module.exports = function createColorCommandService(options = {}) {
               text,
               operator
                 ? { allowFuzzy: true, allowDescriptors: true, defaultBrightness: 100 }
-                : undefined,
+                : { allowPower: !direct && requestOptions.viewerPower === true },
             )
           : { ok: true, type: "power", hueState: { on: power }, wizState: { on: power } };
     if (!directive.ok)
@@ -223,6 +223,7 @@ module.exports = function createColorCommandService(options = {}) {
       goveeDelivery: { sent: 0, failed: 0, support: "lan-whole-device" },
       wledDelivery: { sent: 0, failed: 0 },
       directiveType: directive.type,
+      ...(directive.type === "power" ? { power: directive.hueState.on } : {}),
       colorMatch: directive.matchedName || "",
       fuzzy: directive.fuzzy || null,
     };

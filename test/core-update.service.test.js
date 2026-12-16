@@ -30,6 +30,7 @@ test("strict semantic release versions compare without prerelease ambiguity", ()
     "0.8.4",
     "0.8.41",
     "0.8.42",
+    "0.8.43",
     "0.8.5",
     "0.9.0",
   ];
@@ -214,3 +215,31 @@ test(
     );
   },
 );
+
+test("confirmation during status polling exposes the rollback version with installed", (t) => {
+  const root = temporaryRoot();
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, "runtime", "updates");
+  fs.mkdirSync(dir, { recursive: true });
+  const pending = path.join(dir, "pending-health.json");
+  const available = path.join(dir, "available-rollback.json");
+  fs.writeFileSync(pending, JSON.stringify({ previousVersion: "0.6.0", updatedVersion: "0.6.1" }));
+  fs.writeFileSync(
+    path.join(dir, "operation.json"),
+    JSON.stringify({
+      phase: "preparing",
+      action: "Apply",
+      version: "0.6.1",
+      startedAt: new Date().toISOString(),
+    }),
+  );
+  const service = createCoreUpdateService({ rootDir: root });
+  const exists = fs.existsSync;
+  t.mock.method(fs, "existsSync", (file) => {
+    if (file === pending && exists(file)) fs.renameSync(pending, available);
+    return exists(file);
+  });
+  const status = service.status();
+  assert.equal(status.operation.phase, "installed");
+  assert.equal(status.rollback?.version, "0.6.0");
+});

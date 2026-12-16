@@ -68,6 +68,18 @@ module.exports = function createTwitchColorDirectiveService(options = {}) {
         ok: false,
         error: source ? "color_text_too_long" : "missing color text",
       };
+    // Only viewer lighting routes opt in. Never infer a power change from a typo
+    // or a color name such as "off white".
+    if (settings.allowPower === true) {
+      const match =
+        /^!?(?:please )?(?:(?:turn|switch|power|shut) )?(?:(?:the )?lights? )?(on|off)(?: please)?[.!]?$/i.exec(
+          source,
+        );
+      if (match) {
+        const on = match[1].toLowerCase() === "on";
+        return { ok: true, type: "power", hueState: { on }, wizState: { on } };
+      }
+    }
     if (isUnsupportedPowerCommand(source))
       return {
         ok: false,

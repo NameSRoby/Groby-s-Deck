@@ -698,3 +698,30 @@ test("one timeline renders a timed effect over color steps and honors the select
   assert.deepEqual(render(1.5, desk).rgb, [40, 119, 255]);
   assert.deepEqual(render(3.5, desk).rgb, [255, 193, 107]);
 });
+
+test("viewer shortcuts require one clear leading name and preserve exact color priority", () => {
+  const {
+    shortCommand,
+    createEffectResolution,
+  } = require("../src/domains/twitch/effect-name-matching");
+  const entries = [
+    { name: "Holiday Lights", command: "animate holiday lights" },
+    { name: "Winter glow", command: "animate winter glow" },
+  ];
+  assert.equal(shortCommand("holiday", entries), "animate holiday lights");
+  assert.equal(shortCommand("holidya", entries), "animate holiday lights");
+  assert.equal(shortCommand("lights", entries), "");
+  assert.equal(shortCommand("hol", entries), "");
+  const other = { name: "Holiday parade", command: "animate holiday parade" };
+  assert.equal(shortCommand("holiday", [...entries, other]), "");
+  const service = createEffectResolution({
+    directiveService: { parseTwitchColorDirective: (text) => ({ ok: text === "holiday" }) },
+    viewerAnimations: { catalog: () => entries, parseAlias: () => ({ matched: false }) },
+    getConfig: () => ({ fixtureIds: ["desk"] }),
+    allowFuzzy: () => true,
+  });
+  assert.equal(service.resolveAnimationAlias("holiday").matched, false);
+  assert.equal(service.resolveAnimationAlias("winter").text, "animate winter glow");
+  assert.equal(service.resolveAnimationAlias("liquid").text, "strip liquid");
+  assert.equal(service.resolveAnimationAlias("strip").matched, false);
+});

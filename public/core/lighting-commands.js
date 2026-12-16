@@ -122,6 +122,7 @@
       compact.push(
         "Color: <color> [1%-100%]",
         "Brightness only: <1%-100%>",
+        "Power: on | off | all on | all off",
         "Random: random [1%-100%]",
         "Every routed light: all <color> [1%-100%]",
       );
@@ -154,6 +155,7 @@
     if (staticEnabled && allStaticIds.length) {
       detailed.push(
         "STATIC COLORS AND BRIGHTNESS",
+        "on | off                        Switch the default group. Add a prefix for a specific group.",
         "<color>                         Set the default no-prefix route.",
         "<color> <1%-100%>               Set a color and brightness.",
         "<1%-100%>                       Change brightness without changing color.",
@@ -195,6 +197,11 @@
     if (dynamicEnabled) {
       detailed.push(
         "DYNAMIC EFFECTS",
+        ...(routing.parser?.allowFuzzy
+          ? [
+              "Use a unique first word of four or more letters as a shortcut. For example, holiday selects Holiday Lights when enabled.",
+            ]
+          : []),
         describeRoute("No prefix / ALL dynamic route", effects.fixtureIds),
         "Commands without a prefix affect every fixture above. A configured prefix selects only its subset.",
         "Colors must be separated with commas. Add fast, normal, or slow at the end; normal is used when omitted.",

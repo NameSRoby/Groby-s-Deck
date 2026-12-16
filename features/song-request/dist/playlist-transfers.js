@@ -37,7 +37,6 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     work = null,
     timer = null,
     stopped = false,
-    busy = false,
     recovering = false;
   const save = () => store.index(job);
   const csvUpload = require("./playlist-csv-upload")(install, limit);
@@ -78,29 +77,39 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     try {
       await store.save(job, rows);
     } catch (error) {
-      const failed = job;
+      // A lost index reply can mean the new job is already committed.
       job = previousJob;
       rows = previousRows;
-      await store.remove(failed).catch(() => {});
       throw error;
     }
     await store.remove(previousJob);
   }
   function schedule() {
-    if (!stopped && !timer && ["reading", "matching", "writing"].includes(job?.state)) {
+    if (
+      !stopped &&
+      !store.failed &&
+      !timer &&
+      ["reading", "matching", "writing"].includes(job?.state)
+    ) {
       timer = setTimeout(() => {
         timer = null;
-        work = tick().finally(async () => {
-          if (job.control && !["uncertain", "complete"].includes(job.state)) {
-            await sources.cancel(job, job.control);
-            job.resumeState = job.state;
-            job.state = job.control === "pause" ? "paused" : "canceled";
-            delete job.control;
-            await save().catch(() => {});
-          }
-          work = null;
-          schedule();
-        });
+        work = tick()
+          .then(async () => {
+            if (!store.failed && job.control && !["uncertain", "complete"].includes(job.state)) {
+              await sources.cancel(job, job.control);
+              job.resumeState = job.state;
+              job.state = job.control === "pause" ? "paused" : "canceled";
+              delete job.control;
+              await save().catch(() => {});
+            }
+          })
+          .catch(() => {
+            job.state = job.intent ? "uncertain" : "paused";
+          })
+          .finally(() => {
+            work = null;
+            schedule();
+          });
       }, 1000);
       timer.unref?.();
     }
@@ -118,6 +127,7 @@ module.exports = function transfers({ context, library, saveLibrary }) {
         save,
       });
     } catch (error) {
+      if (store.failed) return;
       job.error = text(error.message, 160);
       job.state = job.intent ? "uncertain" : "paused";
       await save().catch(() => {});
@@ -127,7 +137,11 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     recovering = true;
     try {
       const stored = await store.load();
-      if (!stored) return;
+      if (!stored) {
+        job = null;
+        rows = [];
+        return;
+      }
       job = stored.job;
       rows = stored.rows;
       if (job.intent || job.state === "writing") {
@@ -136,8 +150,8 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       }
       schedule();
     } catch {
-      job = null;
-      rows = [];
+      // Keep mutations blocked until the durable index and all its pages load.
+      return;
     } finally {
       recovering = false;
     }
@@ -151,12 +165,14 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       if (row.selected) selected++;
       if (row.track && row.include !== false) valid++;
     }
+    const summary = { ...job };
+    delete summary.pageSlots;
     return {
       ok: true,
       recovering,
       job: job
         ? {
-            ...job,
+            ...summary,
             selected,
             valid,
           }
@@ -164,35 +180,17 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       ...require("./playlist-transfer-review").page(rows, { ...input, offset }),
     };
   };
-  async function handle(payload = {}) {
-    const offset = Math.max(0, Math.min(10000, Number(payload.offset) || 0));
-    if (payload.action === "status") return status(offset, payload);
-    if (recovering) return { ok: false, code: "transfer_recovering" };
-    if (["list_exports", "open_exports"].includes(payload.action))
-      return context.callCapability(
-        "playlist.exports.host.v1",
-        "action",
-        { action: payload.action === "list_exports" ? "list" : "open" },
-        { timeoutMs: 5000 },
-      );
-    if (payload.action === "account") return tidal({ action: "status" });
-    if (payload.action === "list_spotify")
-      return sources.spotify({
-        action: "list",
-        offset: Number(payload.cursor || 0),
-      });
-    if (payload.action === "list_tidal")
-      return tidal({ action: "list", cursor: payload.cursor || "" });
-    if (busy) return { ok: false, code: "transfer_busy" };
-    busy = true;
-    try {
-      return await mutate(payload, offset);
-    } catch (error) {
-      return { ok: false, code: text(error.message, 160) || "transfer_failed" };
-    } finally {
-      busy = false;
-    }
-  }
+  const handle = require("./playlist-transfer-requests")({
+    store,
+    load,
+    status,
+    mutate,
+    context,
+    sources,
+    tidal,
+    isWorking: () => !!work,
+    isRecovering: () => recovering,
+  });
   async function mutate(input, offset) {
     if (input.action === "source_batch") {
       requireMutable();
@@ -310,8 +308,8 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     }
     if (input.action === "pause" || input.action === "cancel") {
       if (work) {
+        // The active tick owns the commit. Its finalizer persists the control.
         job.control = input.action;
-        await save();
         return status(offset);
       }
       if (job.state === "uncertain") throw new Error("tidal_playlist_reconcile_required");
@@ -479,7 +477,6 @@ module.exports = function transfers({ context, library, saveLibrary }) {
         throw new Error("transfer_review_required");
       if (job.destinationId || !rows.some((row) => row.selected))
         throw new Error("transfer_review_required");
-      await store.save(job, rows);
       job.target = target;
       job.groupBy = input.groupBy || job.groupBy || "single";
       job.splitSize = input.splitSize || 500;

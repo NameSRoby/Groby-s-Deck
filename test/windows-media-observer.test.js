@@ -291,3 +291,44 @@ test("media playback targets one provider and cancels bounded commands on shutdo
     assert.equal((await operation).accepted, true);
   }
 });
+
+test("retired observer pipes and delayed clears cannot publish after a restart", async (t) => {
+  const workers = [],
+    seen = [];
+  let release;
+  const delayed = new Promise((resolve) => {
+    release = resolve;
+  });
+  const observer = createWindowsMediaObserver({
+    supported: true,
+    provider: "auto",
+    spawn: () => {
+      const child = fakeProcess(workers.length + 1);
+      workers.push(child);
+      return child;
+    },
+    onSnapshot: async (data) => {
+      seen.push(data.title || "clear");
+      if (!data.available) await delayed;
+      return { ok: true };
+    },
+  });
+  t.after(() => observer.stop());
+  const emit = async (worker, title, source = "Spotify.exe") => {
+    worker.stdout.write(
+      JSON.stringify({ schemaVersion: 2, source, available: true, title, status: "Playing" }) +
+        "\n",
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  observer.start();
+  await emit(workers[0], "old");
+  await emit(workers[0], "cancelled", "TIDAL.Desktop");
+  await observer.stop();
+  await emit(workers[0], "late");
+  observer.start();
+  await emit(workers[1], "new");
+  release();
+  await emit(workers[0], "retired");
+  assert.deepEqual(seen, ["old", "clear", "new"]);
+});

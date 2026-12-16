@@ -1792,7 +1792,8 @@
                   "dismiss",
                   "write_spotify",
                   "source_batch",
-                  "review_source"
+                  "review_source",
+                  "retry_load"
                 ]
               },
               "offset": {

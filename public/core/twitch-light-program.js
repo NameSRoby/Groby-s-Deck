@@ -568,9 +568,15 @@ export function initTwitchLightProgram({
       const swatch = $("twitchPreviewSwatch");
       swatch.hidden = !/^#[0-9a-f]{6}$/i.test(result.hex);
       swatch.style.backgroundColor = swatch.hidden ? "" : result.hex;
+      const staticLabel =
+        result.directiveType === "power"
+          ? result.power
+            ? "Power on"
+            : "Power off"
+          : `${result.hex || "Brightness only"} // ${result.brightnessPercent}%`;
       $("twitchPreviewResult").textContent = result.effect
         ? `${result.animationName || String(result.effect).toUpperCase()}${result.speed && !result.animationName ? ` // ${String(result.speed).toUpperCase()}` : ""} // ${result.targets.length} effect targets\n${result.targets.join(", ")}`
-        : `${result.hex || "Brightness only"} // ${result.brightnessPercent}% // ${result.targets.length} targets, ${result.skippedTargets} skipped\n${result.targets.join(", ")}${dirty() ? "\nSaved program preview; unsaved edits are not applied." : ""}`;
+        : `${staticLabel} // ${result.targets.length} targets, ${result.skippedTargets} skipped\n${result.targets.join(", ")}${dirty() ? "\nSaved program preview; unsaved edits are not applied." : ""}`;
     } catch (error) {
       $("twitchPreviewSwatch").hidden = true;
       $("twitchPreviewResult").textContent = window.RaveLinkCoreUi.viewerCommandError(
