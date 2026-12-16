@@ -217,6 +217,7 @@ module.exports = function createLightingLabService(options = {}) {
     };
   }
   return Object.freeze({
+    playbackPriority: () => state.playbackPriority,
     snapshot,
     settings,
     save,

@@ -44,11 +44,12 @@ module.exports = function createViewerAnimations({
     const matches = entries.filter((item) => commandName(item.name) === name);
     return matches.length === 1 ? matches[0] : null;
   }
-  function fuzzyAlias(entries, name) {
+  function fuzzyAlias(entries, name, allowShort = false) {
+    const { shortCommand, uniqueCloseName } = require("./effect-name-matching");
+    const command = allowShort && shortCommand(name, entries);
+    if (command) return entries.find((item) => item.command === command);
     const candidates = new Map(entries.map((item) => [item.command.slice(8), item]));
-    return candidates.get(
-      require("./effect-name-matching").uniqueCloseName(name, [...candidates.keys()]),
-    );
+    return candidates.get(uniqueCloseName(name, [...candidates.keys()]));
   }
   function parse(text) {
     const value = /^animate\s+(.+)$/i.exec(text);
@@ -66,7 +67,7 @@ module.exports = function createViewerAnimations({
             commandName(item.animationId),
       ) ||
       displayAlias(entries, command.slice(8)) ||
-      (allowFuzzy() && fuzzyAlias(entries, command.slice(8)));
+      (allowFuzzy() && fuzzyAlias(entries, command.slice(8), true));
     return entry
       ? { matched: true, ok: true, type: entry.id, animation: entry, speed: "normal" }
       : { matched: true, ok: false, error: "viewer_animation_not_found" };
