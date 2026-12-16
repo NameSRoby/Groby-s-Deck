@@ -176,7 +176,6 @@ function createCoreUpdateService(options = {}) {
     const currentVersion = localVersion(rootDir);
     const staged = readJson(stagedPath);
     const stageValid = usableStage(staged, currentVersion);
-    const rollback = readJson(availableRollbackPath);
     const operation = readJson(operationPath);
     let phase = operation?.phase;
     if (activeOperation(operation)) {
@@ -189,6 +188,9 @@ function createCoreUpdateService(options = {}) {
       else if (!canRestart || Date.now() - Date.parse(operation.startedAt) > 600000)
         phase = "failed";
     }
+    // The host renames pending-health to available-rollback before marking the
+    // operation installed. Read the rollback record after observing that transition.
+    const rollback = readJson(availableRollbackPath);
     return {
       ok: true,
       currentVersion,

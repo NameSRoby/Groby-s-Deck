@@ -66,7 +66,7 @@ for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43"])
         [
           "-NoProfile",
           "-Command",
-          "Compress-Archive -Path (Join-Path $env:RAVELINK_TEST_RELEASE '*') -DestinationPath $env:RAVELINK_TEST_ARCHIVE -Force",
+          "Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory($env:RAVELINK_TEST_RELEASE, $env:RAVELINK_TEST_ARCHIVE)",
         ],
         {
           encoding: "utf8",
