@@ -74,13 +74,7 @@
       part + 1 === total ? "First message" : "Next message";
   }
 
-  const fixtureNames = (ids) => {
-    const names = new Map(ui.fixtures().map((row) => [row.id, row.name || row.id]));
-    return ids.map((id) => names.get(id) || "Saved fixture");
-  };
   const unique = (values) => [...new Set(values)];
-  const describeRoute = (label, ids) =>
-    `${label} (${ids.length}): ${fixtureNames(ids).join(", ") || "no fixtures"}`;
   const effectDescriptions = Object.freeze({
     cycle: "Hard steps through two to twelve colors; device latency is left unchanged.",
     fade: "Smoothly blends the whole selected route between two to twelve colors.",
@@ -93,25 +87,28 @@
     rave: "Starts audio-reactive lighting using the selected music source, Rave settings and allowed fixtures. Requires Rave to be enabled in Music.",
   });
 
-  function buildGuides(routing, effects, colorResult) {
-    const staticEnabled = routing.ok && routing.mode !== "off";
+  function buildGuides({ routing, effects, fixtures, colorNames }) {
+    const names = new Map(fixtures.map((row) => [row.id, row.name || row.id]));
+    const fixtureNames = (ids) => ids.map((id) => names.get(id) || "Saved fixture");
+    const describeRoute = (label, ids) =>
+      `${label} (${ids.length}): ${fixtureNames(ids).join(", ") || "no fixtures"}`;
+    const staticEnabled = routing.mode !== "off";
     const staticRules = (routing.rules || []).filter(
       (row) => row.enabled && row.fixtureIds?.length,
     );
     const baseRules = staticRules.filter((row) => !row.prefix);
     const prefixedRules = staticRules.filter((row) => row.prefix);
     const allStaticIds = unique(staticRules.flatMap((row) => row.fixtureIds));
-    const dynamicEnabled = effects.ok && effects.enabled && effects.fixtureIds?.length;
-    const enabledEffects = new Set(effects.enabledEffects);
-    const activeEffects = (effects.effects || []).filter(({ id }) => enabledEffects.has(id));
+    const dynamicEnabled = effects.enabled && effects.fixtureIds?.length;
+    const activeEffects = effects.commands;
     const dynamicPrefixes = Object.entries(effects.prefixes || {}).reduce(
       (groups, [id, prefix]) => {
         (groups[prefix] ||= []).push(id);
         return groups;
       },
-      {},
+      Object.create(null),
     );
-    const colorNames = Object.keys(colorResult.colors || {}).sort((a, b) => a.localeCompare(b));
+    colorNames.sort((a, b) => a.localeCompare(b));
     const descriptors = routing.parser?.allowDescriptors
       ? "light, lighter, pale, pastel, soft, dark, darker, deep, muted, dusty, desaturated, vivid, saturated, intense, warm, cool"
       : "disabled";
@@ -245,44 +242,61 @@
     return { compact: compact.join("\n"), detailed: detailed.join("\n") };
   }
 
-  async function load() {
-    if (loading) return loading;
-    element("lightCommandsStatus").textContent = "BUILDING GUIDE FROM SAVED SETTINGS";
-    loading = Promise.all([
-      ui.request("/twitch/lights"),
-      ui.request("/twitch/light-effects"),
-      ui.request("/colors"),
-    ])
-      .then(([routing, effects, colors]) => {
-        const guide = buildGuides(routing, effects, colors);
-        activeGuide = guide;
-        renderGuide();
-        element("lightCommandsStatus").textContent =
-          "GUIDE READY // REFRESH AFTER CHANGING ROUTES OR COMMAND SETTINGS";
-      })
-      .catch((error) => {
-        element("lightCommandsStatus").textContent = error.message;
-      })
-      .finally(() => {
-        loading = null;
-      });
+  const panel = document.querySelector('[data-light-panel="commands"]');
+  const retry = element("refreshLightCommands");
+  const status = element("lightCommandsStatus");
+  const copyButtons = [element("copyCompactLightCommands"), element("copyDetailedLightCommands")];
+  for (const button of copyButtons) button.disabled = true;
+  const visible = () => !document.hidden && !panel.hidden && !panel.closest("[data-panel]").hidden;
+  let revision = 0;
+  function load() {
+    revision++;
+    if (loading || !visible()) return loading;
+    retry.hidden = true;
+    status.textContent = "Checking saved commands...";
+    for (const button of copyButtons) button.disabled = true;
+    loading = (async () => {
+      while (visible()) {
+        const version = revision;
+        try {
+          const values = await ui.request("/twitch/lights/guide");
+          if (version !== revision) continue;
+          const guide = buildGuides(values);
+          if (guide.compact !== activeGuide?.compact || guide.detailed !== activeGuide?.detailed) {
+            activeGuide = guide;
+            renderGuide();
+          }
+          status.textContent = "Guide ready. Copy checks the latest saved settings.";
+          for (const button of copyButtons) button.disabled = false;
+          return true;
+        } catch (error) {
+          if (version !== revision) continue;
+          status.textContent = "Could not verify the guide. " + error.message;
+          retry.hidden = false;
+          return false;
+        }
+      }
+      return false;
+    })().finally(() => {
+      loading = null;
+    });
     return loading;
   }
-  async function copy(id, button) {
-    if (!element(id).textContent) await load();
+  async function copy(id) {
+    const before = element(id).textContent;
+    if (!(await (loading || load())) || !visible()) return;
+    if (before !== element(id).textContent) {
+      status.textContent = "Commands changed. Review the updated guide before copying.";
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(element(id).textContent);
-      const original = button.textContent;
-      button.textContent = "COPIED";
-      setTimeout(() => {
-        button.textContent = original;
-      }, 1400);
+      await navigator.clipboard.writeText(before);
+      status.textContent = "Copied to clipboard.";
     } catch {
-      element("lightCommandsStatus").textContent =
-        "COPY FAILED // SELECT THE LIST AND COPY IT MANUALLY";
+      status.textContent = "Copy failed. Select the list and copy it manually.";
     }
   }
-  element("refreshLightCommands").onclick = load;
+  retry.onclick = load;
   document.querySelectorAll("[data-guide-format]").forEach(
     (button) =>
       (button.onclick = () => {
@@ -303,9 +317,16 @@
     part = (part + 1) % formatted(activeGuide[length]).length;
     renderGuide();
   };
-  element("copyCompactLightCommands").onclick = (event) =>
-    copy("compactLightCommands", event.currentTarget);
-  element("copyDetailedLightCommands").onclick = (event) =>
-    copy("detailedLightCommands", event.currentTarget);
-  document.querySelector('[data-light-tab="commands"]').addEventListener("click", load);
+  element("copyCompactLightCommands").onclick = () => copy("compactLightCommands");
+  element("copyDetailedLightCommands").onclick = () => copy("detailedLightCommands");
+  new MutationObserver(load).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  for (const name of [
+    "ravelink:main-tab",
+    "ravelink:fixtures-changed",
+    "ravelink:light-commands-changed",
+    "focus",
+  ])
+    window.addEventListener(name, load);
+  document.addEventListener("visibilitychange", load);
+  if (visible()) void load();
 })();

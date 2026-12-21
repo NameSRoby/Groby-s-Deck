@@ -2,6 +2,7 @@
 // [TITLE] Purpose: verified install, update, rollback, and removal of first-party features
 
 const fs = require("node:fs");
+const { replacePackage, swapPackages } = require("../../../shared/packages/package-switch");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const { verifyFeaturePackageDirectory } = require("./feature-package-integrity");
@@ -10,6 +11,16 @@ const {
   fetchRemoteManifest,
   validateOfficialSource,
 } = require("./remote-feature-package");
+
+const { compileFeatureContracts } = require("../contracts/data-contract-compiler");
+
+// Apply the same contract check as discovery before any change to live files.
+async function verifyInstallable(directory, options) {
+  const verified = await verifyFeaturePackageDirectory(directory, options);
+  if (!verified.ok) return verified;
+  const compiled = await compileFeatureContracts(directory, verified.manifest);
+  return compiled.ok ? verified : compiled;
+}
 
 const FEATURE_ID_RE = /^[a-z][a-z0-9-]{1,63}$/;
 
@@ -61,7 +72,7 @@ module.exports = function createFeaturePackageManager(options = {}) {
         )
           continue;
         const source = path.join(root, entry.name);
-        const verified = await verifyFeaturePackageDirectory(source, {
+        const verified = await verifyInstallable(source, {
           limits: options.packageLimits,
         });
         if (!verified.ok) continue;
@@ -151,7 +162,7 @@ module.exports = function createFeaturePackageManager(options = {}) {
       const verifiedVersion = installed && verifiedVersions?.get(verified.manifest.id);
       const current =
         installed && !verifiedVersion
-          ? await verifyFeaturePackageDirectory(target, {
+          ? await verifyInstallable(target, {
               limits: options.packageLimits,
             })
           : null;
@@ -213,7 +224,7 @@ module.exports = function createFeaturePackageManager(options = {}) {
         return { ok: false, error: "feature_install_path_invalid" };
       try {
         await stagePackage(source, staging);
-        const verified = await verifyFeaturePackageDirectory(staging, {
+        const verified = await verifyInstallable(staging, {
           limits: options.packageLimits,
         });
         if (!verified.ok || verified.manifest.id !== featureId)
@@ -244,7 +255,7 @@ module.exports = function createFeaturePackageManager(options = {}) {
       const rollback = path.join(rollbackRoot, featureId);
       if (!inside(installedRoot, target) || !(await pathExists(target)))
         return { ok: false, error: "feature_not_installed" };
-      const current = await verifyFeaturePackageDirectory(target, {
+      const current = await verifyInstallable(target, {
         limits: options.packageLimits,
       });
       const validCurrent = current.ok && current.manifest.id === featureId;
@@ -274,21 +285,14 @@ module.exports = function createFeaturePackageManager(options = {}) {
         installedRoot,
         `.${featureId}.update-${process.pid}-${crypto.randomBytes(4).toString("hex")}`,
       );
-      // Preserve the damaged copy outside the valid rollback slot for recovery.
-      const backup = validCurrent ? rollback : staging + ".previous";
-      let movedCurrent = false;
       try {
         await stagePackage(source, staging);
-        const staged = await verifyFeaturePackageDirectory(staging, {
+        const staged = await verifyInstallable(staging, {
           limits: options.packageLimits,
         });
         if (!staged.ok || staged.manifest.id !== featureId)
           throw new Error(staged.error || "feature_staging_verification_failed");
-        if (validCurrent && (await pathExists(backup)))
-          await fs.promises.rm(backup, { recursive: true, force: true });
-        await fs.promises.rename(target, backup);
-        movedCurrent = true;
-        await fs.promises.rename(staging, target);
+        await replacePackage(target, staging, validCurrent ? rollback : null);
         return {
           ok: true,
           operation: validCurrent ? "updated" : "repaired",
@@ -298,9 +302,6 @@ module.exports = function createFeaturePackageManager(options = {}) {
           rollbackAvailable: hasRollback(featureId),
         };
       } catch (error) {
-        if (movedCurrent && !(await pathExists(target)) && (await pathExists(backup))) {
-          await fs.promises.rename(backup, target).catch(() => undefined);
-        }
         return {
           ok: false,
           error: "feature_update_failed",
@@ -323,13 +324,13 @@ module.exports = function createFeaturePackageManager(options = {}) {
         return { ok: false, error: "feature_not_installed" };
       if (!inside(installedRoot, rollbackPath) || !(await pathExists(rollbackPath)))
         return { ok: false, error: "feature_rollback_unavailable" };
-      const current = await verifyFeaturePackageDirectory(target, {
+      const current = await verifyInstallable(target, {
         limits: options.packageLimits,
       });
-      const previous = await verifyFeaturePackageDirectory(rollbackPath, {
+      const previous = await verifyInstallable(rollbackPath, {
         limits: options.packageLimits,
       });
-      if (!current.ok)
+      if (!current.ok || current.manifest.id !== featureId)
         return {
           ok: false,
           error: "installed_feature_invalid",
@@ -346,23 +347,7 @@ module.exports = function createFeaturePackageManager(options = {}) {
         `.${featureId}.rollback-${process.pid}-${crypto.randomBytes(4).toString("hex")}`,
       );
       try {
-        await fs.promises.rename(target, swap);
-        try {
-          await fs.promises.rename(rollbackPath, target);
-          await fs.promises.rename(swap, rollbackPath);
-        } catch (error) {
-          if (!(await pathExists(target)) && (await pathExists(swap)))
-            await fs.promises.rename(swap, target).catch(() => undefined);
-          else if (
-            (await pathExists(target)) &&
-            (await pathExists(swap)) &&
-            !(await pathExists(rollbackPath))
-          ) {
-            await fs.promises.rename(target, rollbackPath).catch(() => undefined);
-            await fs.promises.rename(swap, target).catch(() => undefined);
-          }
-          throw error;
-        }
+        await swapPackages(target, rollbackPath, swap);
         return {
           ok: true,
           operation: "rolled_back",

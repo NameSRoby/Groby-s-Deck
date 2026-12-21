@@ -2,7 +2,7 @@
  * Deterministic codec for tests of lighting routes and presentation.
  * This is encoding, not encryption, and must never be used by runtime code.
  * OS encryption is covered independently by windows-dpapi.test.js; these tests
- * need stable fixture storage rather than a dependency on PowerShell startup.
+ * need stable fixture storage independent of Windows credential storage.
  */
 const map = (input, convert) =>
   Object.fromEntries(Object.entries(input).map(([key, value]) => [key, convert(value)]));

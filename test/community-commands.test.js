@@ -182,3 +182,181 @@ test("viewer names cannot change prototypes and failed imports do not write part
   );
   assert.equal(fs.readFileSync(f.file, "utf8"), before);
 });
+
+test("legacy cleanup uses the final metadata size and completes before forgetting viewers", (t) => {
+  const { file } = fixture(t);
+  const open = require("../src/domains/twitch/community-store");
+  const viewers = Object.fromEntries(
+    Array.from({ length: 1000 }, (_, i) => [
+      "user" + i,
+      { minutes: 10, points: 10, lastActiveAt: i + 1 },
+    ]),
+  );
+  const initial = JSON.stringify({
+    version: 1,
+    accounts: { 123: { quotes: [], viewers, imports: ["kept"] } },
+  });
+  fs.writeFileSync(file, initial);
+  const store = open(file, { limitBytes: 65536 });
+  const rename = fs.renameSync;
+  const fail = t.mock.method(fs, "renameSync", (from, to) => {
+    if (to === file) throw Error("blocked metadata");
+    return rename(from, to);
+  });
+  assert.throws(() => store.forget("123", "user999"), /blocked metadata/);
+  assert.equal(fs.readFileSync(file, "utf8"), initial);
+  fail.mock.restore();
+  assert.equal(store.peek("123", "user999").points, 10);
+  assert.equal(store.peek("123", "user0"), null);
+  store.forget("123", "user999");
+  const fresh = open(file, { limitBytes: 65536 });
+  assert.equal(fresh.peek("123", "user999"), null);
+  assert.equal(fresh.peek("123", "user998").points, 10);
+  assert.deepEqual(fresh.account("123").imports, ["kept"]);
+  assert.ok(fresh.storageBudget().usedBytes <= 65536);
+});
+
+test("unreadable community metadata blocks destructive budget changes", (t) => {
+  const { file } = fixture(t);
+  const open = require("../src/domains/twitch/community-store");
+  const store = open(file);
+  store.credit("123", "viewer", 10);
+  store.flush();
+  const prior = fs.readFileSync(file);
+  fs.writeFileSync(file, "{");
+  assert.throws(() => open(file).storageBudget(65536), /unavailable/);
+  assert.equal(fs.existsSync(file + ".sqlite.budget.json"), false);
+  fs.writeFileSync(file, prior);
+  assert.equal(open(file).peek("123", "viewer").minutes, 10);
+});
+
+test("failed quote writes and import publication leave saved metadata unchanged and retryable", (t) => {
+  const {
+    file,
+    bot: { store },
+  } = fixture(t);
+  store.quote("123", "add", "original", "host", 1);
+  const saved = fs.readFileSync(file);
+  const bundle = {
+    owner: "123",
+    quotes: ["imported"],
+    points: [{ username: "viewer", points: 13 }],
+  };
+  const rename = fs.renameSync;
+  const fail = t.mock.method(fs, "renameSync", (from, to) => {
+    if (to === file) throw Error("disk busy");
+    return rename(from, to);
+  });
+  assert.throws(() => store.quote("123", "delete", "1"), /disk busy/);
+  assert.throws(() => store.quote("123", "add", "rejected", "host", 2), /disk busy/);
+  assert.throws(() => store.import(bundle, true), /disk busy/);
+  fail.mock.restore();
+  assert.deepEqual(fs.readFileSync(file), saved);
+  assert.deepEqual(
+    store.account("123").quotes.map((q) => q.text),
+    ["original"],
+  );
+  assert.equal(store.import(bundle).alreadyImported, false);
+  store.tracking("123", "off");
+  const open = require("../src/domains/twitch/community-store");
+  const retry = open(file);
+  assert.equal(retry.import(bundle, true).alreadyImported, false);
+  assert.equal(retry.import(bundle, true).alreadyImported, true);
+  assert.equal(retry.peek("123", "viewer").importedPoints, 13);
+  assert.deepEqual(
+    open(file)
+      .account("123")
+      .quotes.map((q) => q.text),
+    ["original", "imported"],
+  );
+  assert.equal(
+    fs.readdirSync(path.dirname(file)).some((name) => name.endsWith(".tmp")),
+    false,
+  );
+});
+
+test("SQL import failure discards only the rejected batch including cached balances", (t) => {
+  const {
+    file,
+    bot: { store },
+  } = fixture(t);
+  store.credit("123", "viewer", 10);
+  store.flush();
+  const db = new (require("node:sqlite").DatabaseSync)(file + ".sqlite");
+  try {
+    db.exec(
+      "CREATE TRIGGER reject_import BEFORE INSERT ON viewers WHEN new.login='blocked' BEGIN SELECT RAISE(ABORT,'rejected'); END",
+    );
+    store.credit("123", "live", 20);
+    const bundle = {
+      owner: "123",
+      points: [
+        { username: "viewer", points: 27 },
+        { username: "blocked", points: 1 },
+      ],
+      quotes: ["rejected"],
+    };
+    assert.throws(() => store.import(bundle, true), /rejected/);
+    db.exec("DROP TRIGGER reject_import");
+    assert.equal(store.import(bundle).alreadyImported, false);
+    assert.equal(store.peek("123", "viewer").importedPoints, 0);
+    store.flush();
+    const fresh = require("../src/domains/twitch/community-store")(file);
+    assert.equal(fresh.peek("123", "live").points, 20);
+    assert.equal(fresh.peek("123", "blocked"), null);
+    assert.equal(fresh.account("123").quotes.length, 0);
+    assert.equal(fresh.peek("123", "viewer").importedPoints, 0);
+  } finally {
+    db.close();
+  }
+});
+
+test("a multi-byte quote batch cannot exceed the community file read limit", (t) => {
+  const {
+    file,
+    bot: { store },
+  } = fixture(t);
+  store.quote("123", "add", "original", "host", 1);
+  const row = { text: "\u20ac".repeat(2000) };
+  store.account("123").quotes.push(...Array(5400).fill(row));
+  assert.throws(() => store.quote("123", "add", "extra", "host", 2), /too large/);
+  assert.equal(
+    require("../src/domains/twitch/community-store")(file).account("123").quotes.length,
+    1,
+  );
+});
+
+test("restarting tracking ignores a previous activation's pending presence response", async (t) => {
+  const f = fixture(t);
+  const pending = Promise.withResolvers(),
+    started = Promise.withResolvers();
+  f.provider.listChatters = () => {
+    started.resolve();
+    return pending.promise;
+  };
+  f.bot.setActive(true);
+  await started.promise;
+  f.bot.setActive(false);
+  f.bot.setActive(true);
+  pending.resolve({ ok: true, users: [{ id: "4", login: "stale" }] });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.bot.store.peek("123", "stale"), null);
+  f.provider.listChatters = async () => ({ ok: true, users: [{ id: "5", login: "fresh" }] });
+  await f.bot.tick();
+  assert.equal(f.bot.store.peek("123", "fresh").points, 0);
+});
+
+test("legacy viewer balances without imported fields agree in chat and leaderboards", async (t) => {
+  const f = fixture(t);
+  const old = f.bot.store.viewer("123", "viewer");
+  old.minutes = 85;
+  old.points = 70;
+  delete old.importedMinutes;
+  delete old.importedPoints;
+  f.bot.store.flush();
+  assert.equal(f.bot.store.leaders("123", "watchtime", 1)[0].value, 85);
+  await f.command("!watchtime");
+  assert.match(f.sent.at(-1), /1 hour, 25 minutes/);
+  await f.command("!points");
+  assert.match(f.sent.at(-1), /70 loyalty points/);
+});

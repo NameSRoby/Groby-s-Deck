@@ -1,0 +1,9 @@
+/nologo
+/platform:x64
+/optimize+
+/warnaserror+
+/reference:System.Web.Extensions.dll
+/reference:System.IO.Compression.dll
+/reference:System.IO.Compression.FileSystem.dll
+scripts\WindowsPrerequisites.cs
+scripts\WindowsSetup.cs

@@ -1,8 +1,7 @@
 /** Shared rendering for the editor preview and transparent OBS output. */
 (function (root) {
-  const queues = new WeakMap();
-  const sessions = new WeakMap();
   const mediaKeys = new WeakMap();
+  const interruptedVideos = new WeakSet();
   const el = (tag, text) => {
     const node = document.createElement(tag);
     if (text !== undefined) node.textContent = text;
@@ -64,6 +63,7 @@
       },
       {
         id: "sample",
+        sample: true,
         sequence: 1,
         name: "DemoViewer",
         message: "followed",
@@ -260,14 +260,7 @@
   }
   function render(host, doc, data = {}, options = {}) {
     const now = options.now ?? Date.now();
-    if (data.session && sessions.get(host) !== data.session) {
-      queues.delete(host);
-      sessions.set(host, data.session);
-    }
-    const queue = queues.get(host) ?? new Map();
-    queues.set(host, queue);
-    for (const id of queue.keys())
-      if (!doc.widgets.some((w) => w.id === id && w.type === "alerts")) queue.delete(id);
+    const queue = root.OverlayAlertRenderer.prepare(host, doc, data);
     host.style.width = doc.width + "px";
     host.style.height = doc.height + "px";
     host.dataset.reducedMotion = String(
@@ -330,6 +323,10 @@
       node.dataset.listLayout = w.listLayout;
       root.OverlayMotion?.apply(node, w);
       if (!visible) {
+        if (mediaKeys.has(node)) {
+          const video = node.querySelector("video");
+          if (video && !video.paused && !video.ended) interruptedVideos.add(video);
+        }
         root.OverlayAlertRenderer?.stop(node);
         return;
       }
@@ -353,8 +350,19 @@
         const asset = node.firstElementChild.firstElementChild;
         if (asset) {
           fitMedia(asset, w);
-          if (video) asset.loop = slideshow || w.loop;
-          else asset.alt = w.name;
+          if (video) {
+            asset.loop = slideshow || w.loop;
+            if (interruptedVideos.delete(asset) && !asset.ended)
+              void asset.play().catch(() => {
+                if (asset.isConnected && node.style.display !== "none")
+                  asset.dispatchEvent(
+                    new CustomEvent("overlay-media-error", {
+                      bubbles: true,
+                      detail: "The video could not resume after showing the layer.",
+                    }),
+                  );
+              });
+          } else asset.alt = w.name;
         }
         delete node.dataset.empty;
         return;
@@ -374,26 +382,7 @@
       }
       let view = { ...data, game: data.games?.[doc.id]?.[w.id] };
       if (w.type === "alerts") {
-        if (!queue.has(w.id))
-          queue.set(w.id, { seen: new Map(), pending: [], current: null, started: 0 });
-        const state = queue.get(w.id);
-        for (const [id, at] of state.seen) if (now - at >= 30000) state.seen.delete(id);
-        for (const row of data.events || []) {
-          if (state.seen.has(row.id) || !w.events.includes(row.type) || now - row.at >= 30000)
-            continue;
-          state.seen.set(row.id, row.at);
-          state.pending.push(row);
-        }
-        state.pending.length = Math.min(20, state.pending.length);
-        const duration = state.current
-          ? root.OverlayAlertRules.select(w, state.current).lifetime
-          : w.lifetime;
-        if (state.current && now - state.started >= duration * 1000) state.current = null;
-        if (!state.current && state.pending.length) {
-          state.current = state.pending.shift();
-          state.started = now;
-        }
-        view = { ...data, events: state.current ? [{ ...state.current, at: state.started }] : [] };
+        view = root.OverlayAlertRenderer.nextView(queue, w, data, now);
       }
       if (root.OverlayExtraRenderer.boardUnchanged(node, w, view, now)) return;
       const next = content(w, view, now);
@@ -503,6 +492,7 @@
     render,
     place,
     samples,
+    clearSampleAlerts: root.OverlayAlertRenderer.clearSampleAlerts,
     needsClock: (doc) => doc.widgets.some((w) => w.visible && timedTypes.has(w.type)),
   };
 })(globalThis);

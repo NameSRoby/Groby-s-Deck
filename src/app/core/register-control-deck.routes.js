@@ -36,6 +36,7 @@ module.exports = function registerControlDeck(
   };
   require("./register-soundboard.routes")(app, {
     soundboard: desktop?.soundboard,
+    pageChoices: service.pageChoices,
     route,
     edit,
     execute,

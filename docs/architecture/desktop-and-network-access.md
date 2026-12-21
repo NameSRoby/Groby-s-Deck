@@ -28,7 +28,7 @@ The only native web message accepts three bounded theme colors from the current
 top-level document. Host objects and unnecessary permissions are disabled.
 
 The SDK version and package/file hashes are pinned in `webview2-sdk.json`.
-`restore-webview2.ps1` validates existing files or downloads/verifies the NuGet
+`node scripts/windows-tools.js restore` validates existing files or downloads/verifies the NuGet
 archive, extracting only the two managed libraries, x64 loader, and license.
 The release adds less than 1 MB of bindings; the separately installed Evergreen
 Runtime receives Microsoft updates. A missing runtime leaves Core/browser access

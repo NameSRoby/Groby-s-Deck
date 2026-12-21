@@ -26,21 +26,31 @@ test("fresh offline installation has public presets, styles and free navigation 
       installBundledDefaults: true,
       runtimeRoot: path.join(root, "workers"),
       allowUnsafeRuntime: false,
+      providers: {
+        "media.windows.now-playing.v1/control": async () => ({ ok: true, supported: false }),
+      },
     }),
   });
   await created.extension.startup;
   const server = await new Promise((resolve) => {
     const s = created.app.listen(0, "127.0.0.1", () => resolve(s));
   });
-  const browser = await chromium.launch({ headless: true });
+  let browser;
   t.after(async () => {
-    await browser.close();
-    await created.extension.shutdown();
-    await created.services.lifecycle.stopAll();
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-    fs.rmSync(root, { recursive: true, force: true });
+    try {
+      await browser?.close();
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+      try {
+        await created.extension.shutdown();
+      } finally {
+        await created.services.lifecycle.stopAll();
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    }
   });
+  browser = await chromium.launch({ headless: true });
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } }),
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -95,6 +105,7 @@ test("fresh offline installation has public presets, styles and free navigation 
     .getByRole("button", { name: "Rewards & automations", exact: true })
     .click();
   const frame = page.frameLocator('iframe[data-page-id="automations"]').frameLocator("#surface");
+  await frame.getByText("Twitch not connected", { exact: true }).waitFor();
   await frame.locator("#commandExamples option").first().waitFor({ state: "attached" });
   assert.equal(await frame.locator("#commandExamples").isVisible(), true);
   const [presetRect, draftRect] = await Promise.all([

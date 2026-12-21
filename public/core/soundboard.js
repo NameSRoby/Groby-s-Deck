@@ -8,7 +8,8 @@ import "./browser-random-id.js";
     base = "/api/control-deck/soundboard";
   const notice = byId("soundboardNotice");
   let clips = [],
-    busy = false;
+    busy = false,
+    reopen = false;
   const messages = SOUNDBOARD_ERRORS;
   async function api(url, options) {
     const response = await fetch(url, options);
@@ -48,11 +49,15 @@ import "./browser-random-id.js";
     } catch (error) {
       notice.textContent = error.message;
     } finally {
-      busy = false;
+      ((busy = false), (reopen = false));
       panel.removeAttribute("aria-busy");
       panel.querySelectorAll("button,input,select").forEach((control) => {
         control.disabled = false;
       });
+      if (reopen) {
+        reopen = false;
+        if (!panel.hidden) void run(refresh);
+      }
     }
   }
   async function addButton(clip) {
@@ -70,17 +75,19 @@ import "./browser-random-id.js";
       steps: [{ actionId: "native.soundboard.play", params: params(clip.id), delayMs: 0 }],
       appearance: { symbol: "♪" },
     });
-    await api("/api/control-deck", json("PUT", { revision: deck.revision, value: config }));
+    const saved = await api(
+      "/api/control-deck",
+      json("PUT", { revision: deck.revision, value: config }),
+    );
     notice.textContent = `Added ${clip.name} to ${page.name}. Edit its actions, timing or keyboard shortcut in Button deck.`;
-    await pages();
+    pages(saved.config.pages);
     byId("soundboardPage").value = page.id;
   }
-  async function pages() {
-    const deck = await api("/api/control-deck"),
-      select = byId("soundboardPage"),
+  function pages(choices) {
+    const select = byId("soundboardPage"),
       previous = select.value;
     select.replaceChildren(new Option("New Soundboard page", ""));
-    for (const page of deck.config.pages) select.add(new Option(page.name, page.id));
+    for (const page of choices) select.add(new Option(page.name, page.id));
     if ([...select.options].some((option) => option.value === previous)) select.value = previous;
   }
   function draw() {
@@ -151,8 +158,8 @@ import "./browser-random-id.js";
       }
     }
   }
-  async function refresh() {
-    const state = await api(base);
+  async function refresh(force = false) {
+    const state = await api(base + "?pages=1" + (force ? "" : "&cached=1"));
     renderSoundOutputs(byId("soundboardOutputChoices"), byId("soundboardOutput"), state.outputs);
     if (state.error)
       notice.textContent =
@@ -160,10 +167,10 @@ import "./browser-random-id.js";
         "An audio output stopped responding. Check its connection and try again.";
     clips = state.clips;
     draw();
-    await pages();
+    pages(state.pages ?? (await api("/api/control-deck")).config.pages);
     byId("soundboardStatus").textContent = state.available
       ? `${clips.length} sounds · ${(clips.reduce((sum, row) => sum + row.bytes, 0) / 1024 ** 2).toFixed(1)} / 1024 MiB`
-      : "Windows playback unavailable. Refresh to retry.";
+      : "Windows playback unavailable. Rescan audio outputs to retry.";
   }
   byId("soundboardUpload").onchange = () =>
     void run(async () => {
@@ -185,7 +192,7 @@ import "./browser-random-id.js";
       await refresh();
       notice.textContent = "Sounds added. Choose an output and add deck buttons.";
     });
-  byId("soundboardRefresh").onclick = () => void run(refresh);
+  byId("soundboardRefresh").onclick = () => void run(() => refresh(true));
   byId("soundboardStop").onclick = () =>
     void run(async () => {
       await api(base + "/stop", json("POST", {}));
@@ -193,11 +200,12 @@ import "./browser-random-id.js";
     });
   byId("soundboardRenameCancel").onclick = () => byId("soundboardRename").close();
   byId("soundboardRemoveCancel").onclick = () => byId("soundboardRemove").close();
-  let loaded = false;
-  new MutationObserver(() => {
-    if (!panel.hidden && !loaded) {
-      loaded = true;
-      void run(refresh);
-    }
-  }).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  function opened() {
+    if (panel.hidden || document.hidden) return;
+    if (busy) reopen = true;
+    else void run(refresh);
+  }
+  new MutationObserver(opened).observe(panel, { attributes: true, attributeFilter: ["hidden"] });
+  document.addEventListener("visibilitychange", opened);
+  opened();
 })();

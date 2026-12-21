@@ -18,6 +18,8 @@ module.exports = function deckWidgets({
     rewardsAfter = 0,
     flight,
     requested = new Set(),
+    previousConfig,
+    readVersion = 0,
     authKey = "",
     closed = false,
     lastReadAt = 0;
@@ -27,7 +29,7 @@ module.exports = function deckWidgets({
     const key = JSON.stringify([auth?.connected, auth?.userId, auth?.scopes]);
     if (key !== authKey) {
       authKey = key;
-      after = 0;
+      after = lastReadAt = 0;
       twitch = {
         connected: !!auth?.connected,
         stream: null,
@@ -45,6 +47,13 @@ module.exports = function deckWidgets({
       return;
     }
     if (!force && now() < after) return;
+    const version = ++readVersion;
+    const session = twitch;
+    const current = () => {
+      if (closed || version !== readVersion) return false;
+      providerStatus();
+      return session === twitch;
+    };
     twitch.connected = true;
     twitch.scopes = auth.scopes || [];
     after = now() + 30000;
@@ -66,7 +75,7 @@ module.exports = function deckWidgets({
             : Promise.resolve({ ok: false, error: "twitch_subscriber_scope_required" }),
         ]);
       const results = await Promise.allSettled(jobs.map((row) => row[1]));
-      if (closed) return;
+      if (!current()) return;
       const old = twitch.stream;
       for (let i = 0; i < jobs.length; i++)
         twitch[jobs[i][0]] =
@@ -83,7 +92,7 @@ module.exports = function deckWidgets({
       ];
       if (!streamOnly && vodIds.length) {
         const vod = await provider.dashboardVod({ streamIds: vodIds });
-        if (closed) return;
+        if (!current()) return;
         if (vod.ok) {
           timestamps.associate(vod.videos || []);
           if (twitch.stream?.live)
@@ -91,13 +100,17 @@ module.exports = function deckWidgets({
               vod.videos?.find((v) => v.streamId === twitch.stream.id)?.videoId || null;
         }
       }
-      if (!streamOnly && needsClips)
-        twitch.clips = await provider.dashboardClips({
+      if (!streamOnly && needsClips) {
+        const clips = await provider.dashboardClips({
           startedAt: twitch.stream?.live ? twitch.stream.startedAt : null,
         });
+        if (!current()) return;
+        twitch.clips = clips;
+      }
       lastReadAt = now();
       notify();
     } catch {
+      if (!current()) return;
       twitch.stream = { ok: false, error: "twitch_dashboard_unavailable" };
       notify();
     }
@@ -112,8 +125,9 @@ module.exports = function deckWidgets({
     notify,
     now,
   });
-  function refresh(config) {
-    if (closed) return Promise.resolve();
+  function widgetTypes(config) {
+    // Core replaces the validated configuration on save and recovery.
+    if (config === previousConfig?.deref()) return requested;
     const types = new Set(config.widgets?.enabled ? config.widgets.items.map((w) => w.type) : []);
     const steps =
       config.pages?.flatMap((p) =>
@@ -126,7 +140,13 @@ module.exports = function deckWidgets({
     )
       types.add("markers");
     if ([...types].some((type) => !requested.has(type))) after = 0;
+    previousConfig = new WeakRef(config);
     requested = types;
+    return types;
+  }
+  function refresh(config) {
+    if (closed) return Promise.resolve();
+    const types = widgetTypes(config);
     if (!flight)
       flight = (async () => {
         if (
@@ -164,7 +184,9 @@ module.exports = function deckWidgets({
     return flight;
   }
   function snapshot() {
-    const raw = getObs(),
+    const needsObs =
+      requested.has("obs") || requested.has("stream") || requested.has("connections");
+    const raw = needsObs ? getObs() : null,
       obs = raw
         ? {
             connection: { connected: raw.connection?.connected === true },
@@ -190,9 +212,7 @@ module.exports = function deckWidgets({
       ].some((t) => requested.has(t))
         ? { twitch: { ...twitch, checkedAt: lastReadAt } }
         : {}),
-      ...(requested.has("obs") || requested.has("stream") || requested.has("connections")
-        ? { obs }
-        : {}),
+      ...(needsObs ? { obs } : {}),
       ...(requested.has("rewards") ? { rewards } : {}),
       ...(requested.has("markers")
         ? {
@@ -261,6 +281,7 @@ module.exports = function deckWidgets({
     },
     close() {
       closed = true;
+      previousConfig = undefined;
       timestamps.close();
       listeners.clear();
     },

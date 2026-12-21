@@ -38,17 +38,7 @@ module.exports = (file) => {
   if (Object.keys(next).length > 16384 || Buffer.byteLength(content) > 2000000)
     throw Error("Player records are full; migration was not applied.");
   if (fs.existsSync(target + ".sqlite")) {
-    const counters = require("./command-counters")(target),
-      accounts = new Map();
-    for (const [key, value] of Object.entries(next)) {
-      const at = key.indexOf(":"),
-        owner = key.slice(0, at),
-        name = key.slice(at + 1);
-      if (!accounts.has(owner)) accounts.set(owner, counters(owner, false, true));
-      const counter = accounts.get(owner);
-      if (!counter.has(name)) counter(name, "set", value);
-    }
-    for (const counter of accounts.values()) counter.commit();
+    require("./command-counter-store")(target).importPlayers(next);
     fs.renameSync(legacy, legacy.replace(/\.json$/, ".migrated.json"));
     return;
   }

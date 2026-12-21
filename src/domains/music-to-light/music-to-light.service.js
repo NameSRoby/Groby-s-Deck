@@ -14,16 +14,7 @@ const {
   musicOptions,
 } = require("../../../integrations/music-to-light/wiz-strip.cjs");
 const fault = (code) => Object.assign(new Error(code), { code });
-const hueFallback = {
-  hue_entertainment_area_busy: "music_hue_area_rest_fallback",
-  hue_entertainment_bridge_busy: "music_hue_local_rest_fallback",
-  hue_entertainment_start_timeout: "music_hue_connection_rest_fallback",
-  hue_entertainment_socket_error: "music_hue_connection_rest_fallback",
-  hue_entertainment_session_closed: "music_hue_connection_rest_fallback",
-  hue_entertainment_area_status_unknown: "music_hue_status_rest_fallback",
-  hue_entertainment_channel_not_addressable: "music_hue_channel_rest_fallback",
-  node_dtls_client_unavailable: "music_hue_connection_rest_fallback",
-};
+const hueFallback = require("../fixtures/hue-stream-fallback");
 module.exports = function createMusicToLightService({
   core,
   installed = true,
@@ -318,23 +309,38 @@ module.exports = function createMusicToLightService({
     effectPolicy: (value) => savedEffects.policy(value),
     deleteEffect: (id) => savedEffects.remove(id),
     async call(payload) {
+      const styles = payload?.capability === "music.styles.v1";
+      const conditional = styles && payload?.method === "configure";
       if (
         !payload ||
-        Object.keys(payload).some((k) => !["capability", "method", "payload"].includes(k))
+        Object.keys(payload).some(
+          (k) =>
+            !["capability", "method", "payload"].includes(k) &&
+            !(conditional && k === "ifDesignRevision"),
+        )
       )
         throw fault("invalid_music_request");
       if (payload.capability === "music.session.v1" && payload.method === "stop")
         library.suppress();
-      const previous = instance.client.exportDesign();
-      const result = await instance.client.call(
-        payload.capability,
-        payload.method,
-        payload.payload,
-      );
       if (
-        designPath &&
-        payload.capability === "music.styles.v1" &&
-        ["configure", "calibrate"].includes(payload.method)
+        conditional &&
+        Object.hasOwn(payload, "ifDesignRevision") &&
+        payload.ifDesignRevision !== instance.operator.designRevision()
+      )
+        throw fault("music_design_conflict");
+      const previous =
+        designPath && styles && ["configure", "calibrate"].includes(payload.method)
+          ? instance.client.exportDesign()
+          : null;
+      // configure mutates synchronously. A later write owns persistence and rollback.
+      const operation = instance.client.call(payload.capability, payload.method, payload.payload);
+      const revision = instance.operator.designRevision();
+      const result = await operation;
+      if (
+        previous &&
+        (conditional
+          ? revision === instance.operator.designRevision()
+          : require("node:util").isDeepStrictEqual(result, instance.client.exportDesign()))
       ) {
         try {
           fs.mkdirSync(path.dirname(designPath), { recursive: true });
@@ -362,6 +368,7 @@ module.exports = function createMusicToLightService({
         status: instance.client.status(),
         rave: instance.operator.raveInfo(),
         design: instance.client.exportDesign(),
+        designRevision: instance.operator.designRevision(),
         bindings: instance.operator.bindings(),
         fixtures: fixtures(),
         stripAmbient: ambient.view(),

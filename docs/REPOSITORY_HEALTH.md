@@ -1,5 +1,22 @@
 # Repository health and security review
 
+## 0.8.44
+
+The Windows updater tests exercise a corrupt download, a valid executable that
+exits before confirming startup, two successful restarts, retained rollback
+files and preservation of settings in a separate installation. The local
+Windows run passed all 11 update and identity checks. An isolated OBS
+credential-storage rerun passed after a timeout during concurrent test runs.
+The link test requires permission to create symbolic links and runs on Linux
+in CI. See the [release checks](https://github.com/NameSRoby/Groby-s-Deck/actions)
+for the results on clean runners.
+
+The package catalog pins Song Request 0.45.56 and Twitch Integration 0.12.76.
+The Windows archive includes production dependencies and the native Windows
+host. Source downloads include the public regression suite, SDK starter and
+build inputs. Runtime credentials, local installations and development
+captures are excluded.
+
 ## 0.8.21
 
 Windows Setup and the online Packages catalog provide Song Request 0.45.32

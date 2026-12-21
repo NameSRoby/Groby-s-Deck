@@ -229,7 +229,7 @@
           </div>
           <div class="dashboardHeroActions">
             <span id="dashboardOverview" class="badge">CHECKING PACKAGES</span
-            ><button id="dashboardRefresh" type="button">Refresh status</button>
+            ><button id="dashboardRefresh" type="button" hidden>Retry status</button>
           </div>
         </header>
         <p id="dashboardNotice" role="status" aria-live="polite" class="dashboardNotice">
@@ -1103,7 +1103,10 @@
                 <div class="viewerPaneHeading">
                   <div>
                     <h3 id="viewerTimingTitle">Effect timing &amp; limits</h3>
-                    <p>Set playback limits and choose what happens when effects share a light.</p>
+                    <p>
+                      Changes save automatically. Set playback limits and choose what happens when
+                      effects share a light.
+                    </p>
                   </div>
                 </div>
                 <div class="viewerBehaviorGrid">
@@ -1222,10 +1225,8 @@
                       </div>
                     </fieldset>
                     <div class="actions">
-                      <button id="saveLightingLab" type="submit" class="primary" disabled>
-                        Save viewer effects &amp; priority
-                      </button>
-                      <button id="refreshLightingLab" type="button">Reload saved</button>
+                      <button id="saveLightingLab" type="submit" hidden disabled>Retry save</button>
+                      <button id="refreshLightingLab" type="button" hidden>Reload saved</button>
                     </div>
                     <div id="lightingLabNotice" class="notice" role="status"></div>
                   </form>
@@ -1280,10 +1281,12 @@
                       </div>
                     </fieldset>
                     <div class="actions">
-                      <button id="saveViewerMusicBehavior" type="submit" class="primary" disabled>
-                        Save Music-to-Light behavior
+                      <button id="saveViewerMusicBehavior" type="submit" hidden disabled>
+                        Retry save
                       </button>
-                      <button id="reloadViewerMusicBehavior" type="button">Reload saved</button>
+                      <button id="reloadViewerMusicBehavior" type="button" hidden>
+                        Reload saved
+                      </button>
                     </div>
                     <div id="viewerMusicBehaviorNotice" class="notice" role="status"></div>
                   </form>
@@ -2213,13 +2216,7 @@
               <span>VIEWER REFERENCE</span>
               <h2>LIGHT COMMANDS</h2>
             </div>
-            <button
-              id="refreshLightCommands"
-              type="button"
-              title="Reload the guide from the currently saved routes and command settings."
-            >
-              REFRESH
-            </button>
+            <button id="refreshLightCommands" type="button" hidden>Retry guide</button>
           </div>
           <p class="profileIntro">
             Copy a viewer guide built from your saved routes and permissions.
@@ -2249,9 +2246,7 @@
             Plain text works in chat commands and unformatted notes.
           </p>
           <button id="lightGuideNextPart" type="button" hidden="">Next message</button>
-          <div id="lightCommandsStatus" class="notice" role="status">
-            OPEN THIS TAB TO BUILD THE ACTIVE COMMAND GUIDE.
-          </div>
+          <div id="lightCommandsStatus" class="notice" role="status">Loading saved commands…</div>
           <div class="commandGuideGrid">
             <section class="cluster commandGuideCard" data-guide-card="compact">
               <div class="sectionHead">
@@ -2603,7 +2598,6 @@
                   ranges, not isolated instruments. With one light, room motion falls back to the
                   shared audio response.
                 </p>
-                <button id="music-applyProfile" type="button">Apply choreography</button>
               </section>
               <section class="musicSurface musicGroupsPanel" aria-labelledby="music-groupsTitle">
                 <div class="musicSectionHeading">
@@ -2746,7 +2740,6 @@
                   </p>
                   <div id="music-randomRanges"></div>
                 </details>
-                <button id="music-applyRecipe" type="button">Save random rules</button>
               </details>
               <details class="musicSurface musicQuickPanel" id="music-responseAdjustments">
                 <summary>Brightness smoothing</summary>
@@ -2770,23 +2763,22 @@
                   <p class="muted">
                     Start smoothly from your existing lights, then hand over to the music. End with
                     a paced return to their exact previous state. Random draws once per activation.
-                    Changes apply on the next start. Scene roles keep their own behavior.
+                    Changes save automatically and apply on the next start. Scene roles keep their
+                    own behavior.
                   </p>
                   <div class="musicEditor" id="music-transitionControls"></div>
-                  <button id="music-applyTransitions" type="button">Apply animations</button>
                 </details>
               </div>
               <details class="musicSurface" id="music-catalogPanel">
                 <summary>Advanced response controls</summary>
                 <p class="musicSmallHint">
-                  These values affect the renderer. Start with the look and response controls above.
+                  Changes save automatically. Start with the look and response controls above.
                 </p>
                 <div id="music-layerControls" class="musicLayerControls"></div>
                 <details id="music-fineControls">
                   <summary>Brightness, color &amp; output values</summary>
                   <div id="music-behaviorControls"></div>
-                  <button id="music-applyBehaviors" type="button">Apply values</button
-                  ><button id="music-baseline" type="button">Reset to Color-led audio</button>
+                  <button id="music-baseline" type="button">Reset to Color-led audio</button>
                 </details>
               </details>
               <section class="musicSurface" aria-labelledby="music-savedEffectsTitle">
@@ -3215,7 +3207,6 @@
                     >Loud level (dBFS)<input id="music-ceilingDb" type="number" min="-60" max="0"
                   /></label>
                 </div>
-                <button id="music-applyDesign" type="button">Apply response</button>
               </details>
               <details class="musicSurface" id="music-diagnostics">
                 <summary>Diagnostics</summary>
@@ -3274,7 +3265,7 @@
               <span>HARDWARE</span>
               <h2>PAIR &amp; ASSIGN LIGHTS</h2>
             </div>
-            <button id="refreshFixtures" type="button">REFRESH</button>
+            <button id="refreshFixtures" type="button">Reload fixtures</button>
           </div>
           <div class="cluster">
             <h3>DISCOVER AND CONNECT</h3>
@@ -3618,7 +3609,7 @@
               audio cable to feed OBS.
             </p>
           </div>
-          <button id="soundboardRefresh" type="button">Refresh</button>
+          <button id="soundboardRefresh" type="button">Rescan audio outputs</button>
         </div>
         <div class="formGrid">
           <label
@@ -3785,7 +3776,7 @@
             </div>
             <div>
               <span id="featureHostStatus" class="statusLine">HOST OFFLINE</span
-              ><button id="refreshFeatures" type="button">REFRESH</button>
+              ><button id="refreshFeatures" type="button">Check for packages</button>
             </div>
           </div>
           <div class="cluster">
@@ -3839,7 +3830,7 @@
             </div>
             <div>
               <span id="modHostStatus" class="statusLine">HOST OFFLINE</span
-              ><button id="refreshMods" type="button">REFRESH</button>
+              ><button id="refreshMods" type="button">Scan mod folders</button>
             </div>
           </div>
           <div class="cluster">

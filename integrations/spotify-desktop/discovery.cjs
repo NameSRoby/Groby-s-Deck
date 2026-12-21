@@ -11,13 +11,8 @@ module.exports = function discoverSpotify(options = {}) {
   const appData = options.appData === undefined ? process.env.APPDATA : options.appData;
   if ((options.platform || process.platform) === "win32") {
     const result = (options.spawn || spawnSync)(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        '$env:PSModulePath = "$PSHOME\\Modules"; [Console]::OutputEncoding = New-Object Text.UTF8Encoding($false); $spotifyDiscoveryRoots=@(); Get-Process Spotify -ErrorAction SilentlyContinue | ForEach-Object { if ($_.Path) { $spotifyDiscoveryRoots+=(Split-Path -Parent $_.Path) } }; Get-AppxPackage -Name SpotifyAB.SpotifyMusic -ErrorAction SilentlyContinue | ForEach-Object { $spotifyDiscoveryRoots+=$_.InstallLocation }; @($spotifyDiscoveryRoots | Select-Object -Unique) | ConvertTo-Json -Compress',
-      ],
+      require("node:path").resolve(__dirname, "../../Groby's Deck.exe"),
+      ["--native", "spotify-discover"],
       { windowsHide: true, encoding: "utf8", timeout: 5000, maxBuffer: 32768 },
     );
     if (result.status === 0) {

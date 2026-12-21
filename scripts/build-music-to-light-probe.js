@@ -28,7 +28,7 @@ const result = spawnSync(
     "--manifest-path",
     "integrations/music-to-light/native/Cargo.toml",
     "--target-dir",
-    "runtime/music-to-light/cargo",
+    process.argv[2] === "--target-dir" ? process.argv[3] : "runtime/music-to-light/cargo",
   ],
   {
     cwd: root,
@@ -39,5 +39,4 @@ const result = spawnSync(
   },
 );
 if (result.error || result.status !== 0) process.exitCode = 1;
-else
-  console.log("Audio proof built under runtime/music-to-light/cargo/release. Core is unchanged.");
+else console.log("Music-to-Light probe built.");

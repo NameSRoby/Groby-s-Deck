@@ -24,6 +24,7 @@ globalThis.setupOverlayAlertControls = (a, host, w) => {
       input.step = "any";
     }
     input.onchange = () => {
+      if (key === "currency") input.value = input.value.trim().toUpperCase();
       if (!input.reportValidity()) return;
       const value =
         type === "checkbox"
@@ -35,7 +36,11 @@ globalThis.setupOverlayAlertControls = (a, host, w) => {
             : input.value;
       a.change(() => {
         target[key] = value;
-        if (key === "event" && !w.events.includes(value)) w.events.push(value);
+        if (key === "event" && !w.events.includes(value)) {
+          w.events.push(value);
+          const checkbox = host.querySelector(`[data-alert-event="${value}"]`);
+          if (checkbox) checkbox.checked = true;
+        }
       }, false);
     };
     row.append(input);
@@ -139,7 +144,8 @@ globalThis.setupOverlayAlertControls = (a, host, w) => {
       ["2000", "Tier 2"],
       ["3000", "Tier 3"],
     ]);
-    control(panel, variant, "currency", "Currency filter (optional ISO code)");
+    control(panel, variant, "currency", "Currency filter (optional ISO code)").pattern =
+      "[A-Za-z]{3}";
     control(panel, variant, "priority", "Priority", "number");
     control(
       panel,
@@ -155,6 +161,7 @@ globalThis.setupOverlayAlertControls = (a, host, w) => {
       a.testWidget({ ...w, events: [variant.event] });
       a.$("sampleAmount").value = variant.minimum;
       a.$("sampleTier").value = variant.tier || "1000";
+      a.$("sampleCurrency").value = variant.currency || "USD";
     };
     const remove = document.createElement("button");
     remove.textContent = "Remove variation";
@@ -188,6 +195,7 @@ globalThis.setupOverlayAlertControls = (a, host, w) => {
   sound.checked = a.previewAudio === true;
   sound.onchange = () => {
     a.previewAudio = sound.checked;
+    a.renderContent();
   };
   preview.append(sound, " Enable sound for sample alerts in this editor");
   host.append(add, preview);

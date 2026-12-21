@@ -7,7 +7,7 @@ module.exports = ({ store, getProvider, now = Date.now }) => {
     revision = 0,
     detail = "Waiting for the next live presence sample.";
   const owner = () => getProvider().status().userId;
-  async function eligible(login, id, subscribed = false) {
+  async function eligible(login, id, subscribed = false, currentSample) {
     const account = owner(),
       version = revision,
       key = account + ":" + login,
@@ -30,16 +30,20 @@ module.exports = ({ store, getProvider, now = Date.now }) => {
       } finally {
         if (pendingChecks.get(key) === request) pendingChecks.delete(key);
       }
-      if (!result?.ok || owner() !== account || revision !== version) return false;
+      if (
+        !result?.ok ||
+        owner() !== account ||
+        revision !== version ||
+        (currentSample && !currentSample())
+      )
+        return false;
       followed = !!result.followedAt;
+      // The confirmed unfollow removes the record once, before caching the result.
+      if (!followed) store.forget(account, login, Boolean(currentSample));
       checks.set(key, { followed, until: now() + 1800000 });
       while (checks.size > 4096) checks.delete(checks.keys().next().value);
     }
-    if (!followed) {
-      store.forget(account, login);
-      store.flush();
-      return false;
-    }
+    if (!followed) return false;
     return (
       store.tracking(account) === "followers" ||
       subscribed ||
@@ -53,48 +57,71 @@ module.exports = ({ store, getProvider, now = Date.now }) => {
       cleaned = now() + 86400000;
     }
   }
+  function* logins(users) {
+    for (const row of users) yield row.login;
+  }
+  function* newcomers(users, known, start) {
+    for (let i = 0; i < users.length; i++) {
+      const row = users[(start + i) % users.length];
+      if (!known.has(row.login)) yield row;
+    }
+  }
+  function* inPriorityOrder(users, known, start) {
+    if (known.size) for (const row of users) if (known.has(row.login)) yield row;
+    yield* newcomers(users, known, start);
+  }
   return {
     maintenance,
     revision: () => revision,
-    async sample(users, current = () => true) {
+    async sample(users, current = () => true, credit) {
       const account = owner(),
         mode = store.tracking(account),
         subscribers = new Set();
       if (mode === "off") return subscribers;
-      const historicalSubscribers = store.subscribedLogins(
-        account,
-        users.map((row) => row.login),
-      );
-      const known = users.filter((row) => historicalSubscribers.has(row.login)),
-        knownNames = new Set(known.map((row) => row.login));
-      const rotated = users.slice(cursor).concat(users.slice(0, cursor));
-      cursor = users.length ? (cursor + 200) % users.length : 0;
-      const pending = rotated.filter((row) => !historicalSubscribers.has(row.login)).slice(0, 200);
+      const version = revision;
+      const active = () => version === revision && current() && owner() === account;
+      const historicalSubscribers = store.subscribedLogins(account, logins(users));
+      const start = cursor < users.length ? cursor : 0;
+      cursor = users.length ? (start + 200) % users.length : 0;
       if (getProvider().status().scopes.includes("channel:read:subscriptions")) {
+        const pending = [];
+        for (const row of newcomers(users, historicalSubscribers, start)) {
+          pending.push(row);
+          if (pending.length === 200) break;
+        }
         for (let offset = 0; offset < pending.length; offset += 100) {
           const batch = pending
             .slice(offset, offset + 100)
             .map((row) => row.id)
             .filter((id) => /^\d{1,80}$/.test(id));
-          if (!batch.length || !current() || owner() !== account) break;
+          if (!active()) return new Set();
+          if (!batch.length) continue;
           const result = await getProvider().subscriberStatus({ userIds: batch });
           if (result?.ok) result.ids.forEach((id) => subscribers.add(id));
         }
       }
       let budget = 200;
-      const accepted = new Set();
-      for (const row of [...known, ...rotated.filter((row) => !knownNames.has(row.login))]) {
-        if (!current() || owner() !== account) break;
-        const subscribed = subscribers.has(row.id) || historicalSubscribers.has(row.login);
-        if (mode === "subscribed-followers" && !subscribed) continue;
-        const cached = checks.get(account + ":" + row.login);
-        if ((!cached || cached.until <= now()) && budget-- <= 0) continue;
-        if ((await eligible(row.login, row.id, subscribed)) && current() && owner() === account) {
-          store.touch(account, row.login, now(), subscribed);
-          accepted.add(row.login);
+      const accepted = new Set(),
+        subscribedLogins = new Set();
+      try {
+        for (const row of inPriorityOrder(users, historicalSubscribers, start)) {
+          const subscribed = subscribers.has(row.id) || historicalSubscribers.has(row.login);
+          if (mode === "subscribed-followers" && !subscribed) continue;
+          const cached = checks.get(account + ":" + row.login);
+          if ((!cached || cached.until <= now()) && budget-- <= 0) continue;
+          if (!active()) break;
+          if ((await eligible(row.login, row.id, subscribed, active)) && active()) {
+            if (subscribed) subscribedLogins.add(row.login);
+            accepted.add(row.login);
+          }
         }
+        if (active()) {
+          store.touchMany(account, accepted, now(), subscribedLogins);
+          credit?.(accepted);
+        }
+      } finally {
+        store.flush();
       }
-      store.flush();
       detail =
         accepted.size +
         " eligible people in the latest sample. Follower checks are cached for 30 minutes; new checks are limited to 200 per sample.";

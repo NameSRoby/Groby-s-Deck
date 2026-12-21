@@ -78,12 +78,47 @@ module.exports = function createWindowsMediaObserver(options = {}) {
   const spawnFn = typeof options.spawn === "function" ? options.spawn : spawn;
   const onSnapshot =
     typeof options.onSnapshot === "function" ? options.onSnapshot : async () => ({ ok: false });
-  const observerPath = path.resolve(
-    options.observerPath || path.join(process.cwd(), "scripts", "windows-media-observer.ps1"),
-  );
   const supported =
     options.supported === undefined ? process.platform === "win32" : options.supported === true;
-  const playback = require("./windows-media-playback")({ spawn: spawnFn, observerPath, supported });
+  const mediaHost = options.mediaHost || path.resolve(__dirname, "../../../..", "Groby's Deck.exe");
+  let ready = false,
+    command = null,
+    serial = 0;
+  const playback = require("./windows-media-playback")({
+    spawn: spawnFn,
+    mediaHost,
+    supported,
+    shared,
+  });
+  function complete(result) {
+    const current = command;
+    command = null;
+    current?.finish(result);
+  }
+  function shared(payload, finish) {
+    if (!ready || !child?.stdin?.writable || stopping) return null;
+    const worker = child;
+    const id = String(++serial);
+    command = { id, finish };
+    const cancel = () => {
+      if (command?.id !== id) return;
+      command = null;
+      ready = false;
+      // No automatic replay. A lost reply can mean the player already skipped.
+      try {
+        worker.kill();
+      } catch {}
+    };
+    try {
+      worker.stdin.write(id + ":" + payload.provider + ":" + payload.action + "\n", (err) => {
+        if (err && command?.id === id) finish({ ok: false, error: "media_control_unavailable" });
+      });
+    } catch {
+      cancel();
+      finish({ ok: false, error: "media_control_unavailable" });
+    }
+    return cancel;
+  }
   let child = null;
   let buffer = "";
   let pending = null;
@@ -128,6 +163,8 @@ module.exports = function createWindowsMediaObserver(options = {}) {
   let generation = 0;
   let detach = null;
   function retire() {
+    ready = false;
+    complete({ ok: false, error: "media_control_stopped" });
     generation++;
     detach?.();
     detach = null;
@@ -195,7 +232,21 @@ module.exports = function createWindowsMediaObserver(options = {}) {
         continue;
       }
       try {
-        const normalized = normalizeMediaSnapshot(JSON.parse(line), selectedProvider);
+        const frame = JSON.parse(line);
+        if (frame?.type === "controlReady") {
+          ready = true;
+          continue;
+        }
+        if (frame?.type === "controlReply") {
+          if (command && frame.id === command.id)
+            complete(
+              frame.ok === true
+                ? { ok: true, accepted: true }
+                : { ok: false, error: frame.error || "media_control_unavailable" },
+            );
+          continue;
+        }
+        const normalized = normalizeMediaSnapshot(frame, selectedProvider);
         if (!normalized) {
           counters.malformed += 1;
           continue;
@@ -228,33 +279,43 @@ module.exports = function createWindowsMediaObserver(options = {}) {
     buffer = "";
     lastError = "";
     try {
-      const worker = spawnFn(
-        "powershell.exe",
-        [
-          "-NoLogo",
-          "-NoProfile",
-          "-NonInteractive",
-          "-ExecutionPolicy",
-          "Bypass",
-          "-File",
-          observerPath,
-          "-Provider",
-          selectedProvider,
-        ],
-        {
-          windowsHide: true,
-          stdio: ["ignore", "pipe", "pipe"],
-        },
-      );
+      const worker = spawnFn(mediaHost, ["--media-session", selectedProvider, "observe"], {
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
       child = worker;
+      worker.stdin?.on("error", () => {
+        if (child !== worker || stopping) return;
+        ready = false;
+        complete({ ok: false, error: "media_control_unavailable" });
+        try {
+          worker.kill();
+        } catch {}
+      });
       counters.starts += 1;
       worker.stdout?.setEncoding?.("utf8");
       const started = generation;
+      // Even an unavailable session emits a heartbeat every five seconds.
+      const watchdog = setTimeout(() => {
+        if (child !== worker || stopping) return;
+        ready = false;
+        complete({ ok: false, error: "media_control_unavailable" });
+        try {
+          worker.kill();
+        } catch {}
+      }, 15000);
+      watchdog?.unref();
       const receive = (chunk) => {
-        if (started === generation && child === worker) acceptChunk(chunk);
+        if (started === generation && child === worker) {
+          watchdog?.refresh();
+          acceptChunk(chunk);
+        }
       };
       worker.stdout?.on?.("data", receive);
-      detach = () => worker.stdout?.off?.("data", receive);
+      detach = () => {
+        clearTimeout(watchdog);
+        worker.stdout?.off?.("data", receive);
+      };
       worker.stderr?.resume?.();
       worker.once?.("error", () => {
         if (child === worker) {

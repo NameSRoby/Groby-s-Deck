@@ -69,7 +69,7 @@ the companion with TIDAL closed, then reopen it to load the new renderer.
 
 From the Groby’s Deck directory, with TIDAL closed for install/uninstall:
 
-```powershell
+```bat
 npm.cmd run tidal:companion -- status
 npm.cmd run tidal:companion -- install
 npm.cmd run tidal:companion -- uninstall

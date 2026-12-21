@@ -28,7 +28,7 @@ function verify() {
   const rows = result.metrics.filter((row) =>
     /^(?:src\/|public\/core\/|features\/)/.test(row.file),
   );
-  const failures = [...result.errors];
+  const failures = [...result.errors, ...require("./lib/portable-paths").sourceErrors()];
   for (const row of rows) {
     const limits = DEBT_LIMITS[row.file] || DEFAULT_LIMITS;
     if (row.tokens > limits.tokens)

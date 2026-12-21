@@ -48,13 +48,8 @@ function requireStopped(probe) {
   }
   if (process.platform !== "win32") throw new Error("tidal_windows_only");
   const result = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "if (Get-Process -Name TIDAL -ErrorAction SilentlyContinue) { exit 10 }",
-    ],
+    require("node:path").resolve(__dirname, "../../Groby's Deck.exe"),
+    ["--native", "tidal-running"],
     { windowsHide: true, timeout: 5000 },
   );
   if (result.status !== 0)

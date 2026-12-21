@@ -1,6 +1,6 @@
 /** Validate whole batches before mutation; quote duplicates are identified by their text. */
 module.exports =
-  ({ account, viewer, flush, markDirty }) =>
+  ({ account, saveAccount }) =>
   (bundle, apply = false) => {
     if (
       !bundle ||
@@ -13,14 +13,21 @@ module.exports =
       quotes = bundle.quotes || [];
     if (watchtime.length > 25000 || points.length > 25000 || quotes.length > 1000)
       throw Error("Import limit exceeded.");
-    for (const row of [...watchtime, ...points]) {
-      if (
-        !/^[a-z0-9_]{1,25}$/i.test(row?.username || "") ||
-        !Number.isSafeInteger(row.minutes ?? row.points) ||
-        (row.minutes ?? row.points) < 0 ||
-        (row.minutes ?? row.points) > 1000000000
-      )
-        throw Error("Invalid viewer import row.");
+    for (const [rows, metric] of [
+      [watchtime, "minutes"],
+      [points, "points"],
+    ]) {
+      for (const row of rows) {
+        const value = row?.[metric];
+        if (
+          typeof row?.username !== "string" ||
+          !/^[a-z0-9_]{1,25}$/i.test(row.username) ||
+          !Number.isSafeInteger(value) ||
+          value < 0 ||
+          value > 1000000000
+        )
+          throw Error("Invalid viewer import row.");
+      }
     }
     const cleanQuotes = quotes.map((row) => {
       if (typeof row === "string") row = { text: row };
@@ -75,20 +82,24 @@ module.exports =
       alreadyImported: target.imports.includes(digest),
     };
     if (!apply || summary.alreadyImported) return summary;
-    for (const row of watchtime)
-      viewer(bundle.owner, row.username).importedMinutes = Math.max(
-        viewer(bundle.owner, row.username).importedMinutes,
-        row.minutes,
-      );
-    for (const row of points)
-      viewer(bundle.owner, row.username).importedPoints = Math.max(
-        viewer(bundle.owner, row.username).importedPoints,
-        row.points,
-      );
-    target.quotes.push(...fresh);
-    target.imports.push(digest);
-    target.imports = target.imports.slice(-10000);
-    markDirty();
-    flush();
+    saveAccount(
+      bundle.owner,
+      {
+        quotes: target.quotes.concat(fresh),
+        imports: [...target.imports, digest].slice(-10000),
+      },
+      watchtime.length || points.length
+        ? (viewer) => {
+            for (const row of watchtime) {
+              const user = viewer(row.username);
+              user.importedMinutes = Math.max(user.importedMinutes ?? 0, row.minutes);
+            }
+            for (const row of points) {
+              const user = viewer(row.username);
+              user.importedPoints = Math.max(user.importedPoints ?? 0, row.points);
+            }
+          }
+        : undefined,
+    );
     return summary;
   };

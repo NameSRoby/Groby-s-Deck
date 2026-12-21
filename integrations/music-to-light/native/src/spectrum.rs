@@ -199,7 +199,9 @@ impl Spectrum {
             self.log_onsets
                 .observe(end_frame, log_flux, energy, self.primed && valid);
         self.primed = valid;
-        self.previous.copy_from_slice(&self.power);
+        // The next analysis clears power before accumulation. Hand this window
+        // to the flux detector without copying every bin at each 20 ms hop.
+        std::mem::swap(&mut self.previous, &mut self.power);
         Some(Analysis {
             first_frame: end_frame - SIZE as u64,
             end_frame,
@@ -218,6 +220,30 @@ impl Spectrum {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn spectrum_reuses_both_buffers_and_reprimes_after_reset() {
+        let mut spectrum = Spectrum::new();
+        let first = spectrum.power.as_ptr();
+        let second = spectrum.previous.as_ptr();
+        for i in 0..SIZE {
+            spectrum.push([(i as f64 * 0.1).sin(); CHANNELS], false);
+        }
+        let initial = spectrum.analyze(SIZE as u64).unwrap();
+        assert_eq!(initial.spectral_flux, 0.0);
+        assert_eq!(spectrum.previous.as_ptr(), first);
+        let same = spectrum.analyze(SIZE as u64 + 960).unwrap();
+        assert_eq!(same.spectral_flux, 0.0);
+        assert_eq!(same.log_spectral_flux, 0.0);
+        assert_eq!(spectrum.previous.as_ptr(), second);
+        spectrum.reset();
+        for _ in 0..SIZE {
+            spectrum.push([0.0; CHANNELS], false);
+        }
+        let quiet = spectrum.analyze(SIZE as u64).unwrap();
+        assert_eq!(quiet.band_rms, [0.0; 3]);
+        assert_eq!(quiet.spectral_flux, 0.0);
+    }
+
     #[test]
     fn fft_matches_an_independent_direct_transform() {
         let values: Vec<_> = (0..16)

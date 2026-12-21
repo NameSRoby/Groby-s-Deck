@@ -52,24 +52,35 @@ module.exports = (file, options = {}) => {
       throw Error("Invalid watchtime user.");
     return [owner, login, owner + ":" + login];
   }
-  function peek(owner, login) {
+  // A single read transaction avoids reacquiring a file lock for every lookup.
+  function readBatch(work) {
+    return withDB((db) => {
+      db.exec("BEGIN");
+      try {
+        return work(db);
+      } finally {
+        db.exec("ROLLBACK");
+      }
+    });
+  }
+  const lookup = "SELECT payload FROM viewers WHERE owner=? AND login=?";
+  function remember(id, row) {
+    cache.set(id, row);
+    if (cache.size > 512) cache.delete(cache.keys().next().value);
+  }
+  function peek(owner, login, query) {
     const [o, l, id] = key(owner, login);
     if (pending.has(id)) return pending.get(id).row;
     if (cache.has(id)) return cache.get(id);
-    const saved = withDB((db) =>
-      db.prepare("SELECT payload FROM viewers WHERE owner=? AND login=?").get(o, l),
-    );
+    const saved = query ? query.get(o, l) : withDB((db) => db.prepare(lookup).get(o, l));
     const row = saved ? JSON.parse(saved.payload) : null;
-    if (row) {
-      cache.set(id, row);
-      while (cache.size > 512) cache.delete(cache.keys().next().value);
-    }
+    if (row && !query) remember(id, row);
     return row;
   }
-  function put(owner, login, value) {
+  function put(owner, login, value, query) {
     const [o, l, id] = key(owner, login);
     const row = value ||
-      peek(o, l) || { minutes: 0, points: 0, importedMinutes: 0, importedPoints: 0 };
+      peek(o, l, query) || { minutes: 0, points: 0, importedMinutes: 0, importedPoints: 0 };
     pending.set(id, { owner: o, login: l, row });
     cache.delete(id);
     return row;
@@ -95,18 +106,50 @@ module.exports = (file, options = {}) => {
     }
     return removed;
   }
-  function flush() {
+  // Iterate the legacy JSON in place instead of building a second audience-sized map.
+  function* legacyRecords(accounts) {
+    for (const [owner, account] of Object.entries(accounts)) {
+      for (const name of Object.keys(account.viewers || {})) {
+        const [o, login, id] = key(owner, name);
+        const row = account.viewers[name];
+        yield [
+          id,
+          { owner: o, login, row: { ...row, lastActiveAt: row.lastActiveAt || Date.now() } },
+        ];
+      }
+    }
+  }
+  function flush(maintenance = false, accounts = null) {
+    if (!pending.size && !maintenance) return 0;
     return withDB((db) => {
       db.exec("BEGIN IMMEDIATE");
       let removed;
       try {
-        const write = db.prepare(
-          "INSERT INTO viewers VALUES(?,?,?,?,?,?) ON CONFLICT(owner,login) DO UPDATE SET active=excluded.active,subscribed=excluded.subscribed,payload=excluded.payload,bytes=excluded.bytes",
-        );
-        for (const { owner, login, row } of pending.values()) {
+        // A replay of an interrupted migration must preserve newer SQLite balances.
+        const conflict = accounts
+          ? "DO NOTHING"
+          : "DO UPDATE SET active=excluded.active,subscribed=excluded.subscribed,payload=excluded.payload,bytes=excluded.bytes";
+        const prepare = (count) =>
+          db.prepare(
+            "INSERT INTO viewers VALUES " +
+              Array(count).fill("(?,?,?,?,?,?)").join(",") +
+              " ON CONFLICT(owner,login) " +
+              conflict,
+          );
+        const args = [];
+        let batch,
+          remove,
+          remaining = pending.size;
+        for (const [id, { owner, login, row }] of accounts ? legacyRecords(accounts) : pending) {
+          if (!accounts && row === null) {
+            remove ??= db.prepare("DELETE FROM viewers WHERE owner=? AND login=?");
+            remove.run(owner, login);
+            remaining--;
+            continue;
+          }
           const payload = JSON.stringify(row);
           if (payload.length > 4096) throw Error("Watchtime record is too large.");
-          write.run(
+          args.push(
             owner,
             login,
             Number.isFinite(row.lastActiveAt) ? row.lastActiveAt : Date.now(),
@@ -114,11 +157,19 @@ module.exports = (file, options = {}) => {
             payload,
             Buffer.byteLength(payload) + 256,
           );
+          if (args.length === 64 * 6) {
+            batch ??= prepare(64);
+            batch.run(...args);
+            args.length = 0;
+          }
+          if (!accounts && --remaining < 512) remember(id, JSON.parse(payload));
         }
+        if (args.length) prepare(args.length / 6).run(...args);
         removed = evict(db);
         db.exec("COMMIT");
         pending.clear();
       } catch (error) {
+        cache.clear();
         db.exec("ROLLBACK");
         throw error;
       }
@@ -167,12 +218,14 @@ module.exports = (file, options = {}) => {
       });
     },
     subscribedLogins(owner, logins) {
-      return withDB((db) => {
+      return readBatch((db) => {
         const result = new Set(),
           query = db.prepare("SELECT subscribed FROM viewers WHERE owner=? AND login=?");
         for (const login of logins) {
-          const row = pending.get(owner + ":" + login)?.row;
-          if (row?.everSubscribed === true || query.get(owner, login)?.subscribed === 1)
+          const entry = pending.get(owner + ":" + login);
+          if (
+            entry ? entry.row?.everSubscribed === true : query.get(owner, login)?.subscribed === 1
+          )
             result.add(login);
         }
         return result;
@@ -180,12 +233,49 @@ module.exports = (file, options = {}) => {
     },
     peek,
     put,
+    touchMany(owner, logins, at, subscribed) {
+      if (!logins.size) return;
+      // Complete the asynchronous checks first. Hold one reader only for the
+      // synchronous lookups and reuse the pending rows when crediting minutes.
+      readBatch((db) => {
+        const query = db.prepare(lookup);
+        for (const login of logins) {
+          const row = put(owner, login, undefined, query);
+          row.lastActiveAt = at;
+          row.everSubscribed = row.everSubscribed === true || subscribed.has(login);
+        }
+      });
+    },
+    migrate(accounts) {
+      if (pending.size) flush();
+      return flush(true, accounts);
+    },
+    editViewers(owner, visit) {
+      // Isolate this batch so a rejected import cannot leak into a later save.
+      flush();
+      try {
+        readBatch((db) => {
+          const query = db.prepare(lookup);
+          visit((login) => put(owner, login, undefined, query));
+        });
+        flush();
+      } catch (error) {
+        pending.clear();
+        cache.clear();
+        throw error;
+      }
+    },
     flush,
-    forget(owner, login) {
+    forget(owner, login, defer = false) {
       const [o, l, id] = key(owner, login);
-      pending.delete(id);
+      if (defer) {
+        // A tombstone hides the old row immediately, even before sample flush.
+        pending.set(id, { owner: o, login: l, row: null });
+      } else {
+        withDB((db) => db.prepare("DELETE FROM viewers WHERE owner=? AND login=?").run(o, l));
+        pending.delete(id);
+      }
       cache.delete(id);
-      withDB((db) => db.prepare("DELETE FROM viewers WHERE owner=? AND login=?").run(o, l));
     },
     count(owner) {
       flush();
@@ -209,7 +299,7 @@ module.exports = (file, options = {}) => {
         );
         limit = value;
       }
-      flush();
+      flush(true);
       return {
         limitBytes: limit,
         usedBytes: fs.statSync(file).size + (options.protectedBytes?.() || 0),

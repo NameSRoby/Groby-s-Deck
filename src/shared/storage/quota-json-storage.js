@@ -23,7 +23,8 @@ const MAX_KEYS = 250;
 async function exists(target) {
   try {
     return await fs.promises.lstat(target);
-  } catch {
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
     return null;
   }
 }
@@ -73,13 +74,20 @@ module.exports = function createQuotaJsonStorage(options = {}) {
     };
   }
 
-  async function inventory(root) {
-    const rootStat = await exists(root);
-    if (!rootStat) return { ok: true, files: [], usedBytes: 0 };
-    if (!rootStat.isDirectory() || rootStat.isSymbolicLink())
+  async function inspectRoot(root) {
+    const stat = await exists(root);
+    if (stat && (!stat.isDirectory() || stat.isSymbolicLink()))
       return { ok: false, error: "storage_root_invalid" };
-    const files = [];
-    let usedBytes = 0;
+    return { ok: true, present: Boolean(stat) };
+  }
+
+  async function inventory(root, replacing) {
+    const checked = await inspectRoot(root);
+    if (!checked.ok) return checked;
+    // Only status needs an ordered key list. Writes still check every entry.
+    const keys = replacing === undefined ? [] : null;
+    const result = { ok: true, keys, count: 0, usedBytes: 0 };
+    if (!checked.present) return result;
     for (const entry of await fs.promises.readdir(root, {
       withFileTypes: true,
     })) {
@@ -92,18 +100,22 @@ module.exports = function createQuotaJsonStorage(options = {}) {
       const stat = await fs.promises.lstat(path.join(root, entry.name));
       if (!stat.isFile() || stat.isSymbolicLink())
         return { ok: false, error: "storage_entry_invalid" };
-      usedBytes += stat.size;
-      files.push({ key: entry.name.slice(0, -5), bytes: stat.size });
-      if (files.length > maximumKeys) return { ok: false, error: "storage_key_limit" };
+      result.usedBytes += stat.size;
+      const key = entry.name.slice(0, -5);
+      if (replacing?.has(key)) replacing.get(key).prior = stat.size;
+      if (keys) keys.push(key);
+      if (++result.count > maximumKeys) return { ok: false, error: "storage_key_limit" };
     }
-    files.sort((a, b) => a.key.localeCompare(b.key));
-    return { ok: true, files, usedBytes };
+    keys?.sort((a, b) => a.localeCompare(b));
+    return result;
   }
 
   async function get(manifest, key) {
     const ctx = context(manifest);
     if (!ctx.ok) return ctx;
     if (!KEY_RE.test(String(key || ""))) return { ok: false, error: "invalid_storage_key" };
+    const checked = await inspectRoot(ctx.root);
+    if (!checked.ok) return checked;
     const target = path.join(ctx.root, `${key}.json`);
     const stat = await exists(target);
     if (!stat) return { ok: true, found: false, value: null };
@@ -121,42 +133,66 @@ module.exports = function createQuotaJsonStorage(options = {}) {
   }
 
   function set(manifest, key, value) {
+    return stage(manifest, [{ key, value }]);
+  }
+
+  // Batches are for inactive playlist slots only. Each rename commits one
+  // key. A failed batch must never advance the caller's separate index.
+  async function stage(manifest, entries) {
     const ctx = context(manifest);
-    if (!ctx.ok) return Promise.resolve(ctx);
-    if (!KEY_RE.test(String(key || "")))
-      return Promise.resolve({ ok: false, error: "invalid_storage_key" });
-    let bytes;
-    try {
-      bytes = Buffer.from(JSON.stringify(value), "utf8");
-    } catch {
-      return Promise.resolve({ ok: false, error: "storage_value_invalid" });
-    }
-    if (!bytes.length || bytes.length > ctx.quotaBytes)
-      return Promise.resolve({ ok: false, error: "storage_quota_exceeded" });
-    return serialize(ctx.workloadId, async () => {
-      const current = await inventory(ctx.root);
-      if (!current.ok) return current;
-      const prior = current.files.find((row) => row.key === key)?.bytes || 0;
-      if (current.usedBytes - prior + bytes.length > ctx.quotaBytes)
-        return { ok: false, error: "storage_quota_exceeded" };
-      if (!prior && current.files.length >= maximumKeys)
-        return { ok: false, error: "storage_key_limit" };
-      await fs.promises.mkdir(ctx.root, { recursive: true });
-      const temp = path.join(
-        ctx.root,
-        `.${key}-${process.pid}-${crypto.randomBytes(5).toString("hex")}.tmp`,
-      );
+    if (!ctx.ok) return ctx;
+    if (!Array.isArray(entries) || !entries.length || entries.length > 32)
+      return { ok: false, error: "storage_batch_invalid" };
+    const changes = new Map();
+    let size = 0;
+    for (const entry of entries) {
+      const key = entry?.key;
+      if (typeof key !== "string" || !KEY_RE.test(key) || changes.has(key))
+        return { ok: false, error: "invalid_storage_key" };
+      let bytes;
       try {
-        await fs.promises.writeFile(temp, bytes, { flag: "wx", mode: 0o600 });
-        await fs.promises.rename(temp, path.join(ctx.root, `${key}.json`));
-      } finally {
-        await fs.promises.rm(temp, { force: true }).catch(() => {});
+        bytes = Buffer.from(JSON.stringify(entry.value), "utf8");
+      } catch {
+        return { ok: false, error: "storage_value_invalid" };
+      }
+      size += bytes.length;
+      if (size > ctx.quotaBytes) return { ok: false, error: "storage_quota_exceeded" };
+      changes.set(key, { bytes, prior: null });
+    }
+    return serialize(ctx.workloadId, async () => {
+      const current = await inventory(ctx.root, changes);
+      if (!current.ok) return current;
+      let usedBytes = current.usedBytes,
+        count = current.count;
+      // Apply shrinking replacements first so intermediate states also fit.
+      const writes = [...changes].sort(
+        ([, a], [, b]) => a.bytes.length - (a.prior ?? 0) - (b.bytes.length - (b.prior ?? 0)),
+      );
+      for (const [, { bytes, prior }] of writes) {
+        usedBytes += bytes.length - (prior ?? 0);
+        if (usedBytes > ctx.quotaBytes) return { ok: false, error: "storage_quota_exceeded" };
+        if (prior === null && ++count > maximumKeys)
+          return { ok: false, error: "storage_key_limit" };
+      }
+      await fs.promises.mkdir(ctx.root, { recursive: true });
+      for (const [key, { bytes }] of writes) {
+        const temp = path.join(
+          ctx.root,
+          "." + key + "-" + process.pid + "-" + crypto.randomBytes(5).toString("hex") + ".tmp",
+        );
+        try {
+          await fs.promises.writeFile(temp, bytes, { flag: "wx", mode: 0o600 });
+          await fs.promises.rename(temp, path.join(ctx.root, key + ".json"));
+        } catch (error) {
+          await fs.promises.rm(temp, { force: true }).catch(() => {});
+          throw error;
+        }
       }
       return {
         ok: true,
-        key,
-        bytes: bytes.length,
-        usedBytes: current.usedBytes - prior + bytes.length,
+        ...(writes.length === 1 ? { key: writes[0][0] } : {}),
+        bytes: size,
+        usedBytes,
         quotaBytes: ctx.quotaBytes,
       };
     });
@@ -168,6 +204,8 @@ module.exports = function createQuotaJsonStorage(options = {}) {
     if (!KEY_RE.test(String(key || "")))
       return Promise.resolve({ ok: false, error: "invalid_storage_key" });
     return serialize(ctx.workloadId, async () => {
+      const checked = await inspectRoot(ctx.root);
+      if (!checked.ok) return checked;
       const target = path.join(ctx.root, `${key}.json`);
       const stat = await exists(target);
       if (stat && (!stat.isFile() || stat.isSymbolicLink()))
@@ -180,23 +218,24 @@ module.exports = function createQuotaJsonStorage(options = {}) {
   async function status(manifest, input = {}) {
     const ctx = context(manifest);
     if (!ctx.ok) return ctx;
-    const current = await inventory(ctx.root);
+    // Inventory removes abandoned temporary files. Never run it during a commit.
+    const current = await serialize(ctx.workloadId, () => inventory(ctx.root));
     // A larger first-party key allowance must not produce an oversized IPC
     // response. Keep the original mod status shape, and page extended inventories.
     const paged = maximumKeys > MAX_KEYS;
     const offset = paged
-      ? Math.max(0, Math.min(current.files?.length || 0, Math.trunc(Number(input.offset) || 0)))
+      ? Math.max(0, Math.min(current.count || 0, Math.trunc(Number(input.offset) || 0)))
       : 0;
     return current.ok
       ? {
           ok: true,
-          keys: current.files.slice(offset, offset + MAX_KEYS).map((row) => row.key),
+          keys: current.keys.slice(offset, offset + MAX_KEYS),
           ...(paged
             ? {
                 page: {
                   offset,
-                  total: current.files.length,
-                  hasMore: offset + MAX_KEYS < current.files.length,
+                  total: current.count,
+                  hasMore: offset + MAX_KEYS < current.count,
                 },
               }
             : {}),
@@ -206,5 +245,5 @@ module.exports = function createQuotaJsonStorage(options = {}) {
       : current;
   }
 
-  return Object.freeze({ get, remove, set, status });
+  return Object.freeze({ get, remove, set, stage, status });
 };

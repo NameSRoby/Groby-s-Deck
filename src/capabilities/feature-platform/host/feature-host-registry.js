@@ -193,17 +193,10 @@ module.exports = function createFeatureHostRegistry(options = {}) {
       };
     if (
       ["ravelink.storage.v1", "groby.storage.v1"].includes(capability) &&
-      ["get", "set", "remove", "status"].includes(method)
+      (["get", "set", "remove", "status"].includes(method) ||
+        (manifest.id === "song-request" && method === "pages"))
     ) {
-      const storagePayload = payload && typeof payload === "object" ? payload : {};
-      const value =
-        method === "set"
-          ? await storage.set(manifest, storagePayload.key, storagePayload.value)
-          : method === "get"
-            ? await storage.get(manifest, storagePayload.key)
-            : method === "remove"
-              ? await storage.remove(manifest, storagePayload.key)
-              : await storage.status(manifest, storagePayload);
+      const value = await require("./transfer-pages").dispatch(storage, manifest, method, payload);
       return { ok: true, value };
     }
     const provider = providers.get(`${capability}/${method}`);
@@ -523,110 +516,18 @@ module.exports = function createFeatureHostRegistry(options = {}) {
     return stopped;
   }
 
-  async function restart(featureId) {
-    const id = String(featureId || "");
-    if (!catalog.has(id)) return { ok: false, error: "feature_not_found", featureId: id };
-    const supervisor = supervisors.get(id);
-    const lifecycle = supervisor?.getStatus()?.lifecycle || "installed-disabled";
-    if (lifecycle === "active" || lifecycle === "enabling" || lifecycle === "draining") {
-      await disable(id, { persist: false, reason: "operator-restart" });
-    }
-    if (supervisor?.getStatus()?.lifecycle === "quarantined") supervisor.resetQuarantine();
-    return enable(id, { persist: true, reason: "operator-restart" });
-  }
-
-  async function install(featureId) {
-    if (supersededFeatureIds.has(featureId)) return { ok: false, error: "feature_moved_to_core" };
-    const installed = await packageManager.install(featureId);
-    if (!installed.ok) return installed;
-    await discover();
-    const row = catalog.get(installed.featureId);
-    if (!row) return { ok: false, error: "feature_install_discovery_failed" };
-    const started = await enable(installed.featureId, {
-      persist: true,
-      reason: "installed",
-    });
-    return started.lifecycle === "active"
-      ? { ok: true, installed: true, feature: rowStatus(row) }
-      : {
-          ok: false,
-          installed: true,
-          error: "feature_activation_failed",
-          feature: rowStatus(row),
-        };
-  }
-
-  async function uninstall(featureId, uninstallOptions = {}) {
-    const id = String(featureId || "");
-    if (!catalog.has(id)) return { ok: false, error: "feature_not_found" };
-    await disable(id, { persist: true, reason: "uninstalled" });
-    const removed = await packageManager.uninstall(id, uninstallOptions);
-    if (!removed.ok) return removed;
-    supervisors.delete(id);
-    await discover();
-    return removed;
-  }
-
-  async function replaceInstalled(featureId, operation) {
-    const id = String(featureId || "");
-    const current = catalog.get(id);
-    if (!current) return { ok: false, error: "feature_not_found" };
-    const packages = await packageManager.listAvailable();
-    const packageStatus = packages.features.find((row) => row.id === id);
-    if (operation === "update" && !packageStatus?.updateAvailable)
-      return { ok: false, error: "feature_update_not_available" };
-    if (operation === "rollback" && !packageManager.hasRollback(id))
-      return { ok: false, error: "feature_rollback_unavailable" };
-    const previousLifecycle = supervisors.get(id)?.getStatus()?.lifecycle || "installed-disabled";
-    const shouldEnable = stateStore.get(id).enabled;
-    await disable(id, { persist: false, reason: operation });
-    supervisors.delete(id);
-    const changed = await packageManager[operation](id);
-    if (!changed.ok) {
-      await discover();
-      if (previousLifecycle === "active")
-        await enable(id, { persist: false, reason: `${operation}-failed` });
-      return changed;
-    }
-    await discover();
-    let activation = null;
-    if (shouldEnable) activation = await enable(id, { persist: false, reason: operation });
-    if (shouldEnable && activation?.lifecycle !== "active") {
-      await disable(id, {
-        persist: false,
-        reason: `${operation}-activation-failed`,
-      });
-      supervisors.delete(id);
-      const restored = await packageManager.rollback(id);
-      await discover();
-      const restart =
-        previousLifecycle === "active"
-          ? await enable(id, {
-              persist: false,
-              reason: `${operation}-restored`,
-            })
-          : null;
-      return {
-        ok: false,
-        error: "feature_activation_after_switch_failed",
-        restored: restored.ok === true,
-        restartLifecycle: restart?.lifecycle || previousLifecycle,
-        detail: String(
-          activation?.lastError || activation?.error || "feature did not become active",
-        ).slice(0, 160),
-      };
-    }
-    const row = catalog.get(id);
-    return { ...changed, feature: row ? rowStatus(row) : null };
-  }
-
-  function update(featureId) {
-    return replaceInstalled(featureId, "update");
-  }
-
-  function rollback(featureId) {
-    return replaceInstalled(featureId, "rollback");
-  }
+  const { install, uninstall, update, rollback, restart } = require("./feature-package-lifecycle")({
+    catalog,
+    supervisors,
+    packageManager,
+    featuresRoot,
+    supersededFeatureIds,
+    stateStore,
+    discover,
+    enable,
+    disable,
+    rowStatus,
+  });
 
   function request(featureId, capability, method, payload, requestOptions) {
     const row = catalog.get(String(featureId || ""));

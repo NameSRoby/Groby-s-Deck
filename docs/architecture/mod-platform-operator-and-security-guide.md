@@ -6,13 +6,13 @@ The normal desktop profile includes only reviewed bundled adapters. Enable the
 optional Community mod platform in Setup for the watched inbox and third-party
 management UI. A source checkout can start that explicit profile with:
 
-```powershell
+```bat
 npm.cmd run start:mods
 ```
 
 Use the strict core with no mod routes or filesystem watcher:
 
-```powershell
+```bat
 npm.cmd run start:core
 ```
 
@@ -76,11 +76,9 @@ The contribution CSP denies network access, forms, objects, base URL changes, an
 
 Run:
 
-```powershell
-npm.cmd run verify:mod-platform-contracts
-npm.cmd run verify:mod-sdk-publication
-npm.cmd run verify
-npm.cmd run verify:audit
+```bat
+npm.cmd run verify:health
+npm.cmd test
 ```
 
 Before release, also run a long-duration machine-specific soak with the intended Node version. Automated fixtures cover absence, incompatibility, startup, idle sampling, crashes, flooding, malformed IPC, timeouts, forced shutdown, package attacks, and isolated core operation; elapsed-time soak remains release execution rather than a unit-test substitute.

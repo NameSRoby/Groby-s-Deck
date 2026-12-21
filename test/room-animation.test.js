@@ -725,3 +725,17 @@ test("viewer shortcuts require one clear leading name and preserve exact color p
   assert.equal(service.resolveAnimationAlias("liquid").text, "strip liquid");
   assert.equal(service.resolveAnimationAlias("strip").matched, false);
 });
+
+test("preview resolves forward references once and keeps each frame independent", () => {
+  const { monitorGraph } = model.patterns.formulas;
+  const graph = [
+    { id: 1, op: "output:color", args: [{ from: 2 }] },
+    { id: 2, op: "choose", args: [{ from: 3 }, { from: 3 }, 5] },
+    { id: 3, op: "input:t", args: [] },
+  ];
+  const read = monitorGraph(graph);
+  const first = read([2]);
+  assert.equal(read([0]).get(1), 5);
+  assert.equal(first.get(1), 2);
+  assert.throws(() => monitorGraph([{ id: 1, op: "negate", args: [{ from: 1 }] }]), /connection/);
+});

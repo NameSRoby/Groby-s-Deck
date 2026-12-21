@@ -9,7 +9,7 @@ module.exports = function createWindowsBridge({
   timeoutMs = 4000,
   startupTimeoutMs = 20000,
   maxPending = 16,
-  scriptName = "windows-control-deck.ps1",
+  mode = "deck",
   maxLineBytes = 16384,
   idleTimeoutMs = 60000,
 } = {}) {
@@ -38,25 +38,10 @@ module.exports = function createWindowsBridge({
   function start() {
     if (closed) throw fault("desktop_helper_closed");
     if (current) return current.ready;
-    const child = spawnImpl(
-      path.join(
-        process.env.SystemRoot || "C:\\Windows",
-        "System32",
-        "WindowsPowerShell",
-        "v1.0",
-        "powershell.exe",
-      ),
-      [
-        "-NoLogo",
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        path.join(rootDir, "scripts", scriptName),
-      ],
-      { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
-    );
+    const child = spawnImpl(path.join(rootDir, "Groby's Deck.exe"), ["--native", mode], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
     const state = {
       process: child,
       lines: readline.createInterface({ input: child.stdout }),

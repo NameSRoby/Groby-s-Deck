@@ -149,7 +149,7 @@ function createFeaturePlatformExtension(options = {}) {
       return youtubeCatalog;
     }
     const mediaObserver = createWindowsMediaObserver({
-      observerPath: path.join(rootDir, "scripts", "windows-media-observer.ps1"),
+      mediaHost: path.join(rootDir, "Groby's Deck.exe"),
       onSnapshot: (payload) => {
         tidalBridge?.observe(payload);
         return registry.request("song-request", "song.playback.observe.v1", "observe", payload, {

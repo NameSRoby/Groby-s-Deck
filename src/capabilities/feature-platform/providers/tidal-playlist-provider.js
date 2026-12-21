@@ -5,10 +5,14 @@
  */
 const { durationMs } = require("./youtube-catalog-provider");
 const id = (value) => typeof value === "string" && /^[A-Za-z0-9_-]{1,160}$/.test(value);
-function candidate(data, included = []) {
+function indexResources(included = []) {
+  const resources = new Map();
+  for (const row of included) resources.set(row.type + ":" + row.id, row);
+  return resources;
+}
+function candidate(data, references) {
   if (data?.type !== "tracks" || !id(data.id)) return null;
-  const attrs = data.attributes || {},
-    references = new Map(included.map((row) => [row.type + ":" + row.id, row]));
+  const attrs = data.attributes || {};
   return {
     provider: "tidal",
     providerItemId: data.id,
@@ -41,9 +45,10 @@ module.exports = function createTidalPlaylistProvider({ api, status, search }) {
             "filter[isrc]": input.isrc,
             include: "artists,albums",
           });
+          const lookup = indexResources(reply.included);
           const candidates = (reply.data || [])
             .slice(0, 5)
-            .map((row) => candidate(row, reply.included))
+            .map((row) => candidate(row, lookup))
             .filter(Boolean);
           if (candidates.length) return { ok: true, candidates };
         }
@@ -54,7 +59,7 @@ module.exports = function createTidalPlaylistProvider({ api, status, search }) {
         const reply = await api("tracks/" + encodeURIComponent(input.id), {
           include: "artists,albums",
         });
-        const track = candidate(reply.data, reply.included);
+        const track = candidate(reply.data, indexResources(reply.included));
         if (!track) throw new Error("tidal_playlist_response_invalid");
         return { ok: true, candidate: track };
       }
@@ -83,12 +88,11 @@ module.exports = function createTidalPlaylistProvider({ api, status, search }) {
             ...(input.cursor ? { "page[cursor]": String(input.cursor).slice(0, 4096) } : {}),
           },
         );
-        const included = reply.included || [],
-          lookup = new Map(included.map((row) => [row.type + ":" + row.id, row]));
+        const lookup = indexResources(reply.included);
         return bounded({
           ok: true,
           tracks: (reply.data || []).map((row) =>
-            candidate(lookup.get(row.type + ":" + row.id) || row, included),
+            candidate(lookup.get(row.type + ":" + row.id) || row, lookup),
           ),
           cursor: nextCursor(reply),
         });
@@ -165,4 +169,4 @@ function bounded(reply) {
     throw new Error("tidal_playlist_page_too_large");
   return reply;
 }
-module.exports.candidate = candidate;
+module.exports.candidate = (data, included) => candidate(data, indexResources(included));

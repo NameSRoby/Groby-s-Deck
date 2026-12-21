@@ -96,6 +96,7 @@ function refreshControl() {
   void effects.refresh();
 }
 window.addEventListener("ravelink:fixtures-changed", () => {
+  effects.invalidateDevices();
   lights.refresh();
   if (isOpen(control)) void effects.refresh();
   if (isOpen(studio) && workspace === "animations") animations?.refresh();
@@ -111,6 +112,28 @@ window.addEventListener("ravelink:main-tab", ({ detail }) => {
   if (isOpen(studio)) showStudio(workspace);
   if (isOpen(control)) refreshControl();
 });
-setInterval(() => {
-  if (!document.hidden && isOpen(control)) void effects.poll();
-}, 1400);
+let pollTimer,
+  polling = false;
+function schedulePoll() {
+  clearTimeout(pollTimer);
+  if (polling || document.hidden || !isOpen(control)) return;
+  pollTimer = setTimeout(async () => {
+    if (document.hidden || !isOpen(control)) return;
+    polling = true;
+    try {
+      await effects.poll();
+    } finally {
+      polling = false;
+      schedulePoll();
+    }
+  }, 1400);
+}
+const pollVisibility = new MutationObserver(schedulePoll);
+pollVisibility.observe(control, { attributes: true, attributeFilter: ["aria-selected"] });
+pollVisibility.observe(control.closest('[data-panel="lights"]'), {
+  attributes: true,
+  attributeFilter: ["class", "hidden", "style"],
+});
+window.addEventListener("ravelink:main-tab", schedulePoll);
+document.addEventListener("visibilitychange", schedulePoll);
+schedulePoll();

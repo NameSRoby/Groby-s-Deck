@@ -5,7 +5,10 @@ export interface TestHarnessOptions {
   startAt?: number;
   consumes?: string[];
   provides?: string[];
-  providers?: Record<string, (payload: Json, context: { now(): number; providerId: string }) => Json | Promise<Json>>;
+  providers?: Record<
+    string,
+    (payload: Json, context: { now(): number; providerId: string }) => Json | Promise<Json>
+  >;
 }
 export interface ModTestHarness {
   readonly calls: Array<Record<string, unknown>>;
@@ -18,4 +21,7 @@ export interface ModTestHarness {
   emit(capability: string, event: string, payload: Json): Promise<unknown>;
   stop(): Promise<void>;
 }
-export function createModTestHarness(mod: ModDefinition, options?: TestHarnessOptions): ModTestHarness;
+export function createModTestHarness(
+  mod: ModDefinition,
+  options?: TestHarnessOptions,
+): ModTestHarness;

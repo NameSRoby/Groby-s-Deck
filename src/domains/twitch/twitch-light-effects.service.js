@@ -72,7 +72,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
               "dispatch",
               entry.fixture.id,
             );
-            entry.firstDelivery ||= task;
+            trackFirst(entry, task);
           }
         },
         {
@@ -346,7 +346,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
   function isSmooth(command) {
     return ["fade", "rainbow", "wave", "sweep", "ripple", "breathe"].includes(command.type);
   }
-  const nextAbsoluteDeadline = require("./fixture-effect-dispatch").nextDeadline;
+  const { nextDeadline: nextAbsoluteDeadline, trackFirst } = require("./fixture-effect-dispatch");
 
   function dispatch(fixture, frame, transitionMs, entry) {
     const brand = String(fixture.brand).toLowerCase();
@@ -360,12 +360,10 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         ? outputOwnership.write(entry?.leaseToken, state)
         : adapters.hue?.sendState?.([fixture], state);
       return entertainment.guardDelivery(delivery, entry, () => {
-        stopFixtures(
-          [...active.values()]
-            .filter((e) => e.sessionId === entry.sessionId)
-            .map((e) => e.fixture.id),
-          { force: true, animate: false },
-        );
+        stopFixtures(active.get(entry.fixture.id) === entry ? [entry.fixture.id] : [], {
+          force: true,
+          animate: false,
+        });
       });
     }
     const state =
@@ -377,7 +375,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     return outputOwnership
       ? outputOwnership.write(entry?.leaseToken, state, {
           realtime,
-          holdUnchanged: realtime,
+          holdUnchanged: realtime && !!entry.firstDelivery,
           exactFrames: realtime,
         })
       : adapters[brand]?.sendState?.([fixture], state, { realtime });
@@ -389,7 +387,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       const at = now();
       for (const [id, entry] of active) {
         try {
-          if (entry.capturing) continue;
+          if (entry.capturing || entry.awaitingFirst) continue;
           if (outputOwnership && !outputOwnership.has(entry.leaseToken)) {
             active.delete(id);
             supervise(() => releaseEntertainment(entry.sessionId), "transport_release", id);
@@ -714,7 +712,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       conflicts.map((entry) => entry.fixture.id),
       { force: true, animate: false },
     );
-    const owned = candidates.filter((entry) => active.get(entry.fixture.id) === entry);
+    let owned = candidates.filter((entry) => active.get(entry.fixture.id) === entry);
     if (!owned.length)
       return {
         matched: true,
@@ -735,7 +733,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
     ) {
       stopFixtures(
         owned.filter((e) => active.get(e.fixture.id) === e).map((e) => e.fixture.id),
-        { force: true, animate: false },
+        { restore: false, animate: false },
       );
       await releaseEntertainment(sessionId);
       return {
@@ -747,6 +745,11 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
         targets: [],
       };
     }
+    stopFixtures(
+      owned.filter((entry) => entry.unavailable).map((entry) => entry.fixture.id),
+      { restore: false, animate: false },
+    );
+    owned = owned.filter((entry) => !entry.unavailable);
     startedAt = now();
     owned.forEach((entry) => {
       entry.capturing = false;
@@ -778,6 +781,7 @@ module.exports = function createTwitchLightEffectsService(options = {}) {
       targets: owned.map((entry) => entry.fixture.id),
       sent: delivered,
       failed: fixtures.length - delivered,
+      partial: delivered > 0 && delivered < fixtures.length,
       ...(!delivered ? { error: "effect_delivery_unconfirmed" } : {}),
     };
     lightingLab?.record?.({

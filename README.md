@@ -18,6 +18,8 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 
 **Already installed?** Save open edits, then choose **Dashboard > Core updates > Update now**. The app verifies the download, restarts and keeps your saved settings. On older builds, use **More > Updates & packages > Check for updates > Download and restart**.
 
+**If a previous update closed the app and it never reopened**, run the latest setup installer in your existing Groby’s Deck folder. Check the destination before continuing. Keep the existing folder and its data.
+
 **Portable** — Extract the entire **self-contained ZIP** to a writable folder and run **Groby's Deck.exe**. Both Windows downloads include the runtime and official feature packages.
 
 <details>
@@ -26,7 +28,7 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 - **Windows 10 x64, build 19041 or later**, or Windows 11.
 - Music-to-Light app capture needs **build 20348 or later**. Windows 11 is recommended.
 - Setup detects WebView2 and runs its bundled offline Evergreen installer only
-  when it is missing. Portable users can run **scripts/install-webview2.ps1**.
+  when it is missing. Portable users can run **scripts/install-webview2.exe**.
 - The release is unsigned, so Windows may show an unknown-publisher warning.
   Compare downloads with **SHA256SUMS.txt**.
 - **Code > Download ZIP** downloads source code. Run **Start-Grobys-Deck.cmd** for
@@ -39,6 +41,8 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 </details>
 
 ## Recent updates
+
+- **[0.8.44](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.44)** moves Windows updates and device helpers into the desktop host. It improves restart recovery, reduces stalls in large Twitch chats and checks interrupted playlist transfers before continuing.
 
 - **[0.8.43](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.43)** restores `on` and `off` for Change My Lights and recognizes short names like `holiday` for Holiday Lights. It also adds the Twilight theme, protects playlist edits and verifies rollback files.
 - **[0.8.42](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.42)** brings Spotify queue positions and estimated waits to the player, `!queue` and `!songqueue`. The app recognizes late confirmations without sending the song again.

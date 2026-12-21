@@ -6,29 +6,6 @@
 const { spawn } = require("node:child_process");
 const sidecar = require("./sidecar.cjs");
 
-// All variable data travels on stdin. Never build PowerShell source from paths.
-const SCRIPT = `
-$ErrorActionPreference = 'Stop'
-$env:PSModulePath = "$PSHOME\\Modules"
-[Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
-[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-try {
-  $spotifyLaunchRequest = [Console]::In.ReadToEnd() | ConvertFrom-Json
-  if (Get-Process -Name Spotify -ErrorAction SilentlyContinue) { throw 'spotify_close_client_required' }
-  $spotifyLaunchExecutable = $spotifyLaunchRequest.executable
-  if ($spotifyLaunchRequest.store) {
-    $spotifyExpectedAlias = Join-Path $env:LOCALAPPDATA 'Microsoft\\WindowsApps\\Spotify.exe'
-    if (-not (Test-Path -LiteralPath $spotifyExpectedAlias)) { throw 'spotify_store_alias_unavailable' }
-    $spotifyLaunchExecutable = $spotifyExpectedAlias
-  }
-  $spotifyLaunched = Start-Process -FilePath $spotifyLaunchExecutable -ArgumentList ('--app-directory="' + $spotifyLaunchRequest.apps + '"') -WindowStyle Hidden -PassThru
-  @{ ok = $true; launched = $true; launcherPid = $spotifyLaunched.Id; prototype = $true } | ConvertTo-Json -Compress
-} catch {
-  $spotifyLaunchError = if ($_.Exception.Message -eq 'spotify_close_client_required') { 'spotify_close_client_required' } elseif ($_.Exception.Message -eq 'spotify_store_alias_unavailable') { 'spotify_store_alias_unavailable' } else { 'spotify_launch_failed' }
-  @{ ok = $false; error = $spotifyLaunchError } | ConvertTo-Json -Compress
-  exit 1
-}`;
-
 function execute(executable, args, options) {
   return new Promise((resolve, reject) => {
     const child = spawn(executable, args, {
@@ -56,7 +33,7 @@ function execute(executable, args, options) {
     child.stdout.on("data", (bytes) => {
       output += bytes.toString("utf8");
       if (output.length > options.maxBuffer) return finish(Error("spotify_launch_failed"));
-      // A Store alias can leave inherited pipes open after PowerShell exits.
+      // A Store alias can leave inherited pipes open after the helper exits.
       // The explicit launch receipt is sufficient; never wait for Spotify to quit.
       try {
         const receipt = JSON.parse(output.trim());
@@ -80,8 +57,8 @@ module.exports = async function launch(runtimeRoot, id, options = {}) {
     store,
   });
   const result = await (options.spawn || execute)(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", SCRIPT],
+    require("node:path").resolve(__dirname, "../../Groby's Deck.exe"),
+    ["--native", "spotify-launch"],
     {
       input,
       windowsHide: true,

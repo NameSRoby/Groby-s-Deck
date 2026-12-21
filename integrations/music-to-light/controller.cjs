@@ -41,6 +41,7 @@ module.exports = function createMusicController({
   designPolicy = (value) => value,
 } = {}) {
   const validateSettings = (value) => parseSettings(designPolicy(parseSettings(value)));
+  let designRevision = require("node:crypto").randomUUID();
   let design = validateSettings(initialSettings),
     active = false,
     closed = false,
@@ -726,6 +727,7 @@ module.exports = function createMusicController({
         }
       }
       design = next;
+      designRevision = require("node:crypto").randomUUID();
       return structuredClone(design);
     },
     exportDesign: () => {
@@ -741,6 +743,7 @@ module.exports = function createMusicController({
     },
   });
   const operator = Object.freeze({
+    designRevision: () => designRevision,
     startLook({ profileId, stripEffect }) {
       const request = { mode: "live" };
       if (profileId && savedEffects)

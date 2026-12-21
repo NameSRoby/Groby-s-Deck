@@ -63,23 +63,37 @@ impl Levels {
         self.position = position;
     }
 
-    pub fn push(&mut self, mut bytes: &[u8]) -> Vec<Level> {
+    #[cfg(test)]
+    pub fn push(&mut self, bytes: &[u8]) -> Vec<Level> {
         let mut output = Vec::new();
+        self.push_into(bytes, &mut output);
+        output
+    }
+
+    pub fn push_into(&mut self, mut bytes: &[u8], output: &mut Vec<Level>) {
         while !bytes.is_empty() {
-            let take = (FRAME_BYTES - self.pending_len).min(bytes.len());
-            self.pending[self.pending_len..self.pending_len + take].copy_from_slice(&bytes[..take]);
-            self.pending_len += take;
-            bytes = &bytes[take..];
-            if self.pending_len != FRAME_BYTES {
-                continue;
-            }
-            self.pending_len = 0;
+            // Complete frames borrow the packet. Only split frames need a carry.
+            let frame = if self.pending_len == 0 && bytes.len() >= FRAME_BYTES {
+                let (frame, rest) = bytes.split_at(FRAME_BYTES);
+                bytes = rest;
+                frame
+            } else {
+                let take = (FRAME_BYTES - self.pending_len).min(bytes.len());
+                self.pending[self.pending_len..self.pending_len + take]
+                    .copy_from_slice(&bytes[..take]);
+                self.pending_len += take;
+                bytes = &bytes[take..];
+                if self.pending_len != FRAME_BYTES {
+                    continue;
+                }
+                self.pending_len = 0;
+                &self.pending[..]
+            };
             let mut samples = [0.0; CHANNELS];
             let mut frame_invalid = false;
             for (channel, output) in samples.iter_mut().enumerate() {
                 let offset = channel * 4;
-                let raw =
-                    f32::from_le_bytes(self.pending[offset..offset + 4].try_into().unwrap()) as f64;
+                let raw = f32::from_le_bytes(frame[offset..offset + 4].try_into().unwrap()) as f64;
                 // An impossible amplitude is a format/data fault, not an
                 // invitation to guess that floats secretly contain int16.
                 let sample = if !raw.is_finite() || raw.abs() > 8.0 {
@@ -103,15 +117,23 @@ impl Levels {
                 output.push(self.finish());
             }
         }
+    }
+
+    #[cfg(test)]
+    pub fn silence(&mut self, frames: usize) -> Vec<Level> {
+        let mut output = Vec::new();
+        self.silence_into(frames, &mut output);
         output
     }
 
-    pub fn silence(&mut self, frames: usize) -> Vec<Level> {
-        let mut output = Vec::new();
-        for _ in 0..frames {
-            output.extend(self.push(&[0; FRAME_BYTES]));
+    #[cfg(any(windows, test))]
+    pub fn silence_into(&mut self, mut frames: usize, output: &mut Vec<Level>) {
+        const QUIET: [u8; FRAME_BYTES * 128] = [0; FRAME_BYTES * 128];
+        while frames > 0 {
+            let count = frames.min(128);
+            self.push_into(&QUIET[..count * FRAME_BYTES], output);
+            frames -= count;
         }
-        output
     }
 
     fn finish(&mut self) -> Level {
@@ -162,6 +184,21 @@ mod tests {
                     .flat_map(f32::to_le_bytes)
             })
             .collect()
+    }
+    #[test]
+    fn packet_and_silence_reuse_storage_without_changing_samples() {
+        let bytes = tone(true);
+        let mut expected = bytes[..12345].to_vec();
+        expected.extend([0; FRAME_BYTES * 2880]);
+        expected.extend(&bytes[12345..24000]);
+        let mut analyzer = Levels::new();
+        let mut output = Vec::with_capacity(8);
+        let address = output.as_ptr();
+        analyzer.push_into(&bytes[..12345], &mut output);
+        analyzer.silence_into(2880, &mut output);
+        analyzer.push_into(&bytes[12345..24000], &mut output);
+        assert_eq!(output, Levels::new().push(&expected));
+        assert_eq!(address, output.as_ptr());
     }
     #[test]
     fn arbitrary_packet_splits_preserve_every_sample_and_window() {

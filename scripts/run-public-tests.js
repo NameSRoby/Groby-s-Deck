@@ -16,6 +16,9 @@ if (
   )
 )
   throw Error("Public test inventory is invalid or incomplete.");
+if (process.platform === "win32" && !fs.existsSync(path.join(root, "Groby's Deck.exe"))) {
+  require("./windows-tools").withTools((tool) => tool("build"));
+}
 const result = spawnSync(
   process.execPath,
   ["--test", "--test-concurrency=1", ...files.map((file) => "test/" + file)],

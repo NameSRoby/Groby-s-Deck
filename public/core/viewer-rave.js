@@ -68,6 +68,7 @@ export function initViewerRave({ request, getFixtures }) {
         body: JSON.stringify({
           capability: "music.styles.v1",
           method: "configure",
+          ifDesignRevision: value.designRevision,
           payload: { ...value.design, raveEnabled: enabled },
         }),
       });

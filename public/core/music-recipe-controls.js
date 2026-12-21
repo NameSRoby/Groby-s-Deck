@@ -97,14 +97,14 @@
             : "Keeps the current look’s setting.";
     globalThis.RaveLinkMusicChoices.sync();
   }
-  function build(catalog) {
+  function build(catalog, change) {
     $("paletteGrouping").onchange = () => {
       const value = $("paletteGrouping").value;
       $("recipeMode-paletteScope").value = "fixed";
       $("recipePin-paletteScope").value = value;
       $("recipeAllow-paletteScope-" + value).checked = true;
       showMode(axes.find((a) => a.id === "paletteScope"));
-      $("applyDesign").click();
+      change();
     };
     axes = catalog.recipeAxes || [];
     $("recipeAxes").replaceChildren();
@@ -154,12 +154,12 @@
       pinnedWrap.append(pinned);
       mode.onchange = () => {
         showMode(axis);
-        $("applyRecipe").click();
+        change();
       };
-      pinned.onchange = () => $("applyRecipe").click();
+      pinned.onchange = () => change();
       pool.onchange = (event) => {
         if (!pool.querySelector("input:checked")) event.target.checked = true;
-        $("applyRecipe").click();
+        change();
       };
       group.append(legend, mode, help, pinnedWrap, pool);
       (["color", "feel"].includes(axis.id) ? $("recipeAxes") : $("extraRecipeAxes")).append(group);
@@ -181,10 +181,15 @@
         value.max = f.max;
         value.step = "any";
         value.setAttribute("aria-label", f.label + (end === "min" ? " minimum" : " maximum"));
+        value.required = true;
+        value.onchange = () => {
+          if (value.reportValidity()) change();
+        };
         row.append(value);
       }
       enabled.onchange = () => {
         for (const end of ["min", "max"]) $("random-" + f.id + "-" + end).hidden = !enabled.checked;
+        change();
       };
       $("randomRanges").append(row);
     }

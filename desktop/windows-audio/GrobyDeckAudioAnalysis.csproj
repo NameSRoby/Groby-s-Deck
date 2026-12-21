@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Analyze the production Core Audio helper normally compiled by PowerShell. -->
+  <!-- Analyze the production Core Audio helper compiled into the Windows host. -->
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>

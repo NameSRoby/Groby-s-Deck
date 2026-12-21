@@ -1,3 +1,4 @@
+import { autoSaveSettings } from "./auto-save-settings.js";
 /**
  * Lighting lab.
  * Developer context and change constraints:
@@ -13,6 +14,7 @@ export function initLightingLab() {
     protectionSave = element("saveLightingProtection");
   let state = null,
     layout = null,
+    loading = false,
     busy = false;
   const fixtureName = (id) => ui.fixtures().find((row) => row.id === id)?.name || id;
 
@@ -34,7 +36,7 @@ export function initLightingLab() {
     element(id).className = `notice${bad ? " bad" : ""}`;
   }
   function updateButtons() {
-    timingFields.disabled = busy || !state;
+    timingFields.disabled = loading || !state;
     timingSave.disabled = timingFields.disabled;
     timingReload.disabled = busy;
     protectionSave.disabled = busy || !state;
@@ -182,8 +184,9 @@ export function initLightingLab() {
     origin.value = [...origin.options].some((option) => option.value === previous) ? previous : "";
   }
   async function load(force = false) {
-    if (busy || (state && !force)) return;
+    if (busy || (!force && timing.pending())) return;
     const firstLoad = !state;
+    loading = true;
     busy = true;
     updateButtons();
     try {
@@ -191,6 +194,7 @@ export function initLightingLab() {
         ui.request("/lighting-lab"),
         ui.request("/lighting-layout"),
       ]);
+      timing.reset();
       renderTiming();
       if (firstLoad) {
         renderFixtures();
@@ -198,25 +202,36 @@ export function initLightingLab() {
       }
       renderHistory();
       renderMap();
-      if (force) notice("Saved effect settings loaded.", false, "lightingLabNotice");
+      notice(force ? "Saved effect settings loaded." : "", false, "lightingLabNotice");
     } catch (error) {
+      timingReload.hidden = false;
       notice(error.message, true, "lightingLabNotice");
       if (firstLoad) notice(error.message, true);
     } finally {
+      loading = false;
       busy = false;
       updateButtons();
     }
+  }
+  // Timing, exclusions and presets share one revision. Serialize their writes.
+  let writes = Promise.resolve();
+  function persist(values) {
+    const next = writes.then(async () => {
+      const saved = await ui.request("/lighting-lab", {
+        method: "POST",
+        body: JSON.stringify({ revision: state.revision, ...values }),
+      });
+      state = { ...state, ...saved };
+    });
+    writes = next.catch(() => {});
+    return next;
   }
   async function save(values, { message, render, noticeId } = {}) {
     if (!state || busy) return false;
     busy = true;
     updateButtons();
     try {
-      const saved = await ui.request("/lighting-lab", {
-        method: "POST",
-        body: JSON.stringify({ revision: state.revision, ...values }),
-      });
-      state = { ...state, ...saved };
+      await persist(values);
       render?.();
       notice(message, false, noticeId);
       return true;
@@ -238,14 +253,26 @@ export function initLightingLab() {
   element("labBrightnessLimit").oninput = () => {
     element("labBrightnessLimitValue").value = `${element("labBrightnessLimit").value}%`;
   };
-  element("viewerTimingForm").onsubmit = (event) => {
-    event.preventDefault();
-    void save(timingPayload(), {
-      message: "Viewer effects and playback priority saved.",
-      render: renderTiming,
-      noticeId: "lightingLabNotice",
-    });
-  };
+  const timing = autoSaveSettings({
+    form: element("viewerTimingForm"),
+    retry: timingSave,
+    reload: timingReload,
+    report: (text, bad) => notice(text, bad, "lightingLabNotice"),
+    saved: "Viewer effects and playback priority saved.",
+    async persist() {
+      const changes = Object.fromEntries(
+        Object.entries(timingPayload()).filter(([id, value]) => value !== state[id]),
+      );
+      if (!Object.keys(changes).length) return;
+      try {
+        await persist(changes);
+      } catch (error) {
+        if (error.message === "lighting_lab_conflict")
+          throw Error("Settings changed in another window. Reload saved settings and try again.");
+        throw error;
+      }
+    },
+  });
   protectionSave.onclick = () =>
     save(
       {
@@ -255,7 +282,10 @@ export function initLightingLab() {
       },
       { message: "Fixture protection saved." },
     );
-  timingReload.onclick = () => load(true);
+  timingReload.onclick = () => {
+    timing.reset();
+    void load(true);
+  };
   element("calibrateLightingLatency").onclick = async (event) => {
     if (!state) return;
     const button = event.currentTarget;

@@ -9,6 +9,7 @@
 
 const crypto = require("node:crypto");
 const fs = require("node:fs");
+const { replacePackage, swapPackages } = require("../../../shared/packages/package-switch");
 const path = require("node:path");
 const createModApprovalStore = require("./mod-approval-store");
 const { extractZipArchive } = require("./mod-package-archive");
@@ -98,41 +99,29 @@ module.exports = function createModPackageManager(options = {}) {
       stagingRoot,
       `${modId}-${process.pid}-${crypto.randomBytes(6).toString("hex")}`,
     );
-    let movedCurrent = false;
     try {
       await copyVerifiedTree(source.root, stage, source.files);
       const staged = await verifyPackageDirectory(stage, { limits });
-      if (!staged.ok) return { ...staged, error: `staged_${staged.error}` };
+      if (!staged.ok || staged.manifest.id !== modId)
+        return { ok: false, error: "staged_" + (staged.error || "id_mismatch"), modId };
+      const approval = await approvalStore.getStatus(staged.manifest);
+      let previousVersionRetained = false;
       if (targetExists) {
-        if (await pathExists(locations.rollback))
-          await fs.promises.rm(locations.rollback, {
-            recursive: true,
-            force: true,
-          });
-        await fs.promises.rename(locations.target, locations.rollback);
-        movedCurrent = true;
+        const current = await verifyPackageDirectory(locations.target, { limits });
+        if (current.ok && current.manifest.id !== modId)
+          return { ok: false, error: "installed_package_invalid", modId };
+        previousVersionRetained = current.ok;
+        await replacePackage(locations.target, stage, current.ok ? locations.rollback : null);
       } else {
         await fs.promises.mkdir(modsRoot, { recursive: true });
-      }
-      try {
         await fs.promises.rename(stage, locations.target);
-      } catch (error) {
-        if (
-          movedCurrent &&
-          !(await pathExists(locations.target)) &&
-          (await pathExists(locations.rollback))
-        ) {
-          await fs.promises.rename(locations.rollback, locations.target);
-        }
-        throw error;
       }
-      const approval = await approvalStore.getStatus(staged.manifest);
       return {
         ok: true,
         operation: targetExists ? "updated" : "installed",
         modId,
         version: staged.manifest.version,
-        previousVersionRetained: movedCurrent,
+        previousVersionRetained,
         enabled: false,
         approval,
       };
@@ -203,11 +192,11 @@ module.exports = function createModPackageManager(options = {}) {
       const installed = await verifyPackageDirectory(locations.target, {
         limits,
       });
-      if (!installed.ok)
+      if (!installed.ok || installed.manifest.id !== modId)
         return {
           ok: false,
           error: "installed_package_invalid",
-          detail: installed.error,
+          detail: installed.error || "id_mismatch",
           modId,
         };
       return await approvalStore.approve(installed.manifest, expectedFingerprint);
@@ -224,11 +213,11 @@ module.exports = function createModPackageManager(options = {}) {
     const installed = await verifyPackageDirectory(locations.target, {
       limits,
     });
-    if (!installed.ok)
+    if (!installed.ok || installed.manifest.id !== modId)
       return {
         ok: false,
         error: "installed_package_invalid",
-        detail: installed.error,
+        detail: installed.error || "id_mismatch",
         modId,
       };
     return {
@@ -256,11 +245,19 @@ module.exports = function createModPackageManager(options = {}) {
       const rollbackPackage = await verifyPackageDirectory(locations.rollback, {
         limits,
       });
-      if (!rollbackPackage.ok)
+      if (!rollbackPackage.ok || rollbackPackage.manifest.id !== modId)
         return {
           ok: false,
           error: "rollback_package_invalid",
-          detail: rollbackPackage.error,
+          detail: rollbackPackage.error || "id_mismatch",
+          modId,
+        };
+      const current = await verifyPackageDirectory(locations.target, { limits });
+      if (!current.ok || current.manifest.id !== modId)
+        return {
+          ok: false,
+          error: "installed_package_invalid",
+          detail: current.error || "id_mismatch",
           modId,
         };
       const swap = path.join(
@@ -268,13 +265,11 @@ module.exports = function createModPackageManager(options = {}) {
         `${modId}-rollback-${crypto.randomBytes(6).toString("hex")}`,
       );
       await fs.promises.mkdir(stagingRoot, { recursive: true });
+      let approval;
       try {
-        await fs.promises.rename(locations.target, swap);
-        await fs.promises.rename(locations.rollback, locations.target);
-        await fs.promises.rename(swap, locations.rollback);
+        approval = await approvalStore.getStatus(rollbackPackage.manifest);
+        await swapPackages(locations.target, locations.rollback, swap);
       } catch (error) {
-        if (!(await pathExists(locations.target)) && (await pathExists(swap)))
-          await fs.promises.rename(swap, locations.target);
         return {
           ok: false,
           error: "rollback_switch_failed",
@@ -288,7 +283,7 @@ module.exports = function createModPackageManager(options = {}) {
         modId,
         version: rollbackPackage.manifest.version,
         enabled: false,
-        approval: await approvalStore.getStatus(rollbackPackage.manifest),
+        approval,
       };
     });
   }

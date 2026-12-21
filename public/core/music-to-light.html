@@ -205,7 +205,6 @@
           not isolated instruments. With one light, room motion falls back to the shared audio
           response.
         </p>
-        <button id="music-applyProfile" type="button">Apply choreography</button>
       </section>
       <section class="musicSurface musicGroupsPanel" aria-labelledby="music-groupsTitle">
         <div class="musicSectionHeading">
@@ -343,7 +342,6 @@
           </p>
           <div id="music-randomRanges"></div>
         </details>
-        <button id="music-applyRecipe" type="button">Save random rules</button>
       </details>
       <details class="musicSurface musicQuickPanel" id="music-responseAdjustments">
         <summary>Brightness smoothing</summary>
@@ -364,24 +362,22 @@
           <summary>Intro &amp; outro</summary>
           <p class="muted">
             Start smoothly from your existing lights, then hand over to the music. End with a paced
-            return to their exact previous state. Random draws once per activation. Changes apply on
-            the next start. Scene roles keep their own behavior.
+            return to their exact previous state. Random draws once per activation. Changes save
+            automatically and apply on the next start. Scene roles keep their own behavior.
           </p>
           <div class="musicEditor" id="music-transitionControls"></div>
-          <button id="music-applyTransitions" type="button">Apply animations</button>
         </details>
       </div>
       <details class="musicSurface" id="music-catalogPanel">
         <summary>Advanced response controls</summary>
         <p class="musicSmallHint">
-          These values affect the renderer. Start with the look and response controls above.
+          Changes save automatically. Start with the look and response controls above.
         </p>
         <div id="music-layerControls" class="musicLayerControls"></div>
         <details id="music-fineControls">
           <summary>Brightness, color &amp; output values</summary>
           <div id="music-behaviorControls"></div>
-          <button id="music-applyBehaviors" type="button">Apply values</button
-          ><button id="music-baseline" type="button">Reset to Color-led audio</button>
+          <button id="music-baseline" type="button">Reset to Color-led audio</button>
         </details>
       </details>
       <section class="musicSurface" aria-labelledby="music-savedEffectsTitle">
@@ -784,7 +780,6 @@
             >Loud level (dBFS)<input id="music-ceilingDb" type="number" min="-60" max="0"
           /></label>
         </div>
-        <button id="music-applyDesign" type="button">Apply response</button>
       </details>
       <details class="musicSurface" id="music-diagnostics">
         <summary>Diagnostics</summary>

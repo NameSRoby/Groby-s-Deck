@@ -1,7 +1,7 @@
 {
   "name": "grobys-deck",
-  "version": "0.8.43",
-  "releaseVersion": "0.8.43",
+  "version": "0.8.44",
+  "releaseVersion": "0.8.44",
   "description": "Modular Windows stream control deck with Twitch automations, song requests, OBS controls, overlays and smart lighting.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/NameSRoby/Groby-s-Deck#readme",
@@ -16,8 +16,8 @@
   "type": "commonjs",
   "scripts": {
     "start": "node src/app/optional/feature-enabled-server.js",
-    "setup:windows": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/setup-source.ps1 -NoStart",
-    "build:host": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows-host.ps1",
+    "setup:windows": "node scripts/windows-tools.js setup -NoStart",
+    "build:host": "node scripts/windows-tools.js build",
     "build:audio": "node scripts/build-music-to-light-probe.js",
     "start:core": "node src/app/core/index.js",
     "start:mods": "node src/app/optional/mod-enabled-server.js",
@@ -29,7 +29,7 @@
     "format": "node scripts/format-source.js --write",
     "format:check": "node scripts/format-source.js",
     "lint": "eslint src features public/core integrations scripts packages && node scripts/lint-html-scripts.js",
-    "build:generated": "node scripts/build-song-overlay-ui.js && node scripts/build-song-player-providers.js && node scripts/build-playlist-transfers.js && node scripts/build-spotify-desktop.js && node scripts/build-tidal-desktop.js && node scripts/build-music-to-light-ui.js && node scripts/build-twitch-automations-ui.js && node scripts/refresh-feature-integrity.js && node scripts/refresh-example-mod-integrity.js",
+    "build:generated": "node scripts/build-core-client-contracts.js && node scripts/build-song-overlay-ui.js && node scripts/build-song-player-providers.js && node scripts/build-playlist-transfers.js && node scripts/build-transfer-store.js && node scripts/build-spotify-desktop.js && node scripts/build-tidal-desktop.js && node scripts/build-music-to-light-ui.js && node scripts/build-twitch-automations-ui.js && node scripts/refresh-feature-integrity.js && node scripts/refresh-example-mod-integrity.js",
     "verify:generated": "node scripts/verify-generated.js",
     "verify:health": "npm run format:check && npm run lint && node scripts/audit-repository-health.js && node scripts/verify-source-structure.js && npm run verify:generated"
   },
@@ -52,6 +52,7 @@
     "jsqr": "1.4.0",
     "playwright": "^1.58.2",
     "prettier": "3.9.10",
+    "typescript": "5.9.3",
     "yazl": "3.3.1"
   },
   "optionalDependencies": {

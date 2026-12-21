@@ -1,9 +1,3 @@
-# Core-owned desktop adapter. JSON requests arrive on stdin; text is never code.
-param([switch]$SelfTest)
-$ErrorActionPreference = 'Stop'
-[Console]::InputEncoding = New-Object Text.UTF8Encoding($false)
-[Console]::OutputEncoding = New-Object Text.UTF8Encoding($false)
-$null = Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
@@ -46,41 +40,4 @@ public static class RaveLinkDeckInput {
     Deliver(events.ToArray());
   }
   public static int InputSize() { return Marshal.SizeOf(typeof(INPUT)); }
-}
-'@
-
-function Write-Result($Value) { [Console]::WriteLine(($Value | ConvertTo-Json -Depth 8 -Compress)) }
-if ($SelfTest) {
-  # Verify the input ABI without injecting keyboard input.
-  Write-Result @{ok=$true;inputSize=[RaveLinkDeckInput]::InputSize();pointerSize=[IntPtr]::Size}
-  exit 0
-}
-Write-Result @{ready=$true}
-while ($null -ne ($line = [Console]::ReadLine())) {
-  $message = $null
-  try {
-    if ($line.Length -gt 16384) { throw 'desktop_request_invalid' }
-    $message = $line | ConvertFrom-Json
-    if ("$($message.id)" -notmatch '^\d{1,12}$') { throw 'desktop_request_invalid' }
-    $value = @{ok=$true}
-    switch ($message.operation) {
-      'keys' { [RaveLinkDeckInput]::Keys([uint16[]]$message.payload.keys) }
-      'text' { [RaveLinkDeckInput]::Text([string]$message.payload.text) }
-      'open' {
-        $target = [string]$message.payload.target
-        if ($target.Length -gt 2048 -or $target -match '[\x00-\x1f]' -or ($target -notmatch '^https?://' -and $target -notmatch '^[a-zA-Z]:[\\/]')) { throw 'desktop_target_invalid' }
-        $info = New-Object Diagnostics.ProcessStartInfo
-        $info.FileName = $target; $info.UseShellExecute = $true
-        $null = [Diagnostics.Process]::Start($info)
-      }
-      default { throw 'desktop_action_invalid' }
-    }
-    Write-Result @{id="$($message.id)";ok=$true;value=$value}
-  } catch {
-    $taskException = $_.Exception
-    while ($taskException.InnerException) { $taskException = $taskException.InnerException }
-    $code = $taskException.Message
-    if ($code -notmatch '^[a-z][a-z0-9_]{1,79}$') { $code = 'desktop_action_failed' }
-    Write-Result @{id="$($message.id)";ok=$false;code=$code}
-  }
 }

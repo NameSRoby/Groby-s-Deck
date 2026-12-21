@@ -52,7 +52,7 @@ module.exports = function soundboard({
     ? null
     : require("./windows-bridge")({
         rootDir,
-        scriptName: "windows-soundboard.ps1",
+        mode: "soundboard",
         idleTimeoutMs: 0,
       });
   const request = injected || bridge.request;

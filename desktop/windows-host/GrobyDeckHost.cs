@@ -19,9 +19,9 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Groby’s Deck Windows runtime host")]
 [assembly: System.Reflection.AssemblyCompany("NameSRoby")]
 [assembly: System.Reflection.AssemblyProduct("Groby’s Deck")]
-[assembly: System.Reflection.AssemblyVersion("0.8.43.0")]
-[assembly: System.Reflection.AssemblyFileVersion("0.8.43.0")]
-[assembly: System.Reflection.AssemblyInformationalVersion("0.8.43")]
+[assembly: System.Reflection.AssemblyVersion("0.8.44.0")]
+[assembly: System.Reflection.AssemblyFileVersion("0.8.44.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("0.8.44")]
 
 namespace Groby.Deck.WindowsHost
 {
@@ -41,6 +41,20 @@ namespace Groby.Deck.WindowsHost
         private static void Main(string[] args)
         {
             AppDomain.CurrentDomain.AssemblyResolve += DesktopPolicy.ResolveDependency;
+#if WINDOWS_NATIVE
+            if (args.Length > 0 && args[0] == "--native") {
+                Environment.ExitCode = WindowsCommands.Run(args);
+                return;
+            }
+            if (args.Length == 3 && args[0] == "--media-session") {
+                Environment.ExitCode = MediaSessionWorker.Run(args[1], args[2]);
+                return;
+            }
+#endif
+            if (args.Length == 2 && args[0] == "--sample-workers") {
+                Environment.ExitCode = SampleWorkers(args[1]);
+                return;
+            }
             if (HasArgument(args, "--update"))
             {
                 Environment.ExitCode = SignalHostEvent(UpdateEventName) ? 0 : 1;
@@ -67,6 +81,30 @@ namespace Groby.Deck.WindowsHost
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new CoreApplicationContext(AppDomain.CurrentDomain.BaseDirectory, HasArgument(args, "--background")));
             }
+        }
+
+        // A short-lived, read-only sample for the Node supervisor. Never open
+        // the UI, claim the instance mutex or signal an existing host in this mode.
+        private static int SampleWorkers(string input)
+        {
+            var ids = input.Split(',');
+            if (ids.Length > 256) return 2;
+            var rows = new List<object>();
+            foreach (string value in ids) {
+                int id;
+                if (!Int32.TryParse(value, out id) || id <= 0) return 2;
+                try {
+                    using (var worker = Process.GetProcessById(id)) {
+                        rows.Add(new { ProcessId = id, WorkingSetSize = worker.WorkingSet64,
+                            KernelModeTime = worker.PrivilegedProcessorTime.Ticks,
+                            UserModeTime = worker.UserProcessorTime.Ticks });
+                    }
+                } catch (ArgumentException) { } // PID retired during this sample.
+                  catch (InvalidOperationException) { }
+                  catch (System.ComponentModel.Win32Exception) { return 3; }
+            }
+            Console.WriteLine(new JavaScriptSerializer().Serialize(rows));
+            return 0;
         }
 
         private static bool HasArgument(string[] args, string expected)
@@ -123,7 +161,7 @@ namespace Groby.Deck.WindowsHost
         private string PendingUpdatePath { get { return Path.Combine(root, "runtime", "updates", "pending-health.json"); } }
         private string AvailableRollbackPath { get { return Path.Combine(root, "runtime", "updates", "available-rollback.json"); } }
         private string UpdateOperationPath { get { return Path.Combine(root, "runtime", "updates", "operation.json"); } }
-        private string UpdateRunnerPath { get { return Path.Combine(root, "runtime", "updates", "groby-update-runner.ps1"); } }
+        private string UpdateRunnerPath { get { return Path.Combine(root, "runtime", "updates", "groby-update-runner.exe"); } }
 
         internal CoreApplicationContext(string rootDirectory, bool backgroundStartup = false)
         {
@@ -374,12 +412,20 @@ namespace Groby.Deck.WindowsHost
             {
                 if (!File.Exists(PendingUpdatePath)) return;
                 Directory.CreateDirectory(Path.GetDirectoryName(AvailableRollbackPath));
+                string staged = Path.Combine(root, "runtime", "updates", "staged.json");
+#if WINDOWS_NATIVE
+                var previous = UpdateTransaction.CleanupRecord(AvailableRollbackPath);
+                var download = UpdateTransaction.CleanupRecord(staged);
+                var confirmed = UpdateTransaction.CleanupRecord(PendingUpdatePath);
+#endif
                 if (File.Exists(AvailableRollbackPath)) File.Replace(PendingUpdatePath, AvailableRollbackPath, null);
                 else File.Move(PendingUpdatePath, AvailableRollbackPath);
-                string staged = Path.Combine(root, "runtime", "updates", "staged.json");
                 if (File.Exists(staged)) File.Delete(staged);
                 WriteUpdatePhase("installed");
                 HostLog.Write(root, "Update health check passed; rollback snapshot retained.");
+#if WINDOWS_NATIVE
+                Task.Run(() => UpdateTransaction.RetireConfirmedFiles(root, previous, download, confirmed));
+#endif
             }
             catch (Exception error) { HostLog.Write(root, "Could not confirm update: " + error.GetType().Name); }
         }
@@ -415,9 +461,9 @@ namespace Groby.Deck.WindowsHost
             if (!File.Exists(UpdateRunnerPath)) throw new FileNotFoundException("Update helper is missing.", UpdateRunnerPath);
             return Process.Start(new ProcessStartInfo
             {
-                FileName = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
-                Arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File " + Quote(UpdateRunnerPath) + " -Action " + action +
-                    " -Root " + Quote(root) + " -HostPid " + Process.GetCurrentProcess().Id + (stopHost ? " -StopHost" : "") +
+                FileName = UpdateRunnerPath,
+                Arguments = "--native update -Action " + action +
+                    " -Root " + Quote(root) + " -HostPid " + Process.GetCurrentProcess().Id + (stopHost ? " -StopHost" : " -PendingOnly") +
                     (background && !launcher.Visible ? " -Background" : ""),
                 WorkingDirectory = root,
                 UseShellExecute = false,
@@ -464,7 +510,7 @@ namespace Groby.Deck.WindowsHost
                 if (server != null) await StopServerAsync();
                 if (!File.Exists(UpdateRunnerPath))
                 {
-                    File.Copy(Path.Combine(root, "scripts", "groby-update.ps1"), UpdateRunnerPath);
+                    File.Copy(Path.Combine(root, "Groby's Deck.exe"), UpdateRunnerPath);
                 }
                 using (Process updater = StartUpdateRunner("Rollback", false))
                     if (updater == null) throw new InvalidOperationException("Could not start the rollback helper.");

@@ -20,7 +20,8 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     states = new Map();
   const live = require("./control-deck-live")({
     read: () => ({
-      snapshot: snapshot(),
+      // Only the synchronous live serializer sees this reference. Public reads remain isolated.
+      snapshot: readSnapshot(config),
       catalog: catalog(),
     }),
     refresh: refreshLive,
@@ -66,10 +67,13 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     return actions.refreshLive?.() || actions.refresh?.();
   }
   function snapshot() {
+    return readSnapshot(structuredClone(config));
+  }
+  function readSnapshot(view) {
     return {
       ...(storageInvalid ? { storageError: "control_deck_storage_invalid" } : {}),
       revision,
-      config: structuredClone(config),
+      config: view,
       running: [...running.values()].map(
         ({
           runId,
@@ -319,6 +323,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
   }
   return Object.freeze({
     snapshot,
+    pageChoices: () => config.pages.map(({ id, name }) => ({ id, name })),
     save,
     recover(input) {
       if (closed) throw fault("control_deck_closed");

@@ -7,23 +7,19 @@
 
 const { execFile } = require("node:child_process");
 
-function sampleWindowsProcesses(pids) {
+async function sampleWindowsProcesses(pids) {
+  const host = require("node:path").resolve(__dirname, "../../../..", "Groby's Deck.exe");
   const safePids = [...new Set(pids.map(Number).filter((pid) => Number.isInteger(pid) && pid > 0))];
   if (!safePids.length) return Promise.resolve(new Map());
-  const filter = safePids.map((pid) => `ProcessId=${pid}`).join(" OR ");
-  const command = `Get-CimInstance Win32_Process -Filter '${filter}' -ErrorAction Stop | Select-Object ProcessId,KernelModeTime,UserModeTime,WorkingSetSize | ConvertTo-Json -Compress`;
   return new Promise((resolve, reject) => {
     execFile(
-      "powershell.exe",
-      ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command],
-      {
-        windowsHide: true,
-        timeout: 5000,
-        maxBuffer: 64 * 1024,
-      },
+      host,
+      ["--sample-workers", safePids.join(",")],
+      { windowsHide: true, timeout: 5000, maxBuffer: 64 * 1024 },
       (error, stdout) => {
         if (error) return reject(error);
         try {
+          if (!stdout.trim()) throw Error("worker_sample_unavailable");
           const parsed = JSON.parse(String(stdout || "null"));
           const rows = Array.isArray(parsed) ? parsed : parsed ? [parsed] : [];
           resolve(

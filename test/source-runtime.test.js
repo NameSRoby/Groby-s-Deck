@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
-const { verify } = require("../scripts/verify-source-runtime");
+const { verify, install } = require("../scripts/verify-source-runtime");
 const { spawnSync } = require("node:child_process");
 
 test("source setup rejects a different runtime graph and missing production dependencies", async (t) => {
@@ -65,6 +65,30 @@ test("source setup rejects a different runtime graph and missing production depe
   await assert.rejects(verify(source, runtime), /offline feature package.*song-request/);
   fs.writeFileSync(player, bytes);
   await verify(source, runtime);
+  const packages = "optional-components/feature-packages/";
+  const obsolete = packages + "song-request/dist/removed.js";
+  const unrelated = [
+    "runtime/settings.json",
+    "features/installed/song-request/local.js",
+    packages + "other/notes.txt",
+  ];
+  for (const name of [obsolete, ...unrelated]) write(source, name, "keep");
+  const blocked = path.join(source, packages, "twitch-integration");
+  fs.writeFileSync(blocked, "unexpected file");
+  await assert.rejects(install(source, runtime), /Unexpected offline package/);
+  assert.equal(fs.readFileSync(path.join(source, obsolete), "utf8"), "keep");
+  assert.equal(fs.readFileSync(blocked, "utf8"), "unexpected file");
+  fs.unlinkSync(blocked);
+  await install(source, runtime);
+  assert.equal(fs.existsSync(path.join(source, obsolete)), false);
+  await verify(source, source);
+  for (const name of unrelated)
+    assert.equal(fs.readFileSync(path.join(source, name), "utf8"), "keep");
+  assert.deepEqual(fs.readdirSync(path.join(source, packages)).sort(), [
+    "other",
+    "song-request",
+    "twitch-integration",
+  ]);
   const loader = "runtime/desktop/WebView2Loader.dll";
   fs.unlinkSync(path.join(runtime, loader));
   await assert.rejects(() => verify(source, runtime), /WebView2Loader/);
@@ -87,20 +111,23 @@ test(
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ravelink source setup "));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     fs.mkdirSync(path.join(root, "scripts"));
-    for (const name of ["setup-source.ps1", "source-runtime.json"]) {
+    for (const name of [
+      "windows-tools.js",
+      "windows-tools.rsp",
+      "WindowsPrerequisites.cs",
+      "WindowsSetup.cs",
+      "source-runtime.json",
+    ]) {
       fs.copyFileSync(path.join(__dirname, "../scripts", name), path.join(root, "scripts", name));
     }
     fs.writeFileSync(path.join(root, "package-lock.json"), "{}");
     const archive = path.join(root, "untrusted.zip");
     fs.writeFileSync(archive, "not a release archive");
     const result = spawnSync(
-      "powershell.exe",
+      process.execPath,
       [
-        "-NoProfile",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        path.join(root, "scripts/setup-source.ps1"),
+        path.join(root, "scripts/windows-tools.js"),
+        "setup",
         "-NoStart",
         "-ReleaseArchive",
         archive,
@@ -109,12 +136,37 @@ test(
         encoding: "utf8",
         windowsHide: true,
         timeout: 15000,
-        env: { ...process.env, PSModulePath: path.join(root, "incompatible-parent-modules") },
       },
     );
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /checksum mismatch/);
+    assert.match(result.stderr, /checksum mismatch/);
     assert.equal(fs.existsSync(path.join(root, "runtime/Grobys-Deck-Node.exe")), false);
     assert.equal(fs.existsSync(path.join(root, "Groby's Deck.exe")), false);
   },
 );
+
+test("portability checks catch machine paths and PowerShell without reporting private values", (t) => {
+  const { checkFile } = require("../scripts/lib/portable-paths");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "portable-check-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  function check(name, data) {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, data);
+    return checkFile(file, name);
+  }
+  assert.equal(check("relative.js", 'require("./setup.js")'), undefined);
+  assert.match(check("old.ps1", ""), /PowerShell script/);
+  assert.match(check("tool.cmd", "@echo off\npwsh.exe"), /tool\.cmd:2 /);
+  const local = path.win32.join("Z:\\", "private", "example");
+  assert.match(check("config.json", JSON.stringify({ local })), /config\.json:1 /);
+  assert.equal(
+    check(
+      "host.exe",
+      Buffer.concat([
+        Buffer.alloc(1024 * 1024 - 5),
+        Buffer.from(path.resolve(__dirname, ".."), "utf16le"),
+      ]),
+    ),
+    "Build machine path in host.exe",
+  );
+});

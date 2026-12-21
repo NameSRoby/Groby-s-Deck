@@ -1,15 +1,28 @@
 # Generated bundles are rebuilt from their formatted sources.
 node_modules/
-dist/
-runtime/
+/dist/
+/runtime/
 features/installed/
 integrations/*/dist/
 integrations/*/vendor/
 experiments/
 package-lock.json
-# Builders check these assembled pages against their readable fragments.
+# Keep in sync with GENERATED_PAGES in scripts/lib/source-inventory.js.
+features/song-request/dist/playlist-transfer-store.js
+features/song-request/dist/playlist-transfer-writer.js
+public/core/command-variable-catalog.js
+public/core/command-syntax-tokens.js
+features/twitch-integration/dist/variable-recipe.js
+features/twitch-integration/dist/variable-recipe-storage.js
+features/twitch-integration/dist/variable-arguments.js
+features/twitch-integration/dist/syntax-migration.js
+features/twitch-integration/dist/arena-language.json
 features/song-request/ui/player.html
 features/song-request/ui/server-playlist.html
 features/song-request/ui/overlay-editor.html
 features/song-request/ui/obs-overlay.html
-features/*/ravelink.feature.json
+features/twitch-integration/ui/automations.html
+features/twitch-integration/ui/command-list.html
+features/twitch-integration/ui/syntax.html
+features/twitch-integration/ui/quotes.html
+features/*/groby.feature.json

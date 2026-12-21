@@ -7,8 +7,8 @@ control a device, connect to an account or store data. State resets on activatio
 Copy this folder, change the publisher/ID/capability consistently, implement your
 handler and update the SHA-256 inventory after editing. From a source checkout:
 
-```powershell
-Copy-Item packages/mod-sdk/starter runtime/my-first-mod -Recurse
+```bat
+node -e "require('node:fs').cpSync('packages/mod-sdk/starter','runtime/my-first-mod',{recursive:true,force:false,errorOnExist:true})"
 npm.cmd run mod:validate -- runtime/my-first-mod
 npm.cmd run mod:package -- runtime/my-first-mod runtime/my-first-mod.zip
 ```

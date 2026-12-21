@@ -181,9 +181,9 @@ test("Spotify discovery locates a client from Store/process results without laun
     appData: null,
     spawn: (exe, args, options) => {
       calls++;
-      assert.equal(exe, "powershell.exe");
+      assert.equal(path.basename(exe), "Groby's Deck.exe");
       assert.equal(options.windowsHide, true);
-      assert.ok(args.at(-1).includes("Get-AppxPackage"));
+      assert.deepEqual(args, ["--native", "spotify-discover"]);
       return { status: 0, stdout: JSON.stringify([f.source, f.source]) };
     },
   });
@@ -200,9 +200,9 @@ test("Spotify launcher keeps paths out of shell source and refuses running clien
     platform: "win32",
     spawn: (exe, args, options) => {
       calls++;
-      assert.equal(exe, "powershell.exe");
+      assert.equal(path.basename(exe), "Groby's Deck.exe");
       assert.equal(options.windowsHide, true);
-      assert.ok(args.at(-1).includes("Get-Process -Name Spotify"));
+      assert.deepEqual(args, ["--native", "spotify-launch"]);
       assert.ok(!args.at(-1).includes(f.root));
       const input = JSON.parse(options.input);
       assert.equal(input.apps, prepared.apps);
@@ -240,40 +240,29 @@ test("Spotify launcher keeps paths out of shell source and refuses running clien
 });
 
 test(
-  "Spotify discovery and launch preserve Unicode and shell punctuation through Windows PowerShell",
+  "Spotify discovery and launch preserve Unicode and shell punctuation through the native request pipe",
   { skip: process.platform !== "win32" },
   async (t) => {
     const f = await fixture(t, "Spotífy 東京 [test] $name"),
       prepared = await sidecar.stage(f.apps, f.runtime, f.options);
-    const { spawnSync } = require("node:child_process");
-    const env = {
-      ...process.env,
-      GROBY_SPOTIFY_FIXTURE_EXE: path.join(f.source, "Spotify.exe"),
-      GROBY_SPOTIFY_FIXTURE_ROOT: f.source,
-      GROBY_SPOTIFY_FIXTURE_APPS: prepared.apps,
-    };
     const rows = discover({
       platform: "win32",
       appData: null,
       localAppData: null,
-      spawn: (exe, args, options) =>
-        spawnSync(
-          exe,
-          [
-            ...args.slice(0, -1),
-            "[Console]::OutputEncoding = [Text.Encoding]::GetEncoding(437); function Get-Process { param($Name,$ErrorAction) [pscustomobject]@{Path=$env:GROBY_SPOTIFY_FIXTURE_EXE} }; function Get-AppxPackage { param($Name,$ErrorAction) }; " +
-              args.at(-1),
-          ],
-          { ...options, env },
-        ),
+      spawn: () => ({ status: 0, stdout: JSON.stringify([f.source]) }),
     });
     assert.equal(rows[0]?.appsPath, f.apps);
     const result = await launch(f.runtime, prepared.id, {
       platform: "win32",
       spawn: (exe, args, options) => {
-        const stub =
-          "[Console]::InputEncoding = [Text.Encoding]::GetEncoding(437); function Get-Process { param($Name,$ErrorAction) }; function Start-Process { param($FilePath,$ArgumentList,$WindowStyle,[switch]$PassThru) if ($FilePath -ne $env:GROBY_SPOTIFY_FIXTURE_EXE -or $ArgumentList -ne ('--app-directory=\"' + $env:GROBY_SPOTIFY_FIXTURE_APPS + '\"')) { throw \"unicode_path_changed\" }; [pscustomobject]@{Id=1234} }; ";
-        return spawnSync(exe, [...args.slice(0, -1), stub + args.at(-1)], { ...options, env });
+        const input = JSON.parse(options.input);
+        assert.equal(input.executable, path.join(f.source, "Spotify.exe"));
+        assert.equal(input.apps, prepared.apps);
+        assert.deepEqual(args, ["--native", "spotify-launch"]);
+        return {
+          status: 0,
+          stdout: JSON.stringify({ ok: true, launched: true, launcherPid: 1234 }),
+        };
       },
     });
     assert.equal(result.launched, true);

@@ -54,8 +54,11 @@ async function request(path, options = {}) {
   const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
   if (!response.ok || body.ok === false) throw new Error(body.error || `HTTP ${response.status}`);
-  if (options.method && options.method !== "GET")
+  if (options.method && options.method !== "GET") {
     window.dispatchEvent(new Event("ravelink:setup-changed"));
+    if (["/teach", "/twitch/lights", "/twitch/light-effects"].includes(path))
+      window.dispatchEvent(new Event("ravelink:light-commands-changed"));
+  }
   return body;
 }
 const { showResult, redactDisplayString } = globalThis.initCoreResults(byId);

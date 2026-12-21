@@ -200,18 +200,29 @@ module.exports = function createProcessSupervisor(options = {}) {
     inbound.clear();
   }
 
-  function sendEnvelope(envelope) {
-    if (!child || typeof child.send !== "function" || child.connected === false) return false;
-    const frame = JSON.stringify(envelope);
-    const validation = parseBrokerFrameV1(frame, {
+  function validateFrame(frame) {
+    return parseBrokerFrameV1(frame, {
       now: Number(now()),
       maxFrameBytes: manifest.resources.ipcFrameBytes,
       ...payloadLimits,
       maxDeadlineMs: 60000,
     });
-    if (!validation.ok) return false;
+  }
+
+  function sendEnvelope(envelope, onFailure) {
+    const worker = child;
     try {
-      child.send(envelope);
+      if (
+        !worker ||
+        typeof worker.send !== "function" ||
+        worker.connected === false ||
+        !validateFrame(JSON.stringify(envelope)).ok
+      )
+        return false;
+      // Writes can fail asynchronously while the worker is exiting.
+      worker.send(envelope, (error) => {
+        if (error && child === worker) onFailure?.();
+      });
       return true;
     } catch {
       return false;
@@ -270,7 +281,7 @@ module.exports = function createProcessSupervisor(options = {}) {
         payload: task.payload,
       };
       pending.set(task.id, task);
-      if (!sendEnvelope(envelope)) {
+      const failed = (pump) => {
         settleTask(
           task,
           {
@@ -282,9 +293,10 @@ module.exports = function createProcessSupervisor(options = {}) {
             },
           },
           false,
-          false,
+          pump,
         );
-      }
+      };
+      if (!sendEnvelope(envelope, () => failed(true))) failed(false);
     }
   }
 
@@ -318,12 +330,7 @@ module.exports = function createProcessSupervisor(options = {}) {
       recordProtocolViolation("ipc_rate_limit");
       return;
     }
-    const validation = parseBrokerFrameV1(frame, {
-      now: Number(now()),
-      maxFrameBytes: manifest.resources.ipcFrameBytes,
-      ...payloadLimits,
-      maxDeadlineMs: 60000,
-    });
+    const validation = validateFrame(frame);
     if (!validation.ok) {
       // A valid request may expire in transit while the host is busy. Reject it
       // without invoking its provider or treating scheduler delay as misconduct.
@@ -616,7 +623,7 @@ module.exports = function createProcessSupervisor(options = {}) {
       child.once("exit", (code, signal) => {
         if (child === worker) handleExit(code, signal);
       });
-      child.once("error", (error) => {
+      child.on("error", (error) => {
         if (child !== worker) return;
         state.lastError = safeError(error, "mod_spawn_error");
       });
@@ -702,12 +709,7 @@ module.exports = function createProcessSupervisor(options = {}) {
         },
       });
     }
-    const requestValidation = parseBrokerFrameV1(requestFrame, {
-      now: Number(now()),
-      maxFrameBytes: manifest.resources.ipcFrameBytes,
-      ...payloadLimits,
-      maxDeadlineMs: 60000,
-    });
+    const requestValidation = validateFrame(requestFrame);
     if (!requestValidation.ok) {
       return Promise.resolve({
         ok: false,

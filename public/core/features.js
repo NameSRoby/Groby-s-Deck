@@ -3,7 +3,12 @@
  * Developer context and change constraints:
  * docs/DEVELOPMENT.md#request-security-and-the-feature-ui-relay
  */
-import { syncFeatureNavigation, openFeaturePage, selectMainTab } from "./feature-navigation.js";
+import {
+  syncFeatureNavigation,
+  openFeaturePage,
+  selectMainTab,
+  workspacePages,
+} from "./feature-navigation.js";
 import { confirmFeatureDrafts } from "./feature-drafts.js";
 import { describeFeatureFailure, createFeatureFailureDetails } from "./feature-failure.js";
 import "./feature-events-client.js";
@@ -121,7 +126,7 @@ function render() {
           const active = row.lifecycle === "active";
           const recoverable = row.lifecycle === "crashed" || row.lifecycle === "quarantined";
           const bundled = packageState.get(row.id);
-          const pages = (row.uiContributions || [])
+          const pages = workspacePages(row)
             .map(
               (page) =>
                 `<button type="button" data-feature-page="${escapeHtml(row.id)}" data-page-id="${escapeHtml(page.id)}" ${active ? "" : "disabled"}>${escapeHtml(page.title).toUpperCase()}</button>`,
@@ -187,7 +192,7 @@ async function refresh() {
   acceptSnapshot(snapshot);
   if (packages.warnings?.length)
     notice(
-      "Some downloadable features could not be checked. Confirm internet access and try Refresh.",
+      "Some downloadable features could not be checked. Confirm internet access and select Check for packages.",
       true,
     );
 }

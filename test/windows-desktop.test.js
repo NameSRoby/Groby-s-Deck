@@ -26,14 +26,8 @@ function compiled() {
   if (built) return built;
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "rvl-desktop-test-"));
   const restored = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      path.join(root, "scripts/restore-webview2.ps1"),
-    ],
+    process.execPath,
+    [path.join(__dirname, "../scripts/windows-tools.js"), "restore"],
     { encoding: "utf8", windowsHide: true },
   );
   assert.equal(restored.status, 0, restored.stdout + restored.stderr);
