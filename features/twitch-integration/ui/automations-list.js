@@ -1,6 +1,14 @@
 /** Compact operator rows; keep the active editor DOM intact between status polls. */
 /* global GrobyBuiltinPresets */
-window.createAutomationRows = ({ host, parking, edit, toggle, remove }) => {
+window.createAutomationRows = ({
+  host,
+  parking,
+  edit,
+  toggle,
+  remove,
+  changeMode,
+  rewardState,
+}) => {
   let key = "";
   const el = (tag, css, text) => {
     const node = document.createElement(tag);
@@ -33,12 +41,15 @@ window.createAutomationRows = ({ host, parking, edit, toggle, remove }) => {
         : "Flow · " + steps.length + " blocks")
     );
   }
-  return (snapshot, selected, editor, query = "", type = "command") => {
+  return (snapshot, selected, editor, query = "", type = "command", draftId, switchingMode) => {
     const next = JSON.stringify([
       snapshot.rows,
+      snapshot.rows.map(rewardState),
       snapshot.builtinPolicies,
       snapshot.connected,
       selected?.id,
+      draftId,
+      switchingMode,
       query,
       type,
     ]);
@@ -47,15 +58,18 @@ window.createAutomationRows = ({ host, parking, edit, toggle, remove }) => {
       parking.append(editor);
       host.replaceChildren();
       const heading = el("div", "automationColumns automationColumnLabels");
-      for (const text of [
-        "Enabled",
-        "Trigger / name",
-        "Response / flow",
-        "Global cooldown",
-        "User cooldown",
-        "Access",
-        "Manage",
-      ])
+      if (type === "builtin") heading.classList.add("builtinColumns");
+      for (const text of type === "builtin"
+        ? ["Enabled", "Feature", "Request method", "Manage"]
+        : [
+            "Enabled",
+            "Trigger / name",
+            "Response / flow",
+            "Global cooldown",
+            "User cooldown",
+            "Access",
+            "Manage",
+          ])
         heading.append(el("span", "", text));
       host.append(heading);
       const builtin = (row) => GrobyBuiltinPresets.find((preset) => preset.handler === row.handler);
@@ -135,23 +149,55 @@ window.createAutomationRows = ({ host, parking, edit, toggle, remove }) => {
         if (row.trigger.type === "command" && row.name === row.trigger.command)
           title.querySelector("small").remove();
         title.onclick = () => edit(row);
+        const state = rewardState(row);
+        const chat = policy?.mode === "chat" || !row.trigger.rewardId;
+        const pending = switchingMode?.id === row.id;
+        const draft = draftId === row.id;
+        const activeMode = pending
+          ? switchingMode.mode
+          : draft
+            ? "points"
+            : state === "missing"
+              ? null
+              : chat
+                ? "chat"
+                : "points";
         if (preset)
-          title.querySelector("small").textContent = row.preview
-            ? preset.command + " · Connect Twitch to configure"
-            : policy?.available === false
-              ? "Enable Song Request in Packages"
-              : policy?.chatEnabled
-                ? "Chat · " +
-                  preset.command +
-                  (policy.commandPreferred
-                    ? " · selected in Song Request Setup"
-                    : " · no reward bound")
-                : row.trigger.rewardId
-                  ? "Channel Points"
-                  : "Chat fallback · " + preset.command;
+          title.querySelector("small").textContent =
+            row.preview || snapshot.connected === false
+              ? "Connect Twitch to configure"
+              : policy?.available === false
+                ? "Enable Song Request in Packages"
+                : pending
+                  ? "Switching request method..."
+                  : draft
+                    ? "Channel Points draft - save to activate"
+                    : policy?.intakePaused
+                      ? "Paused in Dashboard"
+                      : state === "missing"
+                        ? "Reward missing on Twitch"
+                        : chat
+                          ? preset.command + " \u00b7 " + roles[row.role]
+                          : state || "Channel Points \u00b7 Text required";
         const description = summary(row);
         const response = el("span", "automationResponse", description);
         response.title = description;
+        if (preset && policy) {
+          response.replaceChildren();
+          response.classList.add("builtinModes");
+          for (const [mode, label] of [
+            ["chat", "Chat"],
+            ["points", "Channel Points"],
+          ]) {
+            const button = el("button", "", label);
+            button.type = "button";
+            button.setAttribute("aria-label", label + " for " + row.name);
+            button.setAttribute("aria-pressed", String(mode === activeMode));
+            button.disabled = pending || snapshot.connected === false || !policy.available;
+            button.onclick = () => changeMode(row, mode);
+            response.append(button);
+          }
+        }
         const actions = el("div", "automationManage"),
           expand = el("button", "", selected?.id === row.id ? "Close editor" : "Edit"),
           trash = el("button", "automationRemove", "Remove");
@@ -161,31 +207,35 @@ window.createAutomationRows = ({ host, parking, edit, toggle, remove }) => {
         trash.onclick = () => remove(row);
         actions.append(expand);
         if ((!preset || !policy) && !row.preview) actions.append(trash);
-        line.append(
-          control,
-          title,
-          response,
-          el(
-            "span",
-            "automationGlobal",
-            row.trigger.type === "command" || row.trigger.type === "event"
-              ? row.cooldownSeconds + "s"
-              : "—",
-          ),
-          el(
-            "span",
-            "automationUser",
-            row.trigger.type === "command" ? (row.userCooldownSeconds ?? 15) + "s" : "—",
-          ),
-          el(
-            "span",
-            "automationRole",
-            row.trigger.type === "command" || (preset && !row.trigger.rewardId)
-              ? roles[row.role]
-              : "Reward / event",
-          ),
-          actions,
-        );
+        if (preset) {
+          line.classList.add("builtinColumns");
+          line.append(control, title, response, actions);
+        } else
+          line.append(
+            control,
+            title,
+            response,
+            el(
+              "span",
+              "automationGlobal",
+              row.trigger.type === "command" || row.trigger.type === "event"
+                ? row.cooldownSeconds + "s"
+                : "—",
+            ),
+            el(
+              "span",
+              "automationUser",
+              row.trigger.type === "command" ? (row.userCooldownSeconds ?? 15) + "s" : "—",
+            ),
+            el(
+              "span",
+              "automationRole",
+              row.trigger.type === "command" || (preset && !row.trigger.rewardId)
+                ? roles[row.role]
+                : "Reward / event",
+            ),
+            actions,
+          );
         item.addEventListener("click", (event) => {
           if (event.target.closest("#editor")) return;
           if (!event.target.closest("button,input,select,textarea,a")) edit(row);

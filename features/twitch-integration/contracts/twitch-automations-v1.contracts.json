@@ -77,7 +77,7 @@
           "request": {
             "type": "object",
             "additionalProperties": false,
-            "properties": {}
+            "properties": { "force": { "type": "boolean" } }
           },
           "response": {
             "type": "object",
@@ -154,7 +154,7 @@
                 "maxLength": 24
               },
               "operation": {
-                "enum": ["create", "update", "delete"]
+                "enum": ["create", "update", "delete", "chat", "points", "clear-missing"]
               },
               "fields": {
                 "type": "object"

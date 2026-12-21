@@ -393,7 +393,6 @@ dialog::backdrop {
   padding: 0 8px;
   font-weight: 700;
 }
-.rewardSettings > details,
 #rewardFields .fields {
   margin-top: 12px;
 }
@@ -572,4 +571,37 @@ dialog::backdrop {
   max-height: 18rem;
   overflow: auto;
   padding-inline-start: 24px;
+}
+
+.automationColumns.builtinColumns {
+  grid-template-columns: 52px minmax(140px, 1fr) minmax(245px, 1.4fr) 130px;
+}
+#editor.builtinRewardEditor .rewardSettings {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#editor.builtinRewardEditor .rewardSettings legend {
+  padding: 0;
+}
+#editor.builtinRewardEditor #rewardPrerequisite {
+  margin-bottom: 0;
+}
+.builtinModes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.builtinModes button {
+  min-height: 38px;
+  padding: 6px 12px;
+}
+.builtinModes button[aria-pressed="true"] {
+  background: var(--accent);
+  color: white;
+}
+@media (max-width: 1000px) {
+  .automationColumns.builtinColumns {
+    grid-template-columns: 44px minmax(0, 1fr) 110px;
+  }
 }

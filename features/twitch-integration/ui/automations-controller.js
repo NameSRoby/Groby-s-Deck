@@ -68,11 +68,12 @@
     catalog = [],
     eventCatalog = [],
     selected = null,
+    switchingMode = null,
     editRevision = 0,
     builder = null,
     busy = false,
     connected = false,
-    rewardBaseline = "",
+    catalogLoaded = false,
     rewardResultUnknown = "",
     confirmAction = null;
   const notice = (text) => {
@@ -166,6 +167,10 @@
       "The automation list changed. Reopen this automation before saving again.",
     twitch_automation_trigger_exists:
       "That reward or command already has an automation. Edit the existing one.",
+    twitch_intake_paused: "Resume this feature in Dashboard reward controls first.",
+    song_intake_paused_or_unavailable: "Resume the Song Request queue before enabling this reward.",
+    song_request_chat_access_required: "Grant Twitch chat read access on the Connection tab first.",
+    twitch_reward_already_bound: "The linked reward still exists. Refresh before editing it.",
     twitch_builtin_preset_required: "Edit the feature from the Built-in features tab.",
     twitch_automation_command_reserved:
       "Choose a new command name. Built-in song and clip commands keep their shared moderation.",
@@ -213,51 +218,41 @@
       ? GrobyBuiltinPresets.find((preset) => preset.handler === selected.handler)
       : null;
   }
-  function builtinRewardFields() {
-    return Boolean(
-      $("rewardId").value &&
-      (rewards.some((row) => row.id === $("rewardId").value && row.manageable) ||
-        $("rewardId").value === newBuiltinReward),
-    );
-  }
+  const rewardState = (row) => rewardEditor.state(row, rewards, catalogLoaded);
   function updateControls() {
-    for (const id of ["save", "newAutomation", "refresh"]) $(id).disabled = busy;
-    $("remove").disabled =
-      busy || !selected || !snapshot.rows.some((row) => row.id === selected.id);
-    const reward = selected && $("triggerType").value === "reward",
-      saved = snapshot.rows.find((row) => row.id === selected?.id),
-      bound = saved?.trigger.rewardId;
-    const feature = builtin();
-    $("remove").hidden = Boolean(feature);
-    $("save").disabled = busy || !connected || rewardResultUnknown === selected?.id;
-    $("save").textContent = feature
-      ? $("rewardId").value === newBuiltinReward
-        ? "Save & create Twitch reward"
-        : "Save feature"
-      : reward
-        ? $("rewardId").value
-          ? "Save automation & reward"
-          : "Save & create Twitch reward"
-        : "Save automation";
-    $("rewardPrerequisite").textContent = feature
-      ? "Reward settings apply on Twitch when you edit them here."
-      : reward
-        ? $("rewardId").value
-          ? "Save updates this automation and its reward on Twitch together."
-          : "Save creates this reward on Twitch and connects it to the flow below."
-        : "";
-    $("deleteReward").disabled = busy || !connected || !bound || !reward;
-    $("deleteReward").hidden = !bound || !reward;
-    if (feature) {
-      $("rewardFields").hidden = !builtinRewardFields();
-      $("rewardFields").disabled = !builtinRewardFields();
-    }
+    rewardEditor.controls({
+      selected,
+      snapshot,
+      busy,
+      connected,
+      rewards,
+      feature: builtin(),
+      rewardResultUnknown,
+    });
     height();
   }
   $("automationList").before($("editorParking"));
   const drawRows = window.createAutomationRows({
     host: $("automationList"),
     parking: $("editorParking"),
+    rewardState,
+    changeMode: (row, mode) =>
+      rewardEditor.changeMode(row, mode, {
+        busy,
+        selected,
+        snapshot,
+        rewardState,
+        switchTrigger,
+        render,
+        open,
+        task,
+        call,
+        rewards,
+        closeEditor,
+        notice,
+        setPending: (value) => (switchingMode = value),
+        setSnapshot: (value) => (snapshot = value),
+      }),
     edit: (row) => {
       if (busy) return;
       if (selected?.id === row.id) {
@@ -308,6 +303,10 @@
       }),
   );
   function render() {
+    const builtins = categoryFilter.value === "builtin" && Boolean(snapshot.builtinPolicies);
+    $("newAutomation").hidden = builtins;
+    $("commandExamples").closest("details").hidden = builtins;
+    $("counterWorkflow").style.display = builtins ? "none" : "";
     document
       .querySelectorAll("[data-automation-category]")
       .forEach((button) =>
@@ -316,7 +315,16 @@
           String(button.dataset.automationCategory === automationCategory(categoryFilter.value)),
         ),
       );
-    drawRows(snapshot, selected, $("editor"), listSearch.value, categoryFilter.value);
+    const draftId = builtin() && $("rewardId").value === newBuiltinReward ? selected.id : null;
+    drawRows(
+      snapshot,
+      selected,
+      $("editor"),
+      listSearch.value,
+      categoryFilter.value,
+      draftId,
+      switchingMode,
+    );
     $("runs").replaceChildren();
     if (snapshot.shoutouts?.pending) {
       const p = document.createElement("p"),
@@ -432,10 +440,12 @@
       connected = false;
       snapshot = { revision: 0, connected: false, rows: [], running: [], history: [] };
     }
+    catalogLoaded = false;
     rewards = [];
     if (connected) {
       try {
-        rewards = (await call("rewards")).rewards || [];
+        rewards = (await call("rewards", { force: true })).rewards || [];
+        catalogLoaded = true;
       } catch (error) {
         if (!["twitch_scope_missing", "twitch_connection_required"].includes(error.message))
           throw error;
@@ -493,23 +503,26 @@
   }
   function fillReward(row) {
     rewardEditor.fill(row, {
+      feature: builtin(),
       name: selected?.name || "",
       livePaused: snapshot.livePausedRewardIds,
       copyTitle: $("triggerType").value === "reward" && !builtin(),
     });
-    rewardBaseline = JSON.stringify(rewardEditor.read());
   }
   function rewardOptions(value) {
-    rewardEditor.options(value, rewards, builtin(), selected.trigger.rewardId);
+    const missing = builtin() && catalogLoaded && value && !rewards.some((row) => row.id === value);
+    rewardEditor.options(missing ? "" : value, rewards, builtin(), selected.trigger.rewardId);
   }
-  function open(row) {
+  function open(row, createPoints = false) {
     if (row.handler !== "flow") categoryFilter.value = "builtin";
     editRevision = snapshot.revision;
     selected = structuredClone(row);
     $("editor").hidden = false;
-    $("editorTitle").textContent = snapshot.rows.some((item) => item.id === row.id)
-      ? "Edit automation"
-      : "New automation";
+    $("editorTitle").textContent = builtin()
+      ? builtin().name
+      : snapshot.rows.some((item) => item.id === row.id)
+        ? "Edit automation"
+        : "New automation";
     $("name").value = row.name;
     $("triggerType").value = row.trigger.type;
     $("command").value = row.trigger.command || "!studiochange";
@@ -534,6 +547,13 @@
     $("timerLive").checked = row.trigger.onlyLive !== false;
     $("timerMessages").value = row.trigger.minMessages || 0;
     rewardOptions(row.trigger.rewardId);
+    if (
+      builtin() &&
+      !createPoints &&
+      !row.preview &&
+      (snapshot.builtinPolicies?.[row.handler]?.mode === "chat" || !row.trigger.rewardId)
+    )
+      $("rewardId").value = "";
     fillReward(rewards.find((reward) => reward.id === row.trigger.rewardId));
     $("editor").querySelector(".library").open = !(row.steps || []).length;
     $("flow").replaceChildren();
@@ -560,24 +580,13 @@
       $(id).hidden = !chat;
     $("counterWorkflowFromCommand").hidden = !chat || !counterWorkflow.available();
     $("userCooldownField").hidden = !chat;
-    $("roleField").hidden = !chat && !feature;
-    $("roleField").firstChild.textContent = feature ? "Chat command access" : "Who can use it?";
     $("cooldownField").hidden = !chat && type !== "event";
     $("cooldownField").firstChild.textContent = chat ? "Command cooldown" : "Event cooldown";
-    $("nameLabel").textContent = feature
-      ? "Feature name"
-      : reward
-        ? "Reward name on Twitch"
-        : "Name";
-    $("name").maxLength = reward && !feature ? 45 : 80;
-    $("triggerType").closest("label").hidden = Boolean(feature);
-    $("rewardChoice").hidden = !reward;
-    $("rewardFields").hidden = !reward;
-    $("rewardFields").disabled = !reward;
+    rewardEditor.showFields({ feature, reward, chat });
     $("eventField").hidden = type !== "event";
     $("timerFields").hidden = type !== "timer";
     if (!reward) $("handler").value = "flow";
-    $("handlerField").hidden = !reward || Boolean(feature);
+    $("handlerField").hidden = !reward || Boolean(feature) || Boolean(snapshot.builtinPolicies);
     for (const option of $("handler").options)
       option.disabled = !feature && Boolean(snapshot.builtinPolicies?.[option.value]);
     $("flowArea").hidden = $("handler").value !== "flow";
@@ -674,7 +683,7 @@
             ? { type, event: $("eventType").value }
             : {
                 type: "reward",
-                rewardId: $("rewardId").value === newBuiltinReward ? "" : $("rewardId").value,
+                rewardId: builtin() ? selected.trigger.rewardId : $("rewardId").value,
               },
       handler: builtin() ? selected.handler : !reward ? "flow" : $("handler").value,
       steps: $("handler").value === "flow" || !reward ? builder.read() : [],
@@ -795,15 +804,10 @@
       return;
     }
     void task(async () => {
-      const feature = builtin(),
-        create = $("rewardId").value === newBuiltinReward,
-        value = draft(),
-        candidateFields = value.trigger.type === "reward" ? rewardEditor.read() : null,
+      const value = draft(),
         fields =
-          !feature ||
-          create ||
-          (builtinRewardFields() && JSON.stringify(candidateFields) !== rewardBaseline)
-            ? candidateFields
+          value.trigger.type === "reward" && (!builtin() || $("rewardId").value)
+            ? rewardEditor.read()
             : null;
       snapshot = await call("save", { revision: editRevision, automation: value });
       editRevision = snapshot.revision;
@@ -811,17 +815,17 @@
       if (selected.handler !== "flow") categoryFilter.value = "builtin";
       else if (categoryFilter.value === "builtin")
         categoryFilter.value = automationCategory(selected.trigger.type);
-      $("editorTitle").textContent = "Edit automation";
+      $("editorTitle").textContent = builtin()?.name || "Edit automation";
       render();
       if (!fields) {
-        if (feature) open(selected);
         notice(
-          (feature ? "Feature saved." : "Automation saved.") +
+          (builtin() ? "Feature saved." : "Automation saved.") +
             (selected.enabled ? "" : " Paused; activate it with the list switch."),
         );
         return;
       }
-      const operation = selected.trigger.rewardId ? "update" : "create";
+      const operation =
+        selected.trigger.rewardId && $("rewardId").value !== newBuiltinReward ? "update" : "create";
       notice(
         operation === "create"
           ? "Automation saved. Creating its Twitch reward..."
@@ -882,7 +886,9 @@
     if (!saved?.trigger.rewardId) return;
     confirm(
       "Delete this reward on Twitch?",
-      "This removes the actual Channel Points reward from Twitch. The automation stays as a disabled draft. Twitch may fulfil outstanding redemptions when deleting a reward.",
+      builtin()
+        ? "This deletes the reward on Twitch and returns the feature to chat. Twitch may fulfil outstanding redemptions."
+        : "This removes the actual Channel Points reward from Twitch. The automation stays as a disabled draft. Twitch may fulfil outstanding redemptions when deleting a reward.",
       async () => {
         snapshot = await call("reward", {
           revision: snapshot.revision,
