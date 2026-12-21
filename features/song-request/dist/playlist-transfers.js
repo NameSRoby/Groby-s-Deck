@@ -144,7 +144,18 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       }
       job = stored.job;
       rows = stored.rows;
-      if (job.intent || job.state === "writing") {
+      // The intent is committed before the provider call. A locked plan at
+      // the start of a group has no destination to reconcile yet.
+      if (
+        job.state === "writing" &&
+        job.targetLocked &&
+        job.intent === "" &&
+        job.destinationId === "" &&
+        job.written === 0
+      ) {
+        job.state = "paused";
+        job.resumeState = "writing";
+      } else if (job.intent || job.state === "writing") {
         job.state = "uncertain";
         job.error = "Check destination before resuming";
       }
@@ -156,15 +167,9 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       recovering = false;
     }
   }
+  const view = require("./playlist-transfer-review").createView();
   const status = (offset, input = {}) => {
-    // Counts still examine the full job, but polling does not need two temporary
-    // track arrays. Keep aggregation separate from the five-row review page.
-    let selected = 0,
-      valid = 0;
-    for (const row of rows) {
-      if (row.selected) selected++;
-      if (row.track && row.include !== false) valid++;
-    }
+    const { selected, valid, ...review } = view(rows, store.rowVersion, { ...input, offset });
     const summary = { ...job };
     delete summary.pageSlots;
     return {
@@ -177,7 +182,7 @@ module.exports = function transfers({ context, library, saveLibrary }) {
             valid,
           }
         : null,
-      ...require("./playlist-transfer-review").page(rows, { ...input, offset }),
+      ...review,
     };
   };
   const handle = require("./playlist-transfer-requests")({
@@ -312,7 +317,12 @@ module.exports = function transfers({ context, library, saveLibrary }) {
         job.control = input.action;
         return status(offset);
       }
-      if (job.state === "uncertain") throw new Error("tidal_playlist_reconcile_required");
+      if (job.state === "uncertain")
+        throw new Error(
+          job.target === "spotify"
+            ? "spotify_playlist_reconcile_required"
+            : "tidal_playlist_reconcile_required",
+        );
       await sources.cancel(job, input.action);
       job.resumeState = job.state;
       job.state = input.action === "pause" ? "paused" : "canceled";
@@ -403,7 +413,14 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     }
     if (input.action === "choose") {
       const row = rows[input.index];
-      if (!row) throw new Error("transfer_row_invalid");
+      if (
+        !Number.isInteger(input.index) ||
+        !row ||
+        !Number.isInteger(input.choice) ||
+        (input.choice !== -1 &&
+          (job.kind === "matching" ? !row.choices?.[input.choice] : input.choice !== 0))
+      )
+        throw new Error("transfer_row_invalid");
       row.manuallyReviewed = true;
       row.include = input.choice !== -1;
       row.selected = row.choices[input.choice] || null;
@@ -481,7 +498,7 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       job.groupBy = input.groupBy || job.groupBy || "single";
       job.splitSize = input.splitSize || 500;
       job.name = text(input.name || job.name, 80);
-      plan(rows, job);
+      plan(rows, job, false);
       job.targetLocked = true;
       job.groupIndex = 0;
       job.destinations = [];
