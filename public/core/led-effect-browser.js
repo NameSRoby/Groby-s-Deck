@@ -614,6 +614,7 @@ export function ledEffectBrowser({ ui, lights, openAnimation }) {
   return {
     refresh,
     poll,
+    invalidateDevices: devices.invalidate,
     targetChanged() {
       if (!isPlayingSelection()) tuning.cancel();
       if (filter === "device") {

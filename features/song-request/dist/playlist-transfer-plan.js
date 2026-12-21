@@ -4,7 +4,7 @@
  * docs/DEVELOPMENT.md#playlist-transfers-and-uncertain-writes
  */
 const { text } = require("./portable-track");
-module.exports = function plan(rows, options = {}) {
+module.exports = function plan(rows, options = {}, includeTracks = true) {
   const mode = options.groupBy || "single",
     size = Math.max(1, Math.min(10000, Number(options.splitSize) || 500));
   if (!["single", "playlist", "size", "artist", "album", "genre"].includes(mode))
@@ -12,8 +12,9 @@ module.exports = function plan(rows, options = {}) {
   const groups = new Map();
   let count = 0;
   for (const row of rows) {
-    if (!row.selected) continue;
-    const source = row.track?.candidate || row.selected;
+    const selected = row.selected;
+    if (!selected) continue;
+    const source = row.track?.candidate || selected;
     let label = "";
     if (mode === "artist") label = source.artists?.[0] || "Unknown artist";
     if (mode === "album")
@@ -35,11 +36,12 @@ module.exports = function plan(rows, options = {}) {
           250,
         ),
         ids: [],
-        tracks: [],
+        ...(includeTracks && { tracks: [] }),
       });
-    groups.get(key).ids.push(row.selected.providerItemId);
+    const group = groups.get(key);
+    group.ids.push(selected.providerItemId);
     count++;
-    groups.get(key).tracks.push({ candidate: row.selected });
+    if (includeTracks) group.tracks.push({ candidate: selected });
     if (groups.size > 100) throw new Error("transfer_group_limit");
   }
   return [...groups.values()];

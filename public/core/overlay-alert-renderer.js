@@ -1,5 +1,48 @@
 /** Alert media belongs to an event instance; live ticks never restart its playback. */
 (function (root) {
+  const queues = new WeakMap();
+  const sessions = new WeakMap();
+  function clearSampleAlerts(host) {
+    const queue = queues.get(host);
+    if (!queue) return;
+    for (const state of queue.values()) {
+      if (state.current?.sample) state.current = null;
+      state.pending = state.pending.filter((event) => !event.sample);
+    }
+  }
+  function prepare(host, doc, data) {
+    const session = data.sample ? "sample" : data.session;
+    if ((session || sessions.get(host) === "sample") && sessions.get(host) !== session) {
+      queues.delete(host);
+      sessions.set(host, session);
+    }
+    const queue = queues.get(host) ?? new Map();
+    queues.set(host, queue);
+    for (const id of queue.keys())
+      if (!doc.widgets.some((w) => w.id === id && w.type === "alerts")) queue.delete(id);
+    return queue;
+  }
+  function nextView(queue, w, data, now) {
+    if (!queue.has(w.id))
+      queue.set(w.id, { seen: new Map(), pending: [], current: null, started: 0 });
+    const state = queue.get(w.id);
+    for (const [id, at] of state.seen) if (now - at >= 30000) state.seen.delete(id);
+    for (const row of data.events || []) {
+      if (state.seen.has(row.id) || !w.events.includes(row.type) || now - row.at >= 30000) continue;
+      state.seen.set(row.id, row.at);
+      state.pending.push(row);
+    }
+    state.pending.length = Math.min(20, state.pending.length);
+    const duration = state.current
+      ? root.OverlayAlertRules.select(w, state.current).lifetime
+      : w.lifetime;
+    if (state.current && now - state.started >= duration * 1000) state.current = null;
+    if (!state.current && state.pending.length) {
+      state.current = state.pending.shift();
+      state.started = now;
+    }
+    return { ...data, events: state.current ? [{ ...state.current, at: state.started }] : [] };
+  }
   const playing = new WeakMap();
   const report = (node, message) =>
     node.dispatchEvent(new CustomEvent("overlay-media-error", { bubbles: true, detail: message }));
@@ -63,7 +106,10 @@
       video.muted = !audioEnabled || selected?.mediaMuted !== false;
       video.volume = (selected?.volume ?? 70) / 100;
     }
-    if (prior?.audio && selected) prior.audio.volume = selected.volume / 100;
+    if (prior?.audio && selected) {
+      prior.audio.muted = !audioEnabled;
+      prior.audio.volume = selected.volume / 100;
+    }
     if (prior?.key === key) return;
     // Stop only the previous detached sound. The current video is already in the DOM.
     prior?.audio?.pause();
@@ -95,7 +141,7 @@
       });
     }
   }
-  root.OverlayAlertRenderer = { content, sync, stop };
+  root.OverlayAlertRenderer = { content, sync, stop, clearSampleAlerts, prepare, nextView };
   addEventListener("pagehide", () => {
     for (const node of document.querySelectorAll('[data-widget-type="alerts"]')) stop(node);
   });

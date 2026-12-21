@@ -76,7 +76,7 @@ module.exports = function createDesktopActions({
     ? null
     : require("./windows-bridge")({
         rootDir,
-        scriptName: "windows-audio-control.ps1",
+        mode: "audio",
         maxLineBytes: 65536,
         ...bridgeOptions,
       });

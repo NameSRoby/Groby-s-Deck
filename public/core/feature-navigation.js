@@ -203,6 +203,13 @@ export function openFeaturePage(featureId, pageId, setupTarget = "") {
   return true;
 }
 
+// The Song Request browser source is opened from its designer, outside the workspace.
+export function workspacePages(feature) {
+  return (feature.uiContributions || []).filter(
+    (page) => feature.id !== "song-request" || page.id !== "obs-overlay",
+  );
+}
+
 export function openSetupDestination(destination, workflow) {
   if (destination === "fixtures") {
     selectMainTab("fixtures");
@@ -258,8 +265,8 @@ export function selectMainTab(key) {
   });
   if (fixtures) document.querySelector('[data-light-tab="fixtures"]')?.click();
   if (mods) document.querySelector('[data-maintenance="mods"]')?.click();
+  else if (key === "features") document.querySelector('[data-maintenance="packages"]')?.click();
   if (updates) {
-    document.querySelector('[data-maintenance="packages"]')?.click();
     document.getElementById("coreUpdates")?.scrollIntoView({ block: "start" });
   }
   const message = presentation();
@@ -286,7 +293,7 @@ export function syncFeatureNavigation(features) {
           (feature.enabledOnStartup || views.has(feature.id))) ||
         (views.has(feature.id) &&
           ["active_rss_limit", "idle_cpu_limit"].includes(feature.stateReason))) &&
-      (feature.uiContributions || []).length > 0,
+      workspacePages(feature).length > 0,
   );
   const ids = new Set(visibleFeatures.map((row) => row.id));
   for (const [id, view] of views) {
@@ -395,10 +402,7 @@ export function syncFeatureNavigation(features) {
         );
         sourceUrl.searchParams.set("v", feature.version);
         overlayUrl.value = sourceUrl.href;
-        overlayNotice.textContent =
-          feature.id === "song-request" && page.id === "obs-overlay"
-            ? "SET WIDTH 1280 // HEIGHT 720 // KEEP SCALE 100%"
-            : "PASTE THIS URL INTO OBS";
+        overlayNotice.textContent = "PASTE THIS URL INTO OBS";
         overlayNotice.className = "statusLine";
       }
       let frame = frames.get(page.id);
@@ -427,9 +431,7 @@ export function syncFeatureNavigation(features) {
       });
       if (feature.id === "song-request" && page.id === "overlay-editor") fitSongOverlayEditor();
     };
-    const pages = (feature.uiContributions || []).filter(
-      (page) => feature.id !== "song-request" || page.id !== "obs-overlay",
-    );
+    const pages = workspacePages(feature);
     tabs.hidden = pages.length < 2;
     for (const page of pages) {
       const button = document.createElement("button");

@@ -78,7 +78,7 @@ module.exports = (file) => {
       "INSERT INTO values_store VALUES(?,?,?,?,?) ON CONFLICT(owner,name) DO UPDATE SET value=excluded.value,player=excluded.player,field=excluded.field",
     ).run(owner, name, value, match?.[1] || null, match?.[2] || null);
   }
-  function commit(owner, version, writes, resets, boards) {
+  function transaction(work) {
     withDB(true, (db) => {
       db.exec("BEGIN IMMEDIATE");
       try {
@@ -98,26 +98,11 @@ module.exports = (file) => {
           }
           db.exec("INSERT INTO metadata VALUES('imported',1)");
         }
-        const current =
-          db.prepare("SELECT version FROM revisions WHERE owner=?").get(owner)?.version || 0;
-        if (current !== version)
-          throw Error("Saved values changed during this command. Please try again.");
-        for (const [field, value] of resets)
-          db.prepare("UPDATE values_store SET value=? WHERE owner=? AND field=?").run(
-            value,
-            owner,
-            field,
-          );
-        for (const [name, value] of writes) set(db, owner, name, value);
+        work(db);
         if (db.prepare("SELECT value FROM metadata WHERE key='rows'").get().value > 1000000)
           throw Error("Counter limit reached.");
-        for (const [name, board] of boards)
-          db.prepare("INSERT INTO boards VALUES(?,?,?)").run(owner, name, JSON.stringify(board));
         if (db.prepare("SELECT count(*) AS n FROM boards").get().n > 256)
           throw Error("Saved leaderboard limit reached.");
-        db.prepare(
-          "INSERT INTO revisions VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET version=excluded.version",
-        ).run(owner, version + 1);
         db.exec("COMMIT");
         legacy = { values: {}, boards: {} };
       } catch (error) {
@@ -131,10 +116,54 @@ module.exports = (file) => {
     } catch {
       /* The committed database stays authoritative; leave the recovery source intact. */
     }
+  }
+  // The retired store has its own validated import limit. Avoid per-field reads
+  // and make an interrupted import safe to replay, even across several owners.
+  function importPlayers(values) {
+    transaction((db) => {
+      const insert = db.prepare(
+        "INSERT INTO values_store VALUES(?,?,?,?,?) ON CONFLICT(owner,name) DO NOTHING",
+      );
+      const changed = new Set();
+      for (const [key, value] of Object.entries(values)) {
+        const at = key.indexOf(":");
+        const owner = key.slice(0, at),
+          name = key.slice(at + 1);
+        const match = parts(name);
+        if (!owner || !match || !Number.isSafeInteger(value) || Math.abs(value) > 1e9)
+          throw Error("Invalid retired player value.");
+        if (insert.run(owner, name, value, match[1], match[2]).changes) changed.add(owner);
+      }
+      const bump = db.prepare(
+        "INSERT INTO revisions VALUES(?,1) ON CONFLICT(owner) DO UPDATE SET version=version+1",
+      );
+      for (const owner of changed) bump.run(owner);
+    });
+  }
+  function commit(owner, version, writes, resets, boards) {
+    transaction((db) => {
+      const current =
+        db.prepare("SELECT version FROM revisions WHERE owner=?").get(owner)?.version || 0;
+      if (current !== version)
+        throw Error("Saved values changed during this command. Please try again.");
+      for (const [field, value] of resets)
+        db.prepare("UPDATE values_store SET value=? WHERE owner=? AND field=?").run(
+          value,
+          owner,
+          field,
+        );
+      for (const [name, value] of writes) set(db, owner, name, value);
+      for (const [name, board] of boards)
+        db.prepare("INSERT INTO boards VALUES(?,?,?)").run(owner, name, JSON.stringify(board));
+      db.prepare(
+        "INSERT INTO revisions VALUES(?,?) ON CONFLICT(owner) DO UPDATE SET version=excluded.version",
+      ).run(owner, version + 1);
+    });
     return version + 1;
   }
   return {
     commit,
+    importPlayers,
     names(owner, limit) {
       return read(
         (db) =>

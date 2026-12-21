@@ -9,21 +9,24 @@ test(
   { skip: process.platform !== "win32" },
   () => {
     const path = require("node:path");
-    const output = require("node:child_process").execFileSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        path.join(__dirname, "support/windows-media-artwork-cache.ps1"),
-        "-ObserverPath",
-        path.join(__dirname, "../scripts/windows-media-observer.ps1"),
-      ],
-      { encoding: "utf8", windowsHide: true, timeout: 15000 },
-    );
-    assert.match(output, /Artwork cache transition checks passed/);
+    const fs = require("node:fs"),
+      os = require("node:os"),
+      run = require("node:child_process").execFileSync;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "groby-art-"));
+    try {
+      const exe = path.join(dir, "check.exe");
+      run(
+        path.join(process.env.WINDIR, "Microsoft.NET/Framework64/v4.0.30319/csc.exe"),
+        ["/nologo", "/out:" + exe, path.join(__dirname, "support/windows-media-artwork-cache.cs")],
+        { windowsHide: true },
+      );
+      run(exe, [path.resolve(__dirname, "../Groby's Deck.exe")], {
+        windowsHide: true,
+        timeout: 15000,
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   },
 );
 
@@ -123,7 +126,7 @@ test("Windows media observer preserves Unicode and can switch providers without 
   });
 
   assert.equal(observer.start().lifecycle, "active");
-  assert.deepEqual(calls[0].args.slice(-2), ["-Provider", "tidal"]);
+  assert.deepEqual(calls[0].args.slice(-2), ["tidal", "observe"]);
   assert.equal(calls[0].options.windowsHide, true);
   children[0].stdout.write(
     `${JSON.stringify({ schemaVersion: 2, available: true, source: "TIDAL.Desktop", title: "美波 - カワキヲアメク", artist: "美波", album: "カワキヲアメク", status: "Playing", positionMs: 1234, durationMs: 250000, observedAt: 123456 })}\n`,
@@ -138,7 +141,7 @@ test("Windows media observer preserves Unicode and can switch providers without 
   });
   assert.equal(switched.lifecycle, "active");
   assert.equal(switched.selectedProvider, "spotify");
-  assert.deepEqual(calls[1].args.slice(-2), ["-Provider", "spotify"]);
+  assert.deepEqual(calls[1].args.slice(-2), ["spotify", "observe"]);
   await observer.stop();
   assert.equal(observer.status().lifecycle, "stopped");
 });
@@ -260,7 +263,7 @@ test("media playback targets one provider and cancels bounded commands on shutdo
     calls = [];
   const control = require("../src/capabilities/feature-platform/providers/windows-media-playback")({
     supported: true,
-    observerPath: "observer.ps1",
+    mediaHost: "test-host",
     spawn: (exe, args, options) => {
       calls.push({ exe, args, options });
       const child = fakeProcess(123);
@@ -331,4 +334,59 @@ test("retired observer pipes and delayed clears cannot publish after a restart",
   release();
   await emit(workers[0], "retired");
   assert.deepEqual(seen, ["old", "clear", "new"]);
+});
+
+test("native commands share one observer, correlate replies and never replay uncertain skips", async () => {
+  const workers = [];
+  const observer = createWindowsMediaObserver({
+    supported: true,
+    mediaHost: "test-host",
+    spawn(exe, args) {
+      assert.equal(exe, "test-host");
+      assert.equal(args[2], "observe");
+      const child = fakeProcess(51 + workers.length);
+      child.stdin = new PassThrough();
+      workers.push(child);
+      return child;
+    },
+  });
+  observer.start();
+  const child = workers[0];
+  child.stdout.write('{"type":"controlReady"}\n');
+  const next = () => observer.control({ provider: "spotify", action: "next" });
+  const first = next();
+  assert.equal(child.stdin.read().toString(), "1:spotify:next\n");
+  assert.equal((await next()).error, "media_control_busy");
+  child.stdout.write(
+    '{"type":"controlReply","id":"0","ok":false}\n{"type":"controlReply","id":"1","ok":true}\n',
+  );
+  assert.deepEqual(await first, { ok: true, accepted: true });
+  const second = next();
+  child.stdout.write('{"type":"controlReply","id":"1","ok":true}\n');
+  await observer.control({ action: "select", provider: "tidal" });
+  assert.equal((await second).error, "media_control_stopped");
+  assert.equal(workers.length, 2);
+  assert.equal(workers[1].stdin.read(), null);
+  await observer.stop();
+});
+
+test("a native startup failure retries the same reader without replaying commands", async () => {
+  const started = [];
+  const observer = createWindowsMediaObserver({
+    supported: true,
+    mediaHost: "test-host",
+    spawn(file) {
+      const child = fakeProcess(51 + started.length);
+      started.push({ file, child });
+      return child;
+    },
+  });
+  observer.start();
+  started[0].child.emit("exit", 1);
+  observer.start();
+  assert.deepEqual(
+    started.map((item) => item.file),
+    ["test-host", "test-host"],
+  );
+  await observer.stop();
 });

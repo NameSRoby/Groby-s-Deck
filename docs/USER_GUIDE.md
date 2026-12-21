@@ -558,9 +558,8 @@ packages. For offline source setup, download that exact standard ZIP on a
 connected PC, copy it to the new PC, then run the following command from the
 source folder (adjust the download path):
 
-```powershell
-$ravelinkRuntimeSpec = Get-Content scripts/source-runtime.json -Raw | ConvertFrom-Json
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup-source.ps1 -ReleaseArchive (Join-Path "C:\Downloads" $ravelinkRuntimeSpec.asset)
+```bat
+Start-Grobys-Deck.cmd -ReleaseArchive "path-to-the-downloaded-zip"
 ```
 
 The self-contained ZIP is a separate ready-to-run download; it is not the archive

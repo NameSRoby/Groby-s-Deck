@@ -14,23 +14,10 @@ module.exports = function createWindowsFirewall({
           Object.assign(Error("windows_required"), { code: "windows_required" }),
         );
       if (pending) return pending;
-      const shell = path.join(
-        process.env.SystemRoot || "C:\\Windows",
-        "System32/WindowsPowerShell/v1.0/powershell.exe",
-      );
       pending = new Promise((resolve, reject) =>
         run(
-          shell,
-          [
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            path.join(rootDir, "scripts/configure-windows-firewall.ps1"),
-            "-Action",
-            "Apply",
-          ],
+          path.join(rootDir, "Groby's Deck.exe"),
+          ["--native", "firewall", "Apply"],
           { windowsHide: true, timeout: 120000, maxBuffer: 16384 },
           (error) => {
             if (error)

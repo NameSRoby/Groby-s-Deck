@@ -707,9 +707,6 @@ body.musicWorkspace {
   border-color: color-mix(in srgb, var(--accent) 70%, var(--edge));
   background: var(--music-selected);
 }
-.musicWorkspace #music-applyRecipe {
-  margin-top: 18px;
-}
 .musicWorkspace #music-randomRanges {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

@@ -347,24 +347,60 @@
         .map((node) => [node.id, evaluator(`color = 0\nlevel = ${curveExpression(node)}`)]),
     );
     const inputSlots = new Map(inputs.map((name, index) => ["input:" + name, index]));
+    // An editor commit builds a new reader. Resolve edges once, including
+    // forward references, while retaining a separate result map per frame.
+    const plan = new Map(),
+      visiting = new Set();
+    function argument(arg) {
+      if (typeof arg === "number") return () => arg;
+      compileNode(arg.from);
+      return (values) => values.get(arg.from);
+    }
+    function compute({ id, op, args }) {
+      if (inputSlots.has(op)) {
+        const index = inputSlots.get(op);
+        return (_, input) => input[index];
+      }
+      if (op === "curve") {
+        const curve = curves.get(id);
+        return (_, input) => curve([...input]).level;
+      }
+      if (id === mix && args[0] === null) {
+        compileNode(color);
+        return (values) => wrap(values.get(color));
+      }
+      const [a, b, c] = args.map(argument);
+      const fn =
+        op === "negate"
+          ? negate
+          : op === "value" || op.startsWith("output:")
+            ? finite
+            : apply[op] || functions[op];
+      switch (args.length) {
+        case 1:
+          return (values) => fn(a(values));
+        case 2:
+          return (values) => fn(a(values), b(values));
+        case 3:
+          return (values) => fn(a(values), b(values), c(values));
+        default:
+          throw Error("Invalid graph arguments.");
+      }
+    }
+    const negate = (value) => -value,
+      finite = (value) => (Number.isFinite(value) ? value : 0);
+    function compileNode(id) {
+      if (plan.has(id)) return;
+      if (visiting.has(id) || !nodes.has(id)) throw Error("Invalid graph connection.");
+      visiting.add(id);
+      plan.set(id, compute(nodes.get(id)));
+      visiting.delete(id);
+    }
+    for (const id of nodes.keys()) compileNode(id);
+    const steps = Array.from(plan);
     return (input) => {
       const values = new Map();
-      const finite = (value) => (Number.isFinite(value) ? value : 0);
-      function read(id) {
-        if (values.has(id)) return values.get(id);
-        const { op, args } = nodes.get(id);
-        const result = () => args.map((arg) => (typeof arg === "number" ? arg : read(arg.from)));
-        let value;
-        if (inputSlots.has(op)) value = input[inputSlots.get(op)];
-        else if (op === "curve") value = curves.get(id)([...input]).level;
-        else if (id === mix && args[0] === null) value = wrap(read(color));
-        else if (op === "value" || op.startsWith("output:")) value = finite(result()[0]);
-        else if (op === "negate") value = -result()[0];
-        else value = (apply[op] || functions[op])(...result());
-        values.set(id, value);
-        return value;
-      }
-      for (const id of nodes.keys()) read(id);
+      for (const [id, read] of steps) values.set(id, read(values, input));
       return values;
     };
   }

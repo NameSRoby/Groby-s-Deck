@@ -56,13 +56,8 @@ function stopped(options) {
   }
   if (process.platform !== "win32") throw Error("spotify_windows_only");
   const result = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-Command",
-      "if (Get-Process -Name Spotify -ErrorAction SilentlyContinue) { exit 10 }",
-    ],
+    require("node:path").resolve(__dirname, "../../Groby's Deck.exe"),
+    ["--native", "spotify-running"],
     { windowsHide: true, timeout: 5000 },
   );
   if (result.status !== 0)

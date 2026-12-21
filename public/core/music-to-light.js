@@ -9,6 +9,7 @@
   const workspaceUI = globalThis.RaveLinkMusicWorkspace.create(workspace, $);
   let view,
     busy = false,
+    editGeneration = 0,
     timer,
     closed = false,
     polling = false,
@@ -85,13 +86,15 @@
     return result.value;
   }
   const savedEffectsUI = window.RaveLinkSavedEffects.create({ $, request });
-  const { call, liveDesign } = globalThis.RaveLinkMusicLiveSettings({
-    request,
-    notice,
-    apply: (design) => {
-      view.design = design;
-    },
-  });
+  const { call, liveDesign, bindBehavior, bindResponse, setPaletteSource } =
+    globalThis.RaveLinkMusicLiveSettings({
+      request,
+      getDesign: () => view?.design,
+      notice,
+      apply: (design) => {
+        view.design = design;
+      },
+    });
   const libraryUI = globalThis.RaveLinkMusicLibrary.create({
     $,
     request,
@@ -104,6 +107,7 @@
   async function action(fn, immediate = false) {
     if (busy) return;
     busy = true;
+    editGeneration++;
     controls();
     try {
       await fn();
@@ -153,7 +157,6 @@
     for (const id of [
       "capturePermission",
       "outputPermission",
-      "applyDesign",
       "preset",
       "paletteSource",
       "warmCoolColors",
@@ -161,13 +164,12 @@
       "outputHz",
       "outputRateMode",
       "look",
-      "applyRecipe",
     ])
       $(id).disabled = waiting || !view;
     workspaceUI.paletteControls(view?.design, waiting, !!view);
     workspace
       .querySelectorAll(
-        ".musicRecipeAxes input, .musicRecipeAxes select, .musicRecipeAxes button, #music-randomRanges input, #music-applyRecipe",
+        ".musicRecipeAxes input, .musicRecipeAxes select, .musicRecipeAxes button, #music-randomRanges input",
       )
       .forEach((input) => {
         input.disabled = waiting || !behaviorCatalog;
@@ -355,6 +357,8 @@
       palette: [...$("palette").querySelectorAll("input")].map((input) => input.value),
     };
     editorFields.forEach((id) => {
+      if (numeric.has(id) && $(id).value === "")
+        throw Error("Finish the empty response field before saving the full design.");
       design[id] = numeric.has(id) ? Number($(id).value) : $(id).value;
     });
     if (behaviorCatalog) {
@@ -431,7 +435,7 @@
   }
   function buildBehaviorControls(catalog) {
     behaviorCatalog = catalog;
-    globalThis.RaveLinkMusicRecipe.build(catalog);
+    globalThis.RaveLinkMusicRecipe.build(catalog, () => void action(saveDesign));
     const stages = {
       choreography: "Your choreography",
       choice: "Recipe variety",
@@ -473,7 +477,10 @@
           row.append(active);
           input.onchange = () => void action(saveDesign);
           $("layerControls").append(row);
-        } else workspaceUI.placeEditor(f, row, group);
+        } else {
+          workspaceUI.placeEditor(f, row, group);
+          bindBehavior(input, f.id, action, renderBehaviorValues);
+        }
       }
       if (!group.children.length) detail.remove();
     }
@@ -551,16 +558,14 @@
     "raveDurationMode",
   ])
     $(id).onchange = () => void action(saveDesign);
-  $("applyBehaviors").onclick = () => void action(saveDesign);
-  $("applyTransitions").onclick = $("applyProfile").onclick = () => void action(saveDesign);
   $("behavior-randomProfileEnabled").onchange = () => void action(saveDesign);
   $("baseline").onclick = () =>
     void action(async () => {
       if (!behaviorCatalog) return;
-      view.design = await call("music.styles.v1", "configure", {
-        ...view.design,
+      view.design = await call("music.styles.v1", "configure", (current) => ({
+        ...current,
         ...behaviorCatalog.baseline,
-      });
+      }));
       renderView({ ...view, design: view.design }, true);
       histories.clear();
       lastSequence = null;
@@ -657,34 +662,25 @@
     });
   for (const id of ["floorDb", "ceilingDb"])
     $(id).onchange = () => void action(() => saveDesign(id));
-  $("outputHz").onchange =
-    $("outputRateMode").onchange =
-    $("applyRecipe").onclick =
-    $("applyDesign").onclick =
-      () => void action(saveDesign);
+  bindResponse($, action, (design) => {
+    renderBehaviorValues(design);
+    histories.clear();
+    lastSequence = null;
+  });
   $("warmCoolColors").onchange = () => {
     const enabled = $("warmCoolColors").checked;
     void action(async () => {
-      await call("music.styles.v1", "configure", { ...view.design, warmCoolColors: enabled });
+      await call("music.styles.v1", "configure", (current) => ({
+        ...current,
+        warmCoolColors: enabled,
+      }));
       renderView(await request("/api/music-to-light/operator"), true);
     }, true);
   };
   $("paletteSource").onchange = () => {
-    const generated = $("paletteSource").value === "generated";
+    const source = $("paletteSource").value;
     void action(async () => {
-      await call("music.styles.v1", "configure", {
-        ...view.design,
-        behaviors: {
-          ...view.design.behaviors,
-          profilePaletteEnabled: $("paletteSource").value === "profile",
-        },
-        recipeOptions: {
-          ...view.design.recipeOptions,
-          palette: generated
-            ? { mode: "random", value: "generated", allowed: ["generated"] }
-            : { mode: "configured", value: "configured", allowed: ["configured"] },
-        },
-      });
+      await setPaletteSource(source);
       renderView(await request("/api/music-to-light/operator"), true);
     });
   };
@@ -766,7 +762,14 @@
         }
         notice("");
       } else {
-        renderView(await request("/api/music-to-light/operator"));
+        // A poll started before a save can arrive after it and undo the local
+        // revision. Also discard polls overlapping a live slider update.
+        if (busy) return;
+        const generation = editGeneration,
+          design = view.design;
+        const next = await request("/api/music-to-light/operator");
+        if (busy || generation !== editGeneration || design !== view.design) return;
+        renderView(next);
         if (behaviorCatalog) renderPipeline(await request("/api/music-to-light/pipeline"));
       }
       workspaceUI.recovered();

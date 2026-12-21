@@ -24,7 +24,7 @@ const createFixtureOutputRuntime = require("../../domains/fixtures/fixture-outpu
 const createTwitchLightRouting = require("../../domains/twitch/twitch-light-routing");
 const createTwitchLightEffectsService = require("../../domains/twitch/twitch-light-effects.service");
 const path = require("node:path");
-const fs = require("node:fs");
+const migrateLightGroups = require("../../domains/twitch/migrate-light-groups");
 
 const TWITCH_COLOR_CONFIG_DEFAULT = Object.freeze({
   version: 1,
@@ -71,65 +71,11 @@ module.exports = function createLightingCore(options = {}) {
     storePath: path.join(path.dirname(paths.twitchConfigPath), "twitch-light-routing.json"),
     colorLibrary,
   });
-  let routingSnapshot = twitchLightRouting.snapshot();
-  const legacyGroupsPath = path.join(path.dirname(paths.fixturesStorePath), "light-groups.json");
-  const legacyGroupsArchivePath = `${legacyGroupsPath}.migrated`;
-  if (
-    routingSnapshot.ok &&
-    fs.existsSync(legacyGroupsPath) &&
-    !fs.existsSync(legacyGroupsArchivePath)
-  ) {
-    try {
-      if (fs.statSync(legacyGroupsPath).size > 131072) throw new Error("legacy_groups_too_large");
-      if (routingSnapshot.rules.length === 0) {
-        const legacy = JSON.parse(fs.readFileSync(legacyGroupsPath, "utf8"));
-        const groups = Array.isArray(legacy?.groups) ? legacy.groups.slice(0, 32) : [];
-        const rules = groups
-          .filter(
-            (row) =>
-              row &&
-              /^[a-zA-Z0-9-]{1,64}$/.test(row.id) &&
-              typeof row.name === "string" &&
-              Array.isArray(row.fixtureIds) &&
-              row.fixtureIds.length <= 64,
-          )
-          .map((row) => ({
-            id: row.id,
-            name: row.name.trim().slice(0, 64),
-            prefix: `group_${
-              row.name
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, "_")
-                .replace(/^_+|_+$/g, "")
-                .slice(0, 25) || "lights"
-            }`,
-            enabled: true,
-            fixtureIds: [
-              ...new Set(
-                row.fixtureIds.filter(
-                  (id) => typeof id === "string" && id.trim() && id.length <= 256,
-                ),
-              ),
-            ],
-          }))
-          .filter((row) => row.name && row.fixtureIds.length);
-        if (rules.length)
-          routingSnapshot = twitchLightRouting.save({
-            ...routingSnapshot,
-            mode: "assignments",
-            rules,
-          });
-      }
-      fs.renameSync(legacyGroupsPath, legacyGroupsArchivePath);
-    } catch {}
-  }
-  if (routingSnapshot.ok && routingSnapshot.mode === "legacy") {
-    const upgradedRouting = twitchLightRouting.save({
-      ...routingSnapshot,
-      mode: "assignments",
-    });
-    if (upgradedRouting.ok) routingSnapshot = upgradedRouting;
-  }
+  migrateLightGroups(
+    path.join(path.dirname(paths.fixturesStorePath), "light-groups.json"),
+    twitchLightRouting,
+    options.log,
+  );
   const directiveService = createTwitchColorDirectiveService({
     colorLibrary,
     getParserOptions: twitchLightRouting.parserOptions,

@@ -349,6 +349,7 @@
     };
     const errors = {
       ...window.RaveLinkSavedEffects.errors,
+      music_design_conflict: "Music settings changed in another window. Reload and try again.",
       invalid_music_contract_response:
         "Lighting status could not update. Your lights may still be running; retrying the connection.",
       invalid_music_source_priorities:

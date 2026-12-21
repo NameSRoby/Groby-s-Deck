@@ -398,6 +398,11 @@ a reported submission failure.
 
 ## Playlist transfers and uncertain writes
 
+Edit `scripts/lib/playlist-transfer-store.ts` and `scripts/lib/playlist-transfer-writer.ts`
+for the storage and remote write boundaries. Run `npm run build:generated` to
+type-check both and refresh the CommonJS outputs and the feature inventory.
+The installed worker loads those outputs directly. It does not need TypeScript.
+
 The transfer coordinator owns one durable job. Reading, matching, writing,
 paused, canceled, review, complete, and uncertain states have different mutation
 rules. Source selection and destination changes must obey those rules rather than
@@ -530,11 +535,25 @@ configuration, and runtime data. Do not infer a successful update from a process
 existing; verify the expected healthy version. The C# CodeQL job builds the actual
 `net48` WinForms project on Windows so framework symbols resolve during analysis.
 
-Windows PowerShell helpers explicitly select their host's own standard module
-directory. A Node process launched from PowerShell 7 can otherwise pass incompatible
-module paths into `powershell.exe`, breaking JSON, encryption, and updater cmdlets.
-Keep the helpers independent of parent-shell module configuration; see Microsoft's
-[module-path inheritance documentation](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_psmodulepath).
+The Windows host handles user-scoped encryption, desktop input, audio, private
+network setup, music clients and updates. Native commands use fixed arguments
+and private pipes. The updater runs from a copy of the host in runtime/updates
+and verifies the rollback inventory before switching files. Rebuild the host
+with npm run build:host after changing its C# sources. The source launcher uses the Windows .NET Framework compiler. Run
+`npm run package:release` for the portable build or `npm run package:installer` for
+the installer. Both use the pinned, signed Windows runtime. Choose a fresh
+output folder with `npm run package:release -- -OutputDirectory dist/check`.
+
+Rollback uses the snapshot folder name under the current installation, even if
+the installation has moved. The 0.8.41 updater omitted the inventory digest.
+Only the four known 0.8.41 managed file sets qualify for recovery in that case
+(portable or installed, with or without the audio probe). The digest covers
+ordinally sorted relative paths and file hashes. A version label alone never
+authorizes a restore.
+
+The source and release checks reject machine paths and PowerShell scripts.
+Resolve paths from the application, the current Windows environment or an
+explicit user selection. Keep private settings and logs outside staged builds.
 
 ## Editing, rebuilding, and checking a change
 

@@ -1,13 +1,29 @@
-/**
- * Remote playlist writes and reconciliation.
- * The intent marker must reach durable storage before create/append. A timed-out
- * call may have completed remotely, so compare ordered destination IDs against the
- * expected prefix before resuming. Do not infer Spotify create success from a name;
- * an explicit destination link may be required. Preserve repeats and group order.
- */
+// Generated from scripts/lib/playlist-transfer-writer.ts. Run node scripts/build-transfer-store.js.
+"use strict";
 const plan = require("./playlist-transfer-plan");
 module.exports = function writer({ provider, save, get }) {
-  const current = (job, rows) => plan(rows, job)[job.groupIndex || 0];
+  // Only locked jobs forbid further edits to groups and selected occurrences.
+  // Cache IDs, never the source tracks or provider responses.
+  const locked = new WeakMap();
+  function groups(job, rows) {
+    const cached = locked.get(job);
+    if (cached) return cached;
+    const result = plan(rows, job, false);
+    if (job.targetLocked) locked.set(job, result);
+    return result;
+  }
+  function current(job, rows) {
+    const group = groups(job, rows)[job.groupIndex ?? 0];
+    if (
+      !group ||
+      !Number.isSafeInteger(job.written) ||
+      job.written < 0 ||
+      job.written > group.ids.length ||
+      (!job.destinationId && job.written !== 0)
+    )
+      throw Error("transfer_review_required");
+    return group;
+  }
   const marker = (job) =>
     "Created by Groby’s Deck transfer " +
     job.id +
@@ -17,10 +33,17 @@ module.exports = function writer({ provider, save, get }) {
   const batchSize = (job) => (job.target === "spotify" ? 25 : 50);
   const error = (suffix) =>
     new Error((get().job.target === "spotify" ? "spotify" : "tidal") + "_playlist_" + suffix);
-  async function readAll(id) {
-    const tracks = [];
+  function nextPage(cursor, seen, limit) {
+    if (cursor === undefined || cursor === "") return "";
+    if (typeof cursor !== "string" || seen.has(cursor) || seen.size >= limit - 1)
+      throw error("reconcile_required");
+    seen.add(cursor);
+    return cursor;
+  }
+  async function verifyPrefix(id, expected) {
+    const seen = new Set();
+    let count = 0;
     let cursor = "",
-      pages = 0,
       revision,
       total;
     do {
@@ -28,19 +51,25 @@ module.exports = function writer({ provider, save, get }) {
       if (!result.ok) throw new Error(result.error);
       if (
         !Array.isArray(result.tracks) ||
-        result.tracks.some((row) => !row) ||
-        ++pages > 1000 ||
-        tracks.length + result.tracks.length > 10000
+        count + result.tracks.length > expected.length ||
+        (result.cursor && (result.cursor === cursor || !result.tracks.length))
       )
         throw error("reconcile_required");
-      if (pages > 1 && (result.total !== total || result.revision !== revision))
+      if (seen.size > 0 && (result.total !== total || result.revision !== revision))
         throw error("changed");
       total = result.total;
       revision = result.revision;
-      tracks.push(...result.tracks);
-      cursor = result.cursor;
+      for (const row of result.tracks) {
+        if (!row?.providerItemId || row.providerItemId !== expected[count])
+          throw error("reconcile_required");
+        count++;
+      }
+      cursor = nextPage(result.cursor, seen, 1000);
     } while (cursor);
-    return tracks.map((row) => row.providerItemId);
+    // TIDAL omits totals. When supplied, a missing final page is not proof
+    // of a successful append, even if the partial prefix looks correct.
+    if (total !== undefined && count !== total) throw error("reconcile_required");
+    return count;
   }
   return {
     async step() {
@@ -60,6 +89,7 @@ module.exports = function writer({ provider, save, get }) {
           if (reply.safeToRetry) job.intent = "";
           throw new Error(reply.error);
         }
+        if (typeof reply.id !== "string" || !reply.id.trim()) throw error("write_uncertain");
         job.destinationId = reply.id;
         job.intent = "";
         await save();
@@ -81,15 +111,15 @@ module.exports = function writer({ provider, save, get }) {
         job.intent = "";
         await save();
       } else {
-        const actual = await readAll(job.destinationId);
-        if (JSON.stringify(actual) !== JSON.stringify(selected)) throw error("reconcile_required");
+        const count = await verifyPrefix(job.destinationId, selected);
+        if (count !== selected.length) throw error("reconcile_required");
         job.destinations = job.destinations || [];
         job.destinations.push({
           id: job.destinationId,
           name: group.name,
           count: selected.length,
         });
-        if ((job.groupIndex || 0) + 1 < plan(rows, job).length) {
+        if ((job.groupIndex || 0) + 1 < groups(job, rows).length) {
           job.completedWritten = (job.completedWritten || 0) + job.written;
           job.groupIndex = (job.groupIndex || 0) + 1;
           job.destinationId = "";
@@ -106,15 +136,14 @@ module.exports = function writer({ provider, save, get }) {
       if (!job.destinationId && job.target === "spotify" && !providedId)
         throw error("destination_required");
       if (!job.destinationId && job.target !== "spotify") {
-        let cursor = "",
-          found = [],
-          pages = 0;
+        let cursor = "";
+        const found = [],
+          seen = new Set();
         do {
           const reply = await provider({ action: "list", cursor });
           if (!reply.ok) throw new Error(reply.error);
           found.push(...reply.playlists.filter((row) => row.description === marker(job)));
-          cursor = reply.cursor;
-          if (++pages > 100) throw new Error("tidal_playlist_reconcile_required");
+          cursor = nextPage(reply.cursor, seen, 100);
         } while (cursor);
         if (!found.length) {
           job.intent = "";
@@ -124,24 +153,21 @@ module.exports = function writer({ provider, save, get }) {
           await save();
           return;
         }
-        if (found.length !== 1) throw new Error("tidal_playlist_create_review_required");
+        if (found.length !== 1 || typeof found[0].id !== "string" || !found[0].id.trim())
+          throw new Error("tidal_playlist_create_review_required");
         job.destinationId = found[0].id;
       }
       const destinationId = job.destinationId || providedId;
-      const actual = await readAll(destinationId),
-        expected = current(job, rows).ids;
+      const expected = current(job, rows).ids;
+      const count = await verifyPrefix(destinationId, expected);
       if (
-        actual.length > expected.length ||
-        actual.some((value, index) => value !== expected[index])
-      )
-        throw error("reconcile_required");
-      if (
-        actual.length !== job.written &&
-        actual.length !== Math.min(expected.length, job.written + batchSize(job))
+        count !== job.written &&
+        (job.intent !== "append" ||
+          count !== Math.min(expected.length, job.written + batchSize(job)))
       )
         throw error("reconcile_required");
       job.destinationId = destinationId;
-      job.written = actual.length;
+      job.written = count;
       job.intent = "";
       job.state = "paused";
       job.error = "";

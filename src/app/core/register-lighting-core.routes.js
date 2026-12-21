@@ -430,6 +430,28 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       next(error);
     }
   });
+  app.get("/twitch/lights/guide", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    const routing = core.twitchLightRouting.snapshot();
+    const effects = core.twitchLightEffects.snapshot();
+    if (!routing.ok || !effects.ok)
+      return res.status(503).json({ ok: false, error: routing.error || effects.error });
+    const enabled = new Set(effects.enabledEffects);
+    res.json({
+      ok: true,
+      routing: { mode: routing.mode, parser: routing.parser, rules: routing.rules },
+      effects: {
+        enabled: effects.enabled,
+        fixtureIds: effects.fixtureIds,
+        prefixes: effects.prefixes,
+        commands: effects.effects
+          .filter((row) => enabled.has(row.id))
+          .map(({ id, command, description, name }) => ({ id, command, description, name })),
+      },
+      fixtures: core.fixtureRegistry.getFixtures().map(({ id, name }) => ({ id, name })),
+      colorNames: Object.keys(core.colorLibrary.getColorMapSnapshot()),
+    });
+  });
   app.get("/twitch/lights", (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const result = core.twitchLightRouting.snapshot();

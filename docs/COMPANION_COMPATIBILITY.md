@@ -29,8 +29,8 @@ expressions. Regression fixtures cover whitespace and attributes on end tags,
 quoted angle brackets, entity-encoded URLs, comments and dormant template loaders.
 This also corrects CodeQL alert 34 (`js/bad-tag-filter`) without suppressing it.
 
-Additional regressions cover Unicode and shell punctuation through Windows
-PowerShell, UTF-8 vault-map keys, read-only hardlinked source assets, and
+Additional regressions cover Unicode and shell punctuation through the native
+Windows helper, UTF-8 vault-map keys, read-only hardlinked source assets, and
 catalog-bound pairing verification across Core restart. Files owned by Groby’s
 Deck retain the exclusive-link requirement for modification or removal. Sidecar
 preparation never modifies the installed client's source files.

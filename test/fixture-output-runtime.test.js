@@ -526,3 +526,27 @@ test("governed Hue rejects HTTP-200 errors and incomplete field acknowledgements
     await adapter.shutdown();
   }
 });
+
+test("viewer effects wait for the real first frame before sending later samples", async (t) => {
+  const started = gate(),
+    release = gate();
+  const e = harness(t, {
+    write: async () => {
+      started.resolve();
+      await release.promise;
+    },
+  });
+  const result = e.effects.handle("rainbow", { fixtureIds: ["hue"] });
+  await started.promise;
+  try {
+    await e.advance(500);
+    await e.advance(500);
+    assert.equal(e.calls.filter((c) => c.kind === "write").length, 1);
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await result).sent, 1);
+  await e.advance(500);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(e.calls.filter((c) => c.kind === "write").length, 2);
+});

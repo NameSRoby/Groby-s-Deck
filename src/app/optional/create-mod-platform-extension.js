@@ -15,6 +15,7 @@ module.exports = function createModPlatformExtension(options = {}) {
     const runtimeRoot = path.resolve(options.runtimeRoot || path.join(context.runtimeDir, "mods"));
     const modsRoot = path.resolve(options.modsRoot || path.join(runtimeRoot, "installed"));
     const inboxRoot = path.resolve(options.inboxRoot || path.join(rootDir, "mods"));
+    const legacyInboxRoot = options.inboxRoot ? undefined : path.join(rootDir, "mod");
     const approvalStore = createModApprovalStore({
       storePath: path.join(runtimeRoot, "approvals.json"),
     });
@@ -49,7 +50,7 @@ module.exports = function createModPlatformExtension(options = {}) {
     const inbox = createModDropInbox({
       inboxRoot,
       retiredModIds,
-      legacyInboxRoot: options.inboxRoot ? undefined : path.join(rootDir, "mod"),
+      legacyInboxRoot,
       bundledInboxRoot: options.inboxRoot
         ? undefined
         : path.join(rootDir, "optional-components", "mod-packages"),
@@ -59,7 +60,7 @@ module.exports = function createModPlatformExtension(options = {}) {
     registry.discover();
     let closing = false;
     const startup = Promise.all(
-      [modsRoot, inboxRoot].map((root) =>
+      [...new Set([modsRoot, inboxRoot, legacyInboxRoot].filter(Boolean))].map((root) =>
         require("../../shared/fs/migrate-package-manifests")(
           root,
           "mod",

@@ -28,6 +28,18 @@ export function ledDeviceEffects(request, updated) {
   let fixtures = [];
   const cache = new Map();
   const loading = new Map();
+  let generation = 0;
+  // Active devices must all fit, or the loader would keep evicting and fetching them.
+  function prune() {
+    const active = new Set(fixtures.map(({ id }) => id));
+    const idle = [];
+    const now = Date.now();
+    for (const [id, entry] of cache) {
+      if (entry.expires <= now) cache.delete(id);
+      else if (!active.has(id)) idle.push(id);
+    }
+    for (const id of idle.slice(0, -32)) cache.delete(id);
+  }
 
   function remember(id, data) {
     cache.set(id, { ...data, expires: Date.now() + (data.error ? 30_000 : 240_000) });
@@ -47,10 +59,11 @@ export function ledDeviceEffects(request, updated) {
     for (const { id } of fixtures) {
       if (loading.size >= 3) break;
       if (loading.has(id) || current(id)) continue;
+      const version = generation;
       loading.set(
         id,
         fetchCatalog(id).then((catalog) => {
-          remember(id, catalog);
+          if (version === generation && fixtures.some((f) => f.id === id)) remember(id, catalog);
           loading.delete(id);
           pump();
           if (fixtures.some((fixture) => fixture.id === id)) updated();
@@ -103,7 +116,9 @@ export function ledDeviceEffects(request, updated) {
       return await request("/device/play", body);
     } catch (error) {
       if (error.message !== "led_native_refresh") throw error;
+      const version = generation;
       const fresh = await fetchCatalog(fixture.id);
+      if (version !== generation) throw error;
       remember(fixture.id, fresh);
       if (fresh.error) throw Error(fresh.error);
       const matches = fresh.effects.filter((entry) => signature(entry) === signature(effect));
@@ -112,8 +127,14 @@ export function ledDeviceEffects(request, updated) {
     }
   }
   return {
+    invalidate() {
+      generation++;
+      cache.clear();
+      fixtures = [];
+    },
     load(next, force = false) {
       fixtures = next;
+      prune();
       if (force) for (const { id } of fixtures) cache.delete(id);
       pump();
     },

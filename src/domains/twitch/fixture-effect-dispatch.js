@@ -73,3 +73,15 @@ module.exports.nextDeadline = function (entry, at, cadence) {
   if (at < origin) return origin;
   return origin + (Math.floor((at - origin) / cadence) + 1) * cadence;
 };
+
+// Only the first frame settles the redemption. Later samples cannot replace
+// it while the broker is waiting for the transport to acknowledge it.
+module.exports.trackFirst = (entry, task) => {
+  if (entry.firstDelivery) return;
+  entry.firstDelivery = task;
+  entry.awaitingFirst = true;
+  const settled = () => {
+    entry.awaitingFirst = false;
+  };
+  task.then(settled, settled);
+};

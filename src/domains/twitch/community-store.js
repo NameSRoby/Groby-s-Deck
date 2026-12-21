@@ -1,56 +1,92 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
+const MAX_BYTES = 32000000;
+const isRecord = (value) => value && typeof value === "object" && !Array.isArray(value);
 module.exports = (file, options = {}) => {
   let data = { version: 1, accounts: {} },
     blocked = false;
   try {
     const stat = fs.lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 32000000)
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_BYTES)
       throw Error("Invalid community store.");
     data = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (data.version !== 1 || !data.accounts || Array.isArray(data.accounts))
+    if (
+      data.version !== 1 ||
+      !isRecord(data.accounts) ||
+      Object.values(data.accounts).some(
+        (row) => !isRecord(row) || (row.viewers !== undefined && !isRecord(row.viewers)),
+      )
+    )
       throw Error("Invalid community store.");
   } catch (error) {
     if (error.code !== "ENOENT") blocked = true;
   }
-  let dirty = false;
+  let dirty = false,
+    projectedBytes;
   const users = require("./watchtime-records")(file + ".sqlite", {
     ...options,
-    protectedBytes: () => (fs.existsSync(file) ? fs.statSync(file).size : 0),
+    protectedBytes: () => projectedBytes ?? (fs.existsSync(file) ? fs.statSync(file).size : 0),
   });
+  // Stage metadata before touching SQL. Only publish the import marker after
+  // SQL succeeds. Both legacy inserts and imported maxima are safe to replay.
+  function persist(next, saveViewers) {
+    const body = JSON.stringify(next) + "\n";
+    const bytes = Buffer.byteLength(body);
+    if (bytes > MAX_BYTES) throw Error("Community data is too large to save.");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const temporary = file + "." + crypto.randomUUID() + ".tmp";
+    try {
+      fs.writeFileSync(temporary, body, { mode: 0o600, flag: "wx" });
+      projectedBytes = bytes;
+      saveViewers();
+      fs.renameSync(temporary, file);
+      dirty = false;
+    } catch (error) {
+      if (error.code !== "EEXIST") fs.rmSync(temporary, { force: true });
+      throw error;
+    } finally {
+      projectedBytes = undefined;
+    }
+  }
   let migrated = false;
   function migrate() {
-    if (migrated || blocked) return;
-    for (const [owner, account] of Object.entries(data.accounts)) {
-      for (const [login, row] of Object.entries(account.viewers || {})) {
-        if (!users.peek(owner, login))
-          users.put(owner, login, { ...row, lastActiveAt: row.lastActiveAt || Date.now() });
-      }
-    }
-    users.flush();
-    for (const account of Object.values(data.accounts)) {
-      if (Object.keys(account.viewers || {}).length) dirty = true;
-      delete account.viewers;
+    if (blocked)
+      throw Error("Community data is unavailable; restore its backup before using these commands.");
+    if (migrated) return;
+    if (Object.values(data.accounts).some((row) => row.viewers)) {
+      const accounts = Object.fromEntries(
+        Object.entries(data.accounts).map(([id, { viewers, ...metadata }]) => [id, metadata]),
+      );
+      const next = { ...data, accounts };
+      persist(next, () => users.migrate(data.accounts));
+      data = next;
     }
     migrated = true;
   }
   function flush() {
-    if (blocked)
-      throw Error("Community data is unavailable; restore its backup before using these commands.");
     migrate();
+    if (dirty) persist(data, users.flush);
+    else users.flush();
+  }
+  function saveAccount(owner, changes, edit) {
+    const target = account(owner);
+    const accounts = { ...data.accounts, [owner]: { ...target, ...changes } };
     users.flush();
-    if (!dirty) return;
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file + ".tmp", JSON.stringify(data) + "\n", { mode: 0o600 });
-    fs.renameSync(file + ".tmp", file);
-    dirty = false;
+    persist({ ...data, accounts }, () => {
+      if (edit) users.editViewers(owner, edit);
+    });
+    Object.assign(target, changes);
   }
   function account(owner) {
     if (blocked) throw Error("Community data is unavailable.");
     if (!/^\d{1,80}$/.test(owner)) throw Error("Invalid account.");
     migrate();
-    return (data.accounts[owner] ??= { quotes: [], imports: [] });
+    if (!data.accounts[owner]) {
+      data.accounts[owner] = { quotes: [], imports: [] };
+      dirty = true;
+    }
+    return data.accounts[owner];
   }
   function viewer(owner, login) {
     login = String(login).replace(/^@/, "").toLowerCase();
@@ -87,15 +123,18 @@ module.exports = (file, options = {}) => {
       migrate();
       return users.budget(value);
     },
-    forget(owner, login) {
+    forget(owner, login, defer = false) {
       account(owner);
-      users.forget(owner, login);
+      users.forget(owner, login, defer);
+    },
+    touchMany(owner, logins, at, subscribed) {
+      account(owner);
+      users.touchMany(owner, logins, at, subscribed);
     },
     touch(owner, login, at, subscribed = false) {
       const row = viewer(owner, login);
       row.lastActiveAt = at;
       row.everSubscribed = row.everSubscribed === true || subscribed;
-      dirty = true;
       return row;
     },
     tracking(owner, mode) {
@@ -117,7 +156,7 @@ module.exports = (file, options = {}) => {
     },
     prune(owner) {
       account(owner);
-      return users.flush();
+      return users.flush(true);
     },
     manageQuotes: require("./quote-management")({
       account,
@@ -128,10 +167,11 @@ module.exports = (file, options = {}) => {
     }),
     credit(owner, login, minutes) {
       const row = viewer(owner, login);
+      row.minutes ??= 0;
+      row.points ??= 0;
       const before = Math.floor(row.minutes / 10);
       row.minutes += minutes;
       row.points += (Math.floor(row.minutes / 10) - before) * 10;
-      dirty = true;
     },
     quote(owner, operation, text, user, now) {
       const rows = account(owner).quotes;
@@ -139,20 +179,18 @@ module.exports = (file, options = {}) => {
         if (!text.trim() || text.length > 2000)
           throw Error("Use !quote add followed by up to 2,000 characters.");
         if (rows.length >= 10000) throw Error("Quote limit reached.");
-        rows.push({ text: text.trim(), author: user, createdAt: now });
-        dirty = true;
-        flush();
-        return `Quote #${rows.length} added.`;
+        const quotes = [...rows, { text: text.trim(), author: user, createdAt: now }];
+        saveAccount(owner, { quotes });
+        return `Quote #${quotes.length} added.`;
       }
       if (operation === "delete") {
         const index = Number(text.replace(/^#/, ""));
         if (!Number.isInteger(index) || index < 1 || index > rows.length)
           throw Error("Choose an existing quote number.");
-        rows.splice(index - 1, 1);
-        dirty = true;
-        flush();
-        return rows.length
-          ? `Quote #${index} deleted. Remaining quotes are numbered #1 to #${rows.length}.`
+        const quotes = rows.toSpliced(index - 1, 1);
+        saveAccount(owner, { quotes });
+        return quotes.length
+          ? `Quote #${index} deleted. Remaining quotes are numbered #1 to #${quotes.length}.`
           : `Quote #${index} deleted. No quotes remain.`;
       }
       if (!rows.length)
@@ -165,11 +203,7 @@ module.exports = (file, options = {}) => {
     },
     import: require("./community-import")({
       account,
-      viewer,
-      flush,
-      markDirty: () => {
-        dirty = true;
-      },
+      saveAccount,
     }),
   };
 };

@@ -57,10 +57,10 @@ jobs:
 
       - name: Build Windows host and audio helper with framework references
         if: matrix.language == 'csharp'
-        shell: pwsh
+        shell: cmd
         run: |
           dotnet build desktop/windows-host/GrobyDeckHost.csproj --configuration Release --no-incremental
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if errorlevel 1 exit /b 1
           dotnet build desktop/windows-audio/GrobyDeckAudioAnalysis.csproj --configuration Release --no-incremental
 
       - name: Analyze source

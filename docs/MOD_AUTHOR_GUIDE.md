@@ -59,8 +59,8 @@ for a mod or provide arbitrary `node_modules` resolution.
 
 From a source checkout with dependencies installed:
 
-```powershell
-Copy-Item packages/mod-sdk/starter runtime/my-first-mod -Recurse
+```bat
+node -e "require('node:fs').cpSync('packages/mod-sdk/starter','runtime/my-first-mod',{recursive:true,force:false,errorOnExist:true})"
 npm.cmd run mod:validate -- runtime/my-first-mod
 npm.cmd run mod:package -- runtime/my-first-mod runtime/my-first-mod.zip
 ```
@@ -243,16 +243,8 @@ undeclared files and mismatched hashes are rejected.
 
 For the unchanged two-file starter layout, update hashes explicitly:
 
-```powershell
-$modFolder = (Resolve-Path runtime/my-first-mod).Path
-$manifestPath = Join-Path $modFolder 'groby.mod.json'
-$manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
-$manifest.integrity.files = [ordered]@{}
-foreach ($file in @('main.js', 'README.md')) {
-  $manifest.integrity.files[$file] = (Get-FileHash -LiteralPath (Join-Path $modFolder $file) -Algorithm SHA256).Hash.ToLowerInvariant()
-}
-$json = $manifest | ConvertTo-Json -Depth 30
-[IO.File]::WriteAllText($manifestPath, $json + [Environment]::NewLine, (New-Object Text.UTF8Encoding($false)))
+```bat
+node -e "const fs=require('node:fs'),crypto=require('node:crypto'),base='runtime/my-first-mod/',file=base+'groby.mod.json',m=JSON.parse(fs.readFileSync(file,'utf8'));m.integrity.files=Object.fromEntries(['main.js','README.md'].map(f=>[f,crypto.createHash('sha256').update(fs.readFileSync(base+f)).digest('hex')]));fs.writeFileSync(file,JSON.stringify(m,null,2)+'\n')"
 ```
 
 Add every new package file to that list. Validation never repairs hashes for you.

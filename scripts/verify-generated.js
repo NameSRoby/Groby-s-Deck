@@ -2,9 +2,11 @@
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 for (const script of [
+  "build-core-client-contracts.js",
   "build-song-overlay-ui.js",
   "build-song-player-providers.js",
   "build-playlist-transfers.js",
+  "build-transfer-store.js",
   "build-spotify-desktop.js",
   "build-tidal-desktop.js",
   "build-music-to-light-ui.js",

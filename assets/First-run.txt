@@ -5,7 +5,7 @@ Open Groby's Deck.exe to start. Closing the window keeps it in the tray; choose 
 
 Build button decks, connect OBS, and set up lights. Twitch Integration and Song Request are selected by default. Complete account connections inside the app. No developer tools are needed.
 
-Setup reuses Microsoft WebView2 Evergreen when installed. Otherwise it runs Microsoft’s bundled offline installer. Portable users can run scripts\install-webview2.ps1.
+Setup reuses Microsoft WebView2 Evergreen when installed. Otherwise it runs Microsoft’s bundled offline installer. Portable users can run scripts\install-webview2.exe.
 
 Your settings, sign-ins, commands and overlays are stored locally. Keep the full extracted folder together. Never post your runtime folder or account tokens when reporting a bug.
 

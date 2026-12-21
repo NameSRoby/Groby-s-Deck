@@ -1,8 +1,8 @@
 /** Targeted, bounded media-session commands. Use explicit play/pause operations,
  * never a global media-key toggle which could control another application.
- * Arguments are allowlisted and passed directly to PowerShell, not shell source.
+ * Arguments are allowlisted and passed directly to the worker, not shell source.
  */
-module.exports = function windowsMediaPlayback({ spawn, observerPath, supported }) {
+module.exports = function windowsMediaPlayback({ spawn, mediaHost, supported, shared }) {
   let pending = null;
   let cancel = null;
   const control = (payload) => {
@@ -17,34 +17,26 @@ module.exports = function windowsMediaPlayback({ spawn, observerPath, supported 
       let child,
         output = "",
         finished = false;
+      let sharedCancel;
       const finish = (value) => {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
+        sharedCancel?.();
         child?.kill();
         resolve(value);
       };
       const timer = setTimeout(() => finish({ ok: false, error: "media_control_timeout" }), 8000);
       cancel = () => finish({ ok: false, error: "media_control_stopped" });
       try {
-        child = spawn(
-          "powershell.exe",
-          [
-            "-NoLogo",
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-            observerPath,
-            "-Provider",
-            payload.provider,
-            "-Action",
-            payload.action,
-            "-Once",
-          ],
-          { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] },
-        );
+        if (shared) {
+          sharedCancel = shared(payload, finish);
+          if (sharedCancel) return;
+        }
+        child = spawn(mediaHost, ["--media-session", payload.provider, payload.action], {
+          windowsHide: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        });
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk) => {
           output += chunk;

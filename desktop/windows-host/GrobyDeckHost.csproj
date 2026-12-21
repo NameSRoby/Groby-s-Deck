@@ -22,11 +22,37 @@
     <Compile Include="DesktopPolicy.cs" />
     <Compile Include="DesktopBrowserActions.cs" />
     <Compile Include="YoutubeWatchPane.cs" />
+    <Compile Include="MediaSessionWorker.cs" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="Microsoft.Web.WebView2.Core"><HintPath>../../runtime/desktop/Microsoft.Web.WebView2.Core.dll</HintPath></Reference>
     <Reference Include="Microsoft.Web.WebView2.WinForms"><HintPath>../../runtime/desktop/Microsoft.Web.WebView2.WinForms.dll</HintPath></Reference>
   </ItemGroup>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);WINDOWS_NATIVE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="DeckInput.cs" />
+    <Compile Include="WindowsCommands.cs" />
+    <Compile Include="PrivateNetwork.cs" />
+    <Compile Include="UpdateTransaction.cs" />
+    <Compile Include="../../scripts/windows-audio-control.cs" />
+    <Compile Include="../../scripts/windows-soundboard.cs" />
+    <Reference Include="Microsoft.CSharp" />
+    <Reference Include="System.Runtime" />
+    <Reference Include="System.Security" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Runtime.InteropServices.WindowsRuntime" />
+    <Reference Include="Windows.Foundation"><HintPath>$(WINDIR)/System32/WinMetadata/Windows.Foundation.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Media"><HintPath>$(WINDIR)/System32/WinMetadata/Windows.Media.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Storage"><HintPath>$(WINDIR)/System32/WinMetadata/Windows.Storage.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.Management"><HintPath>$(WINDIR)/System32/WinMetadata/Windows.Management.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.ApplicationModel"><HintPath>$(WINDIR)/System32/WinMetadata/Windows.ApplicationModel.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="Windows.System"><HintPath>$(WINDIR)/System32/WinMetadata/Windows.System.winmd</HintPath><Private>false</Private></Reference>
+    <Reference Include="NAudio.Core"><HintPath>../../integrations/soundboard/vendor/NAudio.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="NAudio.Wasapi"><HintPath>../../integrations/soundboard/vendor/NAudio.Wasapi.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
   <Target Name="RestoreWebView2" BeforeTargets="ResolveAssemblyReferences">
-    <Exec Command="powershell.exe -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildProjectDirectory)/../../scripts/restore-webview2.ps1&quot;" />
+    <Exec Command="node &quot;$(MSBuildProjectDirectory)/../../scripts/windows-tools.js&quot; restore" />
   </Target>
 </Project>

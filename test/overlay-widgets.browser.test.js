@@ -1302,10 +1302,26 @@ test("wheel visibly rotates through designer redraws and OBS polling, then lands
   await page.getByRole("button", { name: "Spin wheel", exact: true }).click();
   const disc = page.locator("#canvas .wheelDisc");
   const handle = await disc.elementHandle();
-  await page.waitForTimeout(100);
-  const before = await disc.evaluate((el) => getComputedStyle(el).transform);
-  await page.waitForTimeout(1200);
-  assert.notEqual(await disc.evaluate((el) => getComputedStyle(el).transform), before);
+  async function assertRotating(surface, wheel) {
+    // Sample a running animation on both sides of the 500 ms polling interval.
+    await surface.waitForFunction(
+      (el) =>
+        el
+          .getAnimations()
+          .some((a) => !a.pending && a.playState === "running" && a.currentTime > 0),
+      wheel,
+      { timeout: 3000 },
+    );
+    const before = await wheel.evaluate((el) => getComputedStyle(el).transform);
+    await surface.waitForTimeout(1100);
+    const after = await wheel.evaluate((el) => ({
+      transform: getComputedStyle(el).transform,
+      running: el.getAnimations().some((a) => a.playState === "running"),
+    }));
+    assert.equal(after.running, true);
+    assert.notEqual(after.transform, before);
+  }
+  await assertRotating(page, handle);
   assert.equal(
     await handle.evaluate((el) => el.isConnected),
     true,
@@ -1324,9 +1340,7 @@ test("wheel visibly rotates through designer redraws and OBS polling, then lands
   const live = output.locator(".wheelDisc");
   await output.getByText("Spinning...", { exact: true }).waitFor();
   const liveHandle = await live.elementHandle();
-  const liveBefore = await live.evaluate((el) => getComputedStyle(el).transform);
-  await page.waitForTimeout(1100);
-  assert.notEqual(await live.evaluate((el) => getComputedStyle(el).transform), liveBefore);
+  await assertRotating(output, liveHandle);
   assert.equal(await liveHandle.evaluate((el) => el.isConnected), true);
   await output.getByText(/^Selected:/).waitFor();
   const state = (await service.data()).games[doc.id][widget.id];

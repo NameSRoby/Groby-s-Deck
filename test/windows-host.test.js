@@ -22,14 +22,8 @@ function compiled() {
   ].map((file) => path.join(root, "desktop/windows-host", file));
   const dependencies = path.join(root, "runtime/desktop");
   const restored = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-ExecutionPolicy",
-      "Bypass",
-      "-File",
-      path.join(root, "scripts/restore-webview2.ps1"),
-    ],
+    process.execPath,
+    [path.join(__dirname, "../scripts/windows-tools.js"), "restore"],
     { encoding: "utf8", windowsHide: true },
   );
   assert.equal(restored.status, 0, restored.stdout + restored.stderr);

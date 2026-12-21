@@ -68,6 +68,7 @@ module.exports = function createDeckLive({ read, refresh, subscribe, intervalMs 
         clearInterval(timer);
         clearTimeout(scheduled);
         timer = scheduled = undefined;
+        last = frame = published = "";
       }
     };
   }
@@ -79,6 +80,7 @@ module.exports = function createDeckLive({ read, refresh, subscribe, intervalMs 
       closed = true;
       clearInterval(timer);
       clearTimeout(scheduled);
+      last = frame = published = "";
       unsubscribe?.();
       for (const listener of listeners) listener(null);
       listeners.clear();

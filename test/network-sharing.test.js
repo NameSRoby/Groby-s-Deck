@@ -114,17 +114,8 @@ test(
   () => {
     const { spawnSync } = require("node:child_process");
     const result = spawnSync(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-ExecutionPolicy",
-        "Bypass",
-        "-File",
-        path.resolve(__dirname, "../scripts/configure-windows-firewall.ps1"),
-        "-Action",
-        "Plan",
-      ],
+      path.resolve(__dirname, "../Groby's Deck.exe"),
+      ["--native", "firewall", "Plan"],
       { encoding: "utf8", windowsHide: true, timeout: 15000 },
     );
     assert.equal(result.status, 0, result.stderr);

@@ -794,6 +794,8 @@ test("local player supports embed recovery and the desktop YouTube watch page", 
       runtimeRoot: path.join(root, "runtime", "features"),
       allowUnsafeRuntime: true,
       providers: {
+        // A real Windows session must never become this simulated player's primary track.
+        "media.windows.now-playing.v1/control": async () => ({ ok: true, supported: false }),
         "youtube.catalog.host.v1/status": async () => ({
           ok: true,
           configured: true,

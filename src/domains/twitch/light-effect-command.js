@@ -34,9 +34,14 @@ function rgbFromHex(value) {
 }
 module.exports = function createLightEffectCommand(directiveService) {
   function parse(rawText) {
-    const source = String(rawText || "")
+    let source = String(rawText || "")
       .replace(/\s+/g, " ")
       .trim();
+    // A trailing fade is valid only for a comma-separated palette. Keep
+    // normal prefix, power, speed, and per-color validation on the same path.
+    const trailing = /^(.+,.+)\s+fade(?:\s+(slow|normal|fast))?$/i.exec(source);
+    if (trailing && !EFFECTS.has(source.split(" ", 1)[0].toLowerCase()))
+      source = "fade " + trailing[1] + (trailing[2] ? " " + trailing[2] : "");
     const library = /^rave\s+(save|remember)(?:\s+(.{1,500}))?$/i.exec(source);
     if (library)
       return {

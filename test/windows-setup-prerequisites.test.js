@@ -72,12 +72,7 @@ class Stub { static int Main(string[] args) {
         const code = require("../scripts/installer-prerequisite-code")()
           .join("\n")
           .replaceAll(actualKey, fixtureKey)
-          .replaceAll(spec.sha256, mode === "tampered" ? "0".repeat(64) : digest)
-          .replaceAll("install-webview2.ps1", spec.file)
-          .replace(
-            /Exec\(ExpandConstant\('\{sys\}[^]*?ResultCode\)/,
-            "Exec(InstallerPath, '/silent /install', ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, ResultCode)",
-          );
+          .replaceAll(spec.sha256, mode === "tampered" ? "0".repeat(64) : digest);
         const payload = path.join(directory, "installed.txt");
         fs.writeFileSync(payload, "ready");
         const script = path.join(directory, "fixture.iss");
@@ -261,21 +256,15 @@ test(
         webview2: {
           minimumMajor: spec.minimumMajor,
           file: filename,
+          size: bytes.length,
           sha256: crypto.createHash("sha256").update(bytes).digest("hex"),
         },
       }),
     );
-    const helper = fs
-      .readFileSync(path.join(__dirname, "../scripts/install-webview2.ps1"), "utf8")
-      .replace("if (Test-WebViewRuntime) {", "if ($false) {");
-    const file = path.join(root, "scripts/install-webview2.ps1");
-    fs.writeFileSync(file, helper);
-    const result = run(
-      "powershell.exe",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", file],
-      { PSModulePath: path.join(root, "incompatible-parent-modules") },
-    );
-    assert.equal(result.status, 1, result.stdout + result.stderr);
-    assert.match(result.stdout, /signature verification failed/);
+    const file = path.join(root, "scripts/install-webview2.exe");
+    require("../scripts/windows-tools").portable(file);
+    const result = run(file, ["--verify"]);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /signature verification failed/);
   },
 );

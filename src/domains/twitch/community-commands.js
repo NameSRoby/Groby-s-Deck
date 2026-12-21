@@ -27,8 +27,10 @@ module.exports = ({ file, getProvider, manageCommand, now = Date.now }) => {
       const provider = getProvider(),
         status = provider.status(),
         version = tracking.revision(),
+        epoch = generation,
         current = () =>
           active &&
+          generation === epoch &&
           getProvider().status().userId === status.userId &&
           tracking.revision() === version;
       if (!status.connected || !trackingEnabled(status.userId)) {
@@ -57,14 +59,14 @@ module.exports = ({ file, getProvider, manageCommand, now = Date.now }) => {
       const accepted = await tracking.sample(
         presence.users.map((row) => ({ ...row, login: row.login.toLowerCase() })),
         current,
+        (eligible) => {
+          if (last?.owner !== status.userId || now() - last.at > 360000) return;
+          const elapsed = Math.min(5, Math.max(0, (now() - last.at) / 60000));
+          for (const login of eligible)
+            if (last.users.has(login)) store.credit(status.userId, login, elapsed);
+        },
       );
       if (!current()) return;
-      if (last?.owner === status.userId && now() - last.at <= 360000) {
-        const elapsed = Math.min(5, Math.max(0, (now() - last.at) / 60000));
-        for (const login of accepted)
-          if (last.users.has(login)) store.credit(status.userId, login, elapsed);
-        store.flush();
-      }
       last = { owner: status.userId, at: now(), users: accepted };
     } catch {
       last = null;
@@ -131,15 +133,10 @@ module.exports = ({ file, getProvider, manageCommand, now = Date.now }) => {
     if (command === "watchtime" || command === "points") {
       if (!(await tracking.eligible(login)))
         return `${login}: watchtime is tracked only for eligible followers in this channel.`;
-      const row = store.peek(owner, login) || {
-        minutes: 0,
-        importedMinutes: 0,
-        points: 0,
-        importedPoints: 0,
-      };
+      const row = store.peek(owner, login) || {};
       return command === "watchtime"
-        ? `${login}: ${duration(row.minutes + row.importedMinutes)} estimated watchtime.`
-        : `${login}: ${row.points + row.importedPoints} loyalty points.`;
+        ? `${login}: ${duration((row.minutes ?? 0) + (row.importedMinutes ?? 0))} estimated watchtime.`
+        : `${login}: ${(row.points ?? 0) + (row.importedPoints ?? 0)} loyalty points.`;
     }
     const operation =
       command === "deletequote" ? "delete" : args[0]?.toLowerCase() === "add" ? "add" : "read";

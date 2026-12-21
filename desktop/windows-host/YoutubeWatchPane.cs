@@ -74,12 +74,14 @@ namespace Groby.Deck.WindowsHost
                 return;
             }
             var core = watchView.CoreWebView2;
+            if (watchTimer != null && watchVideo != null) { watchTimer.Interval = 400; watchTimer.Start(); }
             if (command == "volume") {
                 watchVolume = WatchNumber(data, "volume", 0, 100);
                 watchVolumeRevision++;
             }
             if (command == "stop") {
                 watchVideo = null;
+                if (watchTimer != null) watchTimer.Stop();
                 watchNavigation++;
                 watchClip.Hide();
                 if (core != null) core.Navigate("about:blank");
@@ -99,6 +101,7 @@ namespace Groby.Deck.WindowsHost
                 watchVolumeRevision++;
                 watchNavigation++;
                 watchVideo = id;
+                if (watchTimer != null) { watchTimer.Interval = 400; watchTimer.Start(); }
                 watchAdvertisement = false;
                 if (watchView != null) {
                     if (watchView.CoreWebView2 != null)
@@ -151,7 +154,12 @@ namespace Groby.Deck.WindowsHost
                 if (watchView != view || disposed) return;
                 watchTimer = new Timer { Interval = 400 };
                 watchTimer.Tick += async delegate { await ReadYoutubeWatchAsync(shell, view); };
-                watchTimer.Start();
+                core.IsDocumentPlayingAudioChanged += delegate {
+                    if (watchView != view || watchTimer == null || watchVideo == null) return;
+                    watchTimer.Interval = 400;
+                    Observe(ReadYoutubeWatchAsync(shell, view));
+                };
+                if (watchVideo != null) watchTimer.Start();
                 if (watchVideo != null) core.Navigate("https://www.youtube.com/watch?v=" + watchVideo);
             } catch (Exception error) {
                 if (watchOwner != owner) return;
@@ -277,6 +285,7 @@ namespace Groby.Deck.WindowsHost
                 if (watchView != view || watchNavigation != navigation || result == "null") return;
                 var media = watchJson.Deserialize<object[]>(result);
                 if (media == null) return;
+                if (watchTimer != null) watchTimer.Interval = media.Length == 3 && Convert.ToInt32(media[0]) == 2 ? 1200 : 400;
                 if (media.Length == 0) {
                     if (!watchAdvertisement) SendYoutubeWatch(shell, watchOwner, "advertisement", id);
                     watchAdvertisement = true;

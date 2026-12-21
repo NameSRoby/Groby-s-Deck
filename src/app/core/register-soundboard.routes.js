@@ -1,12 +1,13 @@
 /** Operator-only library management; uploads stream to bounded private disk files. */
-module.exports = (app, { soundboard, route, edit, execute, upload }) => {
+module.exports = (app, { soundboard, pageChoices, route, edit, execute, upload }) => {
   if (!soundboard) return;
   const base = "/api/control-deck/soundboard";
   app.get(
     base,
-    route(async () => {
-      await soundboard.refresh(true);
-      return soundboard.snapshot();
+    route(async (req) => {
+      await soundboard.refresh(req.query.cached !== "1");
+      const state = soundboard.snapshot();
+      return req.query.pages === "1" && pageChoices ? { ...state, pages: pageChoices() } : state;
     }),
   );
   app.post(

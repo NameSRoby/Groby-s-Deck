@@ -38,9 +38,9 @@ function compareVersions(left, right) {
     b = parseVersion(right);
   if (!a || !b) throw new Error("invalid_release_version");
   // The 0.8.21 through 0.8.26 lighting patches shipped between 0.8.2 and 0.8.3.
-  // 0.8.41 through 0.8.43 follow 0.8.4 and precede 0.8.5.
+  // 0.8.41 through 0.8.44 follow 0.8.4 and precede 0.8.5.
   for (const parts of [a, b]) {
-    if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 41 && parts[2] <= 43)
+    if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 41 && parts[2] <= 44)
       parts[2] = 4 + (parts[2] - 40) / 10;
     if (parts[0] === 0 && parts[1] === 8 && parts[2] >= 21 && parts[2] <= 26)
       parts[2] = 2 + (parts[2] - 20) / 10;
@@ -371,10 +371,10 @@ function createCoreUpdateService(options = {}) {
     if (action === "Apply" && !usableStage(staged, localVersion(rootDir)))
       throw new Error("verified_update_required");
     if (action === "Rollback" && !rollback) throw new Error("rollback_unavailable");
-    const source = path.join(rootDir, "scripts", "groby-update.ps1");
+    const source = path.join(rootDir, "Groby's Deck.exe");
     if (!fs.existsSync(source)) throw new Error("update_helper_missing");
     fs.mkdirSync(updateDir, { recursive: true });
-    const runner = path.join(updateDir, "groby-update-runner.ps1");
+    const runner = path.join(updateDir, "groby-update-runner.exe");
     fs.copyFileSync(source, runner);
     const operation = {
       phase: "preparing",

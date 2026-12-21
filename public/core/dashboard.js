@@ -12,6 +12,8 @@ let state,
   rewards,
   timer,
   reading = false,
+  pending = false,
+  changes = 0,
   visible = false,
   closed = false;
 const busy = new Set();
@@ -125,6 +127,7 @@ async function action(group, notice, fn, message) {
   const revision = (noticeRevision.get(notice) || 0) + 1;
   noticeRevision.set(notice, revision);
   if (notice === "RewardsNotice") delete $(notice).dataset.origin;
+  changes++;
   busy.add(group);
   controls();
   note(notice, "Applying…");
@@ -308,32 +311,53 @@ function render() {
 }
 async function refresh() {
   clearTimeout(timer);
-  if (closed || !visible || document.hidden || reading || busy.size || deck.active()) return;
+  if (closed || !visible || document.hidden || busy.size || deck.active()) return;
+  if (reading) {
+    pending = true;
+    return;
+  }
+  pending = false;
   reading = true;
+  const version = changes;
+  const current = () =>
+    version === changes && !closed && visible && !document.hidden && !deck.active();
+  let nextRewards = null;
   try {
     const next = await request("/api/dashboard");
+    if (!current()) return;
     if (next.twitchActive) {
       try {
-        rewards = await request("/api/dashboard/rewards");
+        nextRewards = await request("/api/dashboard/rewards");
       } catch {
-        rewards = null;
+        nextRewards = null;
       }
-    } else rewards = null;
+    }
+    if (!current()) return;
+    $("Refresh").hidden = !next.twitchActive || !!nextRewards;
+    const unchanged =
+      state &&
+      JSON.stringify(state) === JSON.stringify(next) &&
+      JSON.stringify(nextRewards) === JSON.stringify(rewards);
     state = next;
-    render();
-    note("Notice", "Overview is up to date.");
+    rewards = nextRewards;
+    if (!unchanged) render();
+    if (next.twitchActive && !nextRewards)
+      note("Notice", "Reward status unavailable. Retrying automatically.", true);
+    else note("Notice", "Overview is up to date.");
   } catch {
+    if (!current()) return;
+    $("Refresh").hidden = false;
     state = null;
     controls();
     badge("Overview", "STATUS UNAVAILABLE", true);
     note(
       "Notice",
-      "Dashboard status could not load. If Core was just updated, restart it from the tray and refresh. Controls will retry automatically.",
+      "Dashboard status unavailable. Retrying automatically. If this continues after an update, restart Core from the tray.",
       true,
     );
   } finally {
     reading = false;
-    if (!closed && visible && !document.hidden) timer = setTimeout(refresh, 5000);
+    if (!closed && visible && !document.hidden) timer = setTimeout(refresh, pending ? 0 : 5000);
   }
 }
 $("PauseRewards").onclick = () =>

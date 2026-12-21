@@ -15,12 +15,15 @@ const SOURCE_ROOTS = [
   "test",
 ];
 const GENERATED_PAGES = new Set([
+  "features/song-request/dist/playlist-transfer-store.js",
+  "features/song-request/dist/playlist-transfer-writer.js",
   "public/core/command-variable-catalog.js",
   "public/core/command-syntax-tokens.js",
   "features/twitch-integration/dist/variable-recipe.js",
   "features/twitch-integration/dist/variable-recipe-storage.js",
   "features/twitch-integration/dist/variable-arguments.js",
   "features/twitch-integration/dist/syntax-migration.js",
+  "features/twitch-integration/dist/arena-language.json",
   "features/song-request/ui/player.html",
   "features/song-request/ui/server-playlist.html",
   "features/song-request/ui/overlay-editor.html",

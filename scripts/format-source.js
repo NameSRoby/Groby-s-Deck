@@ -7,6 +7,7 @@ const EXTENSIONS = new Set([
   ".js",
   ".cjs",
   ".mjs",
+  ".ts",
   ".css",
   ".html",
   ".json",

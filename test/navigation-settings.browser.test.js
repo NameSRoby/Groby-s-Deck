@@ -37,6 +37,7 @@ test("tab placement saves locally, survives reload and supports moving tabs back
       uiContributions: [{ id: "player", title: "Player", surface: "panel" }],
     };
     navigation.syncFeatureNavigation([feature]);
+    navigation.selectMainTab("mods");
     navigation.selectMainTab("feature:song-request");
     navigation.syncFeatureNavigation([
       {
@@ -73,6 +74,7 @@ test("tab placement saves locally, survives reload and supports moving tabs back
   assert.equal(await page.evaluate(() => window.copiedStartupReport), startupReport);
   await page.getByRole("button", { name: "Open Packages", exact: true }).click();
   assert.equal(await page.locator('[data-panel="features"]').isVisible(), true);
+  assert.equal(await page.locator("#coreUpdates").isVisible(), true);
   await page.evaluate(async () =>
     (await import("/feature-navigation.js")).syncFeatureNavigation([]),
   );
@@ -209,7 +211,11 @@ test("failed packages show a visible classified startup code and a report that e
     consumes: [],
     permissions: {},
     resources: { activeRssMiB: 384 },
-    uiContributions: [{ id: "player", title: "Player", surface: "panel" }],
+    uiContributions: [
+      { id: "player", title: "Player", surface: "panel" },
+      { id: "obs-overlay", title: "OBS Overlay", surface: "overlay" },
+      { id: "overlay-editor", title: "Overlay Editor", surface: "panel" },
+    ],
   };
   await page.route("**/api/features", (route) =>
     route.fulfill({ json: { ok: true, features: [feature], total: 1, active: 0 } }),
@@ -225,7 +231,14 @@ test("failed packages show a visible classified startup code and a report that e
   await warning.waitFor({ state: "visible" });
   assert.match(await warning.innerText(), /startup_read_timeout/);
   assert.doesNotMatch(await warning.innerText(), /private-account-canary|token.json/);
+  await page.evaluate(async () => (await import("/feature-navigation.js")).selectMainTab("mods"));
+  assert.equal(await page.locator("#coreUpdates").isVisible(), false);
   await warning.getByRole("button", { name: "Open Packages", exact: true }).click();
+  assert.equal(await page.locator('#featureRows [data-page-id="obs-overlay"]').count(), 0);
+  assert.equal(
+    await page.locator('#featureRows [data-page-id="overlay-editor"]').isVisible(),
+    true,
+  );
   const report = page.locator("#featureRows").getByLabel("Startup report");
   await report.waitFor({ state: "visible" });
   assert.match(await report.inputValue(), /Version: 0.45.26/);

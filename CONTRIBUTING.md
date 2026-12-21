@@ -20,14 +20,13 @@ Separate simulated results from physical-device observations.
 Use Windows 10/11 x64 and Node 24 LTS. Clone the repository into a writable folder,
 open a terminal there and run:
 
-```powershell
+```bat
 npm ci
 npx playwright install chromium firefox
 npm start
 ```
 
-In Windows PowerShell, use `npm.cmd` or `npx.cmd` if execution policy blocks their
-PowerShell wrappers. The dashboard normally opens at `http://127.0.0.1:5050`;
+The dashboard normally opens at `http://127.0.0.1:5050`;
 with `npm start`, open that address yourself. Stop the server with Ctrl+C.
 Keep test state separate from your normal installation and avoid running two
 servers on the same port.
@@ -68,7 +67,7 @@ then rebuild them instead of editing only the generated copy.
 
 Run the relevant behavioral tests while developing. Before submitting code, run:
 
-```powershell
+```bat
 npm run build:generated
 npm run verify:health
 npm test

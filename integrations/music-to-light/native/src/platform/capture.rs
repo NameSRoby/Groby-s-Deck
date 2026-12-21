@@ -107,6 +107,7 @@ pub fn run(source: Source, seconds: u32, generation: String) -> Result<(), Failu
     let mut volume = super::volume::read(&source).ok();
     let mut analyzer = Levels::new();
     let mut clock = SampleClock::new();
+    let mut levels = Vec::with_capacity(8);
     let mut packets = 0_u64;
     let mut frames = 0_u64;
     let mut discontinuities = 0_u64;
@@ -165,14 +166,16 @@ pub fn run(source: Source, seconds: u32, generation: String) -> Result<(), Failu
                     discontinuities += 1;
                 }
             }
-            let levels = if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
-                analyzer.silence(count as usize)
+            if flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 {
+                analyzer.silence_into(count as usize, &mut levels)
             } else {
                 if data.is_null() {
                     return Err(Failure::new("capture_packet_missing_data"));
                 }
-                analyzer
-                    .push(unsafe { std::slice::from_raw_parts(data, count as usize * FRAME_BYTES) })
+                analyzer.push_into(
+                    unsafe { std::slice::from_raw_parts(data, count as usize * FRAME_BYTES) },
+                    &mut levels,
+                )
             };
             packets += 1;
             frames += count as u64;
@@ -182,7 +185,7 @@ pub fn run(source: Source, seconds: u32, generation: String) -> Result<(), Failu
                 volume = super::volume::read(&source).ok();
                 volume_at = Instant::now();
             }
-            for level in levels {
+            for level in levels.drain(..) {
                 let qpc_end = if timestamp_valid {
                     Some(
                         (qpc + (level.end_frame.saturating_sub(packet_first)) * 10_000_000

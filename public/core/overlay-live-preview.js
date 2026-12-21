@@ -85,7 +85,7 @@ globalThis.setupOverlayLivePreview = (a) => {
       a.doc.widgets.some(
         (widget) =>
           OverlayGameRules.responsive(widget) ||
-          (widget.visible && ["activity", "chat", "soundboard"].includes(widget.type)),
+          (widget.visible && ["activity", "alerts", "chat", "soundboard"].includes(widget.type)),
       );
     if (!visible() || (!OverlayRenderer.needsClock(a.doc) && !timedSample)) {
       clearTimeout(clock);
@@ -129,6 +129,11 @@ globalThis.setupOverlayLivePreview = (a) => {
     syncClock();
     if (visible()) a.renderContent();
   }
+  const donation = "channel.charity_campaign.donate";
+  function syncSampleCurrency() {
+    $("sampleCurrency").closest("label").hidden = $("sampleEvent").value !== donation;
+  }
+  $("sampleEvent").onchange = syncSampleCurrency;
   function open(w) {
     if (w?.type === "chat") $("sampleEvent").value = "channel.chat.message";
     else if (w?.events?.length) $("sampleEvent").value = w.events[0];
@@ -140,6 +145,7 @@ globalThis.setupOverlayLivePreview = (a) => {
       );
       return;
     }
+    syncSampleCurrency();
     $("testDialog").showModal();
   }
   $("testWidgets").onclick = () => open(a.selected()[0]);
@@ -152,7 +158,18 @@ globalThis.setupOverlayLivePreview = (a) => {
   };
   $("emulate").onclick = () => {
     const type = $("sampleEvent").value,
+      amount = Math.max(0, Number($("sampleAmount").value) || 0),
       now = Date.now();
+    if (type === donation && !$("sampleCurrency").reportValidity()) return;
+    const messages = {
+      "channel.chat.message": $("sampleMessage").value || "Hello from the sample chat!",
+      "channel.follow": "followed",
+      "channel.raid": `raided with ${amount} viewers`,
+      "channel.cheer": `cheered ${amount} Bits`,
+      "channel.subscription.gift": `gifted ${amount} subscriptions`,
+      "channel.subscription.message": `resubscribed for ${amount} months`,
+      [donation]: "donated to charity",
+    };
     if (events.length >= 100) events.shift();
     events.push({
       id: globalThis.GrobyRandomId(),
@@ -163,19 +180,19 @@ globalThis.setupOverlayLivePreview = (a) => {
       login: ($("sampleName").value.trim() || "DemoViewer").toLowerCase(),
       isAppMessage: $("sampleBot").checked,
       color: "#c9a8ff",
-      amount: Math.max(0, Number($("sampleAmount").value) || 0),
-      tier: $("sampleTier").value,
-      currency: type === "channel.charity_campaign.donate" ? "USD" : "",
-      message:
-        type === "channel.chat.message"
-          ? $("sampleMessage").value || "Hello from the sample chat!"
-          : type === "channel.follow"
-            ? "followed"
-            : type === "channel.raid"
-              ? "raided with 25 viewers"
-              : type === "channel.cheer"
-                ? "cheered 100 Bits"
-                : "subscribed",
+      amount: ["channel.follow", "channel.subscribe", "channel.chat.message"].includes(type)
+        ? 0
+        : amount,
+      tier:
+        type === "channel.subscribe" || type.startsWith("channel.subscription.")
+          ? $("sampleTier").value
+          : "",
+      currency: type === donation ? $("sampleCurrency").value.toUpperCase() : "",
+      viewers: type === "channel.raid" ? amount : 0,
+      bits: type === "channel.cheer" ? amount : 0,
+      gifts: type === "channel.subscription.gift" ? amount : 0,
+      months: type === "channel.subscription.message" ? amount : 0,
+      message: messages[type] || "subscribed",
       at: now,
     });
     $("testDialog").close();
@@ -184,6 +201,7 @@ globalThis.setupOverlayLivePreview = (a) => {
   $("clearSamples").onclick = () => {
     events = [];
     sample.events = [];
+    OverlayRenderer.clearSampleAlerts($("canvas"));
     a.renderContent();
   };
   $("sampleAll").onclick = () => {

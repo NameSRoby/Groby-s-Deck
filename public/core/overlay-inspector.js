@@ -341,6 +341,7 @@ globalThis.setupOverlayInspector = function (a) {
           input = document.createElement("input");
         label.className = "check";
         input.type = "checkbox";
+        input.dataset.alertEvent = type;
         input.checked = w.events.includes(type);
         input.onchange = () =>
           a.change(() => {
