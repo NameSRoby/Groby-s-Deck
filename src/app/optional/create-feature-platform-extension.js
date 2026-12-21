@@ -124,6 +124,16 @@ function createFeaturePlatformExtension(options = {}) {
             .features.some((row) => row.id === "song-request" && row.lifecycle === "active"),
         ),
       getShoutouts: () => twitchFlowActions?.shoutouts,
+      songQueueOpen: async () => {
+        const queue = await registry.request(
+          "song-request",
+          "song.queue.read.v1",
+          "status",
+          { limit: 1, playlistLimit: 1, moderationLimit: 1 },
+          { timeoutMs: 2000 },
+        );
+        return queue.ok && queue.value?.paused === false;
+      },
       intakePaused: (purpose) => intakePause.paused(twitchProvider().status().userId, purpose),
     });
     twitchFlowActions = require("../../domains/twitch/twitch-flow-actions")({
@@ -184,6 +194,7 @@ function createFeaturePlatformExtension(options = {}) {
     );
     const spotifyProvider = require("../../../integrations/spotify-desktop/playback-provider.cjs")({
       runtimeDir: context.runtimeDir,
+      getCoreOrigin: context.getCoreOrigin,
       fetch: options.spotifyOfficialFetch,
       protect: options.spotifyProtect,
       unprotect: options.spotifyUnprotect,
@@ -415,6 +426,7 @@ function createFeaturePlatformExtension(options = {}) {
           require("../../capabilities/feature-platform/providers/twitch-song-reward-pause")(
             twitchProvider(),
             payload,
+            (purpose) => automations.builtinPolicy(purpose),
           ),
         "twitch.host.v1/settle": (payload) => twitchProvider().settle(payload),
         "twitch.host.v1/review-transactions": (payload) =>
@@ -475,6 +487,7 @@ function createFeaturePlatformExtension(options = {}) {
         rootDir,
         runtimeDir: context.runtimeDir,
         getBridge: () => tidalBridge,
+        getCoreOrigin: context.getCoreOrigin,
         installer: options.tidalCompanionInstaller,
       });
     function enableTidalExperiment() {
@@ -522,6 +535,7 @@ function createFeaturePlatformExtension(options = {}) {
           getProvider: twitchProvider,
           intakePause,
           getBuiltinRows: () => automations.status().rows,
+          builtinPolicy: (purpose) => automations.builtinPolicy(purpose),
         },
       );
     const defaultFeatureIds = options.installBundledDefaults

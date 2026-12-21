@@ -4,12 +4,12 @@ const { rateLimit } = require("express-rate-limit");
 module.exports = (app, { runtimeDir, core, getRegistry, getTwitch, getDeck, getOverlays }) => {
   const service = require("../../domains/system/setup-progress")({
     runtimeDir,
-    readFacts: async () => {
+    readFacts: async (plan) => {
       const registry = getRegistry(),
         active = (id) =>
           registry?.list().features.some((row) => row.id === id && row.lifecycle === "active");
       let music = false;
-      if (active("song-request")) {
+      if (plan.includes("music") && active("song-request")) {
         try {
           const result = await registry.request(
             "song-request",
@@ -37,6 +37,8 @@ module.exports = (app, { runtimeDir, core, getRegistry, getTwitch, getDeck, getO
         .getConnectivitySnapshot()
         .rows.filter((row) => row.configured && row.enabled !== false);
       return {
+        twitchActive: Boolean(active("twitch-integration")),
+        musicActive: Boolean(active("song-request")),
         lights: configured.length > 0,
         lightsVerified: configured.some((row) => row.reachable === true),
         twitch: active("twitch-integration") && getTwitch()?.status().connected === true,

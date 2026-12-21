@@ -5,7 +5,11 @@ export function sequenceAvailable(button, catalog) {
     (button.steps || []).every((step) => {
       if (step.type) return true;
       const action = catalog.find((action) => action.id === step.actionId);
-      return !!action && action.available !== false;
+      return (
+        !!action &&
+        (action.available !== false ||
+          (button.kind === "slider" && action.control?.canStage === true))
+      );
     })
   );
 }

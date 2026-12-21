@@ -13,7 +13,7 @@ import { createDeckPager, renderDeckPageTabs } from "./control-deck-pager.js";
 import { createDeckBingo } from "./control-deck-bingo.js";
 import { installDeckKeys } from "./control-deck-keys.js";
 import { createDeckAudioUi } from "./control-deck-audio-ui.js";
-import { appendDeckSlider, sliderControl } from "./control-deck-slider.js";
+import { appendDeckSlider, syncDeckSlider } from "./control-deck-slider.js";
 import { placeDeckSliders } from "./control-deck-slider-layout.js";
 import { createDeckSettings } from "./control-deck-settings.js";
 import { createDeckPanels } from "./control-deck-panels.js";
@@ -518,12 +518,8 @@ export function initControlDeck(panel, onOverview = () => {}) {
       (!available(button) ||
         (button.kind !== "slider" &&
           (pending.has(button.id) || (!!running && !button.cancelOnPress))));
-    const slider = tile.querySelector(".deckVolumeSlider");
-    if (slider) {
-      slider.disabled = editing || !available(button);
-      const level = typeof feedback === "number" ? feedback : (feedback?.value ?? feedback?.level);
-      sliderControl(slider)?.sync(level);
-    }
+    if (button.kind === "slider")
+      syncDeckSlider(tile, button, action, feedback, editing, available(button));
     tile.title = editing
       ? "Edit " + button.title
       : !available(button)

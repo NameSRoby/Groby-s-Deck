@@ -56,7 +56,7 @@ module.exports = function flowRunner({ actions, describe, delay, changed, now, i
     };
     async function walk(nodes, signal, outerIndex, path = "") {
       check(signal);
-      describe(nodes);
+      describe(nodes, run.slider);
       for (const [index, node] of nodes.entries()) {
         if (++processed > 100000) throw fault("control_deck_flow_budget");
         if (processed % 32 === 0) await new Promise(setImmediate);
@@ -112,7 +112,7 @@ module.exports = function flowRunner({ actions, describe, delay, changed, now, i
         } else {
           await waiting(node.delayMs);
           check(signal);
-          describe([node]);
+          describe([node], run.slider);
           if (node.actionId === WAIT) {
             await waiting(node.params.durationMs);
             continue;
@@ -126,7 +126,7 @@ module.exports = function flowRunner({ actions, describe, delay, changed, now, i
             signal,
           );
           check(signal);
-          const result = await actions.execute(node.actionId, params, signal);
+          const result = await actions.execute(node.actionId, params, signal, run.slider);
           if (result?.ok === false || result?.value?.ok === false) {
             const detail = result.value || result,
               code = detail.reason || detail.code || detail.error?.code || detail.error;

@@ -5,13 +5,13 @@
  */
 // A release must download every manifest and payload from one immutable tree.
 // A moving branch can be cached per file by GitHub and briefly mix revisions.
-const OFFICIAL_FEATURE_REVISION = "ec09c7a13d548d6321df13a509303d2b6e9dde0c";
+const OFFICIAL_FEATURE_REVISION = "13ea177edb190fa67d8f6e1bc88974764046bc49";
 const GITHUB_RAW_ROOT = `https://raw.githubusercontent.com/NameSRoby/Groby-s-Deck/${OFFICIAL_FEATURE_REVISION}/features/`;
 
 const OFFICIAL_FEATURE_SOURCES = Object.freeze([
   Object.freeze({
     id: "song-request",
-    minimumVersion: "0.45.56",
+    minimumVersion: "0.45.57",
     name: "Song Request",
     description:
       "YouTube, Spotify, TIDAL and SoundCloud requests, community playlists, reviewed transfers, moderation and OBS overlays.",
@@ -20,7 +20,7 @@ const OFFICIAL_FEATURE_SOURCES = Object.freeze([
   }),
   Object.freeze({
     id: "twitch-integration",
-    minimumVersion: "0.12.76",
+    minimumVersion: "0.12.77",
     name: "Twitch Integration",
     description:
       "Twitch OAuth, EventSub, Channel Points rewards, chat responses, and redemption settlement.",

@@ -1,6 +1,10 @@
 # Setup and public presets
 
-All workspaces remain available in any order. A compact Setup bar stays above the workspaces until setup is complete or dismissed. It tracks saved pairings, connections, player choices, button availability and saved overlays. Expand Steps to skip individual features; skipping setup does not disable or remove their controls. Dismissals persist on this Core installation. Use Theme settings → Review setup to return to the guide. Completed setup stays complete across restarts.
+Choose **Setup guide → Choose goals** above the dashboard. Select one or more goals, then **Show my steps**. The guide combines shared steps. You can still open any workspace. **Change goals** updates the guide without installing anything or changing your features.
+
+For viewer requests, choose **Take song requests**. Connect Twitch with the broadcaster account, choose a player, then open **Choose a request method**. In the Song Request row, select **Chat** for `!sr` or **Channel Points** for a text-required reward. Save a new reward before testing it. If a package is missing, the guide takes you to Packages first. Open **Steps** and select **Method set** when ready. Try a request and select **Song played** only after you hear it. If a song never arrives, check queue and dashboard pauses, viewer permissions and the selected player.
+
+The guide checks saved fixtures, connections, player configuration, buttons and overlay widgets. **Skip** and **Restore** affect guidance only. Closing requires confirmation. Use **Theme settings → Review setup** to reopen your saved plan.
 
 ## First use
 
@@ -12,14 +16,14 @@ All workspaces remain available in any order. A compact Setup bar stays above th
 
 ## Built-in viewer controls
 
-| Feature         | Chat fallback when no reward is linked                    |
+| Feature         | Chat command and aliases                                  |
 | --------------- | --------------------------------------------------------- |
 | Change lights   | `!color blue` (`!colour`, `!lights`)                      |
 | Teach color     | `!teachcolor ocean #123abc` (`!teach`, `!teachcolour`)    |
 | Song Request    | `!sr artist song` (`!songrequest`)                        |
 | Add to playlist | `!addtoplaylist artist song` (`!playlistadd`, `!addsong`) |
 
-Find these controls in **Twitch Integration → Rewards & automations → Built-in features**. The tab shows all four controls and indicates when Song Request needs to be enabled. Connecting a reward does not remove the built-in control. Deleting its reward returns an enabled control to chat fallback. Disabling a built-in control disables its fallback.
+Find these controls in **Twitch Integration → Rewards & automations → Built-in features**. Choose **Chat** or **Channel Points** on each row. Chat pauses the linked reward and keeps its ID and settings. Channel Points reuses the reward or opens a feature-specific preset if you need to create one. Each built-in requires viewer text. Selecting a method leaves the dashboard pause and song queue controls in effect.
 
 **Song Request → Setup → Request method** selects where viewers send requests. With **Chat commands** selected, `!sr` can run even if the Channel Points rule is disabled. The switch under **Built-in features** pauses the whole feature, including chat intake. The request-mode deck button changes the saved request method. Selecting Channel Points without a linked reward keeps chat fallback available until you link a reward.
 

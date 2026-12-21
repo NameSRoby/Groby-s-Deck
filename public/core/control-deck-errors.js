@@ -10,6 +10,11 @@ const errors = {
   control_deck_action_unavailable:
     "This action is unavailable. Check its package, permissions or connection.",
   control_deck_busy: "This button is already running. Wait for it or stop the running action.",
+  audio_native_change_unconfirmed:
+    "Could not confirm TIDAL’s volume. Check the TIDAL player and Windows mixer before adjusting it again.",
+  audio_change_unconfirmed:
+    "Windows could not confirm the new volume or mute setting. Check the mixer before trying again.",
+  audio_target_unavailable: "Open the app and play audio to make its mixer control available.",
   twitch_counter_unavailable: "Choose an available saved counter for this button.",
   livesplit_unavailable: "Open LiveSplit Desktop on this Windows PC and try again.",
 };

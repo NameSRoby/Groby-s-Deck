@@ -41,7 +41,7 @@ function checkFile(file, relative) {
   if (!source.test(file) || /(?:^|\/)(test|tests|docs)\//.test(relative)) return;
   const text = raw.toString("utf8");
   const hit =
-    /\b[a-z]:[\\/]+[a-z0-9._-]|(?:^|["'\x60])\/(?:Users|home)\/[^/\s]+\/|\b(?:powershell|pwsh)\.exe\b/i.exec(
+    /\b[a-z]:[\\/]+[\p{L}\p{N}._-]|(?:^|["'\x60])\/(?:Users|home)\/[^/\s]+\/|\b(?:powershell|pwsh)\.exe\b/iu.exec(
       text,
     );
   if (hit)
@@ -50,6 +50,19 @@ function checkFile(file, relative) {
       ":" +
       text.slice(0, hit.index).split("\n").length +
       " contains an absolute machine path or PowerShell dependency"
+    );
+  // Saved mixer identities and private host addresses belong in runtime
+  // data. Preserve network ranges used in the network policy and test data.
+  const target =
+    /\b(?:app|device):[a-f0-9]{64}\b|\b(?:192\.168|172\.(?:1[6-9]|2\d|3[01])|10\.\d{1,3})\.\d{1,3}\.[1-9]\d{0,2}\b/i.exec(
+      text,
+    );
+  if (target)
+    return (
+      relative +
+      ":" +
+      text.slice(0, target.index).split("\n").length +
+      " contains a saved audio target or private network address"
     );
 }
 function sourceErrors(base = root) {

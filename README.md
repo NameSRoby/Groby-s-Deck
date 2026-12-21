@@ -10,7 +10,7 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 
 [<img src="assets/screenshots/dashboard.png" alt="Quick Access deck with playback, moderation, lighting and volume controls" width="920">](assets/screenshots/dashboard.png)
 
-*Screenshots use demo data and simulated connections. Your buttons and available actions depend on what you connect.*
+_Screenshots use demo data and simulated connections. Your buttons and available actions depend on what you connect._
 
 ## Install or update
 
@@ -42,6 +42,7 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 
 ## Recent updates
 
+- **[0.8.45](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.45)** adds goal-based setup and fixes switching between Chat and Channel Points. Choose **Setup guide → Choose goals → Take song requests** to get from connecting Twitch to testing playback.
 - **[0.8.44](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.44)** moves Windows updates and device helpers into the desktop host. It improves restart recovery, reduces stalls in large Twitch chats and checks interrupted playlist transfers before continuing.
 
 - **[0.8.43](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.43)** restores `on` and `off` for Change My Lights and recognizes short names like `holiday` for Holiday Lights. It also adds the Twilight theme, protects playlist edits and verifies rollback files.
@@ -49,16 +50,16 @@ Switch OBS scenes, mute your mic, change the room lighting and manage song reque
 
 ## Start here
 
-| I want to | Open |
-| --- | --- |
-| Build my first button | **Dashboard > Button deck > Add button** |
-| Pair a light | **Lights > Fixtures** |
-| Apply a saved look | **Lights > LED Control > Profiles** |
-| Set viewer permissions and effect limits | **Lights > Viewer Controls** |
-| Sync lights to music | **Lights > Music-to-Light > Audio & lights** |
-| Connect my channel | **Twitch Integration > Connection** |
-| Set up a request queue | **Song Request > Player > Setup** |
-| Use my phone or tablet | **Network icon** in the top bar |
+| I want to                                | Open                                         |
+| ---------------------------------------- | -------------------------------------------- |
+| Build my first button                    | **Dashboard > Button deck > Add button**     |
+| Pair a light                             | **Lights > Fixtures**                        |
+| Apply a saved look                       | **Lights > LED Control > Profiles**          |
+| Set viewer permissions and effect limits | **Lights > Viewer Controls**                 |
+| Sync lights to music                     | **Lights > Music-to-Light > Audio & lights** |
+| Connect my channel                       | **Twitch Integration > Connection**          |
+| Set up a request queue                   | **Song Request > Player > Setup**            |
+| Use my phone or tablet                   | **Network icon** in the top bar              |
 
 You can also open [localhost:5050](http://127.0.0.1:5050) on the host PC. Closing the window keeps the app in the system tray. Choose **Groby’s Deck > Exit** to stop it.
 
@@ -121,12 +122,12 @@ Choose a player in **Song Request > Player > Setup**. Viewers can request songs 
 
 [<img src="assets/screenshots/song-request.png" alt="Song Request playback controls, queued tracks and moderation options" width="920">](assets/screenshots/song-request.png)
 
-| Player     | How it connects                                      |
-| ---------- | ---------------------------------------------------- |
-| YouTube    | YouTube watch page or embedded player                |
-| SoundCloud | Public search and official widget playback           |
+| Player     | How it connects                                          |
+| ---------- | -------------------------------------------------------- |
+| YouTube    | YouTube watch page or embedded player                    |
+| SoundCloud | Public search and official widget playback               |
 | Spotify    | Desktop companion with optional Premium account controls |
-| TIDAL      | Signed-in catalog and desktop companion              |
+| TIDAL      | Signed-in catalog and desktop companion                  |
 
 Availability, accounts, ads and playback restrictions depend on the provider.
 Desktop companions may need updating after player changes. If you use Spotify Desktop, choose **Prepare companion** in Song Request setup after updating, fully quit Spotify and choose **Open Spotify with Groby’s Deck**.

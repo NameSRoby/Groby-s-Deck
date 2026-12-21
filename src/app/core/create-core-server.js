@@ -306,16 +306,24 @@ module.exports = function createCoreServer(options = {}) {
   });
   const widgetIntakeLimiter = createTokenBucket(options.widgetIntakeLimiterOptions);
   const app = express();
+  const configuredPort = Number(options.port || process.env.PORT || 5050);
+  let boundPort;
   const networkSharing = require("../../domains/system/network-sharing.service")({
     runtimeDir,
-    corePort: Number(options.port || process.env.PORT || 5050),
+    corePort: configuredPort,
   });
   installRequestSecurityMiddleware(app, {
     express,
     allowRemoteWrite: options.allowRemoteWrite === true,
     isWidgetCrossOriginEnabled: () => widgetTokenVault.getStatus().configured,
     widgetOrigins,
-    port: Number(options.port || process.env.PORT || 5050),
+    port: configuredPort,
+  });
+  // The actual listener may use an OS-assigned port. The socket belongs to
+  // Core even for proxied requests, unlike Host and the browser origin.
+  app.use((req, _res, next) => {
+    boundPort = req.socket.localPort;
+    next();
   });
   app.use(runtimeMetrics.requestMiddleware());
   require("./register-network-sharing.routes")(
@@ -411,6 +419,7 @@ module.exports = function createCoreServer(options = {}) {
       ? options.extend({
           app,
           express,
+          getCoreOrigin: () => `http://127.0.0.1:${boundPort ?? configuredPort}`,
           rootDir,
           runtimeDir,
           egressGovernor,

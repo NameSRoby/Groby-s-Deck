@@ -2,6 +2,38 @@
 import { createSliderSteps } from "./control-deck-slider-steps.js";
 const controls = new WeakMap();
 export const sliderControl = (input) => controls.get(input);
+export function syncDeckSlider(tile, button, action, feedback, editing, available) {
+  const slider = tile.querySelector(".deckVolumeSlider");
+  if (!slider) return;
+  slider.disabled = editing || !available;
+  const level = typeof feedback === "number" ? feedback : (feedback?.value ?? feedback?.level);
+  if (button.steps[0]?.actionId?.startsWith("native.audio.volume:app:")) {
+    const output = tile.querySelector(".deckSliderValue");
+    const status = feedback?.failed
+      ? "Check volume"
+      : action?.control?.canStage
+        ? feedback?.pending
+          ? "Pending"
+          : "Idle"
+        : "";
+    output.setAttribute("aria-disabled", String(slider.disabled));
+    output.dataset.session = status;
+    output.title = !available
+      ? "Windows audio is unavailable."
+      : status === "Check volume"
+        ? "The last volume change could not be confirmed. Set a new level to try again."
+        : status === "Pending"
+          ? "Deck will apply this level when the app opens an audio session."
+          : status === "Idle"
+            ? "Choose a level for the next audio session. The displayed value is a starting point."
+            : "Set exact volume";
+    if (status) slider.setAttribute("aria-description", output.title);
+    else slider.removeAttribute("aria-description");
+    const placeholder = !available ? "Offline" : !Number.isFinite(level) ? "Mixed" : "";
+    if (placeholder && output.textContent !== placeholder) output.textContent = placeholder;
+  }
+  if (available) sliderControl(slider)?.sync(level);
+}
 export function sliderIncrement(layout = {}, appearance = {}, base = 1) {
   const enabled =
     appearance.sliderSnap === "on" || (appearance.sliderSnap !== "off" && layout.sliderSnap);
@@ -83,14 +115,14 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
         timer = setTimeout(flush, Math.max(0, interval - (Date.now() - lastSentAt)));
     }
   }
-  function changed() {
+  function changed(snap = true) {
     const previous = latest;
     const min = Number(input.min) || 0,
       max = Number(input.max) || 100,
       increment = Number(input.dataset.increment) || Number(input.step) || 1,
       raw = Number(input.value),
       nearest = Math.max(min, Math.min(max, min + Math.round((raw - min) / increment) * increment));
-    input.value = String(Math.abs(max - raw) <= Math.abs(nearest - raw) ? max : nearest);
+    if (snap) input.value = String(Math.abs(max - raw) <= Math.abs(nearest - raw) ? max : nearest);
     dirty = dirty || Number(input.value) !== latest;
     latest = Number(input.value);
     protectUntil = Date.now() + 1800;
@@ -172,6 +204,16 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
     if (touch) input.value = String(latest);
     else changed();
   });
+  // Mixer feedback may sit between snap points. Both keyboard and buttons
+  // advance to the adjacent point, including a partial step at the maximum.
+  function stepValue(direction) {
+    const min = Number(input.min) || 0,
+      max = Number(input.max) || 100,
+      increment = Number(input.dataset.increment) || Number(input.step) || 1,
+      position = (Number(input.value) - min) / increment,
+      index = direction > 0 ? Math.floor(position) + 1 : Math.ceil(position) - 1;
+    return Math.max(min, Math.min(max, min + index * increment));
+  }
   input.addEventListener("keydown", (event) => {
     const increment = Number(input.dataset.increment) || Number(input.step) || 1;
     if (
@@ -182,26 +224,11 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
     event.preventDefault();
     const min = Number(input.min) || 0,
       max = Number(input.max) || 100,
-      value = Number(input.value),
       up = ["ArrowUp", "ArrowRight"].includes(event.key);
     input.value = String(
-      event.key === "Home"
-        ? min
-        : event.key === "End"
-          ? max
-          : Math.max(
-              min,
-              Math.min(
-                max,
-                min +
-                  (up
-                    ? Math.floor((value - min) / increment) + 1
-                    : Math.ceil((value - min) / increment) - 1) *
-                    increment,
-              ),
-            ),
+      event.key === "Home" ? min : event.key === "End" ? max : stepValue(up ? 1 : -1),
     );
-    changed();
+    changed(false);
   });
   input.addEventListener("change", () => {
     dragging = false;
@@ -248,8 +275,9 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
     );
     output.hidden = true;
     output.after(editor);
-    const finish = (commit) => {
+    const finish = (commit, explicit = false) => {
       if (!editor) return;
+      if (closed || input.disabled) commit = false;
       if (commit && (!editor.value || !editor.reportValidity())) return;
       const value = editor.value,
         field = editor;
@@ -258,7 +286,10 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
       output.hidden = false;
       if (commit) {
         input.value = value;
-        changed();
+        // An idle placeholder is not a confirmed value. Enter can request it
+        // explicitly, while opening and leaving the editor must do nothing.
+        if (explicit && ["Idle", "Check volume"].includes(output.dataset.session)) dirty = true;
+        changed(false);
         void flush();
       }
     };
@@ -266,7 +297,7 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
       event.stopPropagation();
       if (["Enter", "Escape"].includes(event.key)) {
         event.preventDefault();
-        finish(event.key === "Enter");
+        finish(event.key === "Enter", true);
       }
     });
     editor.addEventListener("blur", () => finish(true));
@@ -332,17 +363,8 @@ export function bindDeckSlider({ input, output, send, onError = () => {}, interv
     input,
     adjust(direction) {
       if (closed || input.disabled) return;
-      input.value = String(
-        Math.max(
-          Number(input.min) || 0,
-          Math.min(
-            Number(input.max) || 100,
-            Number(input.value) +
-              direction * (Number(input.dataset.increment) || Number(input.step) || 1),
-          ),
-        ),
-      );
-      changed();
+      input.value = String(stepValue(direction));
+      changed(false);
     },
     finish: () => {
       if (!closed && dirty) void flush();

@@ -290,20 +290,31 @@ export function createWindowsPanel({
     card.isApp = row.kind === "app";
     if (card.label.textContent !== name) card.label.textContent = name;
     card.label.title = name;
-    const detail =
-      target === "system" || target === "microphone"
-        ? row.name
-        : row.kind === "app"
-          ? row.sessions +
-            " audio session" +
-            (row.sessions === 1 ? "" : "s") +
-            (row.mixed ? " · Mixed levels" : "")
-          : row.kind === "input"
-            ? "Input device"
-            : "Output device";
+    const detail = row.failed
+      ? "Check volume"
+      : row.idle
+        ? row.pending
+          ? "Pending"
+          : "Idle"
+        : target === "system" || target === "microphone"
+          ? row.name
+          : row.kind === "app"
+            ? row.sessions +
+              " audio session" +
+              (row.sessions === 1 ? "" : "s") +
+              (row.mixed ? " · Mixed levels" : "")
+            : row.kind === "input"
+              ? "Input device"
+              : "Output device";
     if (card.detail.textContent !== detail) card.detail.textContent = detail;
     sliderControl(card.slider).sync(row.volume);
     if (row.volume === null && !card.pending) card.value.textContent = "Mixed";
+    card.value.dataset.session = row.failed || row.idle ? detail : "";
+    card.value.title = row.failed
+      ? "Volume change unconfirmed"
+      : row.idle
+        ? "Set the volume for the next audio session"
+        : "Set exact volume";
     const muteLabel = row.muted === true ? "Unmute" : "Mute";
     if (card.mute.textContent !== muteLabel) card.mute.textContent = muteLabel;
     card.mute.setAttribute("aria-label", card.mute.textContent + " " + name);
@@ -314,7 +325,7 @@ export function createWindowsPanel({
       row.muted === true ? "#edb449" : row.volume === 0 ? "#8190a8" : "#27c58a",
     );
     card.slider.disabled = inline && editing;
-    card.mute.disabled = card.pending || (inline && editing);
+    card.mute.disabled = !!row.idle || card.pending || (inline && editing);
     if (card.hide) card.hide.hidden = !editing;
   }
   function filter() {
@@ -360,6 +371,7 @@ export function createWindowsPanel({
       for (const card of cards.values()) card.slider.disabled = card.mute.disabled = true;
       return;
     }
+    const apps = [...state.apps, ...(state.idleApps || [])];
     const wanted = new Set(),
       put = (key, name, row, parent) => {
         wanted.add(key);
@@ -371,7 +383,7 @@ export function createWindowsPanel({
           ? state.output
           : selected === "microphone"
             ? state.input
-            : [...state.devices, ...state.apps].find((r) => r.key === selected);
+            : [...state.devices, ...apps].find((r) => r.key === selected);
       if (row) {
         put(
           selected,
@@ -389,8 +401,8 @@ export function createWindowsPanel({
           "This audio target is unavailable. Play audio in the app or reconnect its device.";
     } else {
       if (state.output) put("system", "System audio", state.output, channels);
-      for (const row of state.apps) put(row.key, row.name, row, channels);
-      empty.hidden = state.apps.length > 0;
+      for (const row of apps) put(row.key, row.name, row, channels);
+      empty.hidden = apps.length > 0;
     }
     for (const [key, card] of cards)
       if (!wanted.has(key)) {
@@ -427,7 +439,9 @@ export function createWindowsPanel({
         ...command,
       });
       card.pending = false;
-      notice.textContent = "Windows audio updated.";
+      notice.textContent = state.idleApps?.some((item) => item.key === card.target && item.pending)
+        ? "Volume pending until this app opens an audio session."
+        : "Windows audio updated.";
       if (dialog.open) render(state);
     } catch (error) {
       notice.textContent = explain(error);

@@ -174,7 +174,7 @@ function renderRewards() {
         status = document.createElement("small");
       card.className = "dashboardReward";
       title.textContent = row.title;
-      status.textContent = `${row.cost.toLocaleString()} points · ${row.paused ? "Paused" : row.enabled ? "Available" : "Disabled in Twitch"}${row.manageable ? "" : " · Cannot manage"}`;
+      status.textContent = `${row.chatMode ? "Chat" : row.cost.toLocaleString() + " points"} · ${row.paused ? "Paused" : row.enabled ? "Available" : "Disabled in Twitch"}${row.manageable ? "" : " · Cannot manage"}`;
       copy.append(title, status);
       const button = makeButton(row.paused ? "Resume" : "Pause", "rewards", () =>
         updateRewards(row.purpose, !row.paused, row.id),

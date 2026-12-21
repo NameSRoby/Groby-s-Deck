@@ -358,6 +358,8 @@ function fixtureTestFailure(error) {
       "The Govee light did not answer. Enable LAN Control in Govee Home, confirm it is powered and on this network, then rediscover it.",
     govee_probe_failed: "The Govee light could not be reached over its local LAN API.",
     govee_probe_transport_unavailable: "Govee LAN probing is unavailable on this system.",
+    fixture_secret_vault_unavailable:
+      "Windows could not unlock this light’s address. Choose Recover saved addresses under Saved fixtures.",
     fixture_not_found: "This fixture is no longer saved. Refresh the fixture list.",
   };
   return (
@@ -425,8 +427,36 @@ async function loadFixtures(changedIds = []) {
   const result = await request("/fixtures");
   if (sequence < fixtureResponse) return;
   fixtureResponse = sequence;
+  byId("fixtureVaultWarning").hidden = !result.vaultUnavailable;
   acceptFixtureInventory(result.fixtures, result.connectivity);
 }
+
+byId("recoverFixtureVault").onclick = async function () {
+  if (
+    !confirm(
+      "Retry both encrypted copies? If neither opens, Deck will archive them and start a new address vault. You will need to pair each light again and replace its saved fixture.",
+    )
+  )
+    return;
+  this.disabled = true;
+  try {
+    const result = await request("/fixtures/vault/recover", {
+      method: "POST",
+      body: JSON.stringify({ reset: true }),
+    });
+    await loadFixtures();
+    showResult(
+      "fixtureListResult",
+      result.reset
+        ? "Encrypted copies archived. Pair your lights and choose Replace saved fixture for each one."
+        : "Recovered saved addresses. Test your lights.",
+    );
+  } catch (error) {
+    showResult("fixtureListResult", fixturePairing.message(error), true);
+  } finally {
+    this.disabled = false;
+  }
+};
 
 function acceptFixtureInventory(items = [], connectivity) {
   const changed = JSON.stringify(fixtures) !== JSON.stringify(items);
@@ -493,7 +523,9 @@ byId("fixtureRows").onclick = async (event) => {
       );
     } catch (error) {
       if (!isCurrent()) return;
-      fixtureTestState.set(id, { status: "UNREACHABLE" });
+      fixtureTestState.set(id, {
+        status: error.message === "fixture_secret_vault_unavailable" ? "LOCKED" : "UNREACHABLE",
+      });
       showResult("fixtureListResult", fixtureTestFailure(error.message), true);
     } finally {
       test.disabled = false;
@@ -797,6 +829,7 @@ async function boot() {
     void loadUpdateStatus();
     if (sequence >= fixtureResponse) {
       fixtureResponse = sequence;
+      byId("fixtureVaultWarning").hidden = !status.fixtures?.vaultUnavailable;
       acceptFixtureInventory(status.fixtures?.items, status.fixtures?.connectivity);
     }
     widgetSetup.applySecurity(status.widgetSecurity);

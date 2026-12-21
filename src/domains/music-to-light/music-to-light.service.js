@@ -200,6 +200,7 @@ module.exports = function createMusicToLightService({
     getDesign: stripDesign,
   });
   let operatorRecovered = false;
+  let pendingBindings = [];
   if (installed && operatorPath && fs.existsSync(operatorPath)) {
     try {
       const stat = fs.lstatSync(operatorPath);
@@ -231,6 +232,14 @@ module.exports = function createMusicToLightService({
       };
       try {
         instance.operator.restore(restored);
+        const activeIds = new Set(instance.operator.bindings().fixtures.map((row) => row.id));
+        const savedIds = new Set(
+          (core?.fixtureRegistry.getFixtures?.() || []).map((row) => row.id),
+        );
+        pendingBindings = value.fixtures.filter(
+          (row) => savedIds.has(row.id) && !activeIds.has(row.id),
+        );
+        operatorRecovered = activeIds.size !== value.fixtures.length;
       } catch (error) {
         // A removed/disabled fixture must not discard an independently valid
         // remembered app and its grants. Re-select lights without losing music.
@@ -247,6 +256,27 @@ module.exports = function createMusicToLightService({
       operatorRecovered = true;
     }
   }
+  // Reconnect only previously selected IDs, without starting capture or changing
+  // an active session. A deliberate selection change supersedes pending rows.
+  const unsubscribeFixtures = core?.fixtureRegistry.subscribe?.((inventory) => {
+    if (!pendingBindings.length) return;
+    const savedIds = new Set(inventory.map((row) => row.id));
+    pendingBindings = pendingBindings.filter((row) => savedIds.has(row.id));
+    const status = instance.client.status();
+    if (!["idle", "stopped"].includes(status.state)) return;
+    const ready = new Set(fixtures().map((row) => row.id));
+    const restored = pendingBindings.filter((row) => ready.has(row.id));
+    if (!restored.length) return;
+    const bindings = instance.operator.bindings();
+    if (!bindings.fixtures.every((row) => ready.has(row.id))) return;
+    instance.operator.restore({
+      ...bindings,
+      permissions: status.permissions,
+      fixtures: [...bindings.fixtures, ...restored],
+    });
+    pendingBindings = pendingBindings.filter((row) => !ready.has(row.id));
+    operatorRecovered = pendingBindings.length > 0;
+  });
   function saveOperator() {
     if (!operatorPath) return;
     const bindings = instance.operator.bindings();
@@ -256,15 +286,16 @@ module.exports = function createMusicToLightService({
       source: selected,
       sources: bindings.sources.map((row) => (row ? appSources.describe?.(row.id) : null)),
       permissions: instance.client.status().permissions,
-      fixtures: bindings.fixtures,
+      fixtures: [...bindings.fixtures, ...pendingBindings],
     };
     fs.mkdirSync(path.dirname(operatorPath), { recursive: true });
     fs.writeFileSync(operatorPath + ".tmp", JSON.stringify(data) + "\n", { mode: 0o600 });
     fs.renameSync(operatorPath + ".tmp", operatorPath);
-    operatorRecovered = false;
+    operatorRecovered = pendingBindings.length > 0;
   }
   const operatorChange = (method) => async (value) => {
     await instance.operator[method](value);
+    if (method === "selectFixtures") pendingBindings = [];
     if (
       (method === "selectFixtures" && !ambient.view().calibrating) ||
       (method === "permissions" && !instance.client.status().permissions.output)
@@ -456,6 +487,7 @@ module.exports = function createMusicToLightService({
     contrast: operatorChange("contrast"),
     wizOptions: operatorChange("wizOptions"),
     shutdown: async () => {
+      unsubscribeFixtures?.();
       await library.shutdown();
       await ambient.shutdown();
       await instance.operator.shutdown();

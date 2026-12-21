@@ -6,6 +6,24 @@ const test = require("node:test"),
 const fixture = require("./support/obs-fixture.cjs");
 const create = require("../src/domains/control-deck/obs.service");
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+test("locked OBS settings require fresh credentials before replacing the saved password", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "deck-obs-locked-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const settings = require("../src/domains/control-deck/obs-settings");
+  const { codec } = fixture();
+  const input = { host: "127.0.0.1", port: 4455, enabled: true };
+  settings(root, codec).save({ ...input, password: "first" });
+  const locked = settings(root, {
+    ...codec,
+    unprotectTextMapWithWindowsDpapi: () => ({ ok: false }),
+  });
+  assert.equal(locked.publicValue().hasPassword, false);
+  assert.equal(locked.publicValue().passwordLocked, true);
+  assert.throws(() => locked.save(input), /obs_password_locked/);
+  assert.equal(settings(root, codec).connection().password, "first");
+  locked.save({ ...input, password: "second" });
+  assert.equal(settings(root, codec).connection().password, "second");
+});
 async function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "rvl-obs-")),
     model = fixture();

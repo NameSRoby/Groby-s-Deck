@@ -382,3 +382,115 @@ test("chat playlist and lighting handlers never settle nonexistent Channel Point
   assert.equal(colors.length, 1);
   assert.equal(settlements.length, 0);
 });
+
+test("chat mode refunds a racing redemption, keeps its binding and requires text on return", async (t) => {
+  const f = fixture(t, { builtinAvailable: () => true });
+  const a = f.automations;
+  const id = a.status().rows.find((row) => row.handler === "lights").id;
+  const reward = (operation, fields) =>
+    a.reward({ revision: a.status().revision, id, operation, fields });
+  await reward("chat");
+  const event = {
+    id: "redemption",
+    broadcaster_user_id: "123",
+    reward: { id: "reward-one" },
+    user_input: "red",
+  };
+  assert.equal((await a.redemption(event)).body.code, "twitch_chat_only");
+  assert.equal(f.settlements[0].status, "CANCELED");
+  assert.equal(f.calls.length, 0);
+  await reward("points");
+  await reward("update", { userInputRequired: false });
+  assert.equal(f.writes.at(-1).userInputRequired, true);
+  assert.equal(
+    (await a.redemption({ ...event, id: "blank", user_input: "   " })).body.code,
+    "twitch_reward_text_required",
+  );
+  assert.equal(f.calls.length, 0);
+  await a.redemption({ ...event, id: "next" });
+  assert.equal(f.calls[0].legacy.lights.rewardId, "reward-one");
+  f.provider.inspectReward = async () => ({ ok: true, exists: true });
+  await assert.rejects(reward("create"), /already_bound/);
+  f.provider.inspectReward = async () => ({ ok: true, exists: false });
+  f.managedRewards.length = 0;
+  await reward("create", { title: "Change lights", cost: 100, userInputRequired: false });
+  assert.equal(f.writes.at(-1).userInputRequired, true);
+  assert.equal(a.status().rows.filter((row) => row.handler === "lights").length, 1);
+});
+
+test("reward controls pause chat intake without reopening its linked reward", async (t) => {
+  const f = fixture(t, { builtinAvailable: () => true });
+  const pause = createPause(path.join(f.runtimeDir, "pause.json"));
+  const writes = [];
+  const controls =
+    require("../src/capabilities/feature-platform/http/register-dashboard-rewards.routes")(
+      { get() {}, post() {} },
+      {
+        getProvider: () => ({
+          ...f.provider,
+          listRewards: async () => ({ ok: true, rewards: f.rewards }),
+          setManagedRewardPaused: async (input) => {
+            writes.push(input);
+            return { ok: true };
+          },
+        }),
+        registry: {
+          list: () => ({ features: [{ id: "twitch-integration", lifecycle: "active" }] }),
+        },
+        intakePause: pause,
+        builtinPolicy: f.automations.builtinPolicy,
+      },
+    );
+  await f.automations.reward({
+    id: f.automations.status().rows.find((row) => row.handler === "lights").id,
+    operation: "chat",
+    revision: 0,
+  });
+  const state = async () => (await controls.snapshot()).rewards[0];
+  assert.equal((await state()).paused, false);
+  assert.equal((await state()).twitchPaused, true);
+  await controls.toggleReward("reward-one");
+  assert.equal((await state()).paused, true);
+  await controls.toggleReward("reward-one");
+  assert.equal((await state()).paused, false);
+  assert(!writes.some((input) => !input.paused));
+});
+
+test("goal plans share prerequisites and keep guide choices through dismissal and restart", async (t) => {
+  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), "groby-goals-"));
+  t.after(() => fs.rmSync(runtimeDir, { recursive: true, force: true }));
+  const create = () =>
+    require("../src/domains/system/setup-progress")({
+      runtimeDir,
+      readFacts: async () => ({ twitch: true, music: true }),
+    });
+  let setup = create(),
+    state = await setup.snapshot();
+  const save = async (action, input = {}) =>
+    (state = await setup.update({ revision: state.revision, action, ...input }));
+  await save("plan", { goals: ["requests", "twitch", "commands"] });
+  assert.deepEqual(
+    state.features.map((f) => f.id),
+    ["twitch", "music", "method", "playback", "command"],
+  );
+  assert.equal(state.completed, false);
+  await save("confirm", { feature: "method" });
+  await save("skip", { feature: "command" });
+  await save("dismiss");
+  setup = create();
+  await save("review");
+  assert.equal(state.dismissed, false);
+  assert.deepEqual(state.skipped, ["command"]);
+  assert(state.done.includes("method"));
+  await save("confirm", { feature: "playback" });
+  assert(state.completed);
+  await save("plan", { goals: ["lights"] });
+  assert.deepEqual(
+    state.features.map((f) => f.id),
+    ["lights"],
+  );
+  assert(!state.completed);
+  for (const goals of [[], ["lights", "lights"], ["constructor"], ["unknown"]])
+    await assert.rejects(save("plan", { goals }), /invalid/);
+  await assert.rejects(save("confirm", { feature: "lights" }), /invalid/);
+});

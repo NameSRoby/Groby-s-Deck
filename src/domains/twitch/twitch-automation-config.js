@@ -17,6 +17,7 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
       "userCooldownSeconds",
       "role",
       "builtinPaused",
+      "builtinChat",
     ]) ||
     JSON.stringify(input).length > 120000
   )
@@ -117,6 +118,9 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
     cooldownSeconds,
     userCooldownSeconds: input.userCooldownSeconds ?? 15,
     role,
+    ...(!canonicalize && input.handler !== "flow" && input.builtinChat === true
+      ? { builtinChat: true }
+      : {}),
     ...(!canonicalize && input.handler !== "flow" && input.builtinPaused === true
       ? { builtinPaused: true }
       : {}),

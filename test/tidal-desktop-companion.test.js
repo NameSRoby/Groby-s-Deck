@@ -274,12 +274,52 @@ test("TIDAL hooks preserve hoisted actions and ordinary playback when the option
     assert.equal(typeof context.store.dispatch, "function");
   }
 });
+test("discovery ignores incomplete updates and keeps owned companion installations", (t) => {
+  const root = sandbox(t);
+  for (const [version, file] of [
+    ["2.9.4", "app.asar"],
+    ["2.12.0", "ravelink-tidal-install.json"],
+    ["2.13.0", null],
+  ]) {
+    const dir = path.join(root, "TIDAL", "app-" + version, "resources");
+    fs.mkdirSync(dir, { recursive: true });
+    if (file) fs.writeFileSync(path.join(dir, file), "test");
+  }
+  assert.deepEqual(
+    installer.discover(root).map((dir) => path.basename(path.dirname(dir))),
+    ["app-2.12.0", "app-2.9.4"],
+  );
+});
+test("companion repair uses Core's port even when setup is opened through a different gateway", (t) => {
+  const runtimeDir = sandbox(t);
+  fs.writeFileSync(path.join(runtimeDir, "experimental-tidal-pairing.json"), "{}");
+  let repaired;
+  const manager = createManager({
+    rootDir: runtimeDir,
+    runtimeDir,
+    getCoreOrigin: () => "http://127.0.0.1:53209",
+    installer: {
+      discover: () => ["found"],
+      inspect: () => ({ installed: true }),
+      repairPairing: (args) => {
+        repaired = args;
+      },
+    },
+  });
+  assert.equal(
+    manager({ action: "status", coreUrl: "http://127.0.0.1:53210" }, { featureId: "song-request" })
+      .ok,
+    true,
+  );
+  assert.equal(repaired.coreUrl, "http://127.0.0.1:53209");
+});
 test("companion management is restricted to Song Request and uses discovered paths only", () => {
   let installed = null;
   const manager = createManager({
     rootDir: "fixture-root",
     runtimeDir: "fixture-runtime",
     getBridge: () => ({}),
+    getCoreOrigin: () => "http://127.0.0.1:53209",
     installer: {
       discover: () => ["discovered-resources"],
       inspect: (resources) => ({ resources, installed: false }),
@@ -296,6 +336,7 @@ test("companion management is restricted to Song Request and uses discovered pat
     true,
   );
   assert.equal(installed.resources, "discovered-resources");
+  assert.equal(installed.coreUrl, "http://127.0.0.1:53209");
   assert.equal(
     installed.pairingFile,
     path.join("fixture-runtime", "experimental-tidal-pairing.json"),
@@ -461,6 +502,8 @@ test("Electron bootstrap preserves CSP and login responses and restricts IPC to 
   const mainFrame = { url: "https://desktop.tidal.com/" },
     sender = { id: 42, mainFrame };
   assert.equal((await ipc({ sender, senderFrame: mainFrame }, "next", {})).ok, true);
+  assert.equal(ipc({ sender, senderFrame: mainFrame }, "retry-startup"), true);
+  assert.equal(ipc({ sender, senderFrame: mainFrame }, "retry-startup"), false);
   assert.throws(
     () => ipc({ sender, senderFrame: { url: mainFrame.url } }, "next", {}),
     /sender_invalid/,
@@ -484,6 +527,51 @@ test("Electron bootstrap preserves CSP and login responses and restricts IPC to 
     assert.equal(started, true, `${failure}: the original TIDAL entry must still run`);
     assert.equal(handler, undefined, `${failure}: disable optional interception`);
     assert.equal(installedPreload, undefined);
+  }
+});
+
+test("only an idle worker-controlled TIDAL main frame retries startup", async () => {
+  const code = fs.readFileSync(path.join(integration, "preload.cjs"), "utf8");
+  for (const mode of ["idle", "polling", "uncontrolled", "denied", "login"]) {
+    let onLoad,
+      bridge,
+      reloads = 0,
+      unregisters = 0;
+    const controller = mode === "uncontrolled" ? null : {};
+    vm.runInNewContext(code, {
+      process: { isMainFrame: true },
+      location: {
+        href: mode === "login" ? "https://login.tidal.com/" : "https://desktop.tidal.com/",
+        reload: () => reloads++,
+      },
+      addEventListener: (_, listener) => {
+        onLoad = listener;
+      },
+      navigator: {
+        serviceWorker: {
+          controller,
+          getRegistration: async () => ({
+            active: controller,
+            unregister: async () => {
+              unregisters++;
+              return true;
+            },
+          }),
+        },
+      },
+      require: () => ({
+        contextBridge: {
+          exposeInMainWorld: (_, value) => {
+            bridge = value;
+          },
+        },
+        ipcRenderer: { invoke: async () => mode !== "denied" },
+      }),
+    });
+    if (mode === "polling") await bridge.call("next", {});
+    await onLoad?.();
+    assert.equal(unregisters, Number(mode === "idle"));
+    assert.equal(reloads, Number(mode === "idle"));
   }
 });
 
@@ -710,6 +798,7 @@ test("current TIDAL device-state objects support Play Next; remote and uninitial
     { uid: "past", mediaItemId: "8" },
     { uid: "playing", mediaItemId: "9" },
     { uid: "tail", mediaItemId: "10" },
+    ...Array.from({ length: 2000 }, (_, i) => ({ uid: "tail-" + i, mediaItemId: String(i + 100) })),
   ];
   const state = {
     player: {
@@ -786,6 +875,7 @@ test("current TIDAL device-state objects support Play Next; remote and uninitial
   await refused("tidal_local_queue_required");
   state.remotePlayback.remotePlaybackReceiverState = 0;
   state.cloudQueueV2.queueId = null;
+  assert.equal(adapter.queueStatus(), "initializing");
   await refused("tidal_cloud_queue_required");
   state.cloudQueueV2.queueId = "fixture-queue";
   state.playQueue.elements = [];

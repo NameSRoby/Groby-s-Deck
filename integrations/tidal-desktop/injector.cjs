@@ -49,6 +49,8 @@ const trusted = (url) => {
   }
 };
 const windows = new Set();
+const retried = new WeakSet();
+const queueStates = new WeakMap();
 const hookedSessions = new WeakSet();
 function installSession(session) {
   if (
@@ -105,6 +107,7 @@ function installSession(session) {
         const source = Buffer.concat(chunks).toString("utf8");
         const patched = transform(source);
         if (!patched.actionHooks && !patched.storeHooks) return response;
+        diagnostic("framework-hooked");
         const headers = new Headers(response.headers);
         headers.delete("content-length");
         headers.delete("content-encoding");
@@ -145,6 +148,22 @@ try {
     )
       throw new Error("tidal_sender_invalid");
     if (!bridge) throw new Error("tidal_companion_config_invalid");
+    if (method === "retry-startup") {
+      if (retried.has(event.sender)) return false;
+      retried.add(event.sender);
+      diagnostic("retry-controlled-page");
+      return true;
+    }
+    if (
+      method === "next" &&
+      ["inactive", "initializing", "unsupported", "ready", "local-required"].includes(
+        payload?.queueStatus,
+      ) &&
+      queueStates.get(event.sender) !== payload.queueStatus
+    ) {
+      queueStates.set(event.sender, payload.queueStatus);
+      diagnostic("queue-" + payload.queueStatus);
+    }
     return bridge.call(method, payload);
   });
 } catch (error) {

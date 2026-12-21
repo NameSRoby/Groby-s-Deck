@@ -54,7 +54,12 @@ function contributionPresentation() {
     if (event.data.type === "setup-view") {
       if (event.data.target === "song-setup")
         document.querySelector('.playerViewTabs [data-view="setup"]')?.click();
+      if (event.data.target === "song-requests") {
+        document.querySelector('[data-automation-category="builtin"]')?.click();
+        document.getElementById("automationList")?.scrollIntoView({ block: "nearest" });
+      }
       if (event.data.target === "automation-presets") {
+        document.querySelector('[data-automation-category="command"]')?.click();
         const examples = document.querySelector(".automationExamples");
         if (examples) {
           examples.open = true;

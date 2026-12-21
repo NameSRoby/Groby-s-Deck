@@ -114,9 +114,17 @@ fixture's dedicated temperature command. State feedback overrides decorative col
 
 System/microphone targets follow the current default devices. App controls follow
 application identity across process restarts; do not persist a PID as identity.
+Windows audio snapshots keep live sessions in `apps`. The optional `idleApps`
+list contains saved or recently seen targets with no session. Their `volume`
+is a starting value or a `pending` request. When `control.canStage` is true,
+a manual slider or mixer volume request can replace the pending level even
+though the action is unavailable for macros. Core attempts the latest edit once
+when the same app key returns. Pending values last only for this Core process.
 `native.audio.volume:<key>` uses TIDAL's saved native volume when its companion is
-connected and supports volume, then confirms the Windows gain. An uncertain native
-write is never replayed as a Windows write. Other applications retain Windows ownership.
+connected and supports volume, then confirms the Windows gain. After an explicit
+native acknowledgement, a stable mismatch on a single session permits one targeted
+mixer correction. An uncertain native write is never replayed as a Windows write.
+Other applications retain Windows ownership.
 
 `song.request-mode-toggle` takes `{}` and reads the actual Twitch monitor setting.
 It switches native intake between `songRequestChatEnabled: true` (!sr / !songrequest)

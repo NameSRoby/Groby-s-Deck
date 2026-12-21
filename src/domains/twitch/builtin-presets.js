@@ -6,8 +6,8 @@ module.exports = [
     handler: "lights",
     command: "!color",
     aliases: ["!colour", "!lights"],
-    description:
-      "Apply a color to configured stream lights. Uses chat while no Channel Points reward is bound.",
+    cost: 100,
+    prompt: "Enter a color name or hex code, for example red or #12ABEF.",
   },
   {
     id: "builtin-teach",
@@ -15,8 +15,8 @@ module.exports = [
     handler: "teach",
     command: "!teachcolor",
     aliases: ["!teach", "!teachcolour"],
-    description:
-      "Teach a named color, for example !teachcolor ocean glow #12ABEF. Uses chat while no reward is bound.",
+    cost: 200,
+    prompt: "Enter a new color name followed by its hex code, for example ocean glow #12ABEF.",
   },
   {
     id: "builtin-song-request",
@@ -24,8 +24,8 @@ module.exports = [
     handler: "song_request",
     command: "!sr",
     aliases: ["!songrequest"],
-    description:
-      "Request a song on the selected player. Uses chat while no Song Request reward is bound.",
+    cost: 100,
+    prompt: "Enter a song title and artist or a link for the selected player.",
   },
   {
     id: "builtin-add-to-playlist",
@@ -33,8 +33,8 @@ module.exports = [
     handler: "add_to_playlist",
     command: "!addtoplaylist",
     aliases: ["!playlistadd", "!addsong"],
-    description:
-      "Add a song to the selected request playlist using the same validation and limits as a reward.",
+    cost: 200,
+    prompt: "Enter a song title and artist or a link to add to the community playlist.",
   },
 ].map((preset) => ({
   ...preset,

@@ -159,6 +159,21 @@ test("portability checks catch machine paths and PowerShell without reporting pr
   assert.match(check("tool.cmd", "@echo off\npwsh.exe"), /tool\.cmd:2 /);
   const local = path.win32.join("Z:\\", "private", "example");
   assert.match(check("config.json", JSON.stringify({ local })), /config\.json:1 /);
+  const unicode = path.win32.join("Z:\\", "配信", "Deck");
+  assert.match(check("config.json", JSON.stringify({ unicode })), /config\.json:1 /);
+  for (const localValue of [
+    "native.audio.volume:app:" + "f".repeat(64),
+    "device:" + "a".repeat(64),
+    "10.8.20.70",
+    "172.20.12.6",
+    "http://192.168.12.4/api",
+  ]) {
+    const report = check("defaults.js", "// fresh install\n" + JSON.stringify(localValue));
+    assert.match(report, /defaults\.js:2 .*saved audio target or private network address/);
+    assert.equal(report.includes(localValue), false);
+  }
+  assert.equal(check("policy.js", '["192.168.0.0",16]'), undefined);
+  assert.equal(check("local.js", '"http://127.0.0.1:5050"'), undefined);
   assert.equal(
     check(
       "host.exe",

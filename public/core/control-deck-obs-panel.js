@@ -62,6 +62,7 @@ export function createObsPanel({ request, add, explain }) {
   password.maxLength = 1024;
   password.autocomplete = "new-password";
   const connect = button("Save & connect", async () => {
+    if (state?.connection.passwordLocked && !password.value) throw Error("obs_password_locked");
     const body = { host: host.value.trim(), port: Number(port.value), enabled: true };
     if (password.value || !state?.connection.hasPassword) body.password = password.value;
     await request("/api/control-deck/obs/connection", "PUT", body);
@@ -177,7 +178,12 @@ export function createObsPanel({ request, add, explain }) {
       ? next.connection.loading
         ? "Connected · loading OBS controls…"
         : "Connected to OBS" + (next.collection ? " · " + next.collection : "")
-      : obsMessage({ message: next.connection.code }, explain);
+      : obsMessage(
+          {
+            message: next.connection.passwordLocked ? "obs_password_locked" : next.connection.code,
+          },
+          explain,
+        );
     summary.textContent = next.connection.connected ? "OBS connection · connected" : "Connect OBS";
     automatic.hidden = !next.local?.found;
     advanced.open = !next.local?.found && !next.connection.connected;
@@ -247,6 +253,8 @@ function obsMessage(error, explain) {
   return (
     {
       obs_not_connected: "OBS is not connected.",
+      obs_password_locked:
+        "Windows could not unlock the saved OBS password. Enable the WebSocket server in OBS and choose Connect this PC’s OBS, or enter the current password.",
       obs_connecting: "Connecting to OBS…",
       obs_connection_failed:
         "Cannot reach OBS. Enable its WebSocket server and check the host and port.",

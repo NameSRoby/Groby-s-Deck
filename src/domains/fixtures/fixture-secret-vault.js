@@ -2,7 +2,11 @@
 // [TITLE] Purpose: user-scoped encrypted storage for fixture routing and Hue credentials
 
 const fs = require("node:fs");
-const { readJsonFileWithMetadata, writeJsonFile } = require("../../shared/fs/json-file-store");
+const {
+  readValidatedJson,
+  recoverJsonFile,
+  writeJsonFile,
+} = require("../../shared/fs/json-file-store");
 const {
   protectTextMapWithWindowsDpapi,
   unprotectTextMapWithWindowsDpapi,
@@ -32,27 +36,46 @@ module.exports = function createFixtureSecretVault(options = {}) {
     error: "",
   };
 
-  if (fs.existsSync(vaultPath) || fs.existsSync(`${vaultPath}.bak`)) {
-    const loaded = readJsonFileWithMetadata(vaultPath, null);
-    const decoded = loaded.value?.encrypted
-      ? unprotect(loaded.value.encrypted)
-      : { ok: false, error: "fixture_vault_invalid" };
-    if (decoded.ok) {
-      try {
-        secrets = JSON.parse(String(decoded.plain?.fixtures || "{}"));
-        status = {
-          ...status,
-          loaded: true,
-          recovered: loaded.recovered === true,
-        };
-      } catch {
-        status.error = "fixture_vault_payload_invalid";
-      }
-    } else {
-      status.error = String(decoded.error || "fixture_vault_decrypt_failed");
+  function decode(record) {
+    const fixtures = record?.encrypted?.fixtures;
+    if (typeof fixtures !== "string" || !fixtures) throw Error("fixture_vault_invalid");
+    const decoded = unprotect({ fixtures });
+    if (!decoded.ok) throw Error(decoded.error || "fixture_vault_decrypt_failed");
+    const rows = JSON.parse(decoded.plain.fixtures);
+    if (!rows || typeof rows !== "object" || Array.isArray(rows))
+      throw Error("fixture_vault_payload_invalid");
+    return rows;
+  }
+
+  function read() {
+    return readValidatedJson(vaultPath, (record) => {
+      decode(record);
+      return record;
+    });
+  }
+
+  const loaded = readValidatedJson(vaultPath, decode);
+  if (loaded.value) secrets = loaded.value;
+  status.loaded = !loaded.invalid;
+  status.recovered = Boolean(loaded.recovered);
+  if (loaded.invalid) status.error = "fixture_vault_unavailable";
+
+  function recover(input) {
+    if (!status.error || !status.persistent || input?.reset !== true)
+      return { ok: false, error: "fixture_recovery_invalid" };
+    try {
+      // Verify this account can both write and read before archiving anything.
+      const encoded = protect({ fixtures: "{}" });
+      if (!encoded.ok) throw Error("fixture_vault_encrypt_failed");
+      const blank = { version: 1, provider: "windows_dpapi", encrypted: encoded.encrypted };
+      if (Object.keys(decode(blank)).length) throw Error("fixture_vault_invalid");
+      const result = recoverJsonFile(vaultPath, read, blank, input);
+      secrets = decode(result.value);
+      status = { ...status, loaded: true, recovered: false, error: "" };
+      return { ok: true, reset: result.reset };
+    } catch {
+      return { ok: false, error: "fixture_storage_recovery_failed" };
     }
-  } else {
-    status.loaded = true;
   }
 
   function getAll() {
@@ -60,6 +83,7 @@ module.exports = function createFixtureSecretVault(options = {}) {
   }
 
   function replaceAll(input = {}) {
+    if (status.error) return { ok: false, error: status.error };
     const next = clone(
       input && typeof input === "object" && !Array.isArray(input) ? input : {},
       {},
@@ -96,12 +120,13 @@ module.exports = function createFixtureSecretVault(options = {}) {
           provider: "windows_dpapi",
           encrypted: encoded.encrypted || {},
         },
-        { mode: 0o600 },
+        { mode: 0o600, backup: !status.recovered },
       );
       secrets = next;
       status = {
         ...status,
         provider: "windows_dpapi",
+        recovered: false,
         persistent: true,
         loaded: true,
         error: "",
@@ -133,5 +158,5 @@ module.exports = function createFixtureSecretVault(options = {}) {
     return { ...status, fixtureCount: Object.keys(secrets).length };
   }
 
-  return Object.freeze({ getAll, replaceAll, clear, getStatus });
+  return Object.freeze({ getAll, replaceAll, clear, getStatus, recover });
 };

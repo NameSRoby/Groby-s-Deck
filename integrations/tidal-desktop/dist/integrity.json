@@ -1,15 +1,15 @@
 {
-  "version": "0.1.10",
+  "version": "0.1.12",
   "files": {
-    "injector.cjs": "32ac2a5cefc1248af4ff839671ad1cd1e0dbc50cb21e2969adadae839bc525ae",
+    "injector.cjs": "43e51ad7cc7057e58a656729332cbd2a5ea7270df29c2439733872a0a668abac",
     "LICENSE.GrobysDeck": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "LICENSE.RaveLink": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
     "LICENSE.TidaLuna": "5d195de727b837b0e17922f7c223c5f7e9a9400cd1204da9ac4c63a18ce5dcde",
     "native-bridge.cjs": "71814642bf5eadb6078e1dc8274b2f4b7532b44ba36e089a153a2deee03d699e",
     "NOTICE.md": "cb88b91d1b63338a4cddd4715a42ccb46aede7374cde53d409ce52d7c5d879cb",
-    "package.json": "97f9be88e1909f40d146f2ef3d861ce406eaeac6d7b52eba2198d984e6264b97",
-    "preload.cjs": "4c3421b7a159cc17ad0c75f77d624df93f344edd015be1d8b11186a4d06f7e82",
-    "renderer.js": "7f37f91a2de0f2cec5cafc538d79cc0ef7354dc88bbe7214591d0d2b445dd9e8",
+    "package.json": "9889c0d7bb8df9feef07a7599704386816d5eadfbadd2bd7ec2a7646cb59774a",
+    "preload.cjs": "d03e3c36e57f4edd77b2d804fc1f00ee470c045046a42a13dc3c4aad742bea47",
+    "renderer.js": "7e131c988f2a18eeb54c0ac032769bd90e81bc507c065534241237a5ff010692",
     "transform.cjs": "913206712b293ead3707b9f927e1724e3b3bc25f85db932ebc89fddd53dc9edf"
   }
 }

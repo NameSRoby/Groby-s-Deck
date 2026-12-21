@@ -143,8 +143,10 @@ test("Spotify prepared status verifies the discovered catalog configuration and 
     ),
   });
   fs.writeFileSync(path.join(f.apps, "xpui.spa"), await writeArchive(rows));
+  let origin = "http://127.0.0.1:53209";
   const options = {
     runtimeDir: f.runtime,
+    getCoreOrigin: () => origin,
     discover: () => [{ appsPath: f.apps }],
     launch: async () => {
       throw Error("must_not_launch");
@@ -157,6 +159,17 @@ test("Spotify prepared status verifies the discovered catalog configuration and 
     true,
   );
   assert.equal(provider.status().installation.prepared, true);
+  const installed = JSON.parse(
+    fs.readFileSync(path.join(f.runtime, "spotify-desktop/installation.json"), "utf8"),
+  );
+  assert.equal(installed.coreUrl, origin);
+  origin = "http://127.0.0.1:53211";
+  assert.equal(provider.status().installation.prepared, false);
+  assert.equal(
+    (await provider.handle("setup", { action: "launch" })).error,
+    "spotify_setup_required",
+  );
+  origin = installed.coreUrl;
   provider.close();
   provider = create(options);
   assert.equal(provider.status().installation.prepared, true);

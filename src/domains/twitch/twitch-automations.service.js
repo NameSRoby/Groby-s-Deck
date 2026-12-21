@@ -17,6 +17,7 @@ module.exports = ({
   getGoals = () => null,
   builtinAvailable = null,
   intakePaused = () => false,
+  songQueueOpen = async () => true,
   now = Date.now,
 }) => {
   let data = { version: 1, revision: 0, rows: [], detached: [], receipts: [] },
@@ -435,53 +436,21 @@ module.exports = ({
       return status();
     });
   }
-  function reward(input) {
-    return serial(async () => {
-      const owner = check(input.revision),
-        row =
-          data.rows.find((row) => row.id === input.id && row.accountId === owner) ||
-          rows(owner).find((row) => row.id === input.id);
-      if (!row || row.trigger.type !== "reward") throw fault("twitch_automation_missing");
-      if (runs.has(row.id)) throw fault("control_deck_busy");
-      let result;
-      if (input.operation === "create") {
-        if (row.trigger.rewardId) throw fault("twitch_reward_already_bound");
-        result = await getProvider().createReward({
-          ...input.fields,
-          purpose: row.handler === "flow" ? "automation:" + row.id : row.handler,
-        });
-      } else if (input.operation === "update" && row.trigger.rewardId)
-        result = await getProvider().updateReward({
-          ...input.fields,
-          rewardId: row.trigger.rewardId,
-        });
-      else if (
-        input.operation === "delete" &&
-        row.trigger.rewardId &&
-        input.confirmRewardId === row.trigger.rewardId
-      )
-        result = await getProvider().deleteReward({ rewardId: row.trigger.rewardId });
-      else throw fault("twitch_reward_operation_invalid");
-      if (!result.ok) return result;
-      if (account() !== owner) throw fault("twitch_automation_account_changed");
-      const next = {
-        ...row,
-        trigger: { ...row.trigger, rewardId: input.operation === "delete" ? "" : result.rewardId },
-      };
-      delete next.legacy;
-      if (input.operation === "delete") {
-        detach(owner, row.trigger.rewardId);
-        next.enabled = next.handler !== "flow" && next.enabled;
-      }
-      data.rows = data.rows.filter((other) => other.id !== row.id);
-      data.rows.push(next);
-      data.revision++;
-      persist();
-      liveRewards.edited(result.rewardId || row.trigger.rewardId, input.fields?.paused);
-      await liveRewards.sync(true);
-      return { ...status(), reward: result };
-    });
-  }
+  const reward = require("./automation-rewards")({
+    getData: () => data,
+    serial,
+    check,
+    rows,
+    runs,
+    intakePaused,
+    songQueueOpen,
+    getProvider,
+    account,
+    detach,
+    persist,
+    liveRewards,
+    status,
+  });
   function record(row, result) {
     history.unshift({
       id: row.id,
@@ -602,8 +571,13 @@ module.exports = ({
         (row) => row.accountId === owner && row.rewardId === event.reward?.id,
       );
     if (!row && !detached) return { handled: false };
+    const missingText =
+      builtinAvailable && row && row.handler !== "flow" && !String(event.user_input || "").trim();
+    const chatOnly = row && row.handler !== "flow" && builtinPolicy(row.handler).commandPreferred;
     const liveAllowed = !row || (await liveRewards.allowRedemption(row, owner));
     if (
+      missingText ||
+      chatOnly ||
       !row?.enabled ||
       (builtinAvailable && row.handler !== "flow" && !builtinAvailable(row.handler)) ||
       !liveAllowed ||
@@ -619,11 +593,15 @@ module.exports = ({
         handled: true,
         body: {
           ok: false,
-          code: intakePaused(row?.handler || "all")
-            ? "twitch_intake_paused"
-            : liveAllowed
-              ? "twitch_automation_disabled"
-              : "twitch_automation_live_required",
+          code: missingText
+            ? "twitch_reward_text_required"
+            : chatOnly
+              ? "twitch_chat_only"
+              : intakePaused(row?.handler || "all")
+                ? "twitch_intake_paused"
+                : liveAllowed
+                  ? "twitch_automation_disabled"
+                  : "twitch_automation_live_required",
         },
       };
     }

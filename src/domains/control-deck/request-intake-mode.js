@@ -44,7 +44,7 @@ module.exports = function requestMode({ getFeatures, getRewards }) {
         description:
           "Switch Song Request intake between Channel Points and !sr / !songrequest. Queue pause and command permissions are preserved.",
         state: {
-          text: !current
+          text: !current?.connected
             ? "Connect Twitch"
             : !native
               ? "Choose native Twitch intake"
@@ -52,7 +52,7 @@ module.exports = function requestMode({ getFeatures, getRewards }) {
                 ? "Chat · !sr"
                 : "Channel Points",
           active: chat,
-          tone: chat ? "active" : current && native ? "ready" : "unknown",
+          tone: !current?.connected ? "unknown" : chat ? "active" : native ? "ready" : "unknown",
         },
       },
     ];
@@ -84,7 +84,7 @@ module.exports = function requestMode({ getFeatures, getRewards }) {
           !state?.available
         )
           throw fault("managed_rewards_state_unknown");
-        if (chat && song && !song.paused) {
+        if (chat && song && !(song.twitchPaused ?? song.paused)) {
           check();
           const paused = await updateReward({ purpose: "song_request", paused: true });
           if (paused?.ok === false || paused?.partial)

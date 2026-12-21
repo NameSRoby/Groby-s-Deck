@@ -23,10 +23,19 @@ module.exports = function registerFixtureRoutes(
     res.json({
       ok: true,
       version: core.fixtureRegistry.getRuntimeVersion(),
+      vaultUnavailable: core.fixtureRegistry.vaultUnavailable(),
       fixtures: core.fixtureRegistry.getFixtures().map(publicFixture),
       connectivity: core.fixtureRegistry.getConnectivitySnapshot(),
     });
   });
+  app.post(
+    "/fixtures/vault/recover",
+    require("../runtime/local-operator.middleware").requireLocalOperator,
+    (req, res) => {
+      const result = core.fixtureRegistry.recoverVault(req.body);
+      return res.status(result.ok ? 200 : 400).json(result);
+    },
+  );
   app.get("/fixtures/:id/edit", (req, res) => {
     if (!isLocalOrSameHostRequest(req))
       return res.status(403).json({ ok: false, error: "local_request_required" });

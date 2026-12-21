@@ -127,12 +127,20 @@ test(
   },
 );
 test("LAN gateway enables full operator controls without changing localhost or accepting hostile origins", async (t) => {
-  const e = await environment(t),
+  let coreOrigin;
+  const e = await environment(t, {
+      extend: ({ getCoreOrigin }) => {
+        coreOrigin = getCoreOrigin;
+      },
+    }),
     port = await freePort(),
     lan = `http://127.0.0.1:${port}`;
   assert.equal(e.services.networkSharing.snapshot().enabled, false);
   assert.equal((await e.configure(true, port)).body.active, true);
+  assert.equal(coreOrigin(), e.local);
+  assert.notEqual(coreOrigin(), lan);
   assert.match(await fetch(lan).then((r) => r.text()), /Groby’s Deck/);
+  assert.equal(coreOrigin(), e.local);
   assert.equal((await fetch(lan + "/api/dashboard")).status, 200);
   const theme = { accent: "#2474bf", bg: "#050507", surface: "#121a2f", text: "#eaeaea", glow: 65 };
   const write = (origin) =>

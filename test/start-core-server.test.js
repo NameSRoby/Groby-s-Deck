@@ -37,6 +37,41 @@ function fixture(stopAll = async () => []) {
   return { process: runtimeProcess, calls, runtime, config };
 }
 
+test("the gateway receives the actual loopback port when Windows assigns it", async (t) => {
+  const runtimeProcess = new EventEmitter();
+  runtimeProcess.env = { PORT: "0" };
+  runtimeProcess.exit = () => {};
+  let activated, message;
+  const runtime = startCoreServer(
+    {},
+    {
+      process: runtimeProcess,
+      log: {
+        log(value) {
+          message = value;
+        },
+        error() {},
+      },
+      createCoreServer: () => ({
+        app: require("express")(),
+        services: {
+          lifecycle: { stopAll: async () => [] },
+          networkSharing: {
+            activate(port) {
+              activated = port;
+            },
+          },
+        },
+      }),
+    },
+  );
+  t.after(() => runtime.stop("test"));
+  await require("node:events").once(runtime.server, "listening");
+  assert.ok(activated > 0);
+  assert.equal(activated, runtime.server.address().port);
+  assert.ok(message.endsWith(":" + activated));
+});
+
 test("signals and the shutdown route share one drain and close HTTP afterwards", async () => {
   const calls = [];
   let release;

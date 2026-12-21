@@ -26,7 +26,7 @@ const files = new Map([
     JSON.stringify(
       {
         name: "ravelink-tidal-companion",
-        version: "0.1.10",
+        version: "0.1.12",
         main: "injector.cjs",
         private: true,
       },
@@ -53,7 +53,7 @@ const inventory = Object.fromEntries(
 );
 files.set(
   "integrity.json",
-  JSON.stringify({ version: "0.1.10", files: inventory }, null, 2) + "\n",
+  JSON.stringify({ version: "0.1.12", files: inventory }, null, 2) + "\n",
 );
 if (fs.existsSync(output)) {
   for (const entry of fs.readdirSync(output)) {
@@ -71,5 +71,5 @@ if (process.argv.includes("--check")) {
 } else {
   fs.mkdirSync(output, { recursive: true });
   for (const [file, value] of files) fs.writeFileSync(path.join(output, file), value);
-  console.log("Built self-contained Groby’s Deck TIDAL companion 0.1.10.");
+  console.log("Built self-contained Groby’s Deck TIDAL companion 0.1.12.");
 }

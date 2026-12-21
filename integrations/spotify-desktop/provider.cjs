@@ -76,6 +76,8 @@ module.exports = function createSpotifyProvider(options) {
   let verifyInstallation;
   const installed = () => {
     if (!installation?.id) return { prepared: false };
+    if (options.getCoreOrigin && installation.coreUrl !== options.getCoreOrigin())
+      return { prepared: false, error: "spotify_setup_required" };
     verifyInstallation ||=
       options.verifyInstallation ||
       require("./sidecar.cjs").createVerifier(root, installation.id, {
@@ -272,7 +274,10 @@ module.exports = function createSpotifyProvider(options) {
     if (payload.action === "prepare") {
       const location = (options.discover || require("./discovery.cjs"))()[0];
       if (!location) return { ok: false, error: "spotify_not_installed" };
-      const connection = { coreUrl: payload.coreUrl, token: pairing.token };
+      const connection = {
+        coreUrl: options.getCoreOrigin?.() ?? payload.coreUrl,
+        token: pairing.token,
+      };
       const plan = await require("./installer.cjs").plan(location.appsPath, {
         allowProtectedRead: true,
         connection,

@@ -355,7 +355,7 @@ module.exports = function actions({
       }
     return list;
   }
-  async function execute(id, params, signal) {
+  async function execute(id, params, signal, slider = false) {
     if (id.startsWith("overlay.game.")) return getOverlays()?.execute(id, params, signal);
     if (id.startsWith("livesplit.")) return liveSplit?.execute(id, signal);
     if (id.startsWith("twitch.action.") || id.startsWith("twitch.automation."))
@@ -374,7 +374,7 @@ module.exports = function actions({
     if (id === requestMode.id) return requestMode.execute(signal);
     if (pauseActions.handles(id)) return pauseActions.execute(id, signal);
     if (playerTransport.handles(id)) return playerTransport.execute(id, signal);
-    if (id.startsWith("native.")) return desktop.execute(id, params, signal);
+    if (id.startsWith("native.")) return desktop.execute(id, params, signal, slider);
     if (id.startsWith("mod:")) {
       const [, modId, actionId] = id.split(":");
       feedbackEpoch.set(id, (feedbackEpoch.get(id) || 0) + 1);
@@ -656,6 +656,7 @@ module.exports = function actions({
       };
     },
     windowsAudio: () => desktop?.audioSnapshot?.(),
+    setAudioPins: (buttons) => desktop?.setAudioPins?.(buttons),
     mediaSnapshot: () => {
       const selectedPlayer = playerState["song.player.preferences.v1"]?.player;
       const cap = { tidal: "song.tidal.experimental.v1", spotify: "song.spotify.player.v1" }[

@@ -3,7 +3,7 @@
  * Developer context and change constraints:
  * docs/DEVELOPMENT.md#song-requests-providers-and-playback
  */
-module.exports = async function pauseSongRewards(provider, input) {
+module.exports = async function pauseSongRewards(provider, input, builtinPolicy) {
   const purposes = [input.purpose];
   if (
     input.purpose === "song_request" &&
@@ -11,7 +11,12 @@ module.exports = async function pauseSongRewards(provider, input) {
   )
     purposes.push("add_to_playlist");
   const results = await Promise.all(
-    purposes.map((purpose) => provider.setManagedRewardPaused({ ...input, purpose })),
+    purposes.map((purpose) => {
+      const policy = builtinPolicy?.(purpose);
+      if (!input.paused && (policy?.intakePaused || policy?.mode === "chat"))
+        return { ok: true, held: true };
+      return provider.setManagedRewardPaused({ ...input, purpose });
+    }),
   );
   if (results.some((result) => !result.ok))
     return { ok: false, error: "twitch_reward_pause_partial" };

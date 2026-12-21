@@ -331,12 +331,20 @@ module.exports = function createWizBridgeAdapter(options = {}) {
 
   function getBroadcastTargets() {
     const targets = new Set(["255.255.255.255"]);
-    const interfaces =
-      typeof osRef.networkInterfaces === "function" ? osRef.networkInterfaces() || {} : {};
+    let interfaces;
+    try {
+      interfaces = osRef.networkInterfaces?.() || {};
+    } catch {
+      // Interface enumeration can fail during a network change. The limited
+      // broadcast still works without knowing the local subnet.
+      return [...targets];
+    }
     for (const rows of Object.values(interfaces)) {
       if (!Array.isArray(rows)) continue;
       for (const row of rows) {
-        if (!row || row.family !== "IPv4" || row.internal !== false) continue;
+        if (!row || !["IPv4", 4].includes(row.family) || row.internal !== false) continue;
+        // Point-to-point and host routes have no directed broadcast.
+        if (["255.255.255.254", "255.255.255.255"].includes(row.netmask)) continue;
         const broadcast = computeBroadcastAddress(row.address, row.netmask);
         if (broadcast) targets.add(broadcast);
       }
@@ -423,19 +431,26 @@ module.exports = function createWizBridgeAdapter(options = {}) {
       };
     }
 
-    const timeoutMs = clampNumber(source.timeoutMs, 200, 10000, 1200);
-    const port = clampNumber(source.port, 1, 65535, 38899);
+    const timeoutMs = clampNumber(source.timeoutMs, 200, 10000, 3200);
+    const port = clampNumber(source.port, 1, 65535, defaultPort);
     const payloads = ["getSystemConfig", "getPilot"].map((method) =>
       Buffer.from(JSON.stringify({ method, params: {} }), "utf8"),
     );
     const targets = getBroadcastTargets();
-    const socket = dgramRef.createSocket("udp4");
+    let socket;
+    try {
+      socket = dgramRef.createSocket("udp4");
+    } catch {
+      return { ok: false, error: "wiz_discovery_transport_unavailable", devices: [] };
+    }
     const byIp = new Map();
+    const timers = [];
     let settled = false;
 
     function finalize(result) {
       if (settled) return;
       settled = true;
+      for (const timer of timers) clearTimeoutFn(timer);
       try {
         socket.close();
       } catch {}
@@ -457,11 +472,14 @@ module.exports = function createWizBridgeAdapter(options = {}) {
       });
 
       socket.on("message", (buffer, remote) => {
+        if (settled || (remote?.port && remote.port !== port)) return;
         try {
           const parsed = JSON.parse(String(buffer || "").trim() || "{}");
+          if (parsed.method && !["getPilot", "getSystemConfig"].includes(parsed.method)) return;
           const device = normalizeWizDeviceFromMessage(parsed, remote?.address);
-          if (!device) return;
+          if (!device || (!device.mac && !device.moduleName)) return;
           const known = byIp.get(device.ip);
+          if (!known && byIp.size >= MAX_WIZ_TARGETS) return;
           byIp.set(device.ip, {
             ...device,
             mac: device.mac || known?.mac || "",
@@ -472,7 +490,8 @@ module.exports = function createWizBridgeAdapter(options = {}) {
         } catch {}
       });
 
-      socket.bind(0, () => {
+      function ready() {
+        if (settled) return;
         try {
           socket.setBroadcast(true);
         } catch (error) {
@@ -486,14 +505,41 @@ module.exports = function createWizBridgeAdapter(options = {}) {
           );
           return;
         }
-        for (const host of targets) {
-          for (const payload of payloads) {
+        // A sleeping Wi-Fi lamp can miss an entire burst. Spread read-only
+        // requests across the deadline and merge replies on this one socket.
+        const rounds = Math.min(9, Math.max(2, Math.floor(timeoutMs / 340)));
+        let attempted = 0,
+          failed = 0;
+        // Send callbacks isolate per-route UDP errors. Without one, a failed
+        // send emits a socket error and discards replies from healthy routes.
+        const sent = (error) => {
+          if (error) failed++;
+        };
+        const sendRound = (index) => {
+          if (settled) return;
+          const payload = payloads[index % 3 === 1 ? 1 : 0];
+          for (const host of targets) {
+            attempted++;
             try {
-              socket.send(payload, port, host);
-            } catch {}
+              socket.send(payload, port, host, sent);
+            } catch {
+              failed++;
+            }
           }
+        };
+        sendRound(0);
+        for (let index = 1; index < rounds && !settled; index++) {
+          const timer = setTimeoutFn(
+            () => sendRound(index),
+            Math.floor((index * timeoutMs) / rounds),
+          );
+          timers.push(timer);
+          timer?.unref?.();
         }
+        if (settled) return;
         const timer = setTimeoutFn(() => {
+          if (!byIp.size && failed === attempted)
+            return resolve(finalize({ ok: false, error: "wiz_discovery_failed", devices: [] }));
           const devices = [...byIp.values()].sort((a, b) =>
             String(a.ip || "").localeCompare(String(b.ip || "")),
           );
@@ -505,10 +551,14 @@ module.exports = function createWizBridgeAdapter(options = {}) {
             }),
           );
         }, timeoutMs);
-        if (timer && typeof timer.unref === "function") {
-          timer.unref();
-        }
-      });
+        timers.push(timer);
+        timer?.unref?.();
+      }
+      try {
+        socket.bind(0, ready);
+      } catch {
+        resolve(finalize({ ok: false, error: "wiz_discovery_failed", devices: [] }));
+      }
     });
   }
 

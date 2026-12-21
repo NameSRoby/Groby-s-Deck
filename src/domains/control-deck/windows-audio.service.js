@@ -23,7 +23,85 @@ module.exports = function createWindowsAudio({
     closed = false,
     epoch = 0,
     pendingWrites = 0;
-  const seen = new Map();
+  const seen = new Map(),
+    pins = new Map(),
+    staged = new Map(),
+    failed = new Set();
+  let wake,
+    delivering = false;
+  function setPins(buttons) {
+    const previous = new Set(pins.keys());
+    pins.clear();
+    for (const button of buttons) {
+      const step = button.steps[0];
+      const key = /^native\.audio\.volume:(app:[a-f0-9]{64})$/.exec(step?.actionId)?.[1];
+      if (!key || pins.has(key)) continue;
+      const level = step.params?.level;
+      pins.set(key, {
+        key,
+        kind: "app",
+        name: button.title.replace(/ volume$/i, "") || "Pinned app",
+        volume: Number.isInteger(level) && level >= 0 && level <= 100 ? level : 50,
+      });
+    }
+    for (const key of previous)
+      if (!pins.has(key)) {
+        staged.delete(key);
+        failed.delete(key);
+      }
+  }
+  function targets() {
+    const rows = new Map([...pins, ...seen]);
+    for (const [key, entry] of staged) if (!rows.has(key)) rows.set(key, entry.row);
+    return rows;
+  }
+  function idleRow(item) {
+    const entry = staged.get(item.key);
+    return {
+      key: item.key,
+      name: item.name,
+      kind: "app",
+      idle: true,
+      volume: entry?.command.level ?? item.volume ?? pins.get(item.key)?.volume ?? 50,
+      pending: !!entry,
+      failed: failed.has(item.key),
+    };
+  }
+  // Only an explicit fader edit schedules a write. Keep polling while Core
+  // runs, even with no browser connected. Never persist or replay a write.
+  function schedule() {
+    if (closed || wake || !staged.size) return;
+    wake = setTimeout(async () => {
+      try {
+        await read(true);
+      } finally {
+        wake = null;
+        schedule();
+      }
+    }, 1000);
+    wake.unref();
+  }
+  async function deliver() {
+    if (closed || delivering || !staged.size) return;
+    delivering = true;
+    try {
+      for (const [key, entry] of [...staged]) {
+        if (staged.get(key) !== entry) continue;
+        if (entry.signal?.aborted) {
+          staged.delete(key);
+          continue;
+        }
+        if (closed || !targetRow(key) || pendingWrites >= 8) continue;
+        try {
+          await apply(entry.command, entry.signal, false, entry);
+        } catch {
+          if (!closed && !entry.signal?.aborted && !staged.has(key)) failed.add(key);
+        }
+      }
+    } finally {
+      delivering = false;
+    }
+  }
   function row(value, kind) {
     if (
       !value ||
@@ -70,13 +148,24 @@ module.exports = function createWindowsAudio({
       seen.delete(item.key);
       seen.set(item.key, item);
     }
-    while (seen.size > 58) seen.delete(seen.keys().next().value);
+    while (seen.size > 58) {
+      const oldest = seen.keys().next().value;
+      seen.delete(oldest);
+      if (!pins.has(oldest)) failed.delete(oldest);
+    }
     state = next;
     after = now() + 400;
     return snapshot();
   }
   function snapshot() {
-    return structuredClone(state);
+    const result = structuredClone(state);
+    if (state.available) {
+      result.idleApps = [...targets().values()]
+        .filter((item) => item.kind === "app" && !targetRow(item.key))
+        .map(idleRow);
+      for (const item of result.apps) if (failed.has(item.key)) item.failed = true;
+    }
+    return result;
   }
   async function read(force = false) {
     if (closed || !available) return snapshot();
@@ -103,6 +192,7 @@ module.exports = function createWindowsAudio({
       })
       .finally(() => {
         flight = null;
+        void deliver();
       });
     return flight;
   }
@@ -111,6 +201,7 @@ module.exports = function createWindowsAudio({
       !value ||
       typeof value !== "object" ||
       Object.keys(value).some((k) => !["target", "action", "level", "muted"].includes(k)) ||
+      typeof value.target !== "string" ||
       !keyPattern.test(value.target) ||
       !["volume", "mute", "toggle-mute"].includes(value.action)
     )
@@ -132,7 +223,31 @@ module.exports = function createWindowsAudio({
           : {}),
     };
   }
-  function apply(value, signal) {
+  // An adapter confirms its saved gain. The Windows session can settle at a
+  // different level, so reconcile the specific app fader only after that ACK.
+  async function confirmAppLevel(command, signal) {
+    let previous,
+      matches = 0;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (closed || signal?.aborted) throw fault("control_deck_cancelled");
+      const next = accept(await request("audio.status", {}));
+      const app = next.apps.find((item) => item.key === command.target);
+      if (app?.volume === command.level) return next;
+      if (!app || app.sessions !== 1 || app.mixed || app.volume === null) break;
+      matches = previous === app.volume ? matches + 1 : 1;
+      previous = app.volume;
+      if (matches >= 3) {
+        if (closed || signal?.aborted) throw fault("control_deck_cancelled");
+        const updated = accept(await request("audio.set", command, signal));
+        if (updated.apps.find((item) => item.key === command.target)?.volume === command.level)
+          return updated;
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 75));
+    }
+    throw fault("audio_native_change_unconfirmed");
+  }
+  function apply(value, signal, manual = false, delivery = null) {
     const command = validate(value);
     if (!available) throw fault("desktop_windows_required");
     if (pendingWrites >= 8) throw fault("audio_control_busy");
@@ -141,6 +256,22 @@ module.exports = function createWindowsAudio({
       .catch(() => {})
       .then(async () => {
         if (closed || signal?.aborted) throw fault("control_deck_cancelled");
+        if (command.action === "volume" && command.target.startsWith("app:")) {
+          const key = command.target;
+          if (delivery && (staged.get(key) !== delivery || !targetRow(key))) return snapshot();
+          if (manual && state.available && !targetRow(key)) {
+            const item = targets().get(key);
+            if (!item || item.kind !== "app") throw fault("audio_target_unavailable");
+            if (!staged.has(key) && staged.size >= 64) throw fault("audio_control_busy");
+            failed.delete(key);
+            staged.set(key, { command, signal, row: item });
+            schedule();
+            return snapshot();
+          }
+          // Consume before dispatch. A timeout may mean the write succeeded.
+          staged.delete(key);
+          failed.delete(key);
+        }
         epoch++;
         after = 0;
         try {
@@ -148,26 +279,21 @@ module.exports = function createWindowsAudio({
             command.action === "volume" &&
             (await nativeVolume(targetRow(command.target), command.level, signal))
           ) {
-            for (let attempt = 0; attempt < 8; attempt++) {
-              if (closed || signal?.aborted) throw fault("control_deck_cancelled");
-              const next = accept(await request("audio.status", {}));
-              if (next.apps.find((row) => row.key === command.target)?.volume === command.level)
-                return next;
-              await new Promise((resolve) => setTimeout(resolve, 75));
-            }
-            throw fault("audio_native_change_unconfirmed");
+            return await confirmAppLevel(command, signal);
           }
-          return accept(await request("audio.set", command, signal));
+          const next = accept(await request("audio.set", command, signal));
+          if (
+            delivery &&
+            next.apps.find((item) => item.key === command.target)?.volume !== command.level
+          )
+            throw fault("audio_native_change_unconfirmed");
+          return next;
         } catch (error) {
-          state = {
-            available: false,
-            code: error.code || "audio_change_unconfirmed",
-            output: null,
-            input: null,
-            devices: [],
-            apps: [],
-            updatedAt: now(),
-          };
+          // A failed command does not mean every audio device disappeared.
+          // Re-read once without repeating the command. A failed read still
+          // invalidates stale controls through read()'s normal error path.
+          if (flight) await flight;
+          if (!closed) await read(true);
           throw error;
         }
       });
@@ -183,14 +309,15 @@ module.exports = function createWindowsAudio({
     return [...state.devices, ...state.apps].find((item) => item.key === target);
   }
   function catalog() {
-    const targets = [
+    const entries = [
       { key: "system", name: "System audio" },
       { key: "microphone", name: "Windows microphone" },
-      ...seen.values(),
+      ...targets().values(),
     ];
-    return targets.flatMap((target) => {
+    return entries.flatMap((target) => {
       const actual = state.available && targetRow(target.key),
         known = !!actual;
+      const idle = state.available && !known && target.kind === "app" ? idleRow(target) : null;
       const feedback = {
         text: !known
           ? target.key.startsWith("app:")
@@ -238,6 +365,22 @@ module.exports = function createWindowsAudio({
         {
           ...base,
           id: "native.audio.volume:" + target.key,
+          restorable: known,
+          state: failed.has(target.key)
+            ? {
+                text: "Check volume",
+                tone: "error",
+                value: actual?.volume ?? idle?.volume,
+                failed: true,
+              }
+            : idle
+              ? {
+                  text: idle.pending ? "Pending" : "Idle",
+                  tone: idle.pending ? "pending" : "inactive",
+                  value: idle.volume,
+                  pending: idle.pending,
+                }
+              : feedback,
           label: target.name + " volume",
           symbol: "\u25d5",
           parameters: {
@@ -246,8 +389,15 @@ module.exports = function createWindowsAudio({
             properties: { level: { type: "integer", minimum: 0, maximum: 100 } },
             required: ["level"],
           },
-          defaults: { level: actual?.volume ?? 50 },
-          control: { type: "slider", parameter: "level", min: 0, max: 100, step: 1 },
+          defaults: { level: actual?.volume ?? idle?.volume ?? 50 },
+          control: {
+            type: "slider",
+            parameter: "level",
+            min: 0,
+            max: 100,
+            step: 1,
+            ...(idle ? { canStage: true } : {}),
+          },
           description:
             "Set the Windows mixer level. App controls follow the application across restarts.",
         },
@@ -276,7 +426,7 @@ module.exports = function createWindowsAudio({
       ];
     });
   }
-  function execute(id, params, signal) {
+  function execute(id, params, signal, slider = false) {
     const match = /^native\.audio\.(volume|mute|set-muted|controls):(.+)$/.exec(id);
     if (!match || !keyPattern.test(match[2])) throw fault("audio_command_invalid");
     if (match[1] === "controls") return { ok: true };
@@ -289,10 +439,12 @@ module.exports = function createWindowsAudio({
         ...(match[1] === "set-muted" ? { muted: params.muted } : {}),
       },
       signal,
+      slider,
     );
   }
   return {
     read,
+    setPins,
     snapshot,
     apply,
     catalog,
@@ -333,6 +485,8 @@ module.exports = function createWindowsAudio({
     },
     shutdown() {
       closed = true;
+      clearTimeout(wake);
+      staged.clear();
       epoch++;
     },
   };

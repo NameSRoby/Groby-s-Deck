@@ -19,7 +19,9 @@ function transform(map, encrypt) {
         encoding: "utf8",
         input: JSON.stringify(entries.map(([, v]) => v)),
         timeout: 8000,
-        maxBuffer: 256 * 1024,
+        // A 512 KiB fixture vault expands to about 2.7 MiB in the host's
+        // existing UTF-16, hex and base64 wire format.
+        maxBuffer: 4 * 1024 * 1024,
         windowsHide: true,
       },
     );

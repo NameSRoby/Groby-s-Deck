@@ -238,6 +238,18 @@ function createAdapter(redux, unloads, options = {}) {
       return null;
     }
   }
+  function queueStatus() {
+    try {
+      const rows = elements(),
+        state = redux.store.getState();
+      if (!rows[state.playQueue.currentIndex]?.uid) return "inactive";
+      if (state.playQueue.type === "cloudV2" && !state.cloudQueueV2?.queueId) return "initializing";
+      if (!redux.actions["playQueue/ADD_MEDIA_ITEMS_TO_QUEUE"]) return "unsupported";
+      return "ready";
+    } catch {
+      return "local-required";
+    }
+  }
   async function append(id, deadline = Infinity) {
     let writeAttempted = false;
     try {
@@ -248,8 +260,8 @@ function createAdapter(redux, unloads, options = {}) {
         uid: item.uid,
         mediaItemId: String(item.mediaItemId),
       }));
-      if (!before.length || before.length > 1000)
-        throw new Error("tidal_initialized_queue_required");
+      if (!before.length) throw new Error("tidal_initialized_queue_required");
+      const previousUids = new Set(before.map((item) => item.uid));
       const currentIndex = redux.store.getState().playQueue.currentIndex;
       const currentUid = before[currentIndex]?.uid;
       if (!currentUid) throw new Error("tidal_initialized_queue_required");
@@ -286,24 +298,21 @@ function createAdapter(redux, unloads, options = {}) {
       const until = Math.min(deadline, Date.now() + 4500);
       do {
         const after = elements(),
-          added = after.filter((item) => !before.some((previous) => previous.uid === item.uid));
+          added = after[insertionIndex];
         if (
-          added.length === 1 &&
-          String(added[0].mediaItemId) === id &&
           after.length === before.length + 1 &&
-          after[insertionIndex]?.uid === added[0].uid &&
+          added?.uid &&
+          !previousUids.has(added.uid) &&
+          String(added.mediaItemId) === id &&
           after[redux.store.getState().playQueue.currentIndex]?.uid === currentUid &&
-          after
-            .filter((item) => item.uid !== added[0].uid)
-            .every(
-              (item, index) =>
-                item.uid === before[index].uid &&
-                String(item.mediaItemId) === before[index].mediaItemId,
-            )
+          before.every((item, index) => {
+            const retained = after[index < insertionIndex ? index : index + 1];
+            return retained?.uid === item.uid && String(retained.mediaItemId) === item.mediaItemId;
+          })
         ) {
           return {
             appended: true,
-            uid: String(added[0].uid),
+            uid: String(added.uid),
             placement: "fifo",
           };
         }
@@ -421,21 +430,8 @@ function createAdapter(redux, unloads, options = {}) {
       Boolean(
         redux.actions["playQueue/REMOVE_ELEMENT"] && redux.actions["playbackControls/SKIP_NEXT"],
       ),
-    ready: () => {
-      try {
-        const rows = elements(),
-          state = redux.store.getState();
-        return Boolean(
-          rows.length &&
-          rows.length <= 1000 &&
-          rows[state.playQueue.currentIndex]?.uid &&
-          (state.playQueue.type !== "cloudV2" || state.cloudQueueV2?.queueId) &&
-          redux.actions["playQueue/ADD_MEDIA_ITEMS_TO_QUEUE"],
-        );
-      } catch {
-        return false;
-      }
-    },
+    queueStatus,
+    ready: () => queueStatus() === "ready",
   };
 };
 
@@ -470,6 +466,7 @@ function createAdapter(redux, unloads, options = {}) {
         waitMs: 1500,
         ready: globalThis.__ravelinkTidal.ready(),
         queueReady: adapter.ready(),
+        queueStatus: adapter.queueStatus(),
         moderationReady: adapter.canRemove(),
         volumeReady: adapter.canSetVolume(),
         queue: adapter.queueSnapshot(),

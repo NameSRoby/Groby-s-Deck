@@ -241,6 +241,7 @@ export function openSetupDestination(destination, workflow) {
   const targets = {
     twitch: ["twitch-integration", "connection", ""],
     songs: ["song-request", "player", "song-setup"],
+    requests: ["twitch-integration", "automations", "song-requests"],
     presets: ["twitch-integration", "automations", "automation-presets"],
   };
   const target = targets[destination];
@@ -461,7 +462,7 @@ export function syncFeatureNavigation(features) {
       const requested = pages.find((page) => page.id === pageId);
       if (requested) open(requested);
       else if (!selected && pages.length) open(pages[0]);
-      if (["song-setup", "automation-presets"].includes(setupTarget)) {
+      if (["song-setup", "automation-presets", "song-requests"].includes(setupTarget)) {
         const frame = frames.get(pageId);
         if (frame) {
           const message = {

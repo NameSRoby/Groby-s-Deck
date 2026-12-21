@@ -525,6 +525,8 @@ module.exports = function createHardwareOnboardingService(options = {}) {
     const id = text(idRaw, 64);
     const fixture = core.fixtureRegistry.getFixtures().find((row) => row.id === id);
     if (!fixture) return { ok: false, reachable: false, error: "fixture_not_found" };
+    if (core.fixtureRegistry.vaultUnavailable?.())
+      return { ok: false, error: "fixture_secret_vault_unavailable" };
     if (fixture.brand === "hue") {
       const inventory = await core.hueBridge.listLights({
         bridgeIp: fixture.bridgeIp,

@@ -62,6 +62,12 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
   }
   if (!storageInvalid && JSON.stringify(migrated) !== JSON.stringify(config))
     save(migrated, revision);
+  else syncAudioPins();
+  function syncAudioPins() {
+    actions.setAudioPins?.(
+      config.pages.flatMap((page) => page.buttons.filter((button) => button.kind === "slider")),
+    );
+  }
   function refreshLive() {
     void widgets?.refresh(config);
     return actions.refreshLive?.() || actions.refresh?.();
@@ -153,6 +159,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
       )
         states.delete(button.id);
     config = next;
+    syncAudioPins();
     revision++;
     live.changed();
     const ids = new Set(config.pages.flatMap((p) => p.buttons.map((b) => b.id)));
@@ -175,13 +182,14 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
       if (signal.aborted) stop();
     });
   }
-  function describe(steps) {
+  function describe(steps, slider = false) {
     const descriptors = new Map(catalog().actions.map((a) => [a.id, a]));
     return steps
       .filter((step) => !step.type)
       .map((step) => {
         const item = descriptors.get(step.actionId);
-        if (!item?.available) throw fault("control_deck_action_unavailable");
+        if (!item?.available && !(slider && item?.control?.canStage))
+          throw fault("control_deck_action_unavailable");
         if (!validateValue(item.parameters || {}, step.params))
           throw fault("control_deck_parameters_invalid");
         return item;
@@ -265,8 +273,10 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     if (running.size >= 8 || [...running.values()].some((run) => run.buttonId === buttonId))
       throw fault("control_deck_busy");
     if (!steps.length) throw fault("control_deck_trigger_empty");
-    const descriptors = describe(steps);
+    const slider = button.kind === "slider";
+    const descriptors = describe(steps, slider);
     const run = {
+      slider,
       runId: crypto.randomBytes(12).toString("hex"),
       buttonId,
       trigger,
@@ -341,6 +351,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
         input,
       );
       config = value.config;
+      syncAudioPins();
       revision = value.revision;
       audioPageAdded = value.audioPageAdded === true;
       storageInvalid = false;

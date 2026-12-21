@@ -62,6 +62,13 @@ function fixture(withReward = true) {
     },
   };
 }
+test("disconnected request mode points to Twitch even with saved intake settings", async () => {
+  const f = fixture();
+  f.status.connected = false;
+  await f.mode.refresh(true);
+  assert.equal(f.mode.catalog()[0].available, false);
+  assert.equal(f.mode.catalog()[0].state.text, "Connect Twitch");
+});
 test("request mode reads the owner, pauses paid intake before chat and preserves command permissions", async () => {
   const f = fixture();
   await f.mode.refresh(true);

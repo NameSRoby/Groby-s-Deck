@@ -90,11 +90,17 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       manageable = rows.filter((row) => row.manageable);
     if (!rows.length) {
       content.append(
-        node("p", "Create a managed reward in Twitch Connection first.", "deckEditorHint"),
+        node(
+          "p",
+          "Create a Channel Points reward in Twitch Integration under Built-in features.",
+          "deckEditorHint",
+        ),
       );
       return;
     }
-    const paused = manageable.length > 0 && manageable.every((row) => row.paused === true);
+    const paused =
+      state.intakePaused ??
+      (manageable.length > 0 && manageable.every((row) => row.paused === true));
     const all = button(
       paused ? "Resume all rewards" : "Pause all rewards",
       () => void work(() => updateReward("all", !paused)),
@@ -105,7 +111,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       all,
       node(
         "p",
-        "Control RaveLink-managed rewards below, or add individual toggles to your deck. Song rewards follow request-intake availability.",
+        "Pause or resume the selected request method for each feature. Song rewards follow queue availability.",
         "deckEditorHint",
       ),
     );
@@ -116,7 +122,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
         node("strong", row.title),
         node(
           "small",
-          `${row.cost} points · ${row.paused === true ? "Paused" : row.paused === false ? "Available" : "State unknown"}`,
+          `${row.chatMode ? "Chat" : row.cost + " points"} · ${row.paused === true ? "Paused" : row.paused === false ? "Available" : "State unknown"}`,
         ),
       );
       const toggle = button(

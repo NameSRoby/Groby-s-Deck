@@ -1,7 +1,7 @@
 {
   "name": "grobys-deck",
-  "version": "0.8.44",
-  "releaseVersion": "0.8.44",
+  "version": "0.8.45",
+  "releaseVersion": "0.8.45",
   "description": "Modular Windows stream control deck with Twitch automations, song requests, OBS controls, overlays and smart lighting.",
   "license": "Apache-2.0",
   "homepage": "https://github.com/NameSRoby/Groby-s-Deck#readme",
@@ -40,7 +40,7 @@
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.1",
     "obscenity": "0.4.6",
-    "parse5": "8.0.1",
+    "parse5": "8.1.1",
     "qrcode": "1.5.4",
     "yauzl": "3.4.0",
     "youtubei.js": "18.1.0"

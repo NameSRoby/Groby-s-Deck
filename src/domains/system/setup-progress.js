@@ -2,7 +2,25 @@
 const fs = require("node:fs"),
   path = require("node:path");
 const { writeJsonFile } = require("../../shared/fs/json-file-store");
-const features = ["lights", "twitch", "music", "deck", "overlays"];
+const base = ["lights", "twitch", "music", "deck", "overlays"];
+const goals = {
+  requests: ["twitch", "music", "method", "playback"],
+  commands: ["twitch", "command"],
+  twitch: ["twitch"],
+  music: ["music"],
+  lights: ["lights"],
+  deck: ["deck"],
+  overlays: ["overlays"],
+};
+const manual = ["method", "playback", "command"];
+const features = [...base, ...manual];
+const validGoals = (value) =>
+  Array.isArray(value) &&
+  value.length > 0 &&
+  value.every((id) => typeof id === "string" && Object.hasOwn(goals, id)) &&
+  new Set(value).size === value.length;
+const steps = (state) =>
+  state.goals ? [...new Set(state.goals.flatMap((id) => goals[id]))] : base;
 module.exports = ({ runtimeDir, readFacts }) => {
   const file = path.join(runtimeDir, "system", "setup-progress.json");
   let state = {
@@ -25,6 +43,7 @@ module.exports = ({ runtimeDir, readFacts }) => {
       saved.revision < 0 ||
       typeof saved.dismissed !== "boolean" ||
       typeof saved.completed !== "boolean" ||
+      (saved.goals !== undefined && !validGoals(saved.goals)) ||
       !Array.isArray(saved.skipped) ||
       !Array.isArray(saved.done) ||
       [...saved.skipped, ...saved.done].some((id) => !features.includes(id)) ||
@@ -34,13 +53,17 @@ module.exports = ({ runtimeDir, readFacts }) => {
       throw Error();
     if (
       Object.keys(saved).some(
-        (k) => !["version", "revision", "dismissed", "completed", "skipped", "done"].includes(k),
+        (k) =>
+          !["version", "revision", "dismissed", "completed", "skipped", "done", "goals"].includes(
+            k,
+          ),
       )
     )
       throw Error();
     state = {
       version: 1,
       revision: saved.revision,
+      ...(saved.goals && { goals: saved.goals }),
       dismissed: saved.dismissed,
       completed: saved.completed,
       skipped: saved.skipped,
@@ -59,12 +82,11 @@ module.exports = ({ runtimeDir, readFacts }) => {
     if (invalid) return { ok: false, error: "setup_progress_unavailable" };
     if (flight) return flight;
     flight = Promise.resolve()
-      .then(readFacts)
+      .then(() => readFacts(steps(state)))
       .then((facts) => {
         const nextDone = features.filter((id) => state.done.includes(id) || facts[id] === true);
-        const complete = features.every(
-          (id) => nextDone.includes(id) || state.skipped.includes(id),
-        );
+        const plan = steps(state);
+        const complete = plan.every((id) => nextDone.includes(id) || state.skipped.includes(id));
         if (
           JSON.stringify(nextDone) !== JSON.stringify(state.done) ||
           (!state.completed && complete)
@@ -73,7 +95,9 @@ module.exports = ({ runtimeDir, readFacts }) => {
         return {
           ok: true,
           ...state,
-          features: features.map((id) => ({
+          twitchActive: facts.twitchActive === true,
+          musicActive: facts.musicActive === true,
+          features: plan.map((id) => ({
             id,
             done: state.done.includes(id),
             ready: facts[id] === true,
@@ -90,17 +114,32 @@ module.exports = ({ runtimeDir, readFacts }) => {
   async function update(input) {
     if (
       !input ||
-      Object.keys(input).some((k) => !["action", "feature", "revision"].includes(k)) ||
-      !["dismiss", "show", "skip", "restore"].includes(input.action) ||
-      (["skip", "restore"].includes(input.action)
-        ? !features.includes(input.feature)
+      Object.keys(input).some((k) => !["action", "feature", "revision", "goals"].includes(k)) ||
+      !["dismiss", "show", "review", "plan", "confirm", "skip", "restore"].includes(input.action) ||
+      (input.action === "plan" ? !validGoals(input.goals) : input.goals !== undefined) ||
+      (input.action === "confirm" && !manual.includes(input.feature)) ||
+      (["skip", "restore", "confirm"].includes(input.action)
+        ? !steps(state).includes(input.feature)
         : input.feature !== undefined)
     )
       throw Error("setup_progress_invalid");
     if (input.revision !== state.revision) throw Error("setup_progress_conflict");
     const next = structuredClone(state);
     if (input.action === "dismiss") next.dismissed = true;
+    if (input.action === "review") next.dismissed = false;
+    if (input.action === "plan") {
+      next.goals = input.goals;
+      next.dismissed = false;
+      next.completed = false;
+      next.skipped = [];
+      next.done = next.done.filter((id) => manual.includes(id));
+    }
+    if (input.action === "confirm") {
+      next.done = [...new Set([...next.done, input.feature])];
+      next.skipped = next.skipped.filter((id) => id !== input.feature);
+    }
     if (input.action === "show") {
+      delete next.goals;
       next.dismissed = false;
       next.completed = false;
       next.skipped = [];

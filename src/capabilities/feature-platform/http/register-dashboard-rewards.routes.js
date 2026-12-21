@@ -5,7 +5,7 @@ const purposes = new Set(["lights", "teach", "song_request", "add_to_playlist"])
 const fault = (code, status = 409) => Object.assign(Error(code), { code, status });
 module.exports = function registerDashboardRewards(
   app,
-  { getProvider, registry, intakePause = null, getBuiltinRows = () => [] },
+  { getProvider, registry, intakePause = null, getBuiltinRows = () => [], builtinPolicy },
 ) {
   let busy = false,
     changes = [];
@@ -58,15 +58,21 @@ module.exports = function registerDashboardRewards(
       ...admission,
       rewards: catalog.rewards
         .filter((row) => known.has(row.id) && purposes.has(known.get(row.id).purpose))
-        .map((row) => ({
-          id: row.id,
-          ...known.get(row.id),
-          title: row.title,
-          cost: row.cost,
-          paused: row.paused,
-          enabled: row.enabled,
-          manageable: row.manageable,
-        })),
+        .map((row) => {
+          const binding = known.get(row.id);
+          const chatMode = builtinPolicy?.(binding.purpose).mode === "chat";
+          const intakeHeld = intakePause?.paused(status.userId, binding.purpose) === true;
+          return {
+            id: row.id,
+            ...known.get(row.id),
+            title: row.title,
+            cost: row.cost,
+            paused: builtinPolicy ? intakeHeld || (!chatMode && row.paused) : row.paused,
+            ...(builtinPolicy ? { chatMode, twitchPaused: row.paused } : {}),
+            enabled: row.enabled,
+            manageable: row.manageable,
+          };
+        }),
     };
   }
   const limit = rateLimit({
@@ -151,6 +157,10 @@ module.exports = function registerDashboardRewards(
             held: true,
             error: "twitch_intake_paused",
           });
+          continue;
+        }
+        if (!paused && builtinPolicy?.(row.purpose).mode === "chat") {
+          results.push({ id: row.id, purpose: row.purpose, ok: true, held: true });
           continue;
         }
         if (!paused && !songOpen && ["song_request", "add_to_playlist"].includes(row.purpose)) {

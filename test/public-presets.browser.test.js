@@ -81,6 +81,28 @@ test("fresh offline installation has public presets, styles and free navigation 
   await page.locator("#setupGuide").waitFor();
   assert.equal(await page.locator("#setupFeatureList").isVisible(), false);
   await page.locator(".setupNext").click();
+  await page.locator('#setupGoals [value="requests"]').check();
+  await page.locator(".setupStart").click();
+  await page.locator('[data-setup-feature="method"]').waitFor();
+  assert.deepEqual(
+    await page
+      .locator("#setupFeatureList li")
+      .evaluateAll((rows) => rows.map((r) => r.dataset.setupFeature)),
+    ["twitch", "music", "method", "playback"],
+  );
+  await page.locator('[data-setup-feature="method"] .setupGo').click();
+  const setupAutomation = page
+    .frameLocator('iframe[data-page-id="automations"]')
+    .frameLocator("#surface");
+  await setupAutomation
+    .locator('[data-automation-category="builtin"][aria-pressed=true]')
+    .waitFor({ timeout: 8000 });
+  await page.locator(".setupGoalsToggle").click();
+  await page.locator('#setupGoals [value="requests"]').uncheck();
+  for (const id of ["lights", "twitch", "music", "deck", "overlays"])
+    await page.locator('#setupGoals [value="' + id + '"]').check();
+  await page.locator(".setupStart").click();
+  await page.locator('[data-setup-feature="lights"] .setupGo').click();
   assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
   assert.equal(
     await page.getByRole("tab", { name: "FIXTURES", exact: true }).getAttribute("aria-selected"),
@@ -106,6 +128,7 @@ test("fresh offline installation has public presets, styles and free navigation 
     .click();
   const frame = page.frameLocator('iframe[data-page-id="automations"]').frameLocator("#surface");
   await frame.getByText("Twitch not connected", { exact: true }).waitFor();
+  await frame.locator('[data-automation-category="command"]').click();
   await frame.locator("#commandExamples option").first().waitFor({ state: "attached" });
   assert.equal(await frame.locator("#commandExamples").isVisible(), true);
   const [presetRect, draftRect] = await Promise.all([
@@ -163,6 +186,10 @@ test("fresh offline installation has public presets, styles and free navigation 
   await page.locator(".setupStepsToggle").click();
   await page.locator('[data-setup-feature="lights"][data-state="skipped"]').waitFor();
   await page.getByRole("button", { name: "Dismiss setup guidance", exact: true }).click();
+  await page.getByRole("button", { name: "Keep guide open" }).click();
+  assert.equal(await page.locator("#setupGuide").isVisible(), true);
+  await page.locator(".setupDismiss").click();
+  await page.locator(".setupConfirm").click();
   await page.locator("#setupGuide").waitFor({ state: "hidden" });
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.locator("#showSetupGuide").waitFor({ state: "attached" });

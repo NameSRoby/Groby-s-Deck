@@ -30,7 +30,7 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
     fixture_write_failed:
       "The fixture could not be written to disk. Your saved fixtures were kept. Try again.",
     fixture_secret_vault_unavailable:
-      "Saved network addresses are unavailable. Restart Groby’s Deck before retrying.",
+      "Windows could not unlock the light addresses. Choose Recover saved addresses under Saved fixtures.",
     fixture_secret_vault_write_failed: "The network address could not be saved. Try again.",
     fixture_storage_recovery_failed:
       "The fixture store could not be updated or restored. Restart Groby’s Deck and review the saved fixtures.",
@@ -367,7 +367,7 @@ globalThis.initFixturePairing = ({ byId, request, fixtures, refresh, reveal, red
       state.targets = result.targets || [];
       state.saved = [];
       state.note = state.targets.length
-        ? `${state.targets.length} ${brands[kind]} lights found.`
+        ? `${state.targets.length} ${brands[kind]} ${state.targets.length === 1 ? "light" : "lights"} found.`
         : `No ${brands[kind]} lights found. Check that the lights are powered and on this network.`;
       if (result.count > state.targets.length)
         state.note += ` Showing the first ${state.targets.length} of ${result.count} results.`;

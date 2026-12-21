@@ -1,5 +1,14 @@
 # Repository health and security review
 
+## 0.8.45
+
+The Windows package includes Twitch Integration 0.12.77 and Song Request 0.45.57.
+The built-in reward and dashboard checks cover chat exclusivity, text validation,
+pause handling and draft selection. The clean-install browser test exercises
+goal selection, navigation to the request controls, dismissal and reopening.
+The audio probe uses the published 0.8.44 binary after checking both the binary
+and its unchanged build inputs. See the release notes for final test results.
+
 ## 0.8.44
 
 The Windows updater tests exercise a corrupt download, a valid executable that

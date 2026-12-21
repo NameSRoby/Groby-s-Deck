@@ -122,7 +122,14 @@ exports.discover = function discover(localAppData = process.env.LOCALAPPDATA) {
     .filter((name) => /^app-\d+(?:\.\d+){1,3}$/.test(name))
     .sort((a, b) => b.slice(4).localeCompare(a.slice(4), undefined, { numeric: true }))
     .map((name) => path.join(root, name, "resources"))
-    .filter((file) => fs.existsSync(file));
+    .filter((file) => {
+      // An interrupted app update can leave an empty, higher-version
+      // resources directory. Keep owned installations visible for removal.
+      if (!fs.statSync(file, { throwIfNoEntry: false })?.isDirectory()) return false;
+      return ["app.asar", journalName, previousBundle.journal, "original.asar", "app"].some(
+        (entry) => fs.existsSync(path.join(file, entry)),
+      );
+    });
 };
 exports.inspect = function inspect(input) {
   const resources = resourcesPath(input),

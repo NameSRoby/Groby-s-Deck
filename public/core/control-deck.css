@@ -1147,6 +1147,13 @@
   font-size: 13px;
   font-weight: 600;
 }
+.deckSliderValue[data-session]:not([data-session=""])::after {
+  content: attr(data-session);
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  color: #edb449;
+}
 .deckSliderValue[role="button"],
 .deckWindowsAudioValues output[role="button"] {
   cursor: pointer;

@@ -101,7 +101,10 @@ export function deckIndicator({
   // Unconfirmed state is neutral even when the action is disabled for that reason.
   if (
     actions.some(
-      (action, i) => (!action || action.available === false) && live[i]?.tone !== "unknown",
+      (action, i) =>
+        (!action || action.available === false) &&
+        !(button.kind === "slider" && action?.control?.canStage) &&
+        live[i]?.tone !== "unknown",
     )
   )
     return finish("error", "Unavailable");

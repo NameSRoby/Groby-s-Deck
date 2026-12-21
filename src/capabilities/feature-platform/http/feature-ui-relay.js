@@ -112,7 +112,7 @@ module.exports = function installFeatureRelay(config) {
         message.target === "song-setup") ||
         (config.featureId === "twitch-integration" &&
           config.pageId === "automations" &&
-          message.target === "automation-presets"))
+          ["automation-presets", "song-requests"].includes(message.target)))
     ) {
       frame.contentWindow.postMessage({ channel, type: "setup-view", target: message.target }, "*");
       return;

@@ -206,6 +206,7 @@ module.exports = function createFixtureRegistry(options = {}) {
       intentRoutes: runtime.intentRoutes,
       fixtures: externalizeSecrets ? runtime.fixtures.map(fixtureWithoutSecrets) : runtime.fixtures,
     };
+    if (externalizeSecrets && secretVault.getStatus().error) return;
     if (hasPlainSecrets) {
       const migrated = secretVault.replaceAll(
         Object.fromEntries(
@@ -500,6 +501,19 @@ module.exports = function createFixtureRegistry(options = {}) {
         runtime.fixtures.filter((f) => f.enabled !== false && isConfigured(f)),
         [],
       );
+    },
+    vaultUnavailable() {
+      return externalizeSecrets && Boolean(secretVault.getStatus().error);
+    },
+    recoverVault(input) {
+      if (!externalizeSecrets || !secretVault.recover)
+        return { ok: false, error: "fixture_recovery_invalid" };
+      const result = secretVault.recover(input);
+      if (result.ok) {
+        load();
+        notifyChange();
+      }
+      return result;
     },
     getFixturesRuntimeRef() {
       return runtime.fixtures;

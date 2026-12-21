@@ -362,6 +362,143 @@ test("wiz adapter discoverDevices collects unique device rows from UDP responses
   assert.equal(discovered.devices[1].ip, "192.168.1.91");
 });
 
+test("WiZ discovery collects staggered replies and stops sending at the deadline", async () => {
+  const socket = new EventEmitter(),
+    timers = new Map(),
+    sent = [];
+  socket.bind = (_, ready) => ready();
+  socket.setBroadcast = () => {};
+  socket.close = () => {
+    socket.closed = true;
+  };
+  socket.send = (payload, port) => {
+    assert.ok(!socket.closed);
+    const { method } = JSON.parse(payload);
+    sent.push(method);
+    if (![1, 2, 4, 6].includes(sent.length)) return;
+    const id = sent.length === 4 ? 2 : Math.min(sent.length, 3);
+    const result = { mac: "00112233440" + id };
+    if (method === "getSystemConfig") result.moduleName = "same-model";
+    socket.emit("message", Buffer.from(JSON.stringify({ method, result })), {
+      address: "192.168.1." + id,
+      port,
+    });
+  };
+  const adapter = createWizBridgeAdapter({
+    dgramRef: { createSocket: () => socket },
+    osRef: { networkInterfaces: () => ({}) },
+    setTimeout(fn, ms) {
+      timers.set(ms, fn);
+      return ms;
+    },
+    clearTimeout(ms) {
+      timers.delete(ms);
+    },
+  });
+  const scan = adapter.discoverDevices();
+  assert.deepEqual(sent, ["getSystemConfig"]);
+  for (const [ms, fn] of [...timers].sort(([a], [b]) => a - b)) {
+    assert.ok(ms <= 3200);
+    fn();
+  }
+  const result = await scan;
+  assert.equal(result.devices.length, 3);
+  assert.deepEqual(
+    result.devices.map((row) => row.moduleName),
+    Array(3).fill("same-model"),
+  );
+  assert.equal(timers.size, 0);
+  assert.equal(socket.closed, true);
+});
+
+test("WiZ discovery keeps a working interface when other routes reject sends", async () => {
+  const socket = new EventEmitter(),
+    attempts = [];
+  socket.bind = (_, ready) => ready();
+  socket.setBroadcast = () => {};
+  socket.close = () => {
+    socket.closed = true;
+  };
+  socket.send = (payload, port, host, done) => {
+    attempts.push({ host, port });
+    if (host === "255.255.255.255") throw Error("unavailable");
+    if (host !== "10.12.19.255") return done(Error("unreachable"));
+    done(null);
+    socket.emit(
+      "message",
+      Buffer.from(
+        JSON.stringify({
+          method: JSON.parse(payload).method,
+          result: { moduleName: "test-light" },
+        }),
+      ),
+      { address: "10.12.18.25", port },
+    );
+  };
+  const adapter = createWizBridgeAdapter({
+    port: 45678,
+    dgramRef: { createSocket: () => socket },
+    osRef: {
+      networkInterfaces: () => ({
+        tunnel: [
+          { family: "IPv4", internal: false, address: "10.23.1.1", netmask: "255.255.255.255" },
+        ],
+        offline: [
+          { family: "IPv4", internal: false, address: "172.16.6.1", netmask: "255.255.255.0" },
+        ],
+        lan: [{ family: 4, internal: false, address: "10.12.18.9", netmask: "255.255.252.0" }],
+      }),
+    },
+    setTimeout(fn) {
+      fn();
+    },
+  });
+  const result = await adapter.discoverDevices();
+  assert.equal(result.ok, true);
+  assert.deepEqual(
+    result.devices.map((d) => d.ip),
+    ["10.12.18.25"],
+  );
+  assert.equal(socket.closed, true);
+  assert.deepEqual(
+    [...new Set(attempts.map((r) => r.host))],
+    ["255.255.255.255", "172.16.6.255", "10.12.19.255"],
+  );
+  assert.ok(attempts.every((r) => r.port === 45678));
+});
+
+test("WiZ distinguishes a failed network from an empty scan and closes the socket", async () => {
+  for (const failure of ["bind", "sends", "none"]) {
+    const socket = new EventEmitter();
+    socket.bind = (_, ready) => {
+      if (failure === "bind") throw Error("bind");
+      ready();
+    };
+    socket.setBroadcast = () => {};
+    socket.send = (_payload, _port, _host, done) =>
+      done(failure === "sends" ? Error("no route") : null);
+    socket.close = () => {
+      socket.closed = true;
+    };
+    const adapter = createWizBridgeAdapter({
+      dgramRef: { createSocket: () => socket },
+      osRef: {
+        networkInterfaces() {
+          throw Error("network change");
+        },
+      },
+      setTimeout(fn) {
+        fn();
+      },
+    });
+    const result = await adapter.discoverDevices();
+    assert.equal(result.ok, failure === "none");
+    assert.deepEqual(result.devices, []);
+    if (!result.ok) assert.equal(result.error, "wiz_discovery_failed");
+    assert.equal(socket.closed, true);
+  }
+});
+
 test("wiz adapter discoverDevices returns transport-unavailable when UDP factory missing", async () => {
   const adapter = createWizBridgeAdapter({
     dgramRef: {},

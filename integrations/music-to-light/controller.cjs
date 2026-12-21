@@ -138,7 +138,7 @@ module.exports = function createMusicController({
       .finally(() => queries.delete(query));
     return query.task;
   }
-  function fixtureBindings(input) {
+  function fixtureBindings(input, restoring = false) {
     if (!output?.resolveFixtures || !output.ownership) throw fault("music_output_unavailable");
     if (!Array.isArray(input) || !input.length || input.length > 64)
       throw fault("invalid_music_fixture_selection");
@@ -171,10 +171,16 @@ module.exports = function createMusicController({
         row.position > 1
       )
         throw fault("invalid_music_fixture_selection");
-      const fixture = available.get(row.id);
-      if (!fixture || fixture.enabled !== true || !["hue", "wiz", "govee"].includes(fixture.brand))
-        throw fault("music_fixture_not_available");
       selected.add(row.id);
+      const fixture = available.get(row.id);
+      if (
+        !fixture ||
+        fixture.enabled !== true ||
+        !["hue", "wiz", "govee"].includes(fixture.brand)
+      ) {
+        if (restoring) return null;
+        throw fault("music_fixture_not_available");
+      }
       const { stripEffects, wizResponse, ...binding } = row;
       return {
         ...binding,
@@ -769,7 +775,11 @@ module.exports = function createMusicController({
       const restoredSlots =
         input.sources === undefined ? [restoredSource, null, null] : sourcePlan(input.sources);
       if (!Array.isArray(input.fixtures)) throw fault("invalid_music_fixtures");
-      const restoredFixtures = input.fixtures.length ? fixtureBindings(input.fixtures) : [];
+      // Validate every saved row, but a missing light must not disable the rest.
+      // Explicit setup and live output still require every requested light.
+      const restoredFixtures = input.fixtures.length
+        ? fixtureBindings(input.fixtures, true).filter(Boolean)
+        : [];
       grants = { ...input.permissions };
       sourceSlots = restoredSlots;
       source = sourceSlots.find(Boolean) || null;

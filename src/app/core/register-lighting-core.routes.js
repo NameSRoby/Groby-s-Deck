@@ -144,6 +144,7 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       lightingLayout: core.lightingLayout.snapshot(),
       fixtures: {
         version: fixtureVersion,
+        vaultUnavailable: core.fixtureRegistry.vaultUnavailable(),
         limits: core.fixtureRegistry.getLimits(),
         items: core.fixtureRegistry.getFixtures().map(publicFixture),
         connectivity: core.fixtureRegistry.getConnectivitySnapshot(),

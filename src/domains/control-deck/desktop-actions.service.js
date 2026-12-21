@@ -143,11 +143,11 @@ module.exports = function createDesktopActions({
       ),
     ];
   }
-  async function execute(id, params = {}, signal) {
+  async function execute(id, params = {}, signal, slider = false) {
     windows();
     if (signal?.aborted) throw fault("control_deck_cancelled");
     if (id.startsWith("native.soundboard.")) return soundboard.execute(id, params, signal);
-    if (id.startsWith("native.audio.")) return audio.execute(id, params, signal);
+    if (id.startsWith("native.audio.")) return audio.execute(id, params, signal, slider);
     if (id === "native.hotkey") return request("keys", { keys: hotkey(params.shortcut) }, signal);
     if (id === "native.text") {
       if (
@@ -186,7 +186,8 @@ module.exports = function createDesktopActions({
     soundboard,
     audioStatus: audio.read,
     audioSnapshot: audio.snapshot,
-    audioApply: audio.apply,
+    setAudioPins: audio.setPins,
+    audioApply: (value, signal) => audio.apply(value, signal, true),
     restorationTarget: audio.restorationTarget,
     refresh: async () => {
       await Promise.all([

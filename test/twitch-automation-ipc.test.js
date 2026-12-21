@@ -39,6 +39,8 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
           random: () => 0.99,
         }),
       }),
+      "twitch.host.v1/list-rewards": (input) => ({ ok: true, force: input.force }),
+      "twitch.host.v1/automation-reward": (input) => ({ ok: true, operation: input.operation }),
       "twitch.host.v1/automation-control": (input) => ({ ok: true, operation: input.operation }),
       "twitch.host.v1/automation-counter-workflow": (input) => ({
         ok: true,
@@ -65,6 +67,18 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
   );
   assert.equal(catalog.ok, true, JSON.stringify(catalog.error));
   assert.equal(catalog.value.actions.length, 500);
+  const refresh = await registry.request("twitch-integration", "twitch.automations.v1", "rewards", {
+    force: true,
+  });
+  assert.equal(refresh.value.force, true);
+  for (const operation of ["chat", "points", "clear-missing"]) {
+    const reply = await registry.request("twitch-integration", "twitch.automations.v1", "reward", {
+      revision: 0,
+      id: "a".repeat(24),
+      operation,
+    });
+    assert.equal(reply.value.operation, operation);
+  }
   const workflow = await registry.request(
     "twitch-integration",
     "twitch.automations.v1",

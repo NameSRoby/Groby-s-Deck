@@ -11,7 +11,9 @@ const spec = require("../desktop/windows-host/prerequisites.json").webview2;
 const compiler = [
   process.env.ISCC_PATH,
   process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs/Inno Setup 6/ISCC.exe"),
-  "C:/Program Files (x86)/Inno Setup 6/ISCC.exe",
+  ...[process.env["ProgramFiles(x86)"], process.env.ProgramFiles]
+    .filter(Boolean)
+    .map((root) => path.join(root, "Inno Setup 6", "ISCC.exe")),
 ].find((p) => p && fs.existsSync(p));
 const run = (file, args, env) =>
   spawnSync(file, args, {

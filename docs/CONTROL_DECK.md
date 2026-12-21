@@ -213,7 +213,15 @@ sessions. Choose **Microphone** for the current Windows input. Specific connecte
 devices are also available from the action library. Adjust
 volume or mute in the popup. Each **+** menu can pin a volume slider, mute toggle
 or a button that reopens that target's popup. App pins follow the executable name
-across process restarts; if the app has no audio session, the button says so.
+across process restarts. Saved app faders and apps seen during this run stay
+adjustable in Quick Access and the Windows mixer before playback. **Idle** shows
+the last known level or the pin's starting value. Simply opening the deck
+doesn't apply it. Drag, tap **+** or **−**, or enter a percentage to set a
+**Pending** level. Deck applies only the latest edit when Windows exposes that
+app's audio session, even if the dashboard is closed. Removing the last volume
+pin for that app or stopping Core clears the pending change. **Check volume**
+means Deck couldn't confirm the change. Check the app before trying again.
+Mute, sequences and automations still require a live session.
 An app with several sessions shows mixed levels honestly, and changing its level
 applies to all current sessions for that app. Default system and microphone pins
 follow Windows' current default devices; individual device pins stay tied to that
@@ -229,7 +237,12 @@ Tap a fader's percentage to enter an exact value. Drag feedback is immediate whi
 writes run in order and coalesce to the latest value; status polling cannot pull
 the fader back during an adjustment. With a connected TIDAL companion, its app
 fader updates TIDAL's saved native volume, which survives track changes, and confirms
-the observed Windows mixer level. The enabled companion bridge reconnects after
+the observed Windows mixer level. If a single session settles at a different
+level after TIDAL confirms the change, Deck adjusts that session and checks
+the result. A missing or uncertain confirmation never triggers another write.
+With snapping enabled, the plus and minus buttons move to the next snap point
+in the chosen direction. Exact percentage entry still accepts individual values.
+The enabled companion bridge reconnects after
 Core restarts without requiring the Player page to be open. Other app faders use
 their Windows mixer owner.
 For responsive TIDAL faders, update its bundled companion to **0.1.8** in Player

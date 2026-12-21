@@ -45,6 +45,12 @@ the native transport. There are no environment variables to set. Enabling the
 integration is remembered privately and starts again after Core restarts. Connection
 status still requires the actual companion to reconnect.
 
+Companion 0.1.12 supports playlists above 1,000 items. It checks the inserted
+track and the surrounding playlist in one pass, retaining the ten-request limit.
+On a worker-controlled page where polling never starts, the companion unregisters
+that page's service worker and retries once per window. It records queue state
+changes in the local startup log without recording song or account details.
+
 Companion 0.1.10 preserves action-function hoisting and ordinary TIDAL behavior
 when the optional runtime cannot capture a supported hook. Preloads and asset
 requests use each window's Electron session, including separate partitions.

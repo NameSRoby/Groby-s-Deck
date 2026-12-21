@@ -14,7 +14,8 @@ module.exports = function obsSettings(
 ) {
   const file = path.join(runtimeDir, "system", "obs-control.vault.json");
   let value = { host: "127.0.0.1", port: 4455, enabled: false, cipher: "" },
-    password = "";
+    password = "",
+    passwordLocked = false;
   try {
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 32768) throw Error();
@@ -37,6 +38,7 @@ module.exports = function obsSettings(
       const plain = codec.unprotectTextMapWithWindowsDpapi({ obs: value.cipher });
       if (!plain.ok || typeof plain.plain?.obs !== "string") {
         value.enabled = false;
+        passwordLocked = true;
       } else password = Buffer.from(plain.plain.obs, "base64").toString("utf8");
     }
   } catch {
@@ -46,7 +48,8 @@ module.exports = function obsSettings(
     host: value.host,
     port: value.port,
     enabled: value.enabled,
-    hasPassword: !!value.cipher,
+    hasPassword: !!value.cipher && !passwordLocked,
+    ...(passwordLocked && { passwordLocked: true }),
   });
   return {
     publicValue,
@@ -64,6 +67,7 @@ module.exports = function obsSettings(
           (typeof input.password !== "string" || input.password.length > 1024))
       )
         throw fault("obs_settings_invalid");
+      if (passwordLocked && input.password === undefined) throw fault("obs_password_locked");
       const nextPassword =
         input.password ?? (input.host === value.host && input.port === value.port ? password : "");
       let cipher = "";
@@ -80,6 +84,7 @@ module.exports = function obsSettings(
       fs.renameSync(file + ".tmp", file);
       value = next;
       password = nextPassword;
+      passwordLocked = false;
       return publicValue();
     },
   };

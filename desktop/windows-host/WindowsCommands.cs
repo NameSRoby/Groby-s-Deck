@@ -53,7 +53,10 @@ namespace Groby.Deck.WindowsHost
         // cross the private pipe. Keys stay in Core, preserving case and spelling.
         private static int Vault(bool protect)
         {
-            string[] values = Json.Deserialize<string[]>(Console.In.ReadToEnd());
+            // Only vault messages need space for the encoded 512 KiB payload.
+            // Keep the other native commands on their existing JSON limits.
+            var vaultJson = new JavaScriptSerializer { RecursionLimit = 12, MaxJsonLength = 4 * 1024 * 1024 };
+            string[] values = vaultJson.Deserialize<string[]>(Console.In.ReadToEnd());
             for (int i = 0; i < values.Length; i++) {
                 if (protect) {
                     byte[] plain = Encoding.Unicode.GetBytes(values[i]);
@@ -71,7 +74,7 @@ namespace Groby.Deck.WindowsHost
                     finally { Array.Clear(plain, 0, plain.Length); }
                 }
             }
-            Send(values);
+            Console.WriteLine(vaultJson.Serialize(values));
             return 0;
         }
 

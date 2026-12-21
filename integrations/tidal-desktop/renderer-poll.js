@@ -29,6 +29,7 @@
         waitMs: 1500,
         ready: globalThis.__ravelinkTidal.ready(),
         queueReady: adapter.ready(),
+        queueStatus: adapter.queueStatus(),
         moderationReady: adapter.canRemove(),
         volumeReady: adapter.canSetVolume(),
         queue: adapter.queueSnapshot(),

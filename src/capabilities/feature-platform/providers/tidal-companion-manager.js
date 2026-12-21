@@ -8,6 +8,7 @@ module.exports = function createManager({
   rootDir,
   runtimeDir,
   getBridge,
+  getCoreOrigin,
   installer: suppliedInstaller,
 }) {
   const companionRoot = require("../../../shared/packages/resolve-tidal-companion")(rootDir);
@@ -17,6 +18,7 @@ module.exports = function createManager({
     try {
       if (!["status", "install", "update", "uninstall"].includes(payload?.action))
         return { ok: false, error: "tidal_companion_action_invalid" };
+      const coreUrl = getCoreOrigin?.() ?? payload.coreUrl;
       const resources = installer.discover()[0];
       if (!resources)
         return {
@@ -30,7 +32,7 @@ module.exports = function createManager({
           pairingFile = path.join(runtimeDir, "experimental-tidal-pairing.json");
         const binding =
           status.installed && require("node:fs").existsSync(pairingFile)
-            ? installer.repairPairing?.({ resources, pairingFile, coreUrl: payload.coreUrl })
+            ? installer.repairPairing?.({ resources, pairingFile, coreUrl })
             : null;
         return {
           ok: true,
@@ -48,7 +50,7 @@ module.exports = function createManager({
       const args = {
         resources,
         pairingFile: path.join(runtimeDir, "experimental-tidal-pairing.json"),
-        coreUrl: payload.coreUrl || "http://127.0.0.1:5050",
+        coreUrl,
         bundle: path.join(companionRoot, "dist"),
       };
       // Both operations validate ownership and require TIDAL closed. If the new

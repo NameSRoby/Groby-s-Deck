@@ -19,11 +19,12 @@ module.exports = function startCoreServer(options, dependencies = {}) {
     port,
     requestShutdown: (signal) => stop(signal),
   });
-  const server = core.app.listen(port, host, () => {
+  const server = core.app.listen(port, host, function listening() {
+    const boundPort = this?.address?.()?.port ?? port;
     log.log(
-      `[${label}] Groby’s Deck ${options.description || ""}listening on http://${host}:${port}`,
+      `[${label}] Groby’s Deck ${options.description || ""}listening on http://${host}:${boundPort}`,
     );
-    void core.services.networkSharing?.activate(port);
+    void core.services.networkSharing?.activate(boundPort);
   });
   let shutdown = null;
 

@@ -726,7 +726,10 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       };
     rewardCreationInFlight.add(purpose);
     try {
-      return await createManagedReward(input, purpose);
+      return await createManagedReward(
+        purpose.startsWith("automation:") ? input : { ...input, userInputRequired: true },
+        purpose,
+      );
     } finally {
       rewardCreationInFlight.delete(purpose);
     }
