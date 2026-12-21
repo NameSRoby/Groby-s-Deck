@@ -188,7 +188,7 @@
     <section id="tidalSetup"><h4>Set up desktop connection</h4>
     <ol class="tidalChecklist"><li>Quit TIDAL completely, including its tray icon.</li><li>Install or update the Groby’s Deck companion below.</li><li>Open TIDAL and play a song, then choose Refresh.</li></ol>
     <div class="actions"><button id="installTidalCompanion" class="primary">Install companion</button><button id="updateTidalCompanion" class="primary" hidden>Update companion</button></div>
-    <p class="tidalFinePrint">Requires the regular Windows desktop app. The Microsoft Store app is not supported.</p></section>
+    <p class="tidalFinePrint">Automatic queueing requires TIDAL Desktop for Windows from tidal.com. For the Microsoft Store edition, use the now playing option below if TIDAL appears in Windows media controls.</p></section>
     <section id="tidalConnectionOptions"><h4>Connection options</h4><div class="actions"><button id="monitorTidal">Use TIDAL for now playing</button><button id="uninstallTidalCompanion">Remove companion</button></div><p class="tidalFinePrint">Close TIDAL before removal or updates. Removing the companion restores the original app files.</p></section></section>
     </div>
     <p id="tidalReadyHelp" class="tidalReadyHelp">Add a song to send it to TIDAL automatically. All accepted requests join the queue in order; your playlist stays intact.</p>
@@ -489,9 +489,11 @@
       $("tidalConnection").textContent =
         tidalState.connected && tidalState.ready
           ? "Desktop connected · ready to queue songs"
-          : view === "setup"
-            ? "Finish the steps below to connect TIDAL."
-            : "Open Setup to connect TIDAL.";
+          : tidalState.connected
+            ? "Desktop connected · waiting for local playback"
+            : view === "setup"
+              ? "Finish the steps below to connect TIDAL."
+              : "Open Setup to connect TIDAL.";
       $("monitorTidal").disabled = tidalState.enabled !== true;
       if (view === "setup" || !companionInstall || Date.now() - companionCheckedAt > 10000)
         await refreshCompanionInstall().catch(() => {
@@ -499,7 +501,7 @@
             $("tidalInstallStatus").textContent =
               "Companion installation details could not be refreshed.";
         });
-      if (companionInstall?.installed && !["0.1.10"].includes(companionInstall.version))
+      if (companionInstall?.installed && !["0.1.12"].includes(companionInstall.version))
         $("tidalConnection").textContent = "Desktop companion update needed — open Setup";
       if (view === "setup") await refreshCatalogApi();
       renderTidalQueue();
@@ -678,7 +680,7 @@
       needsUpdate =
         companionInstall.installed &&
         (companionInstall.previousBundle ||
-          companionInstall.version !== "0.1.10" ||
+          companionInstall.version !== "0.1.12" ||
           companionInstall.rebindRequired);
     if (needsUpdate) $("tidalConnection").textContent = "Desktop companion update needed";
     $("tidalInstallStatus").textContent = needsUpdate
@@ -687,20 +689,25 @@
         ? "The local connection was repaired. Quit and reopen TIDAL to reconnect."
         : ready
           ? "Connected. Requests join the queue in order without replacing your playlist."
-          : companionInstall.installed
-            ? "Companion installed. Open TIDAL, play a song and choose Refresh."
-            : companionInstall.foreignLoader
-              ? "Another desktop integration is installed. Remove it before connecting Groby’s Deck."
-              : companionInstall.available
-                ? "One-time setup connects Groby’s Deck to your desktop player."
-                : "Install TIDAL Desktop first, then choose Refresh.";
+          : tidalState?.connected
+            ? "Connected. Play a track on this computer in TIDAL to initialize the queue, then choose Refresh."
+            : companionInstall.installed
+              ? "Companion installed. Open TIDAL, play a song and choose Refresh."
+              : companionInstall.foreignLoader
+                ? "Another desktop integration is installed. Remove it before connecting Groby’s Deck."
+                : companionInstall.available
+                  ? "One-time setup connects Groby’s Deck to your desktop player."
+                  : "Install TIDAL Desktop first, then choose Refresh.";
     $("tidalDesktopBadge").textContent = needsUpdate
       ? "Update needed"
-      : ready
+      : tidalState?.connected
         ? "Connected"
         : "Setup needed";
-    $("tidalDesktopBadge").classList.toggle("connected", Boolean(ready && !needsUpdate));
-    $("tidalSetup").hidden = Boolean(ready && !needsUpdate);
+    $("tidalDesktopBadge").classList.toggle(
+      "connected",
+      Boolean(tidalState?.connected && !needsUpdate),
+    );
+    $("tidalSetup").hidden = Boolean(tidalState?.connected && !needsUpdate);
     $("installTidalCompanion").disabled =
       !tidalState?.enabled ||
       !companionInstall.available ||
