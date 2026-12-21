@@ -39,7 +39,10 @@ namespace Groby.Deck.WindowsHost
             if (root.Length < 4 || !File.Exists(Path.Combine(root,"package.json")) && !File.Exists(Path.Combine(root,"RELEASE_BUILD.json"))
                 && !File.Exists(Path.Combine(root,@"runtime\updates\pending-health.json"))) throw new InvalidDataException();
             updates = Child(root,@"runtime\updates");
-            if (!String.Equals(WindowsCommands.Root.TrimEnd('\\'),updates,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+            // The CLR can preserve an 8.3 alias in BaseDirectory while
+            // GetFullPath expands the same directory in the command line.
+            string runnerDirectory = Path.GetFullPath(WindowsCommands.Root).TrimEnd('\\');
+            if (!String.Equals(runnerDirectory,updates,StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
             pending = Child(updates,"pending-health.json");
             available = Child(updates,"available-rollback.json");
             stage = Child(updates,"staged.json");
@@ -213,7 +216,7 @@ namespace Groby.Deck.WindowsHost
             if (confirmed == null) return;
             // AppDomain.BaseDirectory includes a trailing separator. Child adds
             // its own separator when checking the installation boundary.
-            root = root.TrimEnd(Path.DirectorySeparatorChar);
+            root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
             if (root.Length < 4) return;
             try {
                 string updates = Child(root, @"runtime\updates");
