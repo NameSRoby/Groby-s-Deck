@@ -206,6 +206,21 @@ export function buildFlowGroup(
       return { type: "parallel", steps };
     };
   }
+  if (node.type === "random") {
+    card.append(
+      el(
+        "p",
+        "deckEditorHint",
+        "Each press runs one choice. Use an In order group for a choice with several actions.",
+      ),
+    );
+    const editor = branch("Choices", node.steps);
+    return (validate) => {
+      const steps = editor.read(validate);
+      if (validate && steps.length < 2) throw Error("Add at least two choices to Pick one.");
+      return { type: "random", steps };
+    };
+  }
   if (node.type === "sequence") {
     const editor = branch("In order", node.steps);
     return (validate) => {

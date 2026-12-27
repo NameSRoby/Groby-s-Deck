@@ -86,6 +86,14 @@ module.exports = function flowRunner({ actions, describe, delay, changed, now, i
           check(signal);
           const branch = condition(node.condition, item);
           await walk(branch ? node.then : node.else, signal, at, branch ? "Then" : "Otherwise");
+        } else if (node.type === "random") {
+          const index = Math.floor(Math.random() * node.steps.length);
+          await walk(
+            [node.steps[index]],
+            signal,
+            at,
+            "Choice " + (index + 1) + " of " + node.steps.length,
+          );
         } else if (node.type === "sequence") {
           await walk(node.steps, signal, at, "In order");
         } else if (node.type === "repeat") {

@@ -43,7 +43,7 @@ module.exports = function obsFixture() {
     }),
     GetSceneCollectionList: () => ({
       currentSceneCollectionName: model.collection,
-      sceneCollections: [model.collection],
+      sceneCollections: [...new Set([model.collection, "Fixture", "Studio B"])],
     }),
     GetGroupList: () => ({ groups: ["Graphics"] }),
     GetSceneItemList: () => ({ sceneItems: model.items }),
@@ -67,6 +67,12 @@ module.exports = function obsFixture() {
     }),
     GetCurrentSceneTransition: () => ({ transitionFixed: model.transition === "Cut" }),
     GetSourceScreenshot: () => ({ imageData: model.imageData }),
+    SetCurrentSceneCollection: (d) => {
+      model.emit("CurrentSceneCollectionChanging", d);
+      model.collection = d.sceneCollectionName;
+      model.emit("CurrentSceneCollectionChanged", d);
+      return {};
+    },
     SetCurrentProgramScene: (d) => {
       model.program = d.sceneName;
       model.emit("CurrentProgramSceneChanged", { sceneName: d.sceneName });

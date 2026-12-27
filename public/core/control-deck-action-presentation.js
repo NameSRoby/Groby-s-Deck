@@ -67,3 +67,44 @@ export function presentAction(input) {
   }
   return action;
 }
+
+/** Rank the existing catalog without changing stored action IDs or flow order. */
+export function actionSearch(action) {
+  const aliases = {
+    "twitch.action.chat": "say in chat send message reply respond response chat timer talk twitch",
+    "twitch.action.announcement": "announce broadcast twitch chat",
+    "twitch.action.bot-shoutout": "external bot shout out so",
+    "twitch.action.shoutout": "twitch shout out so",
+    "native.hotkey": "press shortcut keyboard keys",
+    "native.text": "type paste write text",
+    "native.open": "open website url launch app program file",
+    "native.soundboard.play": "play audio sound effect clip",
+  };
+  const clean = (s) =>
+    s
+      .toLowerCase()
+      .replace(/[-_.:/]+/g, " ")
+      .trim();
+  const label = clean(action.label || "");
+  const names = clean([label, action.group, aliases[action.id], action.id].join(" "));
+  const all = names + " " + clean(action.description || "");
+  return (query) => {
+    const text = clean(query);
+    if (!text) return 0;
+    const words = text.split(/\s+/);
+    if (!words.every((word) => all.includes(word))) return -1;
+    if (label === text) return 5;
+    if (label.startsWith(text)) return 4;
+    if (words.every((word) => label.includes(word))) return 3;
+    if (words.every((word) => names.includes(word))) return 2;
+    return 1;
+  };
+}
+
+export function focusActionResults(search, firstResult) {
+  search.onkeydown = (event) => {
+    if (event.isComposing || !["Enter", "ArrowDown"].includes(event.key)) return;
+    event.preventDefault();
+    firstResult()?.focus();
+  };
+}

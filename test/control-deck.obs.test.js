@@ -351,3 +351,38 @@ test(
     assert(!JSON.stringify(restored.publicValue()).includes("secret"));
   },
 );
+
+test("collection buttons switch explicitly and keep same-name scenes isolated", async (t) => {
+  const { owner, model } = await setup(t);
+  const old = await owner.add({ kind: "scene", sceneName: "Main" });
+  const pick = await owner.add({ kind: "collection", collectionName: "Studio B" });
+  const presets = require("../src/domains/control-deck/public-button-presets");
+  const isCollection = (row) => row.group === "OBS scene collections";
+  assert.equal(presets([]).some(isCollection), false);
+  assert.equal(
+    presets(owner.catalog())
+      .filter(isCollection)
+      .find((row) => row.id === pick.id).steps[0].actionId,
+    pick.id,
+  );
+  assert.equal(owner.catalog().find((row) => row.id === pick.id).obsCollection, "Studio B");
+  assert.equal(model.writes().length, 0);
+  await assert.rejects(
+    owner.add({ kind: "collection", collectionName: "Missing" }),
+    /obs_collection_missing/,
+  );
+  const run = () => owner.execute(pick.id, {}, new AbortController().signal);
+  await run();
+  assert.equal(model.collection, "Studio B");
+  await assert.rejects(
+    owner.add({ kind: "scene", sceneName: "Main", collectionName: "Fixture" }),
+    /obs_collection_changed/,
+  );
+  assert.equal(owner.catalog().find((a) => a.id === pick.id).state.active, true);
+  await assert.rejects(
+    owner.execute(old.id, {}, new AbortController().signal),
+    /obs_collection_changed/,
+  );
+  await run();
+  assert.equal(model.writes().length, 1);
+});

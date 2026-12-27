@@ -28,7 +28,7 @@ const presets = [
   ),
   single(
     "viewer-intake",
-    "Pause / resume rewards and chat",
+    "Pause / resume built-in requests",
     "Requests",
     "rewards.toggle",
     "\u23ef",
@@ -120,6 +120,17 @@ module.exports = (actions) => {
   const quietWorkflows = actions
     .filter(({ id }) => id.startsWith("twitch.automation.run-quietly:"))
     .map(({ id, label, symbol }) => single(id, label, "Saved Twitch workflows", id, symbol));
+  const obs = actions
+    .filter((a) => a.obsKind === "collection" || (a.obsKind === "scene" && a.available))
+    .map((a) =>
+      single(
+        a.id,
+        a.label,
+        a.obsKind === "collection" ? "OBS scene collections" : "OBS scenes",
+        a.id,
+        a.symbol,
+      ),
+    );
   const replay = actions.find(({ group, label }) => group === "OBS" && label === "Save replay");
   const highlights = replay
     ? [
@@ -137,6 +148,7 @@ module.exports = (actions) => {
     : [];
   return [
     ...presets,
+    ...obs,
     ...led,
     ...musicLooks,
     ...counters,

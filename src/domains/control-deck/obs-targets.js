@@ -3,6 +3,7 @@ const fs = require("node:fs"),
   crypto = require("node:crypto");
 const fault = (code) => Object.assign(Error(code), { code });
 const kinds = [
+  "collection",
   "scene",
   "preview",
   "source-toggle",
@@ -54,6 +55,11 @@ function normalize(input) {
   )
     throw fault("obs_target_invalid");
   const out = { kind: input.kind };
+  if (input.kind === "collection") {
+    if (!text(input.collectionName) || Object.keys(input).length !== 2)
+      throw fault("obs_target_invalid");
+    return { kind: "collection", collectionName: input.collectionName };
+  }
   if (input.collectionName !== undefined) {
     if (!text(input.collectionName)) throw fault("obs_target_invalid");
     out.collectionName = input.collectionName;
@@ -100,6 +106,7 @@ function normalize(input) {
 }
 const title = (t) =>
   (({
+    collection: "Scene collection: ",
     scene: "Scene: ",
     preview: "Preview scene: ",
     "source-toggle": "Show / hide: ",
@@ -125,7 +132,10 @@ const title = (t) =>
   })[t.kind] || "OBS") +
   (t.filterName
     ? t.sourceName + " / " + t.filterName
-    : t.sceneName || t.sourceName || t.transitionName || "");
+    : t.sceneName ||
+      t.sourceName ||
+      t.transitionName ||
+      (t.kind === "collection" ? t.collectionName : ""));
 module.exports = function obsTargets(runtimeDir) {
   const file = path.join(runtimeDir, "system", "obs-buttons.json"),
     rows = new Map();

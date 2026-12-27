@@ -271,7 +271,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
           add,
           explain,
         });
-        return obs.open();
+        return obs.open(options);
       }
       if (type === "windows") return windows.open(options);
       if (!["rewards", "lights"].includes(type)) return;
@@ -282,6 +282,38 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
         type === "rewards" ? "Channel Points rewards" : "Light controls";
       dialog.showModal();
       await read();
+    },
+  };
+}
+
+export function addDeckShortcuts({ node, panel, host, panels, add }) {
+  const obsSetup = node("button", "deckObsConnect", "OBS connection");
+  obsSetup.id = "deckObsSetup";
+  obsSetup.type = "button";
+  obsSetup.title = "Connect OBS or manage your scene, source and filter buttons";
+  obsSetup.onclick = () => void panels.open("obs");
+  panel.querySelector(".dashboardHeroActions").append(obsSetup);
+  const quickAdd = node("button", "primary", "+ Add button");
+  quickAdd.type = "button";
+  quickAdd.id = "deckQuickAdd";
+  quickAdd.onclick = add;
+  const hero = panel.querySelector(".dashboardHeroActions");
+  const tools = host.querySelector(".deckTools");
+  tools.prepend(quickAdd);
+  return {
+    quickAdd,
+    placeObs(deck) {
+      if (deck && obsSetup.parentElement !== tools) quickAdd.after(obsSetup);
+      else if (!deck && obsSetup.parentElement !== hero) hero.append(obsSetup);
+    },
+    updateObs(widgetData, catalog) {
+      const connected =
+        widgetData?.obs?.connection?.connected ??
+        catalog.some((a) => a.group === "OBS" && a.available);
+      obsSetup.dataset.connected = String(connected);
+      obsSetup.title = connected
+        ? "OBS connected. Manage scenes, collections and sources."
+        : "Connect OBS to load scenes, collections and sources.";
     },
   };
 }

@@ -1,6 +1,10 @@
 import { SOUNDBOARD_ERRORS } from "./soundboard-errors.js";
 const errors = {
   ...SOUNDBOARD_ERRORS,
+  obs_collection_missing:
+    "This scene collection is unavailable. Refresh OBS controls and choose an existing collection.",
+  obs_collection_changed: "Check the active OBS scene collection before using this button.",
+  obs_scene_context_changed: "OBS is switching scene collections. Wait for the new scenes to load.",
   control_deck_storage_invalid: "The saved deck needs recovery. Its original layout is preserved.",
   storage_recovery_unavailable: "Check the saved library files and try recovery again.",
   control_deck_revision_conflict:

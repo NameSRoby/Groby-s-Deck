@@ -143,3 +143,29 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
   }
   return { start, cancel: () => dragCleanup?.() };
 }
+
+export function createButtonMover({ state, profileView, save, note, host, explain }) {
+  return function moveButton(buttonId, targetId, keyboard = false) {
+    const { pageId, snapshot } = state();
+    const config = structuredClone(snapshot.config),
+      page = config.pages.find((p) => p.id === pageId),
+      from = page?.buttons.findIndex((b) => b.id === buttonId);
+    if (!page) return;
+    const shown = profileView(config.pages, page.id).buttons;
+    if (!shown.some((b) => b.id === buttonId && page.buttons.includes(b))) return;
+    if (targetId && !page.buttons.some((b) => b.id === targetId)) targetId = "";
+    if (from < 0 || buttonId === targetId) return;
+    const [button] = page.buttons.splice(from, 1),
+      at = page.buttons.findIndex((b) => b.id === targetId);
+    page.buttons.splice(at < 0 ? page.buttons.length : at, 0, button);
+    void save(config)
+      .then(() => {
+        note("Button moved. Undo is available.");
+        if (keyboard)
+          Array.from(host.querySelectorAll(".deckDragHandle"))
+            .find((el) => el.dataset.buttonId === buttonId)
+            ?.focus();
+      })
+      .catch((e) => note(explain(e), true));
+  };
+}

@@ -107,6 +107,19 @@ export function createObsPanel({ request, add, explain }) {
   preview.className = "deckObsPreview";
   const showPreview = button("Preview selected scene", () => loadPreview());
   previewTools.append(showPreview);
+  let editorOptions;
+  const insert = button("Use action in editor", async () => {
+    if (!selection || !editorOptions?.insert) return;
+    const owner = editorOptions;
+    const result = await request("/api/control-deck/obs/buttons", "POST", {
+      target: selection,
+      previewImage: !imageOption.hidden && capture.checked,
+    });
+    if (!dialog.open || editorOptions !== owner) return;
+    owner.insert(result, name.value.trim() || result.label);
+    dialog.close();
+  });
+  insert.className = "primary";
   const pin = button("Add button to this page", async () => {
     const target = selection;
     if (!target) throw Error("Choose a complete OBS control first.");
@@ -122,6 +135,9 @@ export function createObsPanel({ request, add, explain }) {
       target.kind === "volume" ? "slider" : "macro",
       result.imageId ? { imageId: result.imageId } : {},
     );
+    editorOptions?.pinned?.();
+    editorOptions = undefined;
+    insert.hidden = true;
     notice.textContent = "Button added. Use Edit to change its image, light, label or position.";
   });
   builder.append(
@@ -132,6 +148,7 @@ export function createObsPanel({ request, add, explain }) {
     previewNote,
     field("Button label", name),
     imageOption,
+    insert,
     pin,
   );
   const refresh = button("Refresh OBS list", async () => {
@@ -165,7 +182,8 @@ export function createObsPanel({ request, add, explain }) {
     } finally {
       busy = false;
       dialog.querySelectorAll("button,input,select").forEach((n) => (n.disabled = false));
-      pin.disabled = !state?.connection.connected || state?.connection.loading || !selection;
+      insert.disabled = pin.disabled =
+        !state?.connection.connected || state?.connection.loading || !selection;
       builder.disabled = !state?.connection.connected || state?.connection.loading;
       local.disabled = !state?.local?.serverEnabled;
       disconnect.disabled = !state?.connection.enabled;
@@ -218,24 +236,29 @@ export function createObsPanel({ request, add, explain }) {
       selection = target;
       label(defaultName);
       sceneSelected = scene;
-      imageOption.hidden = !(target && ["scene", "preview"].includes(target.kind));
+      imageOption.hidden = pin.hidden || !(target && ["scene", "preview"].includes(target.kind));
       previewTools.hidden = !scene;
       preview.hidden = true;
       previewNote.textContent = "";
-      pin.disabled = !target || !state?.connection.connected;
+      insert.disabled = pin.disabled = !target || !state?.connection.connected;
     },
   });
   async function build() {
     await flow.build(state);
   }
   dialog.addEventListener("close", () => {
+    editorOptions = undefined;
     flow.cancel();
     password.value = "";
     preview.removeAttribute("src");
     preview.hidden = true;
   });
   return {
-    async open() {
+    async open(options) {
+      editorOptions = options;
+      insert.hidden = !options?.insert;
+      pin.hidden = Boolean(options && !options.allowPin);
+      title.textContent = options ? "Choose an OBS action" : "OBS controls";
       if (!dialog.open) dialog.showModal();
       notice.textContent = "";
       name.value = "";

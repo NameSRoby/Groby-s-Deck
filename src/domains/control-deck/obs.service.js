@@ -9,6 +9,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       for (const fn of listeners) fn();
     };
   const cache = {
+    collections: [],
     scenes: [],
     inputs: [],
     transitions: [],
@@ -31,7 +32,10 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     sceneGeneration = 0;
   const images = new Map();
   const connected = () => client.status().connected;
-  const request = (type, data) => client.request(type, data);
+  const request = (type, data) =>
+    cache.collection === null
+      ? Promise.reject(fault("obs_scene_context_changed"))
+      : client.request(type, data);
   const hasRequest = (type) => methods.has(type);
   function invalidateSceneReads() {
     sceneGeneration++;
@@ -51,6 +55,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     };
   }
   function clear() {
+    cache.collections = [];
     cache.scenes = [];
     cache.inputs = [];
     cache.transitions = [];
@@ -95,6 +100,12 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     }
     if (type === "CurrentSceneCollectionChanging" || type === "CurrentSceneCollectionChanged") {
       cache.collection = type === "CurrentSceneCollectionChanging" ? null : d.sceneCollectionName;
+      cache.scenes = [];
+      cache.inputs = [];
+      cache.groups = [];
+      cache.transitions = [];
+      delete cache.program;
+      delete cache.preview;
       invalidateSceneReads();
     }
     const output = {
@@ -251,6 +262,9 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
         "GetSceneCollectionList",
         (v) => {
           cache.collection = limitText(v.currentSceneCollectionName);
+          cache.collections = Array.isArray(v.sceneCollections)
+            ? [...new Set(v.sceneCollections.slice(0, 256).map(limitText).filter(Boolean))]
+            : [];
         },
       ],
       [
@@ -393,6 +407,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       streaming: cache.streaming,
       streamTiming: cache.streamTiming,
       stats: cache.stats,
+      collections: cache.collections,
       collection: cache.collection,
       requests: [...methods].filter((name) => /^(?:Set|Toggle|Trigger|Save)/.test(name)),
     };
@@ -465,10 +480,23 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       const normalized = require("./obs-targets").normalize(target);
       if (!connected()) throw fault("obs_not_connected");
       if (
+        cache.collection === null ||
+        (normalized.kind !== "collection" &&
+          normalized.collectionName &&
+          normalized.collectionName !== cache.collection)
+      )
+        throw fault("obs_collection_changed");
+      if (
         (normalized.sceneName || normalized.sourceName || normalized.transitionName) &&
         cache.collection
       )
         normalized.collectionName = cache.collection;
+      if (
+        normalized.kind === "collection" &&
+        (!hasRequest("SetCurrentSceneCollection") ||
+          !cache.collections.includes(normalized.collectionName))
+      )
+        throw fault("obs_collection_missing");
       if (normalized.kind.startsWith("source-")) {
         if (
           !(await require("./obs-visibility")({ cache, sceneItems }).read(normalized, true)).length

@@ -334,3 +334,45 @@ html[data-developer-mode="true"] [data-developer-only] {
     width: auto;
   }
 }
+
+#moreNav .moreNavMenu {
+  max-height: 65dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+@media (max-width: 800px) {
+  .panel .viewerSettingsNav,
+  .panel .lightSubtabs.actions,
+  .panel .musicNavigation {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+    gap: 6px;
+    overflow: visible;
+    min-width: 0;
+  }
+  .panel :is(.viewerSettingsNav, .lightSubtabs.actions, .musicNavigation) button {
+    white-space: normal;
+    min-width: 0;
+    padding: 7px 5px;
+    text-align: center;
+    min-height: 38px;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 560px) {
+  #moreNav .moreNavMenu {
+    top: auto;
+    bottom: 12px;
+    max-height: 75dvh;
+  }
+  .hudHeader {
+    flex-wrap: wrap;
+  }
+  .hudHeader .headerRight {
+    justify-content: flex-start;
+  }
+  #tabs .tabButton {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+}

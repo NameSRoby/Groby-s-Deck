@@ -125,6 +125,35 @@ sequences do not resume automatically after restart. Stop cancels remaining step
 Ordinary actions retain their result; Remember / Restore blocks also restore saved
 values. Actions use their normal permissions and stop the chain on failure.
 
+## Write or copy a button
+
+Choose **Add button** and use **Quick actions** for a keyboard shortcut, text,
+an app or website, or an OBS action. **Save as copy** keeps the original button
+and places your edited copy beside it without duplicating its keyboard trigger.
+
+Choose **First press**, **Second press** (on a toggle), or **Hold action**, then
+**Edit script**. The editor shows the current flow as deck instructions.
+**Insert action** supplies the exact ID and settings for an available action.
+**Apply to draft** converts the instructions into editable blocks. Check them
+and save the button. Cancel leaves the original flow alone.
+
+This example picks a phrase and types it into the focused window after a short
+wait. Each press picks independently.
+
+    wait 500ms
+    random
+      type "Welcome!"
+      type "Thanks for joining!"
+    end
+
+Use **Pick one** in the visual editor for the same behavior. Each child is one
+choice. Group several actions under **In order** to keep them in a single choice.
+Commands include `keys "F13"`, `open "https://example.com"`, and `run` followed by
+an action ID and its JSON settings. Finish each `repeat`, `if`, `sequence`,
+`parallel` or `random` block with `end`. The script editor accepts deck
+instructions only. It cannot run arbitrary JavaScript or shell commands.
+Review pasted scripts carefully because saved buttons can type into other apps.
+
 ## If / Then flows and temporary changes
 
 Selecting another library action adds it to the flow. **Add actions here** selects
@@ -282,7 +311,11 @@ launch, restart or close Discord.
 
 ## OBS buttons
 
-Press **OBS connection** at the top of the Dashboard to connect or manage OBS.
+Press **OBS connection** on the Dashboard or in the Button Deck toolbar.
+Use **Scenes** to select a live scene or **Collections** to switch between
+existing OBS scene collections. OBS profiles hold output settings separately.
+Scene buttons stay tied to the collection in which you created them. Choose
+**Use action in editor** to add an OBS action without leaving your current draft.
 For scene, source and filter buttons, press **+ Add button → Create an OBS button**.
 OBS Studio 28 and newer includes
 the required WebSocket server; there is no separate plugin to install.

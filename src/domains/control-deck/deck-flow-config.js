@@ -36,7 +36,7 @@ function normalize(value = [], guards, depth = 0, inParallel = false) {
       if (!yes.length && !no.length) invalid();
       return { type: "if", condition: { ...c }, then: yes, else: no };
     }
-    if (["parallel", "repeat", "sequence"].includes(node?.type)) {
+    if (["parallel", "repeat", "sequence", "random"].includes(node?.type)) {
       if (
         !closed(node, node.type === "repeat" ? ["type", "count", "steps"] : ["type", "steps"]) ||
         (node.type === "repeat" &&
@@ -51,7 +51,7 @@ function normalize(value = [], guards, depth = 0, inParallel = false) {
         depth + 1,
         inParallel || node.type === "parallel",
       );
-      if (!children.length) invalid();
+      if (!children.length || (node.type === "random" && children.length < 2)) invalid();
       return {
         type: node.type,
         ...(node.type === "repeat" ? { count: node.count } : {}),

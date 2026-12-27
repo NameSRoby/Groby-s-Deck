@@ -494,3 +494,52 @@ test("goal plans share prerequisites and keep guide choices through dismissal an
     await assert.rejects(save("plan", { goals }), /invalid/);
   await assert.rejects(save("confirm", { feature: "lights" }), /invalid/);
 });
+test("pausing every reward keeps custom chat commands working and blocks built-ins", async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "groby-chat-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const pause = createPause(path.join(root, "intake.json"));
+  const f = fixture(t, {
+    builtinAvailable: () => true,
+    intakePaused: (purpose) => pause.paused("123", purpose),
+  });
+  const command = fixture.flow("a".repeat(24), { type: "command", command: "!cam" });
+  command.steps = [{ actionId: "twitch.action.chat", params: { message: "Camera info" } }];
+  command.cooldownSeconds = command.userCooldownSeconds = 0;
+  await f.automations.save({ revision: 0, automation: command });
+  const chatCommands = createRouter({
+    builtinPolicy: (purpose) => f.automations.builtinPolicy(purpose),
+    submitSongRequest: () => assert.fail("Paused request"),
+    builtinCommand: () => assert.fail("Paused lights"),
+  });
+  const dispatch = (text, id) =>
+    createRouter.dispatch(
+      {
+        broadcaster_user_id: "123",
+        chatter_user_id: "456",
+        chatter_user_name: "Viewer",
+        message_id: id,
+        message: { text },
+        badges: [],
+      },
+      { songRequestChatEnabled: true },
+      {
+        provider: { observeRequesterRole() {} },
+        automations: f.automations,
+        chatCommands,
+        twitchClips: { handleChat: () => assert.fail("Unexpected fallback") },
+      },
+    );
+  for (const key of purposes) pause.set("123", key, true);
+  for (const mode of ["individual", "all"]) {
+    if (mode === "all") pause.set("123", "all", true);
+    assert(pause.paused("123", "all"));
+    assert.equal((await dispatch("!cam", mode)).accepted, true);
+    await fixture.until(() => !f.automations.status().running.length);
+    assert.equal((await dispatch("!sr a song", mode + "song")).accepted, false);
+    assert.equal((await dispatch("!color red", mode + "lights")).accepted, false);
+  }
+  assert.deepEqual(
+    f.calls.filter((c) => c.twitch).map((c) => c.twitch.params.message),
+    ["Camera info", "Camera info"],
+  );
+});

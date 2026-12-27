@@ -150,8 +150,8 @@ function renderRewards() {
     ? rewards.intakePaused
     : manageable.length > 0 && manageable.every((row) => row.paused === true);
   $("PauseRewards").textContent = allPaused
-    ? "Resume rewards & chat intake"
-    : "Pause rewards & chat intake";
+    ? "Resume built-in requests"
+    : "Pause built-in requests";
   $("PauseRewards").setAttribute("aria-pressed", String(allPaused));
   badge(
     "RewardState",
@@ -225,9 +225,7 @@ async function updateRewards(purpose, paused, rewardId) {
         failed = result.results.some((r) => !r.ok && !r.held);
       return `${held ? "Song rewards remain paused until song intake resumes. " : ""}${failed ? "Some rewards could not update. Check their current state and retry." : "Other selected rewards updated."}`;
     }
-    return paused
-      ? "Selected rewards and chat intake paused."
-      : "Selected rewards and chat intake resumed.";
+    return paused ? "Selected built-in requests paused." : "Selected built-in requests resumed.";
   });
 }
 function render() {

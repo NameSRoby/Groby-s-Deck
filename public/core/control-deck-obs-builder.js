@@ -29,10 +29,19 @@ export function createObsBuilder({ host, request, work, changed }) {
     generation = 0,
     current = null;
   function emit(target, label = "") {
+    if (
+      target &&
+      state.collection &&
+      (target.sourceName || target.sceneName || target.transitionName)
+    )
+      target.collectionName = state.collection;
     changed(target, label, current?.type === "scene" ? current.name : "");
   }
   const available = (method) => state.requests.includes(method);
   const sources = () => [
+    ...(available("SetCurrentSceneCollection")
+      ? (state.collections || []).map((name) => ({ type: "collection", name }))
+      : []),
     ...state.inputs.map((r) => ({ type: "source", name: r.inputName })),
     ...state.scenes.map((r) => ({ type: "scene", name: r.sceneName })),
     ...(state.groups || []).map((name) => ({ type: "group", name })),
@@ -55,7 +64,13 @@ export function createObsBuilder({ host, request, work, changed }) {
       choices = [];
     let filters = [],
       audioAvailable = false;
-    if (selected.type === "obs") {
+    if (selected.type === "collection") {
+      choices.push(["collection", "Switch scene collection"]);
+      help.textContent =
+        "Loads this set of scenes and sources in OBS. The current collection is " +
+        (state.collection || "unknown") +
+        ". Saving leaves OBS unchanged.";
+    } else if (selected.type === "obs") {
       const rows = [
         ["studio-toggle", "Turn Studio Mode on / off", "SetStudioModeEnabled"],
         ["transition", "Transition Studio preview to program", "TriggerStudioModeTransition"],
@@ -257,7 +272,8 @@ export function createObsBuilder({ host, request, work, changed }) {
           update();
         } else {
           const target = { kind };
-          if (["scene", "preview"].includes(kind)) target.sceneName = selected.name;
+          if (kind === "collection") target.collectionName = selected.name;
+          else if (["scene", "preview"].includes(kind)) target.sceneName = selected.name;
           else if (selected.type !== "obs") target.sourceName = selected.name;
           const actionLabel = choices.find((r) => r[0] === kind)?.[1] || kind;
           emit(target, selected.type === "obs" ? actionLabel : actionLabel + ": " + selected.name);
@@ -280,10 +296,11 @@ export function createObsBuilder({ host, request, work, changed }) {
       action = select("OBS action");
       detail = el("div", undefined, "deckObsFields");
       help = el("p", "", "deckEditorHint");
-      const objectField = field("1. Choose a source, scene or OBS itself", object),
+      const objectField = field("1. Choose a scene, collection, source or OBS", object),
         actionField = field("2. Choose what happens", action);
       options(object, [], "Choose an object…");
       for (const [type, label] of [
+        ["collection", "Scene collections"],
         ["source", "Sources"],
         ["scene", "Scenes"],
         ["group", "Groups"],

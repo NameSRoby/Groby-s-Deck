@@ -1,3 +1,5 @@
+import { actionSearch, focusActionResults } from "./control-deck-action-presentation.js";
+import { addActionShortcuts, editScript } from "./control-deck-script-editor.js";
 import { deckNode as node } from "./control-deck-dom.js";
 import { connectButtonMotion, paintButtonCycle } from "./control-deck-motion.js";
 import { deckId as id } from "./control-deck-id.js";
@@ -160,7 +162,13 @@ export function createDeckEditor({
   function button(current, pageId, initialPreset) {
     const sendKey = (shortcut) => request("/api/control-deck/windows/hotkey", "POST", { shortcut });
     const config = clone(getConfig()),
-      catalog = getCatalog(),
+      catalog = getCatalog().filter(
+        (action) =>
+          action.group !== "OBS" ||
+          action.available !== false ||
+          !action.label.startsWith("Scene: ") ||
+          !["Different OBS collection", "Target missing in OBS"].includes(action.state?.text),
+      ),
       parent = config.pages.find((p) => p.id === pageId);
     const draft = current
       ? clone(current)
@@ -186,12 +194,32 @@ export function createDeckEditor({
       "Choose an app action or a function supplied by a mod. Saving a button does not run it.",
     );
     const quickActions = node("div", "deckEditorQuickActions");
-    if (!current && onObsSetup) {
+    if (onObsSetup) {
       const obsButton = node("button", "deckQuickButton", "Create an OBS button");
       obsButton.type = "button";
       obsButton.onclick = () => {
-        close();
-        void onObsSetup();
+        void onObsSetup({
+          allowPin:
+            !current &&
+            title.value === "New button" &&
+            !pressEditor.read(false).length &&
+            !alternateEditor.read(false).length &&
+            !holdEditor.read(false).length,
+          pinned: close,
+          insert(result, label) {
+            if (!dialog.open) return;
+            if (!catalog.some((item) => item.id === result.id)) catalog.push(result.action);
+            if (
+              result.action.control?.type === "slider" &&
+              !current &&
+              !pressEditor.read(false).length
+            )
+              behavior.value = "slider";
+            if (result.imageId) imageId = result.imageId;
+            choose({ ...result.action, defaultTitle: label });
+            status.textContent = "OBS action added. Save the button to keep it.";
+          },
+        });
       };
       quickActions.append(obsButton);
     }
@@ -202,10 +230,25 @@ export function createDeckEditor({
     library.append(node("h3", "", "Action library"));
     const search = input("search", "");
     search.id = "deckActionSearch";
-    search.placeholder = "Find music, lights, mods…";
+    search.placeholder = "Search actions…";
     search.setAttribute("aria-label", "Find an action");
     const list = node("div", "deckActionList");
-    library.append(search, list);
+    const shortcuts = node("div", "deckLibraryFilters");
+    let category = "All";
+    for (const label of ["All", "Scenes", "Collections", "OBS"]) {
+      const filter = node("button", "", label);
+      filter.type = "button";
+      filter.setAttribute("aria-pressed", String(label === category));
+      filter.onclick = () => {
+        category = label;
+        for (const item of shortcuts.children)
+          item.setAttribute("aria-pressed", String(item === filter));
+        if (category === "All") search.value = "";
+        drawLibrary();
+      };
+      shortcuts.append(filter);
+    }
+    library.append(search, shortcuts, list);
     const title = input("text", draft.title, 80);
     title.id = "deckButtonName";
     const behavior = select(
@@ -332,17 +375,28 @@ export function createDeckEditor({
       actionTarget.focus();
     };
     quickActions.append(toggleShortcut);
-    const keyboard = node("button", "deckKeyboardPreset", "⌨ Keyboard key");
-    keyboard.type = "button";
-    keyboard.onclick = () => {
-      behavior.value = "action";
-      behavior.dispatchEvent(new Event("change"));
-      pressEditor.replace([{ actionId: "native.hotkey", params: { shortcut: "F13" }, delayMs: 0 }]);
-      if (!current && title.value === "New button") title.value = "Keyboard key";
-      press.querySelector('[data-deck-parameter="shortcut"]')?.focus();
+    addActionShortcuts({ catalog, quickActions, choose, targetEditor });
+    const script = node("button", "", "Edit script");
+    script.type = "button";
+    script.id = "deckScriptOpen";
+    script.onclick = () => {
+      try {
+        editScript({
+          catalog,
+          editor: targetEditor(),
+          target: actionTarget.selectedOptions[0].textContent,
+          apply: () => {
+            if (actionTarget.value === "hold") hold.open = true;
+            status.textContent = "Script converted to blocks. Review the flow and save the button.";
+            redrawPreview();
+          },
+        });
+      } catch (e) {
+        error(status, e.message);
+      }
     };
-    if (catalog.some((a) => a.id === "native.hotkey")) quickActions.append(keyboard);
-    if (quickActions.childElementCount) library.prepend(quickActions);
+    quickActions.append(script);
+    library.prepend(node("h3", "", "Quick actions"), quickActions);
     const appearance = node("details", "deckAppearanceEditor");
     appearance.open = true;
     appearance.append(node("summary", "", "Button appearance"));
@@ -559,6 +613,7 @@ export function createDeckEditor({
       sequenceOptions.element.hidden = folder || behavior.value === "slider";
       pageField.hidden = !folder;
       press.hidden = folder;
+      script.disabled = folder || behavior.value === "slider";
       alternate.hidden = behavior.value !== "toggle";
       press.querySelector("h3").textContent =
         behavior.value === "toggle" ? "First press actions" : "Press action";
@@ -573,18 +628,20 @@ export function createDeckEditor({
         actionTarget.value = "first";
       hold.hidden = folder || behavior.value === "slider";
     }
+    function targetEditor() {
+      return actionTarget.value === "hold"
+        ? holdEditor
+        : behavior.value === "toggle" && actionTarget.value === "second"
+          ? alternateEditor
+          : pressEditor;
+    }
     function choose(action) {
-      const targetEditor =
-        actionTarget.value === "hold"
-          ? holdEditor
-          : behavior.value === "toggle" && actionTarget.value === "second"
-            ? alternateEditor
-            : pressEditor;
+      const target = targetEditor();
       const step = { actionId: action.id, params: clone(action.defaults || {}), delayMs: 0 };
       try {
         if (behavior.value === "slider" && action.control?.type === "slider")
-          targetEditor.replace([step]);
-        else targetEditor.append(step);
+          target.replace([step]);
+        else target.append(step);
       } catch (e) {
         error(status, e.message);
         return;
@@ -645,7 +702,7 @@ export function createDeckEditor({
       };
       const presetField = field("Public button presets", presets);
       presetField.classList.add("deckPresetField");
-      actionsPanel.prepend(presetField);
+      form.prepend(presetField);
       if (initialPreset)
         applyInitialPreset = () => {
           presets.value = initialPreset;
@@ -675,18 +732,33 @@ export function createDeckEditor({
         button.onclick = () => choose(action);
         return {
           button,
-          terms: `${action.label} ${action.description || ""} ${action.group}`.toLowerCase(),
+          action,
+          score: actionSearch(action),
         };
       });
     let libraryQuery;
     function drawLibrary() {
       const query = search.value.trim().toLowerCase();
-      if (query === libraryQuery) return;
-      libraryQuery = query;
+      const key = category + "|" + query;
+      if (key === libraryQuery) return;
+      libraryQuery = key;
       const buttons = libraryEntries
-        .filter((entry) => entry.terms.includes(query))
+        .filter(
+          ({ action }) =>
+            category === "All" ||
+            (action.group === "OBS" &&
+              (category === "OBS" ||
+                action.label.startsWith(category === "Scenes" ? "Scene: " : "Scene collection: "))),
+        )
+        .map((entry) => ({ button: entry.button, rank: entry.score(query) }))
+        .filter((item) => item.rank >= 0)
+        .sort((a, b) => b.rank - a.rank)
         .map((entry) => entry.button);
-      list.replaceChildren(...(buttons.length ? buttons : [node("p", "", "No matching actions.")]));
+      const empty =
+        category !== "All" && !query
+          ? "Connect OBS to load its scenes and collections."
+          : "No matching actions.";
+      list.replaceChildren(...(buttons.length ? buttons : [node("p", "", empty)]));
       list.scrollTop = 0;
     }
     file.onchange = async () => {
@@ -719,12 +791,14 @@ export function createDeckEditor({
     ])
       control.oninput = redrawPreview;
     search.oninput = drawLibrary;
+    focusActionResults(search, () => list.querySelector("button"));
     behavior.onchange = visibility;
     const actions = node("div", "deckEditorActions"),
       submit = node("button", "primary", "Save button");
     submit.type = "button";
     submit.id = "deckSaveButton";
-    submit.onclick = () => {
+    submit.onclick = () => saveButton(false);
+    function saveButton(copy) {
       if (!title.value.trim()) return error(status, "Enter a button name.");
       let steps, alternateSteps, holdSteps, sequence;
       try {
@@ -783,16 +857,27 @@ export function createDeckEditor({
       }
       if (value.kind !== "folder") delete value.pageId;
       void commit(async () => {
-        parent.buttons = parent.buttons.filter((b) => b.id !== draft.id);
-        parent.buttons.splice(Number(order.value), 0, value);
-        if (initialPreset) config.mode = "deck";
-        await save(config);
+        const next = clone(config);
+        const page = next.pages.find((row) => row.id === pageId);
+        if (copy) {
+          value.id = id();
+          value.activationKey = "";
+          value.title = value.title.slice(0, 73) + " (copy)";
+        } else page.buttons = page.buttons.filter((b) => b.id !== draft.id);
+        page.buttons.splice(Number(order.value) + (copy ? 1 : 0), 0, value);
+        if (initialPreset) next.mode = "deck";
+        await save(next);
       }, status);
-    };
+    }
     actions.append(submit);
     if (current) {
       const remove = node("button", "", "Delete button");
       remove.type = "button";
+      const copy = node("button", "", "Save as copy");
+      copy.type = "button";
+      copy.title = "Keep the original button and add this version without its keyboard trigger.";
+      copy.onclick = () => saveButton(true);
+      actions.append(copy);
       remove.id = "deckDeleteButton";
       remove.onclick = () => {
         if (remove.dataset.confirm !== "true") {

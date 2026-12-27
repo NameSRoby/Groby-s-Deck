@@ -395,3 +395,20 @@ module.exports.COMMAND_ALIASES = COMMAND_ALIASES;
 module.exports.MAX_CHAT_COMMAND_USERS = MAX_CHAT_COMMAND_USERS;
 module.exports.roleFromEvent = roleFromEvent;
 module.exports.youtubeVideoId = youtubeVideoId;
+
+// Reward pauses apply at the individual built-in handlers. Even when every
+// reward is paused, ordinary commands and chat events must still reach their owners.
+module.exports.dispatch = async function dispatch(
+  event,
+  monitorConfig,
+  { provider, overlays, automations, chatCommands, twitchClips },
+) {
+  const game = await overlays?.gameChatHandle?.(event, provider);
+  if (game?.handled) return game;
+  const automation = await automations.chat(event);
+  if (automation.handled) return automation;
+  const handled = await chatCommands.handle(event, monitorConfig);
+  const requester = chatCommands.profileFor(event?.chatter_user_id);
+  provider.observeRequesterRole(requester.userId, requester.role);
+  return handled?.handled ? handled : twitchClips.handleChat(event);
+};

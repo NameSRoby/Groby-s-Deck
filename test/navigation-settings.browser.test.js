@@ -23,6 +23,56 @@ test("tab placement saves locally, survives reload and supports moving tabs back
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base, { waitUntil: "networkidle" });
+  const profileCounts = await page.evaluate(async () => {
+    const { linkedLayouts } = await import("/control-deck-collections.js");
+    const catalog = ["a", "b"].flatMap((id) => [
+      { id, obsKind: "collection", obsCollection: id },
+      { id: "scene-" + id, obsKind: "scene", obsCollection: id },
+    ]);
+    let counter = 0;
+    const button = (actionId) => ({ id: String(counter++), kind: "macro", steps: [{ actionId }] });
+    const pages = [
+      { id: "one", name: "Shared tools", buttons: ["a", "b", "scene-a", "music"].map(button) },
+      { id: "two", name: "Second", buttons: ["a", "b", "scene-b"].map(button) },
+    ];
+    const count = () => linkedLayouts(pages, catalog).keys.size;
+    const result = [count()];
+    pages.reverse();
+    pages[0].id = "other";
+    pages[0].name = "Renamed";
+    result.push(count());
+    pages[0].buttons.push(button("a"));
+    result.push(count());
+    pages[0].buttons.splice(0, 2);
+    result.push(count());
+    return result;
+  });
+  assert.deepEqual(profileCounts, [2, 2, 0, 0]);
+  for (const width of [320, 390, 768]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.locator('[data-tab="lights"]').click();
+    for (const [section, nav] of [
+      ["viewer", ".viewerSettingsNav"],
+      ["music", ".musicNavigation"],
+    ]) {
+      await page.locator('[data-light-tab="' + section + '"]').click();
+      assert.equal(
+        await page.locator(".lightSubtabs button, " + nav + " button").evaluateAll((buttons) =>
+          buttons.every((button) => {
+            const rect = button.getBoundingClientRect();
+            return rect.left >= 0 && rect.right <= innerWidth && rect.height >= 24;
+          }),
+        ),
+        true,
+        section + " at " + width,
+      );
+      assert.equal(
+        await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        true,
+      );
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
   // A failed optional worker must remain discoverable while its dead pages are
   // removed. Explicit disabling still removes its workspace as before.
   await page.evaluate(async () => {

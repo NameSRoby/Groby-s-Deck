@@ -80,18 +80,14 @@ function createFeaturePlatformExtension(options = {}) {
           onChatModeration: (...args) => context.streamOverlays?.receive(...args),
           onChatPresentation: (event, metadata) =>
             context.streamOverlays?.receive("channel.chat.message", event, metadata),
-          onChat: async (event, monitorConfig) => {
-            if (intakePause.paused(twitchProvider().status().userId, "all"))
-              return { handled: true, accepted: false, code: "twitch_intake_paused" };
-            const game = await context.streamOverlays?.gameChatHandle?.(event, twitchProvider());
-            if (game?.handled) return game;
-            const automation = await automations.chat(event);
-            if (automation.handled) return automation;
-            const handled = await chatCommands.handle(event, monitorConfig);
-            const requester = chatCommands.profileFor(event?.chatter_user_id);
-            twitchProvider().observeRequesterRole(requester.userId, requester.role);
-            return handled?.handled ? handled : twitchClips.handleChat(event);
-          },
+          onChat: (event, monitorConfig) =>
+            createTwitchChatCommandRouter.dispatch(event, monitorConfig, {
+              provider: twitchProvider(),
+              overlays: context.streamOverlays,
+              automations,
+              chatCommands,
+              twitchClips,
+            }),
         });
       }
       return twitchOAuth;

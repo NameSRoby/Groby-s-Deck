@@ -210,7 +210,7 @@ test("fresh offline installation has public presets, styles and free navigation 
   await picker.selectOption("viewer-intake");
   assert.equal(
     await page.locator("#deckButtonName").inputValue(),
-    "Pause / resume rewards and chat",
+    "Pause / resume built-in requests",
   );
   assert(!fs.existsSync(path.join(root, "runtime", "system", "twitch-intake-pause.json")));
   await picker.selectOption("clip");

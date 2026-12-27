@@ -3,20 +3,21 @@ import { explainDeckError as explain, renderDeckHeading } from "./control-deck-e
 /** Dashboard button mode. Execution, permissions and macro state belong to Core.
  * Editing and page navigation never trigger an action. Poll only the visible deck.
  */
-import { createDeckReorder } from "./control-deck-reorder.js";
+import { createDeckReorder, createButtonMover } from "./control-deck-reorder.js";
 import { profileLightingFor, paintProfileLighting } from "./control-deck-profile-light.js";
 import { createDeckFeed } from "./control-deck-feed.js";
 import { createDeckWidgets } from "./control-deck-widgets.js";
 import { applyDeckLayout, createDeckLayout } from "./control-deck-layout.js";
 import { createDeckFullscreen } from "./control-deck-fullscreen.js";
-import { createDeckPager, renderDeckPageTabs } from "./control-deck-pager.js";
+import { createCollectionViews } from "./control-deck-collections.js";
+import { createDeckPager } from "./control-deck-pager.js";
 import { createDeckBingo } from "./control-deck-bingo.js";
 import { installDeckKeys } from "./control-deck-keys.js";
 import { createDeckAudioUi } from "./control-deck-audio-ui.js";
 import { appendDeckSlider, syncDeckSlider } from "./control-deck-slider.js";
 import { placeDeckSliders } from "./control-deck-slider-layout.js";
 import { createDeckSettings } from "./control-deck-settings.js";
-import { createDeckPanels } from "./control-deck-panels.js";
+import { createDeckPanels, addDeckShortcuts } from "./control-deck-panels.js";
 import { deckIndicator } from "./control-deck-feedback.js";
 import { findDeckAction } from "./control-deck-action-index.js";
 import { createDeckDisplay } from "./control-deck-display.js";
@@ -160,13 +161,35 @@ export function initControlDeck(panel, onOverview = () => {}) {
       mode.querySelectorAll("button").forEach((b) => (b.disabled = false));
     }
   }
+  const { profileView, pagerConfig, ownerOf, profileNav, syncProfile } = createCollectionViews({
+    $,
+    node,
+    available,
+    note,
+    run,
+    selectPage,
+    showPage: (id) => {
+      pageId = id;
+    },
+    state: () => ({
+      snapshot,
+      editing,
+      pageId,
+      catalog,
+      bingoOpen,
+      bingo,
+      saving,
+      statusConnected,
+      closed,
+    }),
+  });
   function selectPage(id) {
     bingoOpen = false;
     pageId = id;
     render();
   }
   const editor = createDeckEditor({
-    onObsSetup: () => panels.open("obs"),
+    onObsSetup: (options) => panels.open("obs", options),
     request,
     save,
     getConfig: () => snapshot.config,
@@ -218,18 +241,19 @@ export function initControlDeck(panel, onOverview = () => {}) {
     save,
     note,
   });
-  const obsSetup = node("button", "deckQuietButton", "OBS connection");
-  obsSetup.id = "deckObsSetup";
-  obsSetup.type = "button";
-  obsSetup.title = "Connect OBS or manage your scene, source and filter buttons";
-  obsSetup.onclick = () => void panels.open("obs");
-  panel.querySelector(".dashboardHeroActions").append(obsSetup);
+  const { quickAdd, placeObs, updateObs } = addDeckShortcuts({
+    node,
+    panel,
+    host,
+    panels,
+    add: () => editor.button(null, pageId),
+  });
   const integrations = createDeckIntegrations({
     request,
     refresh: () => refresh(true),
     onTwitchSetup: () => openFeaturePage("twitch-integration", "connection"),
   });
-  const setup = node("button", "", "Connections");
+  const setup = node("button", "", "Keys & Twitch");
   setup.id = "deckSetup";
   setup.type = "button";
   setup.onclick = () => void integrations.open();
@@ -251,7 +275,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
   host.querySelector(".deckTools").append(focus);
   const pager = createDeckPager({
     host,
-    getConfig: () => snapshot?.config,
+    getConfig: pagerConfig,
     getPageId: () => pageId,
     onPage: selectPage,
     onSwipe: () => {
@@ -295,7 +319,15 @@ export function initControlDeck(panel, onOverview = () => {}) {
     rowsLabel = node("label");
   displayLabel.append(quickDisplay);
   rowsLabel.append(columnsLabel, quickColumns);
-  quick.append(displayLabel, rowsLabel);
+  quick.append(
+    $("NewPage"),
+    $("PageSettings"),
+    $("Layout"),
+    settingsButton,
+    setup,
+    displayLabel,
+    rowsLabel,
+  );
   host.querySelector(".deckToolbar").append(quick);
   function quickSize() {
     return innerWidth <= 600 ? "phoneColumns" : innerWidth <= 1100 ? "tabletColumns" : "columns";
@@ -332,24 +364,14 @@ export function initControlDeck(panel, onOverview = () => {}) {
   }
   quickDisplay.onchange = quickColumns.onchange = () => void saveQuickOptions();
   addEventListener("resize", syncQuickOptions);
-  function moveButton(buttonId, targetId, keyboard = false) {
-    const config = structuredClone(snapshot.config),
-      page = config.pages.find((p) => p.id === pageId),
-      from = page.buttons.findIndex((b) => b.id === buttonId);
-    if (from < 0 || buttonId === targetId) return;
-    const [button] = page.buttons.splice(from, 1),
-      at = page.buttons.findIndex((b) => b.id === targetId);
-    page.buttons.splice(at < 0 ? page.buttons.length : at, 0, button);
-    void save(config)
-      .then(() => {
-        note("Button moved. Undo is available.");
-        if (keyboard)
-          Array.from(host.querySelectorAll(".deckDragHandle"))
-            .find((el) => el.dataset.buttonId === buttonId)
-            ?.focus();
-      })
-      .catch((e) => note(explain(e), true));
-  }
+  const moveButton = createButtonMover({
+    state: () => ({ pageId, snapshot }),
+    profileView,
+    save,
+    note,
+    host,
+    explain,
+  });
   const reorder = createDeckReorder({
     host,
     enabled: () => editing && !saving,
@@ -586,7 +608,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
         return;
       }
       consumed = false;
-      if (editing) editor.button(button, pageId);
+      if (editing) editor.button(button, ownerOf(button));
       else void run(button);
     };
     tile.onpointerdown = (event) => {
@@ -616,7 +638,8 @@ export function initControlDeck(panel, onOverview = () => {}) {
     tile.oncontextmenu = (event) => {
       event.preventDefault();
       if (host.dataset.focus === "true") return;
-      if (editing || !matchMedia("(pointer: coarse)").matches) editor.button(button, pageId);
+      if (editing || !matchMedia("(pointer: coarse)").matches)
+        editor.button(button, ownerOf(button));
     };
   }
   function updateStates() {
@@ -636,13 +659,15 @@ export function initControlDeck(panel, onOverview = () => {}) {
     if (!deck) fullscreen.leave();
     panel.dataset.dashboardMode = config.mode;
     host.hidden = !deck;
+    placeObs(deck);
     overview.setAttribute("aria-pressed", String(!deck));
     buttons.setAttribute("aria-pressed", String(deck));
     renderDeckHeading(panel, snapshot, original, request, refresh);
     document.getElementById("dashboardEditToggle").hidden = deck;
     const pages = config.pages;
+    syncProfile(pages);
     if (!pages.some((p) => p.id === pageId)) pageId = pages[0].id;
-    const page = pages.find((p) => p.id === pageId);
+    const page = profileView(pages, pageId);
     audioUi.render(config, page, editing, deck);
     colorStyle.textContent = pages
       .flatMap((p) => p.buttons)
@@ -655,17 +680,14 @@ export function initControlDeck(panel, onOverview = () => {}) {
     $("NewPage").hidden = $("PageSettings").hidden = setup.hidden = !editing;
     $("Layout").hidden = settingsButton.hidden = !editing;
     syncQuickOptions();
-    renderDeckPageTabs($("Pages"), pages, bingoOpen ? "" : pageId, selectPage, bingo.tab);
+    profileNav(pages);
     bingo.set(deck && bingoOpen);
     host.dataset.editing = String(editing);
     $("Edit").setAttribute("aria-pressed", String(editing));
     $("Edit").setAttribute("aria-label", editing ? "Done editing buttons" : "Edit buttons");
-    $("Edit").classList.add("deckQuietButton");
+    quickAdd.hidden = bingoOpen;
     $("Edit").textContent = editing ? "Done editing" : "✎ Edit";
     undo.hidden = !undoLayout || undoLayout.revision !== snapshot.revision;
-    $("Help").textContent = editing
-      ? "Drag to rearrange. Tap to customize. × removes a button; Undo restores a layout change. Buttons do not run while editing."
-      : "Tap a button to run it. Hold a button for its optional second action.";
     applyDeckLayout(host, config);
     $("Grid").replaceChildren(
       ...page.buttons.map((button) => {
@@ -689,13 +711,14 @@ export function initControlDeck(panel, onOverview = () => {}) {
             config.layout,
           );
           tile.onclick = (event) => {
-            if (editing && !event.target.closest("input")) editor.button(button, pageId);
+            if (editing && !event.target.closest("input")) editor.button(button, ownerOf(button));
           };
           tile.onkeydown = (event) => {
-            if (editing && event.key === "Enter") editor.button(button, pageId);
+            if (editing && event.key === "Enter") editor.button(button, ownerOf(button));
           };
         } else bindTile(tile, button);
-        tile.addEventListener("pointerdown", (event) => reorder.start(event, button));
+        const shared = ownerOf(button) !== pageId;
+        if (!shared) tile.addEventListener("pointerdown", (event) => reorder.start(event, button));
         tile.addEventListener(
           "click",
           (event) => {
@@ -708,6 +731,12 @@ export function initControlDeck(panel, onOverview = () => {}) {
         );
         paintState(tile, button);
         if (!editing) return tile;
+        if (shared) {
+          tile.title = "Edit shared control on all OBS profiles";
+          const sharedTile = node("div", "deckTile");
+          sharedTile.append(tile);
+          return sharedTile;
+        }
         const wrapper = node("div", "deckTile"),
           remove = node("button", "deckRemoveButton", "×");
         remove.type = "button";
@@ -760,6 +789,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
     visible: isVisible,
     receive({ snapshot: next, catalog: choices }) {
       catalog = choices.actions;
+      updateObs(next.widgetData, catalog);
       publicPresets = choices.presets || [];
       statusConnected = true;
       const changed =
@@ -768,7 +798,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
         next.storageError !== snapshot.storageError;
       snapshot = next;
       audioUi.settle();
-      if (changed) render();
+      if (changed || syncProfile(next.config.pages)) render();
       else display.scheduleFeedback();
       document.dispatchEvent(new CustomEvent("ravelink-deck-state", { detail: next.windowsAudio }));
     },

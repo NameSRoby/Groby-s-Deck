@@ -218,7 +218,9 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
                 ? "DO TOGETHER"
                 : step.type === "sequence"
                   ? "DO IN ORDER"
-                  : "REPEAT",
+                  : step.type === "random"
+                    ? "PICK ONE AT RANDOM"
+                    : "REPEAT",
           ),
         );
         readers.push(
@@ -383,6 +385,7 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
     ],
     ["+ Do together", "parallel", () => ({ type: "parallel", steps: [] })],
     ["+ Do in order", "sequence", () => ({ type: "sequence", steps: [] })],
+    ...(!options.trigger ? [["+ Pick one", "random", () => ({ type: "random", steps: [] })]] : []),
     ["+ Repeat block", "repeat", () => ({ type: "repeat", count: 2, steps: [] })],
   ]) {
     const control = button(label, () => change(() => steps.push(create())));

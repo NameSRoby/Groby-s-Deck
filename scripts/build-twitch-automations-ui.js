@@ -152,7 +152,7 @@ syncFile(
 );
 const presets = require("../src/domains/twitch/command-presets");
 const modules = [
-  ["action-presentation", ["presentAction"]],
+  ["action-presentation", ["presentAction", "actionSearch", "focusActionResults"]],
   ["sound-fields", ["attachSoundField", "readSoundOutputs"]],
   ["parameters", ["parameterForm"]],
   ["flow-groups", ["buildFlowGroup"]],

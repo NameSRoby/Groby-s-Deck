@@ -1,5 +1,9 @@
 # Repository health and security review
 
+## 0.8.46
+
+Regression coverage includes independent chat and reward admission, button scripts, OBS collections and narrow overlay inspectors. The installer uses the checksum-verified audio probe from 0.8.44 with unchanged build inputs.
+
 ## 0.8.45
 
 The Windows package includes Twitch Integration 0.12.77 and Song Request 0.45.57.

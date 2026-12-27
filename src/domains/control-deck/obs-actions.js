@@ -28,6 +28,8 @@ module.exports = function obsActions({
     "stream-toggle": "\u25c9",
   };
   function present(t) {
+    if (cache.collection === null) return false;
+    if (t.kind === "collection") return cache.collections.includes(t.collectionName);
     if (t.collectionName && t.collectionName !== cache.collection) return false;
     if (["scene", "preview"].includes(t.kind))
       return cache.scenes.some((r) => r.sceneName === t.sceneName);
@@ -48,6 +50,14 @@ module.exports = function obsActions({
             ? "Different OBS collection"
             : "Target missing in OBS",
       };
+    if (t.kind === "collection") {
+      const active = connected() && t.collectionName === cache.collection;
+      return {
+        active,
+        tone: active ? "active" : "idle",
+        text: !connected() ? "Connect OBS" : active ? "Current collection" : "Switch collection",
+      };
+    }
     let active, level;
     if (["scene", "preview"].includes(t.kind))
       active = (t.kind === "scene" ? cache.program : cache.preview) === t.sceneName;
@@ -113,6 +123,7 @@ module.exports = function obsActions({
     };
   }
   const methods = {
+    collection: "SetCurrentSceneCollection",
     scene: "SetCurrentProgramScene",
     preview: "SetCurrentPreviewScene",
     "source-toggle": "SetSceneItemEnabled",
@@ -136,10 +147,46 @@ module.exports = function obsActions({
     "replay-toggle": "ToggleReplayBuffer",
     "replay-save": "SaveReplayBuffer",
   };
+  // Match persisted IDs without writing discovered scenes to the user's target store.
+  const { createHash } = require("node:crypto");
+  let previousScenes,
+    previousCollection,
+    previousCollections,
+    live = new Map();
+  function scenes() {
+    if (!connected() || !cache.collection) return new Map();
+    if (
+      previousCollections !== cache.collections ||
+      previousScenes !== cache.scenes ||
+      previousCollection !== cache.collection
+    ) {
+      previousScenes = cache.scenes;
+      previousCollection = cache.collection;
+      live = new Map();
+      previousCollections = cache.collections;
+      const available = cache.scenes.map(({ sceneName }) => ({
+        kind: "scene",
+        collectionName: cache.collection,
+        sceneName,
+      }));
+      if (hasRequest("SetCurrentSceneCollection"))
+        for (const collectionName of cache.collections || [])
+          available.push({ kind: "collection", collectionName });
+      for (const target of available) {
+        const id =
+          "obs:" + createHash("sha256").update(JSON.stringify(target)).digest("hex").slice(0, 32);
+        live.set(id, target);
+      }
+    }
+    return live;
+  }
+  const lookup = (id) => targets.rows.get(id) || scenes().get(id);
   function catalog() {
-    return [...targets.rows].map(([id, t]) => ({
+    return [...new Map([...targets.rows, ...scenes()])].map(([id, t]) => ({
       id,
       label: title(t),
+      obsKind: t.kind,
+      ...(t.collectionName ? { obsCollection: t.collectionName } : {}),
       group: "OBS",
       symbol: symbols[t.kind] || "\u25c8",
       available:
@@ -186,12 +233,12 @@ module.exports = function obsActions({
   }
   let chain = Promise.resolve();
   async function perform(id, params, signal) {
-    const t = targets.rows.get(id);
+    const t = lookup(id);
     if (!t || !connected()) throw fault("obs_not_connected");
     const check = () => {
       if (signal?.aborted) throw fault("control_deck_cancelled");
       if (!connected()) throw fault("obs_not_connected");
-      if (t.collectionName && t.collectionName !== cache.collection)
+      if (t.kind !== "collection" && t.collectionName && t.collectionName !== cache.collection)
         throw fault("obs_collection_changed");
     };
     const call = (type, data) => {
@@ -199,7 +246,18 @@ module.exports = function obsActions({
       return request(type, data);
     };
     check();
-    if (["scene", "preview"].includes(t.kind)) {
+    if (t.kind === "collection") {
+      if (!hasRequest(methods.collection) || !present(t)) throw fault("obs_collection_missing");
+      if (cache.collection === t.collectionName) return { ok: true };
+      await call(methods.collection, { sceneCollectionName: t.collectionName });
+      const deadline = Date.now() + 5000;
+      while (cache.collection !== t.collectionName) {
+        check();
+        if (Date.now() >= deadline) throw fault("obs_collection_changed");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      check();
+    } else if (["scene", "preview"].includes(t.kind)) {
       if (!cache.scenes.some((s) => s.sceneName === t.sceneName)) throw fault("obs_scene_missing");
       if (t.kind === "preview" && !cache.studio) throw fault("obs_studio_mode_required");
       await call(methods[t.kind], { sceneName: t.sceneName });
@@ -274,7 +332,7 @@ module.exports = function obsActions({
   return {
     catalog,
     restorationTarget: require("./obs-restoration")({
-      targets,
+      targets: { rows: { get: lookup } },
       cache,
       connected,
       request,
