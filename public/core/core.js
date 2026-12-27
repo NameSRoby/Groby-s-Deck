@@ -861,4 +861,4 @@ async function boot() {
   }
 }
 
-boot();
+globalThis.coreStartup = boot();

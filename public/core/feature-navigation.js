@@ -210,7 +210,9 @@ export function workspacePages(feature) {
   );
 }
 
-export function openSetupDestination(destination, workflow) {
+let navigationRevision = 0;
+export async function openSetupDestination(destination, workflow) {
+  const revision = ++navigationRevision;
   if (destination === "fixtures") {
     selectMainTab("fixtures");
     document.getElementById("light-tab-fixtures")?.focus();
@@ -245,17 +247,21 @@ export function openSetupDestination(destination, workflow) {
     presets: ["twitch-integration", "automations", "automation-presets"],
   };
   const target = targets[destination];
-  if (target && openFeaturePage(...target)) return;
-  selectMainTab("features");
+  // The guide can be used before the first feature inventory has registered its tabs.
+  if (target && !views.has(target[0]) && globalThis.coreStartup) {
+    await globalThis.coreStartup;
+    if (revision !== navigationRevision) return false;
+  }
+  if (!target || !openFeaturePage(...target)) selectMainTab("features");
 }
 
 export function selectMainTab(key) {
+  navigationRevision++;
   const fixtures = key === "fixtures";
-  if (fixtures) key = "lights";
   const mods = key === "mods";
-  if (mods) key = "features";
   const updates = key === "updates";
-  if (updates) key = "features";
+  if (fixtures) key = "lights";
+  if (mods || updates) key = "features";
   document.querySelectorAll("[data-tab]").forEach((button) => {
     const selected = button.dataset.tab === key;
     button.classList.toggle("active", selected);

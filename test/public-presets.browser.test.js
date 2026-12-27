@@ -77,6 +77,12 @@ test("fresh offline installation has public presets, styles and free navigation 
     (await api("/api/control-deck/style-profiles")).value.profiles.filter((p) => p.public).length,
     10,
   );
+  // The guide is interactive while the feature catalog is still loading.
+  const catalogGate = Promise.withResolvers();
+  await page.route("**/api/features-available", async (route) => {
+    await catalogGate.promise;
+    await route.continue();
+  });
   await page.goto(base, { waitUntil: "domcontentloaded" });
   await page.locator("#setupGuide").waitFor();
   assert.equal(await page.locator("#setupFeatureList").isVisible(), false);
@@ -90,7 +96,17 @@ test("fresh offline installation has public presets, styles and free navigation 
       .evaluateAll((rows) => rows.map((r) => r.dataset.setupFeature)),
     ["twitch", "music", "method", "playback"],
   );
+  assert.equal(await page.locator('[data-tab="feature:twitch-integration"]').count(), 0);
+  const cancelled = await page.evaluateHandle(async () => {
+    const navigation = await import("/feature-navigation.js");
+    const pending = navigation.openSetupDestination("songs");
+    navigation.selectMainTab("dashboard");
+    return { pending };
+  });
   await page.locator('[data-setup-feature="method"] .setupGo').click();
+  catalogGate.resolve();
+  assert.equal(await cancelled.evaluate((value) => value.pending), false);
+  await cancelled.dispose();
   const setupAutomation = page
     .frameLocator('iframe[data-page-id="automations"]')
     .frameLocator("#surface");

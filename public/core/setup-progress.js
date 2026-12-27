@@ -151,10 +151,10 @@ export function createSetupGuide() {
   window.addEventListener("ravelink:main-tab", () => {
     notice.hidden = true;
   });
-  function open(feature) {
+  async function open(feature) {
     const { destination, help } = describe(feature);
     expand("");
-    openSetupDestination(destination);
+    if ((await openSetupDestination(destination)) === false) return;
     notice.hidden = false;
     notice.textContent =
       help + (describe(feature).confirm ? " Return to Steps to confirm the result." : "");
