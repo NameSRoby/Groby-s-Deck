@@ -159,19 +159,24 @@
           duration || Infinity,
           base + (d.status === "playing" ? Math.max(0, Date.now() - Number(d.observed)) : 0),
         );
-      if (n.classList.contains("playbackRemaining"))
-        n.textContent = duration
-          ? "-" + clock(Math.ceil(Math.max(0, duration - position) / 1000) * 1000)
-          : "";
-      else if (n.classList.contains("playbackTime"))
-        n.textContent = duration
-          ? (visibility.get(stage)?.config.remainingTime
+      if (n.classList.contains("playbackRemaining") || n.classList.contains("playbackTime")) {
+        const mode =
+          d.clockMode ||
+          (n.classList.contains("playbackRemaining")
+            ? "remaining"
+            : visibility.get(stage)?.config.remainingTime
+              ? "remaining-total"
+              : "elapsed-total");
+        const value =
+          mode === "total"
+            ? clock(duration)
+            : mode.startsWith("remaining")
               ? "-" + clock(Math.ceil(Math.max(0, duration - position) / 1000) * 1000)
-              : clock(position)) +
-            " / " +
-            clock(duration)
+              : clock(position);
+        n.textContent = duration
+          ? value + (mode.endsWith("-total") ? " / " + clock(duration) : "")
           : "";
-      else
+      } else
         n.style.width = duration
           ? Math.min(100, Math.max(0, (position / duration) * 100)) + "%"
           : "0%";
@@ -199,6 +204,7 @@
       n = node("div", "artwork");
       if (item.artworkUrl) {
         const img = node("img");
+        img.style.objectFit = raw.style?.artFit === "contain" ? "contain" : "cover";
         img.src = item.artworkUrl;
         img.alt = "";
         img.referrerPolicy = "no-referrer";
@@ -220,13 +226,17 @@
             String(item.provider || current.provider || current.source || "").toUpperCase(),
           ),
         );
-      n.append(clockData(node("span", "playbackTime"), current));
+      const timer = clockData(node("span", "playbackTime"), current);
+      timer.dataset.clockMode = raw.style?.clockMode || "";
+      n.append(timer);
     } else if (kind === "remaining") {
       n = clockData(node("div", "meta playbackRemaining"), current);
-      n.setAttribute("aria-label", "Time remaining");
+      n.dataset.clockMode = raw.style?.clockMode || "";
+      n.setAttribute("aria-label", raw.style?.clockMode ? "Playback time" : "Time remaining");
     } else if (kind === "progress") {
       n = node("div", "bar progress");
       n.append(clockData(node("span", "playbackProgress"), current));
+      n.firstElementChild.style.marginLeft = raw.style?.barDirection === "reverse" ? "auto" : "";
     } else if (kind === "queue") {
       if (!next.length) return null;
       n = node("div", "queue", "NEXT  //  " + next.slice(0, raw.count || 3).join("  /  "));
@@ -236,6 +246,8 @@
     const s = raw.style || {},
       target =
         kind === "title" ? n.querySelector("h1") : kind === "artists" ? n.querySelector("p") : n;
+    if (kind === "title" || kind === "artists")
+      n.classList.add("overflow-" + (s.overflowMode || config.titleMode || "scroll"));
     if (s.align) {
       n.style.textAlign = s.align;
       if (["title", "artists", "remaining"].includes(kind)) n.dataset.textAlign = s.align;
@@ -286,8 +298,7 @@
     return n;
   }
   function marquee(stage) {
-    if (!stage.classList.contains("title-scroll")) return;
-    stage.querySelectorAll(".titleViewport,.artistViewport").forEach((view) => {
+    stage.querySelectorAll(".overflow-scroll").forEach((view) => {
       const track = view.firstElementChild,
         title = track?.firstElementChild,
         width = Math.ceil(title?.scrollWidth || 0),

@@ -1,5 +1,5 @@
 /** Compact operator rows; keep the active editor DOM intact between status polls. */
-/* global GrobyBuiltinPresets */
+/* global GrobyBuiltinPresets, DeckFlow */
 window.createAutomationRows = ({
   host,
   parking,
@@ -82,7 +82,11 @@ window.createAutomationRows = ({
         timer: "Timers",
         event: "Events",
       };
-      const search = query.toLowerCase();
+      const search = query.trim().toLowerCase().split(/\s+/);
+      function matches(fields) {
+        const text = fields.join(" ").toLowerCase();
+        return search.every((word) => text.includes(word));
+      }
       const rows =
         snapshot.connected === false
           ? [
@@ -97,10 +101,15 @@ window.createAutomationRows = ({
           (row) =>
             (category(row) === type ||
               (type === "automation" && ["timer", "event"].includes(category(row)))) &&
-            [row.name, row.trigger.command, row.trigger.event, builtin(row)?.command, summary(row)]
-              .join(" ")
-              .toLowerCase()
-              .includes(search),
+            matches([
+              row.name,
+              row.trigger.command,
+              row.trigger.event,
+              builtin(row)?.command,
+              ...(row.trigger.aliases || []),
+              ...(row.trigger.keywords || []),
+              summary(row),
+            ]),
         )
         .sort(
           (a, b) =>
@@ -274,4 +283,39 @@ window.createAutomationRows = ({
           " new chat messages";
     }
   };
+};
+
+window.createActionPicker = ($, entries) => {
+  function renderLibrary() {
+    const query = $("search").value.trim().toLowerCase();
+    $("actionChoice").replaceChildren();
+    const groups = new Map();
+    const chatFirst = !query && ["command", "timer"].includes($("triggerType").value);
+    const matches = entries()
+      .map(({ action, score }) => ({
+        action,
+        rank: chatFirst && action.id === "twitch.action.chat" ? 6 : score(query),
+      }))
+      .filter((item) => item.rank >= 0)
+      .sort((a, b) => b.rank - a.rank);
+    $("addAction").disabled = !matches.length;
+    if (!matches.length) $("actionChoice").add(new Option("No matches. Try fewer words.", ""));
+    for (const { action } of matches) {
+      let group = groups.get(action.group);
+      if (!group) {
+        group = document.createElement("optgroup");
+        group.label = action.group;
+        groups.set(action.group, group);
+        $("actionChoice").append(group);
+      }
+      group.append(
+        new Option(action.label + (action.available ? "" : " · unavailable"), action.id),
+      );
+    }
+  }
+  $("search").oninput = renderLibrary;
+  DeckFlow.focusActionResults($("search"), () =>
+    $("addAction").disabled ? null : $("actionChoice"),
+  );
+  return renderLibrary;
 };

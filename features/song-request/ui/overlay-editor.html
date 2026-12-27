@@ -1916,6 +1916,144 @@ body[data-canvas-editing="true"] #designer-content-layout {
   gap: 6px;
 }
 
+.designer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  position: relative;
+  padding: 7px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+#designer-tasks[data-clean-preview] .designer-tools {
+  display: none;
+}
+.designer-tools #designer-presets {
+  display: contents;
+}
+.designer-tools .designer-preset-picker {
+  padding: 0;
+  gap: 6px;
+  max-width: min(100%, 240px);
+}
+.designer-tools :is(#preset-library, details[name="overlay-tools"]) {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.designer-tools details[name="overlay-tools"] > summary,
+#designer-header .song-overlay-library > summary,
+.canvas-library button.canvas-object {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.designer-tools details[name="overlay-tools"][open] > summary,
+.designer-tools details[name="overlay-tools"] > summary:hover,
+#designer-header .song-overlay-library > summary:hover,
+.canvas-library button.canvas-object:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+}
+.designer-tools details[name="overlay-tools"] > .inspector-fields,
+.designer-tools #preset-gallery {
+  position: absolute;
+  z-index: 25;
+  top: 100%;
+  left: 8px;
+  right: auto;
+  width: min(368px, calc(100% - 16px));
+  max-height: min(480px, 58vh);
+  overflow: auto;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px #0005;
+}
+.designer-tools #preset-gallery {
+  left: 8px;
+  width: calc(100% - 16px);
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.designer-tools #designer-canvas-settings > .inspector-fields,
+.designer-tools #designer-playback-settings > .inspector-fields,
+.designer-tools details[name="overlay-tools"]:last-child > .inspector-fields {
+  left: auto;
+  right: 8px;
+}
+.designer-tools .canvas-help {
+  display: block;
+}
+#selected-piece-controls .layer-format {
+  grid-column: 1/-1;
+}
+.layer-format select {
+  width: 100%;
+}
+
+.designer-sidebar {
+  container-type: inline-size;
+}
+.selection-dock .segment-style {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.selection-dock .segment-style label:not(.checks) {
+  min-width: 0;
+  align-content: start;
+}
+.selection-dock .segment-style label:has(output) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.selection-dock .segment-style output {
+  grid-area: 1/2;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.selection-dock .segment-style input[type="range"] {
+  grid-column: 1/-1;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.selection-dock :is(.checks, .visibleChoices, .canvas-actions) {
+  flex-wrap: wrap;
+}
+.selection-dock :is(.format-tray, .canvas-fields, .layer-identity, .inspector-fields) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.selection-dock .format-tray {
+  margin: 0;
+}
+@container (max-width:330px) {
+  .selection-dock .canvas-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .selection-dock .segment-style label:has(output) {
+    grid-column: 1/-1;
+  }
+  .selection-dock .format-tray {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (min-width:530px) {
+  .selection-dock .segment-style {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .studioHeader {
   display: flex;
   flex-wrap: wrap;
@@ -2252,21 +2390,21 @@ body[data-canvas-editing="true"] #designer-content-layout {
   white-space: nowrap;
   flex: none;
 }
-.song-overlay.title-ellipsis .marqueeTrack,
-.song-overlay.title-ellipsis .artistTrack {
+.song-overlay .overflow-ellipsis .marqueeTrack,
+.song-overlay .overflow-ellipsis .artistTrack {
   width: 100%;
 }
-.song-overlay.title-ellipsis h1,
-.song-overlay.title-ellipsis .artistTrack p {
+.song-overlay .overflow-ellipsis h1,
+.song-overlay .overflow-ellipsis .artistTrack p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.song-overlay.title-wrap .marqueeTrack,
-.song-overlay.title-wrap .artistTrack {
+.song-overlay .overflow-wrap .marqueeTrack,
+.song-overlay .overflow-wrap .artistTrack {
   width: 100%;
 }
-.song-overlay.title-wrap h1,
-.song-overlay.title-wrap .artistTrack p {
+.song-overlay .overflow-wrap h1,
+.song-overlay .overflow-wrap .artistTrack p {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -2319,10 +2457,10 @@ body[data-canvas-editing="true"] #designer-content-layout {
   margin-left: auto;
 }
 
-.song-overlay.title-wrap h1,
-.song-overlay.title-ellipsis h1,
-.song-overlay.title-wrap .artistTrack p,
-.song-overlay.title-ellipsis .artistTrack p {
+.song-overlay .overflow-wrap h1,
+.song-overlay .overflow-ellipsis h1,
+.song-overlay .overflow-wrap .artistTrack p,
+.song-overlay .overflow-ellipsis .artistTrack p {
   min-width: 0;
   width: 100%;
   flex: 0 1 100%;
@@ -2642,10 +2780,10 @@ body[data-canvas-editing="true"] #designer-content-layout {
   box-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .song-overlay.title-scroll .titleViewport.scrolling .marqueeTrack {
+  .song-overlay .overflow-scroll.titleViewport.scrolling .marqueeTrack {
     animation: song-ticker var(--marquee-duration) linear infinite !important;
   }
-  .song-overlay.title-scroll .artistViewport.scrolling .artistTrack {
+  .song-overlay .overflow-scroll.artistViewport.scrolling .artistTrack {
     animation: song-ticker var(--marquee-duration) linear infinite !important;
   }
 }
@@ -2886,7 +3024,7 @@ body[data-canvas-editing="true"] #designer-content-layout {
           title="Drag to resize. Double-click to reset."></div>
         <aside id="designer-settings" aria-label="Overlay settings">
           <div class="settings-heading">
-            <h2>Settings</h2>
+            <h2>Layers &amp; formatting</h2>
             <button id="expand-designer-settings" type="button" aria-pressed="false">Widen</button>
           </div>
           <div class="designer-sidebar">
@@ -3199,19 +3337,24 @@ body[data-canvas-editing="true"] #designer-content-layout {
           duration || Infinity,
           base + (d.status === "playing" ? Math.max(0, Date.now() - Number(d.observed)) : 0),
         );
-      if (n.classList.contains("playbackRemaining"))
-        n.textContent = duration
-          ? "-" + clock(Math.ceil(Math.max(0, duration - position) / 1000) * 1000)
-          : "";
-      else if (n.classList.contains("playbackTime"))
-        n.textContent = duration
-          ? (visibility.get(stage)?.config.remainingTime
+      if (n.classList.contains("playbackRemaining") || n.classList.contains("playbackTime")) {
+        const mode =
+          d.clockMode ||
+          (n.classList.contains("playbackRemaining")
+            ? "remaining"
+            : visibility.get(stage)?.config.remainingTime
+              ? "remaining-total"
+              : "elapsed-total");
+        const value =
+          mode === "total"
+            ? clock(duration)
+            : mode.startsWith("remaining")
               ? "-" + clock(Math.ceil(Math.max(0, duration - position) / 1000) * 1000)
-              : clock(position)) +
-            " / " +
-            clock(duration)
+              : clock(position);
+        n.textContent = duration
+          ? value + (mode.endsWith("-total") ? " / " + clock(duration) : "")
           : "";
-      else
+      } else
         n.style.width = duration
           ? Math.min(100, Math.max(0, (position / duration) * 100)) + "%"
           : "0%";
@@ -3239,6 +3382,7 @@ body[data-canvas-editing="true"] #designer-content-layout {
       n = node("div", "artwork");
       if (item.artworkUrl) {
         const img = node("img");
+        img.style.objectFit = raw.style?.artFit === "contain" ? "contain" : "cover";
         img.src = item.artworkUrl;
         img.alt = "";
         img.referrerPolicy = "no-referrer";
@@ -3260,13 +3404,17 @@ body[data-canvas-editing="true"] #designer-content-layout {
             String(item.provider || current.provider || current.source || "").toUpperCase(),
           ),
         );
-      n.append(clockData(node("span", "playbackTime"), current));
+      const timer = clockData(node("span", "playbackTime"), current);
+      timer.dataset.clockMode = raw.style?.clockMode || "";
+      n.append(timer);
     } else if (kind === "remaining") {
       n = clockData(node("div", "meta playbackRemaining"), current);
-      n.setAttribute("aria-label", "Time remaining");
+      n.dataset.clockMode = raw.style?.clockMode || "";
+      n.setAttribute("aria-label", raw.style?.clockMode ? "Playback time" : "Time remaining");
     } else if (kind === "progress") {
       n = node("div", "bar progress");
       n.append(clockData(node("span", "playbackProgress"), current));
+      n.firstElementChild.style.marginLeft = raw.style?.barDirection === "reverse" ? "auto" : "";
     } else if (kind === "queue") {
       if (!next.length) return null;
       n = node("div", "queue", "NEXT  //  " + next.slice(0, raw.count || 3).join("  /  "));
@@ -3276,6 +3424,8 @@ body[data-canvas-editing="true"] #designer-content-layout {
     const s = raw.style || {},
       target =
         kind === "title" ? n.querySelector("h1") : kind === "artists" ? n.querySelector("p") : n;
+    if (kind === "title" || kind === "artists")
+      n.classList.add("overflow-" + (s.overflowMode || config.titleMode || "scroll"));
     if (s.align) {
       n.style.textAlign = s.align;
       if (["title", "artists", "remaining"].includes(kind)) n.dataset.textAlign = s.align;
@@ -3326,8 +3476,7 @@ body[data-canvas-editing="true"] #designer-content-layout {
     return n;
   }
   function marquee(stage) {
-    if (!stage.classList.contains("title-scroll")) return;
-    stage.querySelectorAll(".titleViewport,.artistViewport").forEach((view) => {
+    stage.querySelectorAll(".overflow-scroll").forEach((view) => {
       const track = view.firstElementChild,
         title = track?.firstElementChild,
         width = Math.ceil(title?.scrollWidth || 0),
@@ -3617,7 +3766,7 @@ body[data-canvas-editing="true"] #designer-content-layout {
 <!-- SONG_OVERLAY_SCRIPT_END -->
     <!-- SONG_DESIGNER_SCRIPT_START -->
 <script>
-/* exported updatePieceInspector */
+/* exported updatePieceInspector, setupOverlayTools */
 /**
  * Overlay direct-manipulation editor controls.
  * Pointer coordinates must be converted from the scaled preview to overlay units
@@ -3744,7 +3893,11 @@ function setupBehaviorControls() {
       "Use provider colors",
       "YouTube red, SoundCloud orange, TIDAL pale blue. Overrides the accent only.",
     ],
-    ["remainingTime", "Show time remaining", "Show the time left instead of elapsed time."],
+    [
+      "remainingTime",
+      "Default to remaining time",
+      "Applies to combined timers without a layer override.",
+    ],
   ]) {
     const label = node("label", "behavior-option"),
       input = node("input");
@@ -3845,12 +3998,49 @@ function updatePieceInspector() {
     inspector.dataset.layout = config.layoutMode;
     const tray = formatBlock(selected, true);
     tray.hidden = false;
+    function layerChoice(key, label, choices) {
+      const style = blockStyle(selected);
+      const mode = select(Object.keys(choices), style[key] || "default", (value) => {
+        if (value === "default") delete style[key];
+        else style[key] = value;
+        changed();
+      });
+      mode.dataset.nativeChoice = "";
+      mode.id = "layer-" + key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+      for (const option of mode.options) option.textContent = choices[option.value];
+      const field = labeled(label, mode);
+      field.classList.add("layer-format");
+      tray.prepend(field);
+    }
+    if (["remaining", "time", "meta"].includes(selected.kind))
+      layerChoice("clockMode", "Time format", {
+        default: selected.kind === "remaining" ? "Default (remaining)" : "Use overlay default",
+        remaining: "Remaining · −1:56",
+        elapsed: "Elapsed · 2:04",
+        total: "Duration · 4:00",
+        "remaining-total": "Remaining / duration",
+        "elapsed-total": "Elapsed / duration",
+      });
+    if (["title", "artists"].includes(selected.kind))
+      layerChoice("overflowMode", "Long text", {
+        default: "Use overlay default",
+        scroll: "Scroll",
+        wrap: "Wrap onto multiple lines",
+        ellipsis: "Shorten with …",
+      });
+    if (selected.kind === "artwork")
+      layerChoice("artFit", "Artwork fit", { default: "Fill frame", contain: "Show entire cover" });
+    if (selected.kind === "progress")
+      layerChoice("barDirection", "Progress direction", {
+        default: "Left to right",
+        reverse: "Right to left",
+      });
     if (selected.kind === "queue") {
       const count = select(["1", "2", "3", "4", "5"], String(selected.count || 3), (value) => {
         selected.count = Number(value);
         changed();
       });
-      tray.append(labeled("Queued songs shown", count));
+      tray.prepend(labeled("Queued songs shown", count));
     }
     $("selected-piece-controls").replaceChildren(tray);
   }
@@ -4022,10 +4212,7 @@ function setupStyleInspector() {
     panels.push(panel);
   }
   appearance.querySelectorAll(".control-group,.fields").forEach((el) => el.remove());
-  const advanced = inspectorSection("Advanced style", false);
-  advanced.id = "designer-advanced-style";
-  advanced.lastElementChild.append(...panels);
-  appearance.replaceChildren(quick, advanced);
+  appearance.replaceChildren(quick, ...panels);
   const colorFields = panels
     .find((p) => p.dataset.stylePanel === "Colors")
     .querySelector(".fields");
@@ -4126,6 +4313,36 @@ function showInspectedSection() {
     button.setAttribute("aria-pressed", String(button.dataset.sectionId === inspectedSectionId));
   for (const [index, card] of [...$("workspace").children].entries())
     card.hidden = config.segments[index]?.id !== inspectedSectionId;
+}
+
+function setupOverlayTools(overall, layout, canvas, playback, shortcuts) {
+  const shelf = node("div", "designer-tools");
+  overall.firstElementChild.textContent = "Overlay style";
+  shelf.append($("designer-presets"), overall, layout, canvas, playback, shortcuts);
+  for (const section of shelf.querySelectorAll(":scope > details, #preset-library")) {
+    section.open = false;
+    section.name = "overlay-tools";
+  }
+  $("designer-tasks").prepend(shelf);
+  document.addEventListener("pointerdown", (event) => {
+    if (!shelf.contains(event.target) && !event.target.closest("dialog,[role=listbox]")) {
+      const opened = shelf.querySelector('details[name="overlay-tools"][open]');
+      if (opened) opened.open = false;
+    }
+  });
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      const opened = shelf.querySelector('details[name="overlay-tools"][open]');
+      if (opened) {
+        opened.open = false;
+        opened.firstElementChild.focus();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
 }
 
 /**
@@ -5217,15 +5434,12 @@ function setupEditingWorkspace() {
   layout.lastElementChild.append(sidebar.querySelector(".content-panel"));
   const overall = inspectorSection("Overlay settings", false);
   overall.id = "designer-overlay-settings";
-  overall.lastElementChild.append(
-    sidebar.querySelector(".appearance"),
-    layout,
-    canvas,
-    $("behavior-panel"),
-  );
+  overall.lastElementChild.append(sidebar.querySelector(".appearance"));
   const shortcuts = inspectorSection("Keyboard shortcuts", false);
   shortcuts.lastElementChild.append(document.querySelector(".canvas-help"));
-  sidebar.replaceChildren($("designer-presets"), objects, dock, overall, shortcuts);
+  const playback = $("designer-playback-settings");
+  sidebar.replaceChildren(objects, dock);
+  setupOverlayTools(overall, layout, canvas, playback, shortcuts);
   left.parentElement.prepend($("designer-settings"), $("designer-settings-resize"));
   setupDesignerSettingsPane();
   objects.setAttribute("aria-label", "Overlay objects");
@@ -7111,19 +7325,22 @@ function snapCanvasFrame(target, corner, tolerance) {
         toggle.title =
           "Use separate background, accent, spacing, and corner settings for this segment.";
         toggle.append(custom, node("span", "", "Use custom segment surface"));
-        const shapeOpacity = labeled("Shape opacity", controls.opacity);
-        const opacityValue = node("output", "", controls.opacity.value + "%");
-        controls.opacity.setAttribute("aria-label", "Shape opacity");
-        controls.opacity.oninput = () => (opacityValue.textContent = controls.opacity.value + "%");
-        shapeOpacity.append(opacityValue);
+        const rangeField = (name, control, unit = "px") => {
+          const field = labeled(name, control);
+          const value = node("output", "", control.value + unit);
+          control.setAttribute("aria-label", name);
+          control.oninput = () => (value.textContent = control.value + unit);
+          field.append(value);
+          return field;
+        };
         tray.append(
           toggle,
           labeled("Surface", surface),
           labeled("Accent", accent),
-          shapeOpacity,
-          labeled("Padding", controls.padding),
-          labeled("Corners", controls.radius),
-          labeled("Accent edge", controls.accentWidth),
+          rangeField("Shape opacity", controls.opacity, "%"),
+          rangeField("Padding", controls.padding),
+          rangeField("Corners", controls.radius),
+          rangeField("Accent edge", controls.accentWidth),
         );
         setDisabled();
         tray.hidden = true;

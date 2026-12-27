@@ -1384,3 +1384,141 @@ body[data-canvas-editing="true"] #designer-content-layout {
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.designer-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  position: relative;
+  padding: 7px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+#designer-tasks[data-clean-preview] .designer-tools {
+  display: none;
+}
+.designer-tools #designer-presets {
+  display: contents;
+}
+.designer-tools .designer-preset-picker {
+  padding: 0;
+  gap: 6px;
+  max-width: min(100%, 240px);
+}
+.designer-tools :is(#preset-library, details[name="overlay-tools"]) {
+  position: static;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.designer-tools details[name="overlay-tools"] > summary,
+#designer-header .song-overlay-library > summary,
+.canvas-library button.canvas-object {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 7px 10px;
+  cursor: pointer;
+}
+.designer-tools details[name="overlay-tools"][open] > summary,
+.designer-tools details[name="overlay-tools"] > summary:hover,
+#designer-header .song-overlay-library > summary:hover,
+.canvas-library button.canvas-object:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+}
+.designer-tools details[name="overlay-tools"] > .inspector-fields,
+.designer-tools #preset-gallery {
+  position: absolute;
+  z-index: 25;
+  top: 100%;
+  left: 8px;
+  right: auto;
+  width: min(368px, calc(100% - 16px));
+  max-height: min(480px, 58vh);
+  overflow: auto;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px #0005;
+}
+.designer-tools #preset-gallery {
+  left: 8px;
+  width: calc(100% - 16px);
+  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+}
+.designer-tools #designer-canvas-settings > .inspector-fields,
+.designer-tools #designer-playback-settings > .inspector-fields,
+.designer-tools details[name="overlay-tools"]:last-child > .inspector-fields {
+  left: auto;
+  right: 8px;
+}
+.designer-tools .canvas-help {
+  display: block;
+}
+#selected-piece-controls .layer-format {
+  grid-column: 1/-1;
+}
+.layer-format select {
+  width: 100%;
+}
+
+.designer-sidebar {
+  container-type: inline-size;
+}
+.selection-dock .segment-style {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.selection-dock .segment-style label:not(.checks) {
+  min-width: 0;
+  align-content: start;
+}
+.selection-dock .segment-style label:has(output) {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.selection-dock .segment-style output {
+  grid-area: 1/2;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.selection-dock .segment-style input[type="range"] {
+  grid-column: 1/-1;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.selection-dock :is(.checks, .visibleChoices, .canvas-actions) {
+  flex-wrap: wrap;
+}
+.selection-dock :is(.format-tray, .canvas-fields, .layer-identity, .inspector-fields) > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.selection-dock .format-tray {
+  margin: 0;
+}
+@container (max-width:330px) {
+  .selection-dock .canvas-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .selection-dock .segment-style label:has(output) {
+    grid-column: 1/-1;
+  }
+  .selection-dock .format-tray {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container (min-width:530px) {
+  .selection-dock .segment-style {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

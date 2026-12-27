@@ -282,21 +282,21 @@
   white-space: nowrap;
   flex: none;
 }
-.song-overlay.title-ellipsis .marqueeTrack,
-.song-overlay.title-ellipsis .artistTrack {
+.song-overlay .overflow-ellipsis .marqueeTrack,
+.song-overlay .overflow-ellipsis .artistTrack {
   width: 100%;
 }
-.song-overlay.title-ellipsis h1,
-.song-overlay.title-ellipsis .artistTrack p {
+.song-overlay .overflow-ellipsis h1,
+.song-overlay .overflow-ellipsis .artistTrack p {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.song-overlay.title-wrap .marqueeTrack,
-.song-overlay.title-wrap .artistTrack {
+.song-overlay .overflow-wrap .marqueeTrack,
+.song-overlay .overflow-wrap .artistTrack {
   width: 100%;
 }
-.song-overlay.title-wrap h1,
-.song-overlay.title-wrap .artistTrack p {
+.song-overlay .overflow-wrap h1,
+.song-overlay .overflow-wrap .artistTrack p {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -349,10 +349,10 @@
   margin-left: auto;
 }
 
-.song-overlay.title-wrap h1,
-.song-overlay.title-ellipsis h1,
-.song-overlay.title-wrap .artistTrack p,
-.song-overlay.title-ellipsis .artistTrack p {
+.song-overlay .overflow-wrap h1,
+.song-overlay .overflow-ellipsis h1,
+.song-overlay .overflow-wrap .artistTrack p,
+.song-overlay .overflow-ellipsis .artistTrack p {
   min-width: 0;
   width: 100%;
   flex: 0 1 100%;
@@ -672,10 +672,10 @@
   box-shadow: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .song-overlay.title-scroll .titleViewport.scrolling .marqueeTrack {
+  .song-overlay .overflow-scroll.titleViewport.scrolling .marqueeTrack {
     animation: song-ticker var(--marquee-duration) linear infinite !important;
   }
-  .song-overlay.title-scroll .artistViewport.scrolling .artistTrack {
+  .song-overlay .overflow-scroll.artistViewport.scrolling .artistTrack {
     animation: song-ticker var(--marquee-duration) linear infinite !important;
   }
 }

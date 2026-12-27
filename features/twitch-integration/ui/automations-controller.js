@@ -66,6 +66,7 @@
     snapshot = { revision: 0, connected: false, rows: [], running: [], history: [] },
     rewards = [],
     catalog = [],
+    actionIndex = [],
     eventCatalog = [],
     selected = null,
     switchingMode = null,
@@ -296,6 +297,7 @@
   document.querySelectorAll("[data-automation-category]").forEach(
     (button) =>
       (button.onclick = () => {
+        if (categoryFilter.value === button.dataset.automationCategory && !listSearch.value) return;
         closeEditor();
         categoryFilter.value = button.dataset.automationCategory;
         listSearch.value = "";
@@ -305,6 +307,15 @@
   function render() {
     const builtins = categoryFilter.value === "builtin" && Boolean(snapshot.builtinPolicies);
     $("newAutomation").hidden = builtins;
+    const newLabel =
+      {
+        command: "+ New chat command",
+        automation: "+ New timer or event",
+        timer: "+ New timer",
+        event: "+ New event",
+        reward: "+ New reward",
+      }[categoryFilter.value] || "+ New automation";
+    if ($("newAutomation").textContent !== newLabel) $("newAutomation").textContent = newLabel;
     $("commandExamples").closest("details").hidden = builtins;
     $("counterWorkflow").style.display = builtins ? "none" : "";
     document
@@ -420,6 +431,9 @@
     // disconnected Twitch session must not leave a fresh install empty.
     const choices = await call("catalog");
     catalog = choices.actions;
+    actionIndex = catalog
+      .filter((a) => a.id !== "deck.wait" && a.kind !== "condition")
+      .map((action) => ({ action, score: DeckFlow.actionSearch(action) }));
     $("commandOffline").disabled = choices.supportsOfflinePolicy !== true;
     $("commandOffline").title = choices.supportsOfflinePolicy
       ? ""
@@ -555,7 +569,12 @@
     )
       $("rewardId").value = "";
     fillReward(rewards.find((reward) => reward.id === row.trigger.rewardId));
-    $("editor").querySelector(".library").open = !(row.steps || []).length;
+    $("search").value = "";
+    const library = $("editor").querySelector(".library");
+    library.open = !(row.steps || []).length;
+    library.querySelector("summary").textContent = library.open
+      ? "Choose an action"
+      : "Add another action";
     $("flow").replaceChildren();
     builder = DeckFlow.buildActionSteps(
       $("flow"),
@@ -599,6 +618,7 @@
             ? "Chat command"
             : "Channel Points redemption";
     const trigger = $("flow").querySelector(".deckFlowTrigger");
+    renderLibrary();
     if (trigger) trigger.textContent = "WHEN · " + label;
     updateControls();
   }
@@ -636,29 +656,7 @@
           : new Date(nextAt).getUTCDate(),
     };
   }
-  function renderLibrary() {
-    const query = $("search").value.trim().toLowerCase();
-    $("actionChoice").replaceChildren();
-    const groups = new Map();
-    for (const action of catalog.filter(
-      (row) =>
-        row.id !== "deck.wait" &&
-        row.kind !== "condition" &&
-        (!query ||
-          (row.label + " " + row.group + " " + row.description).toLowerCase().includes(query)),
-    )) {
-      let group = groups.get(action.group);
-      if (!group) {
-        group = document.createElement("optgroup");
-        group.label = action.group;
-        groups.set(action.group, group);
-        $("actionChoice").append(group);
-      }
-      group.append(
-        new Option(action.label + (action.available ? "" : " · unavailable"), action.id),
-      );
-    }
-  }
+  const renderLibrary = window.createActionPicker($, () => actionIndex);
   function draft() {
     const type = $("triggerType").value,
       chat = type === "command",
@@ -745,8 +743,11 @@
       role: "moderator",
       cooldownSeconds: 30,
     });
+    $("name").focus();
     notice(
-      "Choose a trigger and build its flow. Save will also create or update its Twitch reward.",
+      $("triggerType").value === "reward"
+        ? "Save will create or update its Twitch reward."
+        : "Choose an action and review your settings before saving.",
     );
   };
   $("refresh").onclick = () => task(refresh);
@@ -757,7 +758,6 @@
   ]) {
     $(button).onclick = () => loadPreset(GrobyAutomationPresets.find((row) => row.id === id));
   }
-  $("search").oninput = renderLibrary;
   $("triggerType").onchange = () => {
     switchTrigger();
     const group = automationCategory($("triggerType").value);
@@ -793,6 +793,12 @@
         params: structuredClone(action.defaults || {}),
         delayMs: 0,
       });
+      const target = $("flow").querySelector("[data-flow-selected]") || $("flow");
+      const card = target.querySelector(":scope > .deckStepList > .deckStep:last-child");
+      (
+        card?.querySelector("[data-deck-parameter]:not([disabled])") ||
+        card?.querySelector("select")
+      )?.focus();
       notice("Action added. Choose Add actions here to target a branch.");
     } catch (error) {
       notice(error.message);

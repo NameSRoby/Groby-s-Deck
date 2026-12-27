@@ -298,15 +298,12 @@ function setupEditingWorkspace() {
   layout.lastElementChild.append(sidebar.querySelector(".content-panel"));
   const overall = inspectorSection("Overlay settings", false);
   overall.id = "designer-overlay-settings";
-  overall.lastElementChild.append(
-    sidebar.querySelector(".appearance"),
-    layout,
-    canvas,
-    $("behavior-panel"),
-  );
+  overall.lastElementChild.append(sidebar.querySelector(".appearance"));
   const shortcuts = inspectorSection("Keyboard shortcuts", false);
   shortcuts.lastElementChild.append(document.querySelector(".canvas-help"));
-  sidebar.replaceChildren($("designer-presets"), objects, dock, overall, shortcuts);
+  const playback = $("designer-playback-settings");
+  sidebar.replaceChildren(objects, dock);
+  setupOverlayTools(overall, layout, canvas, playback, shortcuts);
   left.parentElement.prepend($("designer-settings"), $("designer-settings-resize"));
   setupDesignerSettingsPane();
   objects.setAttribute("aria-label", "Overlay objects");

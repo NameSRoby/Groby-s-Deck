@@ -206,12 +206,15 @@ dialog::backdrop {
   gap: 8px;
   padding: 8px 0 14px;
 }
-.automationCategories button {
-  border-color: transparent;
-  background: transparent;
+.automationCategories #newAutomation {
+  margin-inline-start: auto;
+}
+.automationCategories button[data-automation-category] {
+  border-color: var(--line);
+  background: var(--surface);
   color: var(--muted);
 }
-.automationCategories button[aria-pressed="true"] {
+.automationCategories button[data-automation-category][aria-pressed="true"] {
   border-color: #a44b76;
   background: #442139;
   color: var(--text);

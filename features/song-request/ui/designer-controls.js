@@ -1,4 +1,4 @@
-/* exported updatePieceInspector */
+/* exported updatePieceInspector, setupOverlayTools */
 /**
  * Overlay direct-manipulation editor controls.
  * Pointer coordinates must be converted from the scaled preview to overlay units
@@ -125,7 +125,11 @@ function setupBehaviorControls() {
       "Use provider colors",
       "YouTube red, SoundCloud orange, TIDAL pale blue. Overrides the accent only.",
     ],
-    ["remainingTime", "Show time remaining", "Show the time left instead of elapsed time."],
+    [
+      "remainingTime",
+      "Default to remaining time",
+      "Applies to combined timers without a layer override.",
+    ],
   ]) {
     const label = node("label", "behavior-option"),
       input = node("input");
@@ -226,12 +230,49 @@ function updatePieceInspector() {
     inspector.dataset.layout = config.layoutMode;
     const tray = formatBlock(selected, true);
     tray.hidden = false;
+    function layerChoice(key, label, choices) {
+      const style = blockStyle(selected);
+      const mode = select(Object.keys(choices), style[key] || "default", (value) => {
+        if (value === "default") delete style[key];
+        else style[key] = value;
+        changed();
+      });
+      mode.dataset.nativeChoice = "";
+      mode.id = "layer-" + key.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+      for (const option of mode.options) option.textContent = choices[option.value];
+      const field = labeled(label, mode);
+      field.classList.add("layer-format");
+      tray.prepend(field);
+    }
+    if (["remaining", "time", "meta"].includes(selected.kind))
+      layerChoice("clockMode", "Time format", {
+        default: selected.kind === "remaining" ? "Default (remaining)" : "Use overlay default",
+        remaining: "Remaining · −1:56",
+        elapsed: "Elapsed · 2:04",
+        total: "Duration · 4:00",
+        "remaining-total": "Remaining / duration",
+        "elapsed-total": "Elapsed / duration",
+      });
+    if (["title", "artists"].includes(selected.kind))
+      layerChoice("overflowMode", "Long text", {
+        default: "Use overlay default",
+        scroll: "Scroll",
+        wrap: "Wrap onto multiple lines",
+        ellipsis: "Shorten with …",
+      });
+    if (selected.kind === "artwork")
+      layerChoice("artFit", "Artwork fit", { default: "Fill frame", contain: "Show entire cover" });
+    if (selected.kind === "progress")
+      layerChoice("barDirection", "Progress direction", {
+        default: "Left to right",
+        reverse: "Right to left",
+      });
     if (selected.kind === "queue") {
       const count = select(["1", "2", "3", "4", "5"], String(selected.count || 3), (value) => {
         selected.count = Number(value);
         changed();
       });
-      tray.append(labeled("Queued songs shown", count));
+      tray.prepend(labeled("Queued songs shown", count));
     }
     $("selected-piece-controls").replaceChildren(tray);
   }
@@ -403,10 +444,7 @@ function setupStyleInspector() {
     panels.push(panel);
   }
   appearance.querySelectorAll(".control-group,.fields").forEach((el) => el.remove());
-  const advanced = inspectorSection("Advanced style", false);
-  advanced.id = "designer-advanced-style";
-  advanced.lastElementChild.append(...panels);
-  appearance.replaceChildren(quick, advanced);
+  appearance.replaceChildren(quick, ...panels);
   const colorFields = panels
     .find((p) => p.dataset.stylePanel === "Colors")
     .querySelector(".fields");
@@ -507,4 +545,34 @@ function showInspectedSection() {
     button.setAttribute("aria-pressed", String(button.dataset.sectionId === inspectedSectionId));
   for (const [index, card] of [...$("workspace").children].entries())
     card.hidden = config.segments[index]?.id !== inspectedSectionId;
+}
+
+function setupOverlayTools(overall, layout, canvas, playback, shortcuts) {
+  const shelf = node("div", "designer-tools");
+  overall.firstElementChild.textContent = "Overlay style";
+  shelf.append($("designer-presets"), overall, layout, canvas, playback, shortcuts);
+  for (const section of shelf.querySelectorAll(":scope > details, #preset-library")) {
+    section.open = false;
+    section.name = "overlay-tools";
+  }
+  $("designer-tasks").prepend(shelf);
+  document.addEventListener("pointerdown", (event) => {
+    if (!shelf.contains(event.target) && !event.target.closest("dialog,[role=listbox]")) {
+      const opened = shelf.querySelector('details[name="overlay-tools"][open]');
+      if (opened) opened.open = false;
+    }
+  });
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      const opened = shelf.querySelector('details[name="overlay-tools"][open]');
+      if (opened) {
+        opened.open = false;
+        opened.firstElementChild.focus();
+        event.stopImmediatePropagation();
+      }
+    },
+    true,
+  );
 }

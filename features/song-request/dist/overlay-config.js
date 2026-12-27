@@ -111,6 +111,16 @@ function overlayFrom(input, fallback = DEFAULT_OVERLAY) {
   const blockStyleFrom = (value) => {
     const style = value && typeof value === "object" && !Array.isArray(value) ? value : {};
     return Object.freeze({
+      ...(["elapsed", "remaining", "elapsed-total", "remaining-total", "total"].includes(
+        style.clockMode,
+      )
+        ? { clockMode: style.clockMode }
+        : {}),
+      ...(["scroll", "wrap", "ellipsis"].includes(style.overflowMode)
+        ? { overflowMode: style.overflowMode }
+        : {}),
+      ...(style.artFit === "contain" ? { artFit: "contain" } : {}),
+      ...(style.barDirection === "reverse" ? { barDirection: "reverse" } : {}),
       size: oneOf(style.size, OVERLAY_BLOCK_SIZES, "inherit"),
       font: oneOf(style.font, OVERLAY_FONTS, "inherit"),
       align: oneOf(style.align, ["left", "center", "right"], "left"),
