@@ -19,6 +19,9 @@
     "playQueue/REMOVE_ELEMENT",
     "playbackControls/SKIP_NEXT",
     "playbackControls/SET_VOLUME",
+    "blocks/BLOCK",
+    "blocks/COMMIT_BLOCK_SUCCESS",
+    "blocks/COMMIT_BLOCK_FAIL",
   ]);
   const currentStore = () =>
     stores.findLast((store) => {

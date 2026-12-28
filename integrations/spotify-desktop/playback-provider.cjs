@@ -313,6 +313,32 @@ function playbackProvider(options) {
   timer.unref?.();
   async function handle(method, payload = {}) {
     try {
+      if (method === "playlist" && ["read_favorites", "save_favorites"].includes(payload.action)) {
+        const { favoritesEnabled, revision } = auth.status();
+        if (!favoritesEnabled) return { ok: false, error: "spotify_favorites_sign_in_required" };
+        return await ordered(() =>
+          auth.status().revision !== revision
+            ? { ok: false, error: "spotify_account_changed" }
+            : payload.action === "read_favorites"
+              ? api.liked(payload.offset)
+              : api.saveLiked(payload.ids),
+        );
+      }
+      if (method === "dislike")
+        return await ordered(async () => {
+          const current = desktop.status().current;
+          if (
+            !current?.uid ||
+            current.uid !== payload.currentUid ||
+            current.uri !== "spotify:track:" + payload.trackId
+          )
+            return { ok: false, error: "spotify_hide_desktop_required" };
+          return desktop.handle("control", {
+            action: "hide",
+            currentUid: current.uid,
+            uri: current.uri,
+          });
+        });
       if (method === "favorite") {
         if (!auth.status().favoritesEnabled)
           return { ok: false, error: "spotify_favorites_sign_in_required" };

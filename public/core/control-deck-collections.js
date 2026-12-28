@@ -157,7 +157,9 @@ export function createCollectionViews({
     tabs.unshift({ id: profileId, name: home.name });
     normal(tabs);
     const label = node("label", "deckObsPicker");
-    label.append(document.createTextNode(editing ? "Edit OBS profile" : "OBS profile"));
+    const caption = node("span", "deckObsCaption");
+    caption.textContent = editing ? "Edit OBS profile" : "OBS profile";
+    label.append(caption);
     const select = document.createElement("select");
     select.setAttribute("aria-label", "OBS profile");
     for (const { page, button } of rows) {

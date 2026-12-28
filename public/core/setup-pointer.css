@@ -1,0 +1,29 @@
+[data-setup-next] {
+  outline: 3px solid var(--accent, #e44985) !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent, #e44985) 24%, transparent) !important;
+}
+.playlistBrowserRow[data-setup-next],
+[data-provider][data-setup-next],
+.preset-card[data-setup-next],
+.permissionCard[data-setup-next],
+[data-fixture-brand][data-setup-next] {
+  outline: 2px solid var(--accent, #e44985) !important;
+  outline-offset: -2px !important;
+  box-shadow: none !important;
+}
+.setupPointer {
+  position: fixed !important;
+  inset: auto;
+  margin: 0;
+  padding: 5px 10px;
+  max-width: min(310px, 86vw);
+  border: 1px solid var(--accent, #e44985);
+  border-radius: 7px;
+  background: var(--panel, #182338);
+  color: var(--text, #fff);
+  font: 600 13px/1.35 system-ui;
+  pointer-events: none;
+  z-index: 1100;
+  box-shadow: 0 3px 14px #0006;
+}

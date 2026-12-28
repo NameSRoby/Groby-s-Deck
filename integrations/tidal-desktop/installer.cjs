@@ -146,6 +146,7 @@ exports.inspect = function inspect(input) {
     installed: fs.existsSync(journal),
     previousBundle: fs.existsSync(journal) && bundle === previousBundle,
     version,
+    bundledVersion: require("./dist/integrity.json").version,
     foreignLoader:
       fs.existsSync(path.join(resources, "original.asar")) ||
       (fs.existsSync(path.join(resources, "app")) && !fs.existsSync(journal)),

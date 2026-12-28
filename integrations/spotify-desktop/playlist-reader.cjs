@@ -106,6 +106,8 @@ function result(raw, input) {
       playlists: raw.playlists.map((row) => ({
         id: playlistUri(row.id),
         name: row.name,
+        ...(Number.isSafeInteger(row.trackCount) && { trackCount: row.trackCount }),
+        ...(clean(row.owner, 100) && { owner: clean(row.owner, 100) }),
       })),
       cursor: String(raw.cursor || ""),
     };
@@ -181,6 +183,10 @@ async function read(service, input) {
             rows.push({
               id,
               name: clean(item.name, 200) || "Spotify playlist",
+              ...(Number.isSafeInteger(item.totalLength) && { trackCount: item.totalLength }),
+              ...(clean(item.owner?.displayName, 100) && {
+                owner: clean(item.owner.displayName, 100),
+              }),
             });
           }
           if (Array.isArray(item?.items)) walk(item.items, depth + 1);

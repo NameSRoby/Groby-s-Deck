@@ -146,7 +146,7 @@ for (const engine of [chromium, firefox])
     const names = Object.keys(profiles);
     assert.equal(await page.locator(".presetGrid [data-theme]").count(), names.length);
     assert.equal(
-      await page.locator('[data-theme="midnight"]').getAttribute("aria-pressed"),
+      await page.locator('[data-theme="twilight"]').getAttribute("aria-pressed"),
       "true",
     );
     for (const preset of names) {

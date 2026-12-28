@@ -26,6 +26,8 @@ const scripts = [
   "player-spotify.js",
   "player-favorites.js",
   "player-navigation.js",
+  "player-combined.js",
+  "player-combined-live.js",
   "player-providers.js",
 ];
 const styles = ["player-branding.css", "player-providers.css", "player-now-playing.css"];

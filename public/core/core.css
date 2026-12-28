@@ -1,21 +1,22 @@
+@import url("./setup-pointer.css");
 /**
  * Core.
  * Developer context and change constraints:
  * docs/DEVELOPMENT.md#request-security-and-the-feature-ui-relay
  */
 :root {
-  --bg: #050507;
-  --panel: #0b0e18;
-  --surface: #121a2f;
-  --accent: #8b001f;
-  --accent-glow: #8b001faa;
-  --edge: #233055;
-  --text: #eaeaea;
-  --muted: #96a5c7;
+  --bg: #0b101b;
+  --panel: #182337;
+  --surface: #202d46;
+  --accent: #bd376d;
+  --accent-glow: #bd376d30;
+  --edge: #4f5a71;
+  --text: #edf1ff;
+  --muted: #adb3c3;
   --ok: #19ff6a;
   --warn: #ffb000;
   --bad: #ff4444;
-  --glow: 0.65;
+  --glow: 0.28;
 }
 * {
   box-sizing: border-box;
@@ -763,4 +764,269 @@ body.overlayStudioOpen #overlayDesignerFrame {
   .setupActions {
     grid-column: 1/-1;
   }
+}
+
+.setupGuide:has(.setupWelcome[open]) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.setupGuide .setupWelcome {
+  width: min(720px, 94vw);
+  max-width: 94vw;
+  max-height: 88dvh;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: clamp(18px, 3vw, 32px);
+  box-shadow: 0 18px 80px #0006;
+}
+.setupGuide dialog::backdrop {
+  background: #060914b8;
+  backdrop-filter: grayscale(1) blur(2px);
+}
+.setupGuide .setupWelcome h2 {
+  font-size: clamp(21px, 3vw, 28px);
+  margin: 10px 0;
+}
+.setupGuide .setupWelcome .setupIntro > small,
+.setupGuide .setupProgress {
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+.setupGuide .setupWelcome form {
+  display: block;
+  margin: 0;
+}
+.setupGuide .setupWelcome .setupActions {
+  margin-top: 20px;
+}
+.setupGuide .setupChoices {
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+}
+.setupGuide .setupChoices label:focus-within {
+  outline: 2px solid var(--accent);
+}
+.setupGuide .setupChoices small {
+  line-height: 1.45;
+}
+.setupGuide:has(.setupWalk:not([hidden])) {
+  position: fixed;
+  inset: auto 10px max(6px, env(safe-area-inset-bottom));
+  margin: 0 auto;
+  z-index: 1010;
+  max-height: 48dvh;
+  overscroll-behavior: contain;
+  overflow: auto;
+  box-shadow: 0 8px 18px #0003;
+  background: var(--panel);
+}
+.setupWalk .setupStatus {
+  font-size: 13px;
+  font-weight: 600;
+  margin-right: auto;
+}
+.setupWalk .setupGuideHead strong {
+  margin: 0;
+  font-size: 16px;
+}
+html:has(.setupWalk:not([hidden])) {
+  scroll-padding-bottom: var(--setup-footer, 180px);
+}
+body:has(.setupWalk:not([hidden])) main::after {
+  content: "";
+  display: block;
+  height: var(--setup-footer, 180px);
+}
+body.overlayStudioOpen:has(.setupWalk:not([hidden])) #overlayDesignerFrame {
+  height: calc(100dvh - var(--setup-footer, 180px)) !important;
+}
+.setupWalk {
+  display: flex;
+  flex-direction: column;
+}
+.setupWalk .setupHelp {
+  margin: 6px 0 8px;
+}
+.setupWalk .setupActions {
+  order: 2;
+  position: sticky;
+  bottom: 0;
+  background: var(--panel);
+  padding-block: 4px;
+  gap: 8px;
+}
+.setupGuide :is(.setupDone, .setupForward) {
+  background: var(--accent);
+  color: var(--accent-text, #fff);
+}
+.setupGuide .setupBack {
+  margin-left: auto;
+}
+.setupGuide .setupForward {
+  min-width: 82px;
+}
+.setupWalk .setupProgress,
+.setupWalk .setupStatus {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  line-height: 1.35;
+  background: var(--surface);
+  font-size: 12px;
+}
+.setupWalk .setupProgress {
+  color: var(--text);
+  letter-spacing: 0.02em;
+}
+.setupWalk .setupStatus[data-ready="true"] {
+  color: var(--ok);
+}
+.setupWalk .setupGuideHead {
+  gap: 10px;
+}
+.setupWalk .setupHelp {
+  color: var(--text);
+  max-width: 105ch;
+  font-size: 14px;
+}
+.setupWalk .setupActions {
+  border-top: 1px solid var(--edge);
+  padding-top: 8px;
+}
+.setupWalk .setupFeatureList:not([hidden]) {
+  overflow: auto;
+  max-height: 24dvh;
+}
+.setupWalk .setupFeatureList li {
+  padding: 5px 0;
+}
+.setupGuide:has(.setupWalk:not([hidden])) {
+  max-width: 1120px;
+  box-shadow: 0 -4px 32px #0005;
+}
+.setupWalk .setupGuideHead button {
+  background: transparent;
+}
+@media (max-width: 640px) {
+  .setupWalk .setupProgress,
+  .setupWalk .setupStatus {
+    padding: 3px 6px;
+  }
+  .setupWalk .setupStatus {
+    margin-inline-end: 20%;
+  }
+  .setupWalk .setupGuideHead strong {
+    margin-right: auto;
+  }
+  .setupWalk .setupGuideHead .setupReveal {
+    margin-left: 0;
+  }
+  .setupGuide .setupForward {
+    min-width: 62px;
+  }
+  .setupGuide .setupWalk .setupHelp {
+    font-size: 13px;
+  }
+  .setupGuide:has(.setupWalk:not([hidden])) {
+    inset-inline: 6px;
+  }
+}
+.setupWalk .setupFeatureList li {
+  grid-template-columns: minmax(90px, 1fr) 3fr;
+}
+.setupGuide .setupGo[aria-current="step"] {
+  border-color: var(--accent);
+}
+.setupGuide .setupError:empty {
+  display: none;
+}
+.setupGuide .setupError {
+  color: var(--bad);
+}
+body:has(.setupActiveTarget[data-light-panel="fixtures"])
+  .setupActiveTarget
+  > :not(.cluster:has(.fixtureBrandChooser), #fixtureEditor),
+.setupActiveTarget[data-light-panel="fixtures"]
+  :is(.choiceCardGrid span, h3, #hueEntertainmentConfig),
+.setupActiveTarget[data-light-panel="fixtures"]:has([data-setup-next])
+  :is(.fixtureBrandChooser, #fixtureEditor, .actions, .providerSetupCard):not(
+    :has([data-setup-next])
+  ):not(#fixtureEditor *),
+.setupMuted {
+  opacity: 0.26 !important;
+  filter: grayscale(1) blur(2px);
+  pointer-events: none;
+}
+.setupActiveTarget[data-light-panel="fixtures"] #hueEntertainmentConfig {
+  interactivity: inert;
+}
+.setupActiveTarget {
+  scroll-margin-top: 16px;
+}
+@media (max-width: 640px) {
+  .setupGuide .setupWalk button {
+    padding: 5px 8px;
+    min-height: 34px;
+  }
+  .setupWalk .setupHelp {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .setupGuide .setupGuideHead,
+  .setupWalk .setupActions {
+    gap: 4px;
+  }
+  .setupWalk .setupStatus {
+    margin-right: 0;
+  }
+  .setupWalk .setupGuideHead {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+  }
+  .setupWalk .setupGuideHead strong {
+    grid-column: span 2;
+  }
+}
+
+.setupGuide:has(.setupFinish[open]) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.setupGuide .setupFinish {
+  width: min(460px, 92vw);
+  box-sizing: border-box;
+}
+.setupSuggestions {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0;
+}
+.setupSuggestions button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 13px;
+  font-size: 15px;
+}
+.setupSuggestions small {
+  font-weight: 400;
+}
+.setupGuide .setupFinishClose {
+  float: right;
+  min-width: 96px;
+  background: var(--accent);
+  color: white;
+}
+.setupGuide:has([data-setup-feature^="overlay-"]):has(.setupWalk:not([hidden])) {
+  max-width: 1120px;
+}
+body:has(.setupWalk:not([hidden]))
+  .featureWorkspace
+  .featurePageFrame[data-page-id="overlay-editor"] {
+  height: calc(100dvh - var(--setup-footer, 180px) - 36px) !important;
+  min-height: 320px !important;
 }

@@ -292,6 +292,7 @@ function createFeaturePlatformExtension(options = {}) {
             "review",
             "playlist",
             "favorite",
+            "dislike",
           ].map((method) => [
             "spotify.desktop.host.v1/" + method,
             (payload, caller) =>
@@ -325,6 +326,10 @@ function createFeaturePlatformExtension(options = {}) {
           caller.featureId === "song-request"
             ? getTidalCatalog().favorite(payload)
             : { ok: false, error: "tidal_access_denied" },
+        "tidal.desktop.experimental.v1/dislike": (payload, caller) =>
+          caller.featureId === "song-request" && tidalBridge
+            ? tidalBridge.dislike(payload)
+            : { ok: false, error: "tidal_experiment_disabled" },
         "tidal.desktop.experimental.v1/volume": (payload, caller) =>
           caller.featureId === "song-request" && tidalBridge
             ? tidalBridge.volume(payload)
@@ -560,6 +565,7 @@ function createFeaturePlatformExtension(options = {}) {
           .features.some((row) => row.id === "twitch-integration" && row.lifecycle === "active")
           ? twitchProvider()
           : null,
+      setupRequestPolicy: () => automations.builtinPolicy("song_request"),
       overlayRecords: (widgets) => automations.overlayRecords(widgets),
       overlayCounters: () => automations.counterCatalog(),
       overlayTimers: () => automations.overlayTimers(),

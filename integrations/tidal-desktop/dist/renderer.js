@@ -19,6 +19,9 @@
     "playQueue/REMOVE_ELEMENT",
     "playbackControls/SKIP_NEXT",
     "playbackControls/SET_VOLUME",
+    "blocks/BLOCK",
+    "blocks/COMMIT_BLOCK_SUCCESS",
+    "blocks/COMMIT_BLOCK_FAIL",
   ]);
   const currentStore = () =>
     stores.findLast((store) => {
@@ -424,6 +427,36 @@ function createAdapter(redux, unloads, options = {}) {
     append,
     remove,
     setVolume,
+    async dislike(trackId, uid, expiresAt) {
+      const row = elements()[redux.store.getState().playQueue.currentIndex];
+      if (
+        !uid ||
+        String(row?.uid) !== uid ||
+        String(row?.mediaItemId) !== trackId ||
+        Date.now() >= expiresAt
+      )
+        throw Error("tidal_current_changed");
+      if (
+        !redux.actions["blocks/BLOCK"] ||
+        !/^(?:mix|radio|trackRadio|artistRadio|track_radio|artist_radio)$/i.test(
+          row.context?.type,
+        ) ||
+        (row.type && row.type.toLowerCase() !== "track")
+      )
+        throw Error("tidal_block_unavailable");
+      const payload = { context: row.context, itemId: row.mediaItemId, itemType: "track" };
+      await redux.interceptActionResp(
+        () => redux.actions["blocks/BLOCK"](payload),
+        unloads,
+        ["blocks/COMMIT_BLOCK_SUCCESS"],
+        ["blocks/COMMIT_BLOCK_FAIL"],
+        {
+          timeoutMs: Math.min(8500, expiresAt - Date.now()),
+          predicate: (result) => result?.itemType === "track" && String(result?.itemId) === trackId,
+        },
+      );
+      return { blocked: true, trackId };
+    },
     canSetVolume,
     queueSnapshot,
     canRemove: () =>
@@ -485,6 +518,12 @@ function createAdapter(redux, unloads, options = {}) {
             };
           else if (!/^[1-9][0-9]{0,19}$/.test(command.trackId))
             throw new Error("tidal_command_invalid");
+          else if (command.kind === "dislike")
+            result = {
+              ...result,
+              ok: true,
+              ...(await adapter.dislike(command.trackId, command.entryId, command.expiresAt)),
+            };
           else if (command.kind === "resolve")
             result = {
               ...result,

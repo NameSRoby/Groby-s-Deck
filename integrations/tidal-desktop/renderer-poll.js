@@ -48,6 +48,12 @@
             };
           else if (!/^[1-9][0-9]{0,19}$/.test(command.trackId))
             throw new Error("tidal_command_invalid");
+          else if (command.kind === "dislike")
+            result = {
+              ...result,
+              ok: true,
+              ...(await adapter.dislike(command.trackId, command.entryId, command.expiresAt)),
+            };
           else if (command.kind === "resolve")
             result = {
               ...result,

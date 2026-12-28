@@ -15,7 +15,7 @@ const {
   restorePresentationProfile,
 } = require("../../../public/core/presentation-profiles");
 const presentationColors = require("../../../public/core/presentation-colors");
-const DEFAULT_THEME = Object.freeze({ ...profiles.midnight });
+const DEFAULT_THEME = Object.freeze({ ...profiles.twilight });
 module.exports = function registerPresentationRoutes(app, { runtimeDir, rateLimitOptions = {} }) {
   const file = path.join(runtimeDir, "system", "presentation-theme.json");
   let theme = { ...DEFAULT_THEME },

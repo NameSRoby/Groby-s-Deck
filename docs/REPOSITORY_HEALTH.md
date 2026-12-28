@@ -1,5 +1,9 @@
 # Repository health and security review
 
+## 0.8.47
+
+Windows packages include Song Request 0.45.66 and Twitch Integration 0.12.80. Regression coverage includes first-run guidance, playlist transfers, Combined routing and per-track volume. The audio probe uses the same verified binary and inputs as 0.8.46.
+
 ## 0.8.46
 
 Regression coverage includes independent chat and reward admission, button scripts, OBS collections and narrow overlay inspectors. The installer uses the checksum-verified audio probe from 0.8.44 with unchanged build inputs.

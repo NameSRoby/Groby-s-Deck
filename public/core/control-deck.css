@@ -3877,25 +3877,64 @@ html[data-deck-hidden="true"] .deckButton[data-cycling="true"] {
   }
 }
 
-.deckObsPicker {
+.controlDeck .deckObsPicker {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  flex: 0 0 auto;
+  padding-inline: 12px 4px;
+  gap: 10px;
+  cursor: pointer;
+}
+.deckObsCaption {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding-inline: 10px;
-  border: 1px solid var(--edge);
-  background: var(--surface);
-  border-radius: 8px;
-  color: var(--muted);
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
-  max-width: 100%;
+  color: var(--muted);
 }
-.deckObsPicker select {
-  max-width: 175px;
+.deckObsCaption::before {
+  content: "";
+  width: 13px;
+  height: 9px;
+  border: 1.6px solid currentColor;
+  border-radius: 2px;
+  box-shadow:
+    -3px 3px 0 -1px var(--surface),
+    -3px 3px 0 0 currentColor;
+  margin: 0 0 3px 3px;
+}
+.controlDeck .deckToolbar .deckObsPicker select {
+  box-sizing: border-box;
+  max-width: clamp(150px, 16vw, 220px);
   min-width: 0;
-  padding: 6px 4px;
+  width: 100%;
+  height: 30px;
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
   cursor: pointer;
   color: var(--text);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+  padding: 0 6px 0 10px;
+  text-overflow: ellipsis;
+}
+.deckObsPicker option {
   background: var(--panel);
+  color: var(--text);
+}
+.controlDeck .deckObsPicker:is(:hover, :focus-within) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }

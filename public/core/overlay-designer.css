@@ -1,3 +1,4 @@
+@import url("./setup-pointer.css");
 .chatDisplayOptions {
   display: grid;
   gap: 0.35rem;
@@ -1464,4 +1465,19 @@ dialog header button {
 .previewMode .overlayAlignGuide,
 .previewMode .overlaySafeMargins {
   display: none;
+}
+
+body[data-setup] .studioHeader > :not(.headerActions),
+body[data-setup] .headerActions > :not(#save, #openOutput, #toggleLayers),
+body[data-setup] .canvasToolbar,
+body[data-setup] .layersPanel > :not(.panelHeading, #layers, #widgetInspector),
+body[data-setup] .panelHeading > :not(#add) {
+  filter: grayscale(1) blur(2px);
+  opacity: 0.28;
+  interactivity: inert;
+  pointer-events: none;
+}
+body[data-setup] :is(#add, #save, #openOutput) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }

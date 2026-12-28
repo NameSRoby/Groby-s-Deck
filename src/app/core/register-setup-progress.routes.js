@@ -1,7 +1,13 @@
 /** Progress reports only readiness booleans; account and fixture details stay with their owners. */
 const { requireLocalOperator } = require("../runtime/local-operator.middleware");
+const {
+  groupsForScopes,
+} = require("../../capabilities/feature-platform/providers/twitch-permission-groups");
 const { rateLimit } = require("express-rate-limit");
-module.exports = (app, { runtimeDir, core, getRegistry, getTwitch, getDeck, getOverlays }) => {
+module.exports = (
+  app,
+  { runtimeDir, core, getRegistry, getTwitch, getRequestPolicy, getDeck, getOverlays },
+) => {
   const service = require("../../domains/system/setup-progress")({
     runtimeDir,
     readFacts: async (plan) => {
@@ -30,18 +36,35 @@ module.exports = (app, { runtimeDir, core, getRegistry, getTwitch, getDeck, getO
             music = status.ok && status.value?.ready === true;
           }
         } catch {
-          /* Unverified reads remain pending. */
+          music = false;
         }
       }
       const configured = core.fixtureRegistry
         .getConnectivitySnapshot()
         .rows.filter((row) => row.configured && row.enabled !== false);
+      const account = active("twitch-integration") ? getTwitch()?.status() : null;
+      const policy = account?.connected && plan.includes("method") ? getRequestPolicy?.() : null;
+      const scopes = account?.grantedScopes || account?.scopes || [];
+      const groups = groupsForScopes(scopes);
+      const chat = groups.includes("chat-read"),
+        points = groups.includes("rewards");
       return {
+        chat,
+        points,
+        roles: groups.includes("roles"),
+        replies: groups.includes("chat-send"),
+        requestMode: policy?.mode,
+        intakePaused: Boolean(policy?.intakePaused),
+        method: Boolean(
+          policy?.enabled &&
+          !policy.intakePaused &&
+          (policy.mode === "points" ? points : chat && policy.chatEnabled),
+        ),
         twitchActive: Boolean(active("twitch-integration")),
         musicActive: Boolean(active("song-request")),
         lights: configured.length > 0,
         lightsVerified: configured.some((row) => row.reachable === true),
-        twitch: active("twitch-integration") && getTwitch()?.status().connected === true,
+        twitch: account?.connected === true,
         music,
         deck: getDeck().config.pages.some((page) => page.buttons.length > 0),
         overlays: getOverlays()

@@ -471,7 +471,7 @@ test("goal plans share prerequisites and keep guide choices through dismissal an
   await save("plan", { goals: ["requests", "twitch", "commands"] });
   assert.deepEqual(
     state.features.map((f) => f.id),
-    ["twitch", "music", "method", "playback", "command"],
+    ["twitch", "music", "method", "moderation", "playback", "command"],
   );
   assert.equal(state.completed, false);
   await save("confirm", { feature: "method" });
@@ -482,6 +482,7 @@ test("goal plans share prerequisites and keep guide choices through dismissal an
   assert.equal(state.dismissed, false);
   assert.deepEqual(state.skipped, ["command"]);
   assert(state.done.includes("method"));
+  await save("confirm", { feature: "moderation" });
   await save("confirm", { feature: "playback" });
   assert(state.completed);
   await save("plan", { goals: ["lights"] });

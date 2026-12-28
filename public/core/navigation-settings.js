@@ -101,6 +101,7 @@
         else more.insertBefore(button, menuOpen);
       }
     }
+    window.dispatchEvent(new Event("groby:tabs-arranged"));
     const active = nav.querySelector("[data-tab].active");
     if (active?.classList.contains("navigationHidden")) {
       const next = [...nav.querySelectorAll("[data-tab]")].find(

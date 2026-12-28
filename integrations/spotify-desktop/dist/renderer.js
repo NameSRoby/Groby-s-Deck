@@ -192,6 +192,8 @@ function result(raw, input) {
       playlists: raw.playlists.map((row) => ({
         id: playlistUri(row.id),
         name: row.name,
+        ...(Number.isSafeInteger(row.trackCount) && { trackCount: row.trackCount }),
+        ...(clean(row.owner, 100) && { owner: clean(row.owner, 100) }),
       })),
       cursor: String(raw.cursor || ""),
     };
@@ -267,6 +269,10 @@ async function read(service, input) {
             rows.push({
               id,
               name: clean(item.name, 200) || "Spotify playlist",
+              ...(Number.isSafeInteger(item.totalLength) && { trackCount: item.totalLength }),
+              ...(clean(item.owner?.displayName, 100) && {
+                owner: clean(item.owner.displayName, 100),
+              }),
             });
           }
           if (Array.isArray(item?.items)) walk(item.items, depth + 1);
@@ -392,6 +398,17 @@ module.exports = function createSpotifyDesktopAdapter(api, options = {}) {
     control(input) {
       return ordered(async () => {
         if (!(await local())) return { ok: false, error: "spotify_local_device_unverified" };
+        if (input?.action === "hide") {
+          const current = snapshot()?.current;
+          if (!current?.uid || current.uid !== input.currentUid || current.uri !== input.uri)
+            return { ok: false, error: "spotify_current_changed" };
+          try {
+            await api.Player.hide(input.uri);
+            return { ok: true, accepted: true };
+          } catch {
+            return { ok: false, error: "spotify_hide_unavailable" };
+          }
+        }
         if (!["pause", "resume", "skip", "volume"].includes(input?.action))
           return { ok: false, error: "spotify_command_invalid" };
         if (
@@ -714,6 +731,22 @@ module.exports = function createNativeFacade(platform, options = {}) {
       pause: () => player().pause(),
       play: () => player().resume(),
       next: () => player().skipToNext(),
+      async hide(uri) {
+        const feedback = service("FeedbackAPI"),
+          current = state();
+        const context = current.context?.uri || current.contextUri;
+        if (
+          !trackUri(uri) ||
+          current.item?.uri !== uri ||
+          !/^spotify:playlist:[A-Za-z0-9]{22}$/.test(context) ||
+          feedback?.getCapabilities?.()?.canBan !== true ||
+          typeof feedback.addContextTrackBan !== "function"
+        )
+          throw Error("spotify_hide_unavailable");
+        const result = await feedback.addContextTrackBan(context, uri);
+        if (result === false || result?.ok === false || result?.error)
+          throw Error("spotify_hide_unavailable");
+      },
       setVolume: (value) => {
         if (typeof player().setVolume !== "function") throw Error("spotify_volume_unavailable");
         return player().setVolume(value);

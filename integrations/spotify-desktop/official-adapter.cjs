@@ -91,6 +91,42 @@ module.exports = function createSpotifyOfficialAdapter(options = {}) {
       const result = await request(path);
       return result.ok ? searchResult(result.value) : result;
     },
+    async liked(offset = 0) {
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000)
+        return { ok: false, error: "spotify_playlist_invalid" };
+      const result = await request("/me/tracks?" + new URLSearchParams({ offset, limit: 20 }));
+      if (!result.ok) return result;
+      const { items, total } = result.value || {};
+      if (
+        !Array.isArray(items) ||
+        items.length > 20 ||
+        !Number.isSafeInteger(total) ||
+        total < offset + items.length ||
+        (!items.length && total > offset)
+      )
+        return { ok: false, error: "spotify_playlist_changed" };
+      const next = offset + items.length;
+      return {
+        ok: true,
+        total,
+        tracks: items.map((item) => require("./catalog.cjs").candidate(item?.track)),
+        cursor: next < total ? String(next) : "",
+      };
+    },
+    async saveLiked(ids) {
+      if (!Array.isArray(ids) || !ids.length || ids.length > 20 || ids.some((id) => !trackUri(id)))
+        return { ok: false, error: "spotify_track_invalid" };
+      const query = new URLSearchParams({ uris: ids.map(trackUri).join(",") });
+      const result = await request("/me/library?" + query, "PUT");
+      if (!result.ok) return result;
+      const check = await request("/me/library/contains?" + query);
+      return check.ok &&
+        Array.isArray(check.value) &&
+        check.value.length === ids.length &&
+        check.value.every((v) => v === true)
+        ? { ok: true, count: ids.length }
+        : { ok: false, error: check.error || "spotify_delivery_unconfirmed" };
+    },
     async favorite(trackId, save) {
       const uri = trackUri(trackId);
       if (!uri || typeof save !== "boolean") return { ok: false, error: "spotify_track_invalid" };

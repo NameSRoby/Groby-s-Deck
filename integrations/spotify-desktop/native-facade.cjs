@@ -140,6 +140,22 @@ module.exports = function createNativeFacade(platform, options = {}) {
       pause: () => player().pause(),
       play: () => player().resume(),
       next: () => player().skipToNext(),
+      async hide(uri) {
+        const feedback = service("FeedbackAPI"),
+          current = state();
+        const context = current.context?.uri || current.contextUri;
+        if (
+          !trackUri(uri) ||
+          current.item?.uri !== uri ||
+          !/^spotify:playlist:[A-Za-z0-9]{22}$/.test(context) ||
+          feedback?.getCapabilities?.()?.canBan !== true ||
+          typeof feedback.addContextTrackBan !== "function"
+        )
+          throw Error("spotify_hide_unavailable");
+        const result = await feedback.addContextTrackBan(context, uri);
+        if (result === false || result?.ok === false || result?.error)
+          throw Error("spotify_hide_unavailable");
+      },
       setVolume: (value) => {
         if (typeof player().setVolume !== "function") throw Error("spotify_volume_unavailable");
         return player().setVolume(value);

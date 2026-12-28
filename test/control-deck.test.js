@@ -982,7 +982,13 @@ test("favorite deck actions use the selected provider's exact playing track and 
     registry = {
       list: () => ({ features: [{ id: "song-request", lifecycle: "active" }] }),
       request: async (_id, cap, method, input) => {
-        if (method === "favorite") {
+        if (cap === "song.queue.read.v1")
+          return { ok: true, value: { trackVolume: { token: "a".repeat(64) } } };
+        if (method === "track-volume") {
+          writes.push({ cap, input });
+          return { ok: true, value: { ok: true } };
+        }
+        if (method === "favorite" || method === "dislike") {
           writes.push({ cap, input });
           return { ok: true, value: { ok: false, error: "library_write_unconfirmed" } };
         }
@@ -992,7 +998,7 @@ test("favorite deck actions use the selected provider's exact playing track and 
             cap === "song.player.preferences.v1"
               ? { player }
               : cap === "song.tidal.experimental.v1"
-                ? { current: missing ? null : { trackId: "123" } }
+                ? { current: missing ? null : { trackId: "123", uid: "native" } }
                 : cap === "song.spotify.player.v1"
                   ? { current: { uri: "spotify:track:" + "A".repeat(22) } }
                   : {},
@@ -1007,6 +1013,17 @@ test("favorite deck actions use the selected provider's exact playing track and 
   const signal = new AbortController().signal;
   await adapter.refresh();
   assert.equal(adapter.catalog().find((a) => a.id === "song.favorite").available, true);
+  assert.equal(adapter.catalog().find((a) => a.id === "song.save-volume").available, true);
+  await adapter.execute("song.save-volume", {}, signal);
+  assert.deepEqual(writes.pop(), {
+    cap: "song.player.preferences.v1",
+    input: { action: "save", token: "a".repeat(64) },
+  });
+  await adapter.execute("song.dislike", {}, signal);
+  assert.deepEqual(writes.pop(), {
+    cap: "song.tidal.experimental.v1",
+    input: { trackId: "123", currentUid: "native" },
+  });
   const failed = await adapter.execute("song.favorite", {}, signal);
   assert.equal(failed.value.ok, false);
   assert.deepEqual(writes.pop(), {

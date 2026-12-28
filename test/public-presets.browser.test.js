@@ -8,18 +8,22 @@ const { chromium } = require("playwright");
 const createCore = require("../src/app/core/create-core-server");
 const createExtension = require("../src/app/optional/create-feature-platform-extension");
 const { stageOfflineFeatures } = require("../scripts/stage-offline-features");
-test("fresh offline installation has public presets, styles and free navigation without running actions", async (t) => {
+async function freshOffline(t, mods = false, welcome = false) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "groby-public-presets-"));
   const source = path.resolve(__dirname, "..");
   const bundled = path.join(root, "optional-components", "feature-packages");
   const installed = path.join(root, "features", "installed");
   await stageOfflineFeatures(source, bundled);
   assert.equal(fs.existsSync(installed), false);
+  if (welcome) {
+    fs.mkdirSync(path.join(root, "runtime/system"), { recursive: true });
+    fs.writeFileSync(path.join(root, "runtime/system/welcome.pending"), "1");
+  }
   const created = createCore({
     rootDir: source,
     runtimeDir: path.join(root, "runtime"),
     dryRun: true,
-    capabilities: { features: true },
+    capabilities: { features: true, mods },
     extend: createExtension({
       featuresRoot: installed,
       packageRoots: [bundled],
@@ -77,6 +81,10 @@ test("fresh offline installation has public presets, styles and free navigation 
     (await api("/api/control-deck/style-profiles")).value.profiles.filter((p) => p.public).length,
     10,
   );
+  return { page, base, errors, api, root, catalog };
+}
+test("fresh offline installation has public presets, styles and free navigation without running actions", async (t) => {
+  const { page, base, errors, api, root, catalog } = await freshOffline(t, false, true);
   // The guide is interactive while the feature catalog is still loading.
   const catalogGate = Promise.withResolvers();
   await page.route("**/api/features-available", async (route) => {
@@ -84,17 +92,20 @@ test("fresh offline installation has public presets, styles and free navigation 
     await route.continue();
   });
   await page.goto(base, { waitUntil: "domcontentloaded" });
-  await page.locator("#setupGuide").waitFor();
+  await page.locator(".setupWelcome[open]").waitFor({ timeout: 6000 });
+  await page.locator(".setupDismiss").click();
+  await page.getByRole("button", { name: "Keep guide open" }).click();
   assert.equal(await page.locator("#setupFeatureList").isVisible(), false);
   await page.locator(".setupNext").click();
   await page.locator('#setupGoals [value="requests"]').check();
   await page.locator(".setupStart").click();
+  await page.locator(".setupStepsToggle").click();
   await page.locator('[data-setup-feature="method"]').waitFor();
   assert.deepEqual(
     await page
       .locator("#setupFeatureList li")
       .evaluateAll((rows) => rows.map((r) => r.dataset.setupFeature)),
-    ["twitch", "music", "method", "playback"],
+    ["permissions", "twitch", "music", "method", "moderation", "playback"],
   );
   assert.equal(await page.locator('[data-tab="feature:twitch-integration"]').count(), 0);
   const cancelled = await page.evaluateHandle(async () => {
@@ -113,21 +124,60 @@ test("fresh offline installation has public presets, styles and free navigation 
   await setupAutomation
     .locator('[data-automation-category="builtin"][aria-pressed=true]')
     .waitFor({ timeout: 8000 });
+  await setupAutomation
+    .locator('[data-builtin="song_request"] .setupMethodTip')
+    .waitFor({ timeout: 6000 });
+  await setupAutomation.locator(".setupPeripheral").first().waitFor({ state: "attached" });
+  await page.locator(".setupReveal").click();
+  await setupAutomation.locator(".setupPeripheral").first().waitFor({ state: "detached" });
+  assert.equal(await page.locator(".setupMuted").count(), 0);
+  await page.locator(".setupReveal").click();
+  await setupAutomation.locator(".setupPeripheral").first().waitFor({ state: "attached" });
   await page.locator(".setupGoalsToggle").click();
   await page.locator('#setupGoals [value="requests"]').uncheck();
   for (const id of ["lights", "twitch", "music", "deck", "overlays"])
     await page.locator('#setupGoals [value="' + id + '"]').check();
   await page.locator(".setupStart").click();
+  await page.locator(".setupStepsToggle").click();
+  await page.locator('[data-setup-feature="deck"] .setupGo').click();
+  await page.locator("#deckQuickAdd[data-setup-next]").click({ timeout: 5000 });
+  await page.locator("#deckActionSearch[data-setup-next]").waitFor({ timeout: 4000 });
+  await page.keyboard.press("Escape");
+  await page.locator(".setupStepsToggle").click();
+  await page.locator('[data-setup-feature="overlays"] .setupGo').click();
+  await page
+    .frameLocator("#overlayDesignerFrame")
+    .locator('body[data-setup="active"] #add[data-setup-next]')
+    .waitFor({ timeout: 6000 });
+  await page.locator(".setupStepsToggle").click();
   await page.locator('[data-setup-feature="lights"] .setupGo').click();
+  await page.locator('[data-light-panel="fixtures"]').waitFor({ timeout: 5000 });
+  await page.locator('[data-fixture-brand="wiz"][data-setup-next]').click({ timeout: 5000 });
+  await page.locator("#discoverWiz[data-setup-next]").waitFor({ timeout: 4000 });
+  assert.equal(await page.locator(".setupForward").getAttribute("data-setup-next"), null);
   assert.equal(await page.locator('[data-light-panel="fixtures"]').isVisible(), true);
-  assert.equal(
-    await page.getByRole("tab", { name: "FIXTURES", exact: true }).getAttribute("aria-selected"),
-    "true",
-  );
+  assert.equal(await page.locator("#light-tab-fixtures").getAttribute("aria-selected"), "true");
   assert.equal(
     (await api("/api/presentation/setup")).features.find((f) => f.id === "lights").done,
     false,
   );
+  await page.locator(".setupStepsToggle").click();
+  assert.equal(await page.locator("#setupFeatureList li").count(), 6);
+  await page.locator(".setupSkip").click();
+  await page
+    .locator('[data-setup-feature="lights"][data-state="skipped"]')
+    .waitFor({ state: "attached" });
+  await page.locator(".setupBack").click();
+  await page.locator(".setupStatus").filter({ hasText: "Skipped" }).waitFor();
+  await page.locator(".setupExit").click();
+  await page.getByRole("button", { name: "Keep guide open" }).click();
+  await page.locator(".setupExit").click();
+  await page.locator(".setupConfirm").click();
+  await page.locator("#setupGuide").waitFor({ state: "hidden" });
+  assert.equal(await page.locator(".setupMuted").count(), 0);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator("#showSetupGuide").waitFor({ state: "attached" });
+  assert.equal(await page.locator("#setupGuide").isVisible(), false);
   const themes = await page
     .locator("[data-theme]")
     .evaluateAll((buttons) => buttons.map((button) => button.dataset.theme).sort());
@@ -193,30 +243,18 @@ test("fresh offline installation has public presets, styles and free navigation 
   assert.match(await awake.innerText(), /Off/);
   await wakeSwitch.check();
   assert.match(await awake.innerText(), /Fullscreen only/);
-  assert((await page.locator("#setupGuide").boundingBox()).height < 85);
-  await page.locator(".setupStepsToggle").click();
-  assert.equal(await page.locator("#setupFeatureList li").count(), 5);
-  await page.getByRole("button", { name: "Skip Lights setup", exact: true }).click();
-  await page.locator('[data-setup-feature="lights"][data-state="skipped"]').waitFor();
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator(".setupStepsToggle").click();
-  await page.locator('[data-setup-feature="lights"][data-state="skipped"]').waitFor();
-  await page.getByRole("button", { name: "Dismiss setup guidance", exact: true }).click();
-  await page.getByRole("button", { name: "Keep guide open" }).click();
-  assert.equal(await page.locator("#setupGuide").isVisible(), true);
-  await page.locator(".setupDismiss").click();
-  await page.locator(".setupConfirm").click();
-  await page.locator("#setupGuide").waitFor({ state: "hidden" });
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await page.locator("#showSetupGuide").waitFor({ state: "attached" });
-  assert.equal(await page.locator("#setupGuide").isVisible(), false);
   await page.locator("#themeButton").click();
   assert.equal(
     await page.locator("#themePanelActions").evaluate((node) => getComputedStyle(node).gap),
     "8px",
   );
   await page.locator("#showSetupGuide").click();
-  await page.locator("#setupGuide").waitFor({ state: "visible" });
+  await page.locator(".setupStepsToggle").click();
+  await page.locator('[data-setup-feature="lights"][data-state="skipped"]').waitFor();
+  await page.locator(".setupExit").click();
+  await page.locator(".setupConfirm").click();
+  await page.locator("#setupGuide").waitFor({ state: "hidden" });
+  await page.locator('[data-tab="dashboard"]').click();
   await page.locator("#deckButtonMode").click();
   await page.locator("#deckAddButton").click();
   const picker = page.getByLabel("Public button preset", { exact: true });
@@ -247,5 +285,206 @@ test("fresh offline installation has public presets, styles and free navigation 
   await styles.getByRole("status").filter({ hasText: "again to confirm" }).waitFor();
   await apply.click();
   await page.getByText(/Style profile restored/).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("shipped tabs render and reflow at desktop and mobile widths", async (t) => {
+  const { page, base, errors } = await freshOffline(t, true);
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => window.coreStartup);
+  await page.evaluate(() => window.coreStartup);
+  const tabs = await page
+    .locator("#tabs [data-tab]")
+    .evaluateAll((rows) => rows.filter((r) => !r.hidden).map((r) => r.dataset.tab));
+  assert.ok(tabs.length);
+  for (const width of [1440, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const id of tabs) {
+      const tab = page.locator('[data-tab="' + id + '"]');
+      if (!(await tab.isVisible())) await page.locator("#moreNav summary").click();
+      await tab.click({ timeout: 10000 });
+      const panel = page.locator('main > [data-panel="' + id + '"]');
+      await panel.waitFor({ timeout: 10000 });
+      const nav = panel.locator(".featureSubtabs button,[data-light-tab],[data-maintenance]");
+      const children = await nav.all();
+      for (const child of children.length ? children : [null]) {
+        if (child && !(await child.isVisible())) continue;
+        if (child) await child.click({ timeout: 10000 });
+        const sub = child ? await child.innerText() : "";
+        const pageId = child && (await child.getAttribute("data-page"));
+        let body = page.locator("body");
+        if (pageId) {
+          const selector = 'iframe[data-page-id="' + pageId + '"]';
+          await panel.locator(selector + "[data-ready]").waitFor({ timeout: 10000 });
+          body = panel.frameLocator(selector).frameLocator("#surface").locator("body");
+        }
+        if (id === "overlays") body = page.frameLocator("#overlayDesignerFrame").locator("body");
+        if (id === "overlays")
+          await page.frameLocator("#overlayDesignerFrame").locator("#exitStudio").waitFor();
+        const metrics = await body.evaluate((el) => ({
+          width: el.ownerDocument.documentElement.clientWidth,
+          over:
+            el.ownerDocument.documentElement.scrollWidth -
+            el.ownerDocument.documentElement.clientWidth,
+          empty: !el.innerText.trim(),
+        }));
+        const label = [width, id, sub].join(" ");
+        assert.equal(metrics.empty, false, label);
+        assert.ok(metrics.over <= 1, label + " overflow " + metrics.over);
+        if (id === "overlays")
+          await page
+            .frameLocator("#overlayDesignerFrame")
+            .locator("#exitStudio")
+            .click({ timeout: 10000 });
+      }
+    }
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("mobile setup remembers skip and guides requests through a disabled Twitch package", async (t) => {
+  const { page, base, errors, api } = await freshOffline(t, false, true);
+  const response = await fetch(base + "/api/features/twitch-integration/disable", {
+    method: "POST",
+    headers: { origin: base, "content-type": "application/json" },
+    body: "{}",
+  });
+  assert.equal(response.ok, true);
+  page.setDefaultTimeout(9000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator(".setupWelcome[open]").waitFor();
+  assert.ok(await page.locator(".setupWelcome").evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.keyboard.press("Escape");
+  await page.locator(".setupConfirm").click();
+  await page.locator(".setupWelcome").waitFor({ state: "hidden" });
+  assert.equal((await api("/api/presentation/setup")).dismissed, true);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator("#themeButton").click();
+  await page.locator("#showSetupGuide").click();
+  await page.locator('#setupGoals [value="requests"]').check();
+  await page.locator(".setupStart").click();
+  await page.locator('[data-setup-feature="install-twitch"]').waitFor({ state: "attached" });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.locator(".setupWalk").waitFor();
+  assert.ok(
+    await page.locator(".setupForward").evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return box.bottom <= innerHeight && box.top > innerHeight * 0.65;
+    }),
+  );
+  assert.equal((await api("/api/presentation/setup")).twitchActive, false);
+  await page.locator('[data-feature-toggle="twitch-integration"][data-enable="1"]').click();
+  await page.locator(".setupStatus").filter({ hasText: "Configured" }).waitFor();
+  await page.locator(".setupForward").click();
+  await page.locator(".setupBack").click();
+  await page.locator(".setupHelp").filter({ hasText: "Already enabled" }).waitFor();
+  assert.deepEqual(errors, []);
+});
+
+test("request setup directs users to install a missing offline package", async (t) => {
+  const { page, base, api } = await freshOffline(t, false, true);
+  const response = await fetch(base + "/api/features/twitch-integration", {
+    method: "DELETE",
+    headers: { origin: base },
+  });
+  assert.equal(response.ok, true);
+  page.setDefaultTimeout(9000);
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator(".setupNext").click();
+  await page.locator('#setupGoals [value="requests"]').check();
+  await page.locator(".setupStart").click();
+  await page.locator('[data-feature-install="twitch-integration"]').click();
+  await page.locator(".setupStatus").filter({ hasText: "Configured" }).waitFor();
+  assert.equal((await api("/api/presentation/setup")).twitchActive, true);
+  await page.locator(".setupForward").click();
+  await page
+    .frameLocator('iframe[data-page-id="connection"]')
+    .frameLocator("#surface")
+    .locator("#begin")
+    .waitFor();
+  const connection = page
+    .frameLocator('iframe[data-page-id="connection"]')
+    .frameLocator("#surface");
+  await connection.locator("[data-setup-next]").first().waitFor();
+  await connection.locator('[data-permission="chat-read"] input').check();
+  await connection.locator("#checkPermissions[data-setup-next]").click();
+  assert.equal(await connection.locator("#permissionGroups input:not(:checked)").count(), 0);
+  assert.equal(await connection.locator('[data-permission="roles"].setupPeripheral').count(), 0);
+  await page.locator(".setupForward").click();
+  await connection.locator("#begin[data-setup-next]").waitFor();
+  await connection.locator(".setupPointer:not(.setupPeripheral)").waitFor();
+  await page.evaluate(
+    () =>
+      new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  );
+  const login = await connection.locator("#begin").boundingBox(),
+    footer = await page.locator("#setupGuide").boundingBox();
+  assert.ok(login.y + login.height <= footer.y);
+  await page.locator(".setupForward").click();
+  await page
+    .frameLocator('iframe[data-page-id="player"]')
+    .frameLocator("#surface")
+    .locator('[data-view="setup"][aria-selected="true"]')
+    .waitFor();
+  await page.locator(".setupStepsToggle").click();
+  await page.locator('[data-setup-feature="moderation"] .setupGo').click();
+  await page
+    .frameLocator('iframe[data-page-id="player"]')
+    .frameLocator("#surface")
+    .locator('#chatCommandSettings [data-command="skip"][data-setup-next]')
+    .first()
+    .waitFor();
+});
+
+test("music completion offers transfers and overlay guidance without changing goals", async (t) => {
+  const { page, base, api, errors } = await freshOffline(t, false, true);
+  page.setDefaultTimeout(7500);
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator(".setupNext").click();
+  await page.locator('#setupGoals [value="music"]').check();
+  await page.locator(".setupStart").click();
+  const surface = (id) =>
+    page.frameLocator('iframe[data-page-id="' + id + '"]').frameLocator("#surface");
+  await surface("player")
+    .locator('[data-choice-for="songPlayerProvider"] [data-choice-value="soundcloud"]')
+    .click();
+  await page.locator(".setupStatus").filter({ hasText: "Configured" }).waitFor();
+  const next = () => page.locator(".setupForward").click();
+  await next();
+  await page.locator(".setupSuggestions button").filter({ hasText: "Transfer playlists" }).click();
+  const transfers = surface("server-playlist");
+  await transfers.locator('#transferSourceChoices [data-provider="csv"][data-setup-next]').click();
+  await transfers.locator("#transferFile[data-setup-next]").setInputFiles({
+    name: "sample.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("title,artists,source_provider,source_id\r\nExample,Test artist,tidal,123"),
+  });
+  await transfers.locator("#readCsv[data-setup-next]").click();
+  await transfers.locator("#previewCsv[data-setup-next]").click();
+  await transfers
+    .locator('#transferTargetChoices [data-provider="library"][data-setup-next]')
+    .click();
+  await transfers.locator("#saveLocal[data-setup-next]").waitFor();
+  await next();
+  await page
+    .locator(".setupSuggestions button")
+    .filter({ hasText: "Song Request Overlay Designer" })
+    .click();
+  await surface("overlay-editor").locator("#preset-library summary[data-setup-next]").click();
+  await surface("overlay-editor")
+    .locator('#preset-gallery [data-preset="compact-countdown"][data-setup-next]')
+    .click();
+  await surface("overlay-editor")
+    .locator("#preset-library:not([open])")
+    .waitFor({ state: "attached" });
+  await surface("overlay-editor").locator('[data-object-piece="card-remaining"]').waitFor();
+  await next();
+  await surface("overlay-editor").locator("#clean-preview[data-setup-next]").waitFor();
+  await next();
+  await surface("overlay-editor").locator("#designer-obs[data-setup-next]").waitFor();
+  await next();
+  await page.locator(".setupFinishClose").click();
+  assert.deepEqual((await api("/api/presentation/setup")).goals, ["music"]);
   assert.deepEqual(errors, []);
 });

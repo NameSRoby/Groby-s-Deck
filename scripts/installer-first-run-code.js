@@ -180,6 +180,9 @@ begin
     Exit;
   end;
   if not ExistingInstall then begin
+    ForceDirectories(ExpandConstant('{app}\runtime\system'));
+    if not FileExists(ExpandConstant('{app}\runtime\system\setup-progress.json')) then
+      SaveStringToFile(ExpandConstant('{app}\runtime\system\welcome.pending'), '1', False);
     InstallationReady := ConfigureFeature('twitch-integration', WizardIsTaskSelected('feature_twitch_integration_bundled')) and InstallationReady;
     InstallationReady := ConfigureFeature('song-request', WizardIsTaskSelected('feature_song_request_bundled')) and InstallationReady;
   end;

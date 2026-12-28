@@ -51,6 +51,15 @@ module.exports = function createSpotifyHostBridge(options = {}) {
   }
   function normalize(kind, raw) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    if (
+      kind === "control" &&
+      raw.action === "hide" &&
+      trackUri(raw.uri) &&
+      typeof raw.currentUid === "string" &&
+      raw.currentUid &&
+      raw.currentUid.length <= 200
+    )
+      return { action: "hide", uri: trackUri(raw.uri), currentUid: raw.currentUid };
     if (kind === "playlist") return playlists.normalize(raw);
     if (
       kind === "search" &&
@@ -218,6 +227,8 @@ module.exports = function createSpotifyHostBridge(options = {}) {
         : playlists.result(raw, job.payload);
     if (raw?.ok === false) {
       const known = new Set([
+        "spotify_hide_unavailable",
+        "spotify_current_changed",
         "spotify_local_device_unverified",
         "spotify_track_invalid",
         "spotify_queue_append_unavailable",

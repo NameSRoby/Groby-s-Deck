@@ -35,6 +35,8 @@ const presets = [
   ),
   single("ban-song", "Ban current song", "Moderation", "song.ban-current", "\u2298"),
   single("ban-requester", "Ban current requester", "Moderation", "song.ban-requester", "\u2297"),
+  single("dislike", "Hide or block current track", "Music", "song.dislike", "\u2298"),
+  single("save-volume", "Save song volume", "Music", "song.save-volume", "\u266b"),
   single("favorite", "Favorite current song", "Music", "song.favorite", "\u2665"),
   single("unfavorite", "Remove current favorite", "Music", "song.unfavorite", "\u2661"),
   single("music-lights", "Toggle music-reactive lights", "Lights", "music.toggle", "\u266b"),

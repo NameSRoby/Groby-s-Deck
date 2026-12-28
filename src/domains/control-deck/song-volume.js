@@ -40,6 +40,16 @@ function projection(player, native, audio, volume) {
 }
 module.exports = function songVolume({ feature, desktop, getState }) {
   return {
+    async save() {
+      const reply = await feature("song.queue.read.v1", "status", {
+        limit: 1,
+        playlistLimit: 1,
+        moderationLimit: 1,
+      });
+      const token = reply.value?.trackVolume?.token;
+      if (!reply.ok || !token) throw fault("song_volume_current_unavailable");
+      return feature("song.player.preferences.v1", "track-volume", { action: "save", token });
+    },
     describe() {
       const { players, song } = getState(),
         player = players["song.player.preferences.v1"]?.player;

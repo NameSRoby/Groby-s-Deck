@@ -1,6 +1,6 @@
 # Setup and public presets
 
-Choose **Setup guide → Choose goals** above the dashboard. Select one or more goals, then **Show my steps**. The guide combines shared steps. You can still open any workspace. **Change goals** updates the guide without installing anything or changing your features.
+On first launch after installation, choose **Continue** and select your goals. Follow the highlighted controls. Use **Back** and **Next** at the bottom, or **Show full page** to explore. **Change goals** updates the plan without installing anything. After setup, try a suggested walkthrough such as transferring playlists or designing a now-playing overlay.
 
 For viewer requests, choose **Take song requests**. Connect Twitch with the broadcaster account, choose a player, then open **Choose a request method**. In the Song Request row, select **Chat** for `!sr` or **Channel Points** for a text-required reward. Save a new reward before testing it. If a package is missing, the guide takes you to Packages first. Open **Steps** and select **Method set** when ready. Try a request and select **Song played** only after you hear it. If a song never arrives, check queue and dashboard pauses, viewer permissions and the selected player.
 

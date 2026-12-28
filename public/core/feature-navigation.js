@@ -211,6 +211,9 @@ export function workspacePages(feature) {
 }
 
 let navigationRevision = 0;
+export function cancelSetupNavigation() {
+  navigationRevision++;
+}
 export async function openSetupDestination(destination, workflow) {
   const revision = ++navigationRevision;
   if (destination === "fixtures") {
@@ -242,7 +245,11 @@ export async function openSetupDestination(destination, workflow) {
   }
   const targets = {
     twitch: ["twitch-integration", "connection", ""],
+    transfers: ["song-request", "server-playlist", "transfer-guide"],
+    songOverlay: ["song-request", "overlay-editor", ""],
     songs: ["song-request", "player", "song-setup"],
+    moderation: ["song-request", "player", "song-moderation"],
+    playback: ["song-request", "player", "song-playback"],
     requests: ["twitch-integration", "automations", "song-requests"],
     presets: ["twitch-integration", "automations", "automation-presets"],
   };
@@ -266,6 +273,7 @@ export function selectMainTab(key) {
     const selected = button.dataset.tab === key;
     button.classList.toggle("active", selected);
     button.setAttribute("aria-selected", String(selected));
+    button.setAttribute("aria-current", selected ? "page" : "false");
   });
   document.querySelectorAll("main > [data-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.panel !== key;
@@ -434,7 +442,7 @@ export function syncFeatureNavigation(features) {
       [...tabs.children].forEach((button) => {
         const active = button.dataset.page === page.id;
         button.classList.toggle("active", active);
-        button.setAttribute("aria-selected", String(active));
+        button.setAttribute("aria-pressed", String(active));
       });
       if (feature.id === "song-request" && page.id === "overlay-editor") fitSongOverlayEditor();
     };
@@ -468,7 +476,16 @@ export function syncFeatureNavigation(features) {
       const requested = pages.find((page) => page.id === pageId);
       if (requested) open(requested);
       else if (!selected && pages.length) open(pages[0]);
-      if (["song-setup", "automation-presets", "song-requests"].includes(setupTarget)) {
+      if (
+        [
+          "transfer-guide",
+          "song-setup",
+          "song-moderation",
+          "song-playback",
+          "automation-presets",
+          "song-requests",
+        ].includes(setupTarget)
+      ) {
         const frame = frames.get(pageId);
         if (frame) {
           const message = {

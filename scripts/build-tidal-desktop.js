@@ -1,3 +1,4 @@
+const version = "0.1.13";
 /**
  * Assemble the TIDAL companion from reviewed Groby’s Deck sources. The renderer is
  * runtime + adapter + polling in that order; adapter.cjs also remains importable
@@ -26,7 +27,7 @@ const files = new Map([
     JSON.stringify(
       {
         name: "ravelink-tidal-companion",
-        version: "0.1.12",
+        version,
         main: "injector.cjs",
         private: true,
       },
@@ -51,10 +52,7 @@ const inventory = Object.fromEntries(
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([file, value]) => [file, crypto.createHash("sha256").update(value).digest("hex")]),
 );
-files.set(
-  "integrity.json",
-  JSON.stringify({ version: "0.1.12", files: inventory }, null, 2) + "\n",
-);
+files.set("integrity.json", JSON.stringify({ version, files: inventory }, null, 2) + "\n");
 if (fs.existsSync(output)) {
   for (const entry of fs.readdirSync(output)) {
     if (!files.has(entry)) throw Error("Unexpected TIDAL bundle file: " + entry);
@@ -71,5 +69,5 @@ if (process.argv.includes("--check")) {
 } else {
   fs.mkdirSync(output, { recursive: true });
   for (const [file, value] of files) fs.writeFileSync(path.join(output, file), value);
-  console.log("Built self-contained Groby’s Deck TIDAL companion 0.1.12.");
+  console.log("Built self-contained Groby’s Deck TIDAL companion " + version + ".");
 }

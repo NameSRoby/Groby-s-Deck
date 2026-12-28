@@ -73,21 +73,31 @@ module.exports = function createTidalPlaylistProvider({ api, status, search }) {
           playlists: (reply.data || []).map((row) => ({
             id: row.id,
             name: String(row.attributes?.name || "Playlist").slice(0, 250),
+            ...(Number.isSafeInteger(row.attributes?.numberOfItems) && {
+              trackCount: row.attributes.numberOfItems,
+            }),
             description: String(row.attributes?.description || "").slice(0, 500),
           })),
           cursor: nextCursor(reply),
         });
       }
-      if (input.action === "read") {
-        if (!id(input.id)) throw new Error("tidal_playlist_invalid");
+      const favorites = ["read_favorites", "save_favorites"].includes(input.action);
+      if (favorites && !status().collectionsEnabled)
+        return { ok: false, error: "tidal_favorites_sign_in_required" };
+      const collection = "userCollectionTracks/me/relationships/items";
+      if (input.action === "read" || input.action === "read_favorites") {
+        if (!favorites && !id(input.id)) throw new Error("tidal_playlist_invalid");
         const reply = await api(
-          "playlists/" + encodeURIComponent(input.id) + "/relationships/items",
+          favorites
+            ? collection
+            : "playlists/" + encodeURIComponent(input.id) + "/relationships/items",
           {
             include: "items.artists,items.albums",
-            sort: "itemIndex",
+            ...(!favorites && { sort: "itemIndex" }),
             ...(input.cursor ? { "page[cursor]": String(input.cursor).slice(0, 4096) } : {}),
           },
         );
+        if (!Array.isArray(reply.data)) throw Error("tidal_playlist_response_invalid");
         const lookup = indexResources(reply.included);
         return bounded({
           ok: true,
@@ -99,6 +109,30 @@ module.exports = function createTidalPlaylistProvider({ api, status, search }) {
       }
       if (!/^[A-Za-z0-9_-]{8,160}$/.test(input.key || ""))
         throw new Error("tidal_playlist_key_invalid");
+      if (input.action === "save_favorites") {
+        if (
+          !Array.isArray(input.ids) ||
+          !input.ids.length ||
+          input.ids.length > 20 ||
+          input.ids.some((value) => typeof value !== "string" || !/^[1-9][0-9]{0,19}$/.test(value))
+        )
+          throw Error("tidal_track_invalid");
+        const result = await api(collection, {}, undefined, {
+          method: "POST",
+          key: input.key,
+          body: { data: input.ids.map((id) => ({ type: "tracks", id })) },
+        });
+        const confirmed = new Set(
+          [
+            ...(result.data || []),
+            ...(result.meta?.skipped || []).filter((row) => row.reason === "ALREADY_PRESENT"),
+          ]
+            .filter((row) => row.type === "tracks")
+            .map((row) => row.id),
+        );
+        if (!input.ids.every((id) => confirmed.has(id))) throw Error("tidal_favorite_unconfirmed");
+        return { ok: true, count: input.ids.length };
+      }
       if (input.action === "create") {
         if (typeof input.name !== "string" || !input.name.trim() || input.name.length > 250)
           throw new Error("tidal_playlist_invalid");

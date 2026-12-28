@@ -71,6 +71,22 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
         return new Response(null, { status: 204 });
       },
       providers: {
+        "soundcloud.catalog.host.v1/resolve": async ({ query }) => ({
+          ok: true,
+          candidate: {
+            provider: "soundcloud",
+            providerItemId: "1234",
+            title: query,
+            artists: ["Example"],
+            durationMs: 45000,
+          },
+        }),
+        "spotify.desktop.host.v1/status": async () => ({
+          ok: true,
+          connected: true,
+          ready: true,
+          current: { paused: true, uid: "background" },
+        }),
         "youtube.catalog.host.v1/status": () => ({
           ok: true,
           configured: true,
@@ -113,7 +129,81 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
   await page.goto(base + "/features-ui/song-request/player");
   const surface = page.locator("#surface").contentFrame();
   await surface.locator('[data-choice-for="songPlayerProvider"]').waitFor();
-  await surface.locator("iframe#playerFrame").waitFor();
+  const combinedChoice = surface.locator(
+    '[data-choice-for="songPlayerProvider"] [data-choice-value="combined"]',
+  );
+  await combinedChoice.click();
+  const dialog = surface.locator("#combinedPreview");
+  await dialog.getByLabel("Spotify role").selectOption("main", { timeout: 5000 });
+  assert.equal(await combinedChoice.getAttribute("aria-checked"), "true");
+  assert.equal(await surface.locator("#playerProviderHint").isVisible(), false);
+  assert.equal(await surface.locator("#songPlaybackPage").isVisible(), false);
+  assert.equal(
+    await surface.locator("body").evaluate(() => window.grobyPlaybackProvider()),
+    "youtube",
+  );
+  await dialog.getByLabel("SoundCloud role").selectOption("enabled");
+  await dialog.locator("textarea").fill("bfg division\nsc uppercuts");
+  await dialog.screenshot({ path: path.join(__dirname, "../runtime/player-combined.png") });
+  await dialog.getByText("Preview order").click();
+  await dialog.locator("li").nth(1).waitFor({ timeout: 5000 });
+  assert.match(
+    await dialog.locator("ol").innerText(),
+    /Spotify .*bfg division[\s\S]*SoundCloud .*uppercuts/,
+  );
+  await page.setViewportSize({ width: 320, height: 760 });
+  assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await dialog.getByText("Save setup").click({ timeout: 5000 });
+  await dialog.getByText(/Setup saved/).waitFor({ timeout: 5000 });
+  await dialog.getByText("Close", { exact: true }).click();
+  assert.equal(await surface.locator("#songPlayerProvider").inputValue(), "youtube");
+  assert.equal(await combinedChoice.getAttribute("aria-checked"), "false");
+  assert.equal(await surface.locator("#songPlaybackPage").isVisible(), true);
+  await combinedChoice.click();
+  await dialog.getByLabel("Spotify role").waitFor({ timeout: 5000 });
+  assert.equal(await dialog.getByLabel("Spotify role").inputValue(), "main");
+  await page.route("https://w.soundcloud.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<p>Test widget</p>" }),
+  );
+  await surface.locator("body").evaluate(() => {
+    const widget = () => {
+      const events = {};
+      return {
+        bind(key, fn) {
+          events[key] = fn;
+          if (key === "ready") setTimeout(fn, 10);
+        },
+        play() {
+          events.play();
+          setTimeout(events.finish, 350);
+        },
+        pause() {},
+      };
+    };
+    widget.Events = {
+      READY: "ready",
+      PLAY: "play",
+      PAUSE: "pause",
+      FINISH: "finish",
+      ERROR: "error",
+      PLAY_PROGRESS: "progress",
+    };
+    window.SC = { Widget: widget };
+  });
+  await dialog.getByText("Start Combined", { exact: true }).click();
+  const live = surface.locator("#combinedLive");
+  await live.getByText(/Waiting for requests/).waitFor({ timeout: 5000 });
+  await surface.locator("#videoInput").fill("sc first live song");
+  await surface.locator("#addSong").click();
+  await live.locator("iframe").waitFor({ timeout: 5000 });
+  await live.getByText(/Waiting for requests/).waitFor({ timeout: 5000 });
+  await live.getByRole("button", { name: "Stop", exact: true }).click();
+  await live.getByText("Stopped", { exact: true }).waitFor({ timeout: 5000 });
+  await surface
+    .locator('[data-choice-for="songPlayerProvider"] [data-choice-value="youtube"]')
+    .click();
+  await surface.locator("iframe#playerFrame").waitFor({ timeout: 5000 });
   assert.equal(await surface.locator("#youtubeEmbedWarning").isVisible(), true);
   assert.match(await surface.locator("#youtubeEmbedWarning").innerText(), /three|3/i);
   await surface.locator("#playerFrame").evaluate((node) => {
@@ -136,6 +226,22 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
     .locator('[data-choice-for="songPlayerProvider"] [data-choice-value="tidal"]:not([disabled])')
     .waitFor();
   assert.equal(await surface.locator("#youtubeEmbedWarning").isHidden(), true);
+  await combinedChoice.click();
+  await dialog.getByLabel("TIDAL role").waitFor({ timeout: 5000 });
+  assert.equal(await combinedChoice.getAttribute("aria-checked"), "true");
+  assert.equal(await surface.locator("#tidalPlayback").isVisible(), false);
+  assert.equal(
+    await surface.locator("body").evaluate(() => window.grobyPlaybackProvider()),
+    "tidal",
+  );
+  await dialog.getByText("Close", { exact: true }).click();
+  await surface.locator("#tidalPlayback").waitFor({ timeout: 5000 });
+  assert.equal(
+    await surface
+      .locator('[data-choice-for="songPlayerProvider"] [data-choice-value="tidal"]')
+      .getAttribute("aria-checked"),
+    "true",
+  );
   assert.equal(await surface.locator("#tidalCatalogSetup").isHidden(), true);
   assert.equal(await surface.locator("#requesters").isHidden(), true);
   await surface.getByRole("tab", { name: "Setup", exact: true }).click();
@@ -263,7 +369,10 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
     .locator("#tidalInstallStatus")
     .filter({ hasText: /Companion installed|Connected/i })
     .waitFor();
-  assert.equal(installer.inspect(tidalResources).version, "0.1.12");
+  assert.equal(
+    installer.inspect(tidalResources).version,
+    require("../integrations/tidal-desktop/dist/integrity.json").version,
+  );
   assert.equal(await surface.locator("#tidalConnectionOptions").isVisible(), true);
   await surface.locator("#uninstallTidalCompanion").click();
   await surface.locator("#notice").filter({ hasText: "archive restored" }).waitFor();

@@ -23,6 +23,19 @@ test("tab placement saves locally, survives reload and supports moving tabs back
     errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base, { waitUntil: "networkidle" });
+  const firstTab = page.locator('#tabs [data-tab="dashboard"]');
+  await firstTab.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), "lights");
+  assert.equal(await firstTab.evaluate((node) => node.classList.contains("active")), true);
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(
+    await page.evaluate(() => Boolean(document.activeElement.closest(".moreNavMenu"))),
+    true,
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(await page.evaluate(() => document.activeElement.matches("#moreNav summary")), true);
   const profileCounts = await page.evaluate(async () => {
     const { linkedLayouts } = await import("/control-deck-collections.js");
     const catalog = ["a", "b"].flatMap((id) => [

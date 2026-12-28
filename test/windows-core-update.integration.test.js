@@ -39,7 +39,7 @@ function write(root, relative, value) {
   fs.writeFileSync(target, value);
 }
 
-for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43"])
+for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43", "0.8.47"])
   test(
     "Windows updater preserves mutable data and can restore managed files: " + targetVersion,
     { skip: !windows },
@@ -55,7 +55,14 @@ for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43"])
         `Grobys-Deck-Windows-v${targetVersion}-self-contained.zip`,
       );
 
-      write(root, "RELEASE_BUILD.json", JSON.stringify({ version: "0.6.1", channel: "release" }));
+      write(
+        root,
+        "RELEASE_BUILD.json",
+        JSON.stringify({
+          version: targetVersion === "0.8.47" ? "0.8.46" : "0.6.1",
+          channel: "release",
+        }),
+      );
       write(root, "src/old.js", "old program");
       write(root, "src/app/optional/feature-enabled-server.js", "old entry");
       write(root, "Groby's Deck.exe", "old host");

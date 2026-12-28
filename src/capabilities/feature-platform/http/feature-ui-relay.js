@@ -103,18 +103,32 @@ module.exports = function installFeatureRelay(config) {
   window.addEventListener("message", async (event) => {
     const message = event.data;
     if (message?.channel !== channel) return;
+
+    const setupRoutes = {
+      "setup-focus": {
+        "song-request/server-playlist": ["transfers", "clear"],
+        "song-request/overlay-editor": ["overlay-style", "overlay-preview", "overlay-obs", "clear"],
+        "song-request/player": ["music", "moderation", "playback", "clear"],
+        "twitch-integration/connection": ["twitch", "login", "request-access", "clear"],
+        "twitch-integration/automations": ["method", "command", "clear"],
+      },
+      "setup-view": {
+        "song-request/server-playlist": ["transfer-guide"],
+        "song-request/player": ["song-setup", "song-moderation", "song-playback"],
+        "twitch-integration/automations": ["automation-presets", "song-requests"],
+      },
+    };
+    const field = message.type === "setup-focus" ? "step" : "target";
     if (
       event.source === window.parent &&
       event.origin === location.origin &&
-      message.type === "setup-view" &&
-      ((config.featureId === "song-request" &&
-        config.pageId === "player" &&
-        message.target === "song-setup") ||
-        (config.featureId === "twitch-integration" &&
-          config.pageId === "automations" &&
-          ["automation-presets", "song-requests"].includes(message.target)))
+      Object.hasOwn(setupRoutes, message.type) &&
+      setupRoutes[message.type][config.featureId + "/" + config.pageId]?.includes(message[field])
     ) {
-      frame.contentWindow.postMessage({ channel, type: "setup-view", target: message.target }, "*");
+      frame.contentWindow.postMessage(
+        { channel, type: message.type, [field]: message[field] },
+        "*",
+      );
       return;
     }
     if (
@@ -168,6 +182,19 @@ module.exports = function installFeatureRelay(config) {
       return;
     }
     if (event.source !== frame.contentWindow) return;
+    if (
+      message.type === "setup-anchor" &&
+      Number.isInteger(message.top) &&
+      message.top >= 0 &&
+      message.top <= 200000 &&
+      setupRoutes["setup-focus"][config.featureId + "/" + config.pageId]
+    ) {
+      window.parent.postMessage(
+        { channel, type: "setup-anchor", top: message.top },
+        location.origin,
+      );
+      return;
+    }
     if (youtubePlayer && message.type === "youtube-watch-native") {
       const request = message.request;
       if (!request || request.type !== "groby-youtube-watch") return;
@@ -470,10 +497,11 @@ module.exports = function installFeatureRelay(config) {
       (message) => {
         if (message.type === "feature" && allowed.has(message.value.capability))
           frame.contentWindow.postMessage({ channel, type: "event", message: message.value }, "*");
-        if (message.type === "error")
-          frame.contentWindow.postMessage({ channel, type: "transport-error" }, "*");
-        if (message.type === "resync")
-          frame.contentWindow.postMessage({ channel, type: "resync" }, "*");
+        if (message.type === "error" || message.type === "resync")
+          frame.contentWindow.postMessage(
+            { channel, type: message.type === "error" ? "transport-error" : "resync" },
+            "*",
+          );
       },
     );
   }

@@ -7,6 +7,7 @@ const sources = [
   "playlist-provider-ui.js",
   "playlist-transfer-flow.js",
   "playlist-browser.js",
+  "playlist-accounts.js",
   "playlist-link-imports.js",
   "playlist-workspace.js",
   "playlist-match-review.js",

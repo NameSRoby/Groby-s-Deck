@@ -510,11 +510,31 @@ Save each draft when it is ready.
   mark stream moment** preset saves the current Replay Buffer and adds a local
   stream timestamp. Start the OBS Replay Buffer before using it.
 
+## Save song volume
+
+Adjust Player volume and choose **Save song volume** while a track is playing. The same action is available in the button editor under Song Request and in the Music presets. The saved slider position uses your current output range. Each service identifies its own tracks, including in Combined playback. Desktop players need a connected device with volume control.
+
+On the next play, the level applies once. Adjust it freely during playback. Save again to replace the remembered level or choose **Forget** to remove it.
+
+## Combined playback
+
+Open **Song Request > Player > Combined**. Choose a main provider for plain searches and at least one other provider. Open the selected desktop players and connect their companions first. For TIDAL, enable the player in Now Playing Sources so the app can verify pauses.
+
+With Spotify as main, a song title searches Spotify. Use `sc artist title` or `soundcloud artist title` to search SoundCloud. A supported track link chooses its own enabled provider. Conflicting prefixes and links are rejected. **Preview order** checks routing without playing anything. **Save setup** saves your choices. **Start Combined** activates them. Keep that Player open and use Start again after reopening.
+
+Requests keep their arrival order even when searches finish out of order. Desktop requests join the native queue, so existing tracks may play first. Resume a paused desktop player to let it advance. Playback confirmation triggers reward fulfillment. **Stop** ends an embedded track or waits for the current desktop request to finish. Use Skip to advance sooner. Finish or clear remaining requests before changing modes.
+
+Choose resume to return to the main desktop player only when Groby's Deck paused it and the original track and device still match. For mixed background playback choose a saved local playlist. Entries reference the original provider and track ID. Disabled providers are skipped and queued requests take priority at track boundaries.
+
 ## Playlists and transfers
 
 **Song Request → Playlists & Transfers → Transfer this playlist** opens Source → Destination or CSV → Check matches. Provider logos, confidence percentages, threshold shortcuts and weakest-first review simplify matching.
 
-Load Spotify account playlists and YouTube, SoundCloud, TIDAL or Spotify playlist links. Match into YouTube, SoundCloud, TIDAL or Spotify, or import/export CSV. YouTube and SoundCloud destinations save matched IDs locally. TIDAL can create reviewed, verified unlisted account playlists; Spotify creates account playlists through its desktop companion. Liked-song transfers and direct YouTube/SoundCloud account writes remain planned; permissions alone do not enable them.
+Choose Spotify or TIDAL as the source. Select **Liked Songs** or **My Tracks** in the playlist list, alone or alongside other playlists. Favorites come first, followed by playlists in list order. You can also load playlist links from YouTube, SoundCloud, TIDAL or Spotify, or import CSV.
+
+Select a destination and use **Save as** to keep playlists separate, merge them, or add unique tracks to Spotify Liked Songs or TIDAL My Tracks. Review the matches and press the final save button to start. Existing favorites stay in place. If a batch pauses, check the destination before resuming. Sign in with library or collection access in Player setup if prompted.
+
+Spotify account playlists require the desktop companion. TIDAL creates unlisted playlists. YouTube and SoundCloud destinations save matched IDs locally.
 
 Capacity defaults to 5,000 tracks and can increase to 10,000. Original order and deliberate repeats are retained. Destinations can be organized into one playlist, fixed-size parts, artist, album or genre where metadata exists. CSV downloads keep a local copy under **Saved CSV exports**, with an **Open exports folder** shortcut.
 
@@ -608,6 +628,8 @@ Sign in with TIDAL collection access or Spotify library access in Setup first.
 An older Spotify authorization may need reconnecting to grant the new access.
 The action never searches for a similarly named recording or retries an
 unconfirmed library write.
+
+The **Hide or block current track** public preset follows the selected player. Spotify hides a song in the current supported playlist. TIDAL blocks it in mixes and radio. Use an updated desktop companion for either action. **Ban current song** remains a separate moderation control for viewer requests.
 
 ## Soundboard
 

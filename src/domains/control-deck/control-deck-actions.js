@@ -120,6 +120,19 @@ module.exports = function actions({
           state: playbackState,
         },
       ),
+      row(
+        "song.dislike",
+        "Hide or block current track",
+        "Song Request",
+        "\u2298",
+        song && ["tidal", "spotify"].includes(playerState["song.player.preferences.v1"]?.player),
+        empty,
+        {},
+        {
+          description:
+            "Spotify hides the track in the current supported playlist. TIDAL blocks it in mixes and radio. Requires the desktop companion.",
+        },
+      ),
       ...[true, false].map((save) =>
         row(
           save ? "song.favorite" : "song.unfavorite",
@@ -134,6 +147,16 @@ module.exports = function actions({
               "Changes the exact playing track in your selected TIDAL or Spotify library. Sign in with library access in the player's Setup first.",
           },
         ),
+      ),
+      row(
+        "song.save-volume",
+        "Save song volume",
+        "Song Request",
+        "\u266b",
+        Boolean(song && songState?.queue?.trackVolume?.token),
+        empty,
+        {},
+        { description: "Remember the current player level for this song on its next play." },
       ),
       row(
         "song.volume",
@@ -426,7 +449,7 @@ module.exports = function actions({
       return core.lightingProfiles.apply(id.slice("lighting.profile:".length));
     if (["song.pause", "song.resume"].includes(id))
       return feature("song.queue.admin.v1", "moderate", { action: id.split(".")[1] });
-    if (["song.favorite", "song.unfavorite"].includes(id)) {
+    if (["song.favorite", "song.unfavorite", "song.dislike"].includes(id)) {
       const selected = await feature("song.player.preferences.v1", "status", null);
       const capability = { tidal: "song.tidal.experimental.v1", spotify: "song.spotify.player.v1" }[
         selected.value?.player
@@ -437,8 +460,13 @@ module.exports = function actions({
       const trackId = current?.trackId || current?.uri?.replace(/^spotify:track:/, "");
       if (!state.ok || !trackId) throw fault("song_favorite_current_unavailable");
       if (signal.aborted) throw fault("control_deck_cancelled");
+      if (id === "song.dislike") {
+        if (!current.uid) throw fault("song_request_not_playing");
+        return feature(capability, "dislike", { trackId, currentUid: current.uid });
+      }
       return feature(capability, "favorite", { trackId, save: id === "song.favorite" });
     }
+    if (id === "song.save-volume") return songVolume.save();
     if (id === "song.volume") return songVolume.execute(params.level, signal);
     if (["song.playback-pause", "song.playback-resume"].includes(id))
       return feature("song.queue.admin.v1", "moderate", {

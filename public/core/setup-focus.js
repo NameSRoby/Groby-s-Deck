@@ -1,0 +1,183 @@
+/** Keep the active task and guide reachable. Remember exactly which nodes we changed. */
+import "./setup-pointer.js";
+import { cancelSetupNavigation, openSetupDestination } from "./feature-navigation.js";
+const channel = "ravelink-feature-ui-v1";
+export function setupFocus(guide) {
+  let sequence = 0,
+    frame,
+    interval,
+    target;
+  const muted = new Set();
+  let pointer, pointerDoc;
+  function prompt(next, key) {
+    const doc = next.id === "overlayDesignerFrame" ? next.contentDocument : document;
+    if (!doc?.body) return;
+    if (pointerDoc !== doc) {
+      pointer?.clear();
+      pointerDoc = doc;
+      pointer = window.createSetupPointer(doc);
+    }
+    pointer.show(key, (find, seen) => {
+      if (key.startsWith("install-") && next.matches("button"))
+        return [".setupActiveTarget", "Select this to continue"];
+      if (key === "deck") {
+        if (!find("#deckEditor[open]") && seen.has("deckSaveButton")) return;
+        if (!find("#deckEditor[open]")) return ["#deckQuickAdd", "Add a button"];
+        if (!seen.has("action")) return ["#deckActionSearch", "Find and choose an action"];
+        if (!find("#deckButtonName")?.value) return ["#deckButtonName", "Name this button"];
+        return ["#deckSaveButton", "Check the action, then save"];
+      }
+      if (key === "overlays") {
+        if (seen.has("copyUrl")) return;
+        if (find("#outputDialog[open]")) return ["#copyUrl", "Copy the URL for OBS"];
+        if (find("#catalogDialog[open]")) return ["#widgetSearch", "Find and choose a widget"];
+        if (seen.has("save")) return ["#openOutput", "Open OBS setup"];
+        if (seen.has("widget") || find("#layers button"))
+          return ["#save", "Position your widget, then save"];
+        return find("#add") ? ["#add", "Add a widget"] : ["#toggleLayers", "Show the layers"];
+      }
+      if (key === "lights") {
+        if (!seen.has("brand")) return ["[data-fixture-brand]", "Choose your light brand"];
+        if (find("#pairHueManual")) return ["#pairHueManual", "Press the bridge button, then pair"];
+        if (
+          !seen.has("device") &&
+          find("#fixtureLanDiscovery button,#fixtureActionResult .discoveryRow button")
+        )
+          return [
+            "#fixtureLanDiscovery button,#fixtureActionResult .discoveryRow button",
+            "Choose your device",
+          ];
+        const discover = find("#discoverHue,#discoverWiz,#discoverGovee");
+        if (discover && !seen.has(discover.id)) return ["#" + discover.id, "Find your lights"];
+        for (const id of ["fixtureId", "fixtureName", "fixtureBridgeIp", "fixtureIp"])
+          if (find("#" + id)?.value === "") return ["#" + id, "Fill in this field"];
+        return ["#saveFixture", "Check the settings, then save"];
+      }
+    });
+  }
+  function restore() {
+    for (const el of muted) {
+      el.inert = false;
+      el.classList.remove("setupMuted");
+    }
+    muted.clear();
+    target?.classList.remove("setupActiveTarget");
+    target = null;
+  }
+  function signal(el, step) {
+    el?.contentWindow?.postMessage({ channel, type: "setup-focus", step }, location.origin);
+  }
+  function align(event) {
+    if (
+      !frame ||
+      event.source !== frame.contentWindow ||
+      event.origin !== location.origin ||
+      event.data?.channel !== channel ||
+      event.data.type !== "setup-anchor" ||
+      !Number.isInteger(event.data.top)
+    )
+      return;
+    const current = frame;
+    requestAnimationFrame(() => {
+      if (frame !== current || frame.hidden) return;
+      const bounds = frame.getBoundingClientRect(),
+        y = bounds.top + Math.min(bounds.height, Math.max(0, event.data.top));
+      const available = guide.getBoundingClientRect().top;
+      const review = guide.dataset.currentStep === "permissions";
+      if (review || y < 55 || y > available - 90)
+        window.scrollBy({
+          top: y - (review ? Math.max(58, available * 0.15) : available * 0.5),
+          behavior: "instant",
+        });
+    });
+  }
+  window.addEventListener("message", align);
+  function clear() {
+    pointer?.clear();
+    pointerDoc = null;
+    sequence++;
+    cancelSetupNavigation();
+    clearInterval(interval);
+
+    signal(frame, "clear");
+    if (target?.id === "overlayDesignerFrame")
+      target.contentDocument?.body?.removeAttribute("data-setup");
+    frame = null;
+
+    restore();
+  }
+  function highlight(node) {
+    if (node === target) return;
+    restore();
+    target = node;
+    node.classList.add("setupActiveTarget");
+    for (let child = node; child && child !== document.body; child = child.parentElement) {
+      for (const el of child.parentElement.children) {
+        if (
+          el === child ||
+          el.contains(guide) ||
+          el.inert ||
+          el.hidden ||
+          el.matches(
+            "script,style,dialog,[role=dialog],.deckEditor,.modal,[role=alert],[role=status]",
+          )
+        )
+          continue;
+        muted.add(el);
+        el.classList.add("setupMuted");
+        el.inert = true;
+      }
+    }
+  }
+  async function show(step) {
+    clear();
+    const revision = sequence;
+    const opened = await openSetupDestination(step.destination);
+    if (revision !== sequence || opened === false) return;
+    const find = () => {
+      const panel = document.querySelector("main > [data-panel]:not([hidden])");
+      if (!panel) return;
+      const button =
+        step.packageId &&
+        panel.querySelector(
+          '[data-feature-install="' +
+            step.packageId +
+            '"],[data-feature-toggle="' +
+            step.packageId +
+            '"],[data-feature-restart="' +
+            step.packageId +
+            '"]',
+        );
+      const selector = {
+        lights: '[data-light-panel="fixtures"]',
+        deck: "#deckQuickAdd",
+        overlays: "#overlayDesignerFrame",
+      }[step.id];
+      const next =
+        (button?.dataset.enable === "0"
+          ? button.closest("tr")?.querySelector(".modIdentity")
+          : button) ||
+        panel.querySelector(selector || ".featurePageFrame:not([hidden])") ||
+        panel;
+      if (target !== next) {
+        if (frame && frame !== next) {
+          signal(frame, "clear");
+          frame = null;
+        }
+        highlight(next);
+        if (next.matches(".featurePageFrame")) frame = next;
+        const top = next.getBoundingClientRect().top + scrollY - 24;
+        window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+      }
+      if (next.id === "overlayDesignerFrame")
+        next.contentDocument?.body?.setAttribute("data-setup", "active");
+      if (!frame) prompt(next, step.id);
+      if (frame?.dataset.ready === "true") {
+        signal(frame, step.focusKey || step.id);
+      }
+    };
+    find();
+    interval = setInterval(find, 700);
+  }
+  return { clear, show };
+}

@@ -74,6 +74,17 @@ module.exports = function createSpotifyDesktopAdapter(api, options = {}) {
     control(input) {
       return ordered(async () => {
         if (!(await local())) return { ok: false, error: "spotify_local_device_unverified" };
+        if (input?.action === "hide") {
+          const current = snapshot()?.current;
+          if (!current?.uid || current.uid !== input.currentUid || current.uri !== input.uri)
+            return { ok: false, error: "spotify_current_changed" };
+          try {
+            await api.Player.hide(input.uri);
+            return { ok: true, accepted: true };
+          } catch {
+            return { ok: false, error: "spotify_hide_unavailable" };
+          }
+        }
         if (!["pause", "resume", "skip", "volume"].includes(input?.action))
           return { ok: false, error: "spotify_command_invalid" };
         if (

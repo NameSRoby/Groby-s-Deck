@@ -14,6 +14,7 @@ function taskNavigation() {
     nav.className = "task-navigation";
     nav.setAttribute("aria-label", workspace.dataset.taskWorkspace);
     const select = (task) => {
+      if (!tasks.includes(task)) return;
       workspace.dataset.activeTask = task;
       for (const panel of panels)
         panel.classList.toggle("task-inactive", panel.dataset.taskPanel !== task);
@@ -31,7 +32,30 @@ function taskNavigation() {
     }
     workspace.prepend(nav);
     workspace.selectTask = select;
-    select(workspace.dataset.defaultTask || tasks[0]);
+    nav.addEventListener("keydown", (event) => {
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+      if (!keys.includes(event.key)) return;
+      const buttons = [...nav.children],
+        current = buttons.indexOf(event.target);
+      if (current < 0) return;
+      event.preventDefault();
+      buttons[
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? buttons.length - 1
+            : (current + (event.key === "ArrowLeft" ? -1 : 1) + buttons.length) % buttons.length
+      ].focus();
+    });
+    select(tasks[0]);
   }
 }
 

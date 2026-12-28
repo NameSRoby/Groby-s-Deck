@@ -1,0 +1,94 @@
+/** Optional walkthroughs use the current workspace and never replace saved goals. */
+const tours = {
+  transfers: [
+    "Transfer playlists",
+    "Move playlists or favorites between services.",
+    [
+      [
+        "transfers",
+        "transfers",
+        "Follow the highlighted controls. Keep playlists separate, merge them, or send tracks to favorites where available. Review matches before saving.",
+      ],
+    ],
+  ],
+  songOverlay: [
+    "Song Request Overlay Designer",
+    "Preview your layout or try Compact countdown, then connect OBS.",
+    [
+      [
+        "overlay-style",
+        "songOverlay",
+        "Already have a layout? Choose Next to keep it. For a new track card, save your work first, then choose Browse presets and Compact countdown.",
+      ],
+      [
+        "overlay-preview",
+        "songOverlay",
+        "Preview the design. Keep the title readable and the progress bar clear. Exit Preview and save when ready.",
+      ],
+      [
+        "overlay-obs",
+        "songOverlay",
+        "Open OBS setup and copy the URL. In OBS, add a Browser source, paste the URL and match the dimensions shown.",
+      ],
+    ],
+  ],
+  commands: [
+    "Create a chat command",
+    "Try a starter response for your channel.",
+    [
+      [
+        "command",
+        "presets",
+        "Pick a starter or create a chat command. Review the reply and who can use it, then save.",
+      ],
+    ],
+  ],
+  deck: [
+    "Add a deck button",
+    "Put a favorite action within reach.",
+    [["deck", "deck", "Choose Add button. Pick an action, check the settings and save."]],
+  ],
+  overlay: [
+    "Add a stream widget",
+    "Show a clock, text or stream information.",
+    [
+      [
+        "overlays",
+        "overlays",
+        "Add a widget, position it and save. Use OBS setup to copy the source URL.",
+      ],
+    ],
+  ],
+  lights: [
+    "Pair a light",
+    "Choose your brand and connect a fixture.",
+    [["lights", "fixtures", "Choose a brand, discover or enter the device, then save."]],
+  ],
+};
+export function suggestions(state) {
+  const used = new Set(
+    state.features.filter((f) => !f.skipped && (f.ready || f.done)).map((f) => f.id),
+  );
+  const options = [];
+  if (!used.size) return [];
+  if (used.has("music") && state.musicActive) options.push("transfers", "songOverlay");
+  if (used.has("twitch") && state.twitchActive && !used.has("command")) options.push("commands");
+  if (!used.has("deck")) options.push("deck");
+  if (!used.has("overlays")) options.push("overlay");
+  if (used.has("deck") && !used.has("lights")) options.push("lights");
+  return options.slice(0, 3).map((key) => {
+    const [title, detail, steps] = tours[key];
+    return {
+      title,
+      detail,
+      steps: steps.map(([id, destination, help], i) => ({
+        id,
+        destination,
+        help,
+        title:
+          steps.length === 1 ? title : ["Choose your layout", "Preview and save", "Connect OBS"][i],
+        tour: true,
+      })),
+    };
+  });
+}

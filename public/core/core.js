@@ -161,7 +161,7 @@ const saveSharedTheme = createSharedThemeSaver(() => {
   byId("glowValue").title = "App colors are local; overlay theme sync could not be saved.";
 });
 function applyTheme(theme, persist = true) {
-  const { accent, bg, surface, text, glow } = themes.midnight;
+  const { accent, bg, surface, text, glow } = themes.twilight;
   const defaults = { accent, bg, surface, text, glow };
   const input = { ...defaults, ...(theme || {}) };
   input.surface = window.GrobyPresentationColors(input).surface;
@@ -219,7 +219,7 @@ byId("themeButton").onclick = () => {
 byId("closeTheme").onclick = () => {
   byId("themePanel").hidden = true;
 };
-byId("resetTheme").onclick = () => applyTheme(themes.midnight);
+byId("resetTheme").onclick = () => applyTheme(themes.twilight);
 document.querySelectorAll("[data-theme]").forEach((button) => {
   button.style.setProperty("--preset-accent", themes[button.dataset.theme].accent);
   button.style.setProperty("--preset-secondary", themes[button.dataset.theme].secondary);
@@ -237,7 +237,7 @@ for (const id of [
 try {
   applyTheme(JSON.parse(localStorage.getItem("ravelink.hud.theme")), false);
 } catch {
-  applyTheme(themes.midnight, false);
+  applyTheme(themes.twilight, false);
 }
 void (async () => {
   const started = themeEditRevision;

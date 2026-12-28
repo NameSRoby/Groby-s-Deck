@@ -337,6 +337,8 @@ module.exports = function createCoreServer(options = {}) {
     core,
     getRegistry: () => extension?.registry || extension?.features?.registry,
     getTwitch: () => (extension?.twitchDashboard || extension?.features?.twitchDashboard)?.(),
+    getRequestPolicy: () =>
+      (extension?.setupRequestPolicy || extension?.features?.setupRequestPolicy)?.(),
     getDeck: () => controlDeck.snapshot(),
     getOverlays: () => streamOverlays,
   });

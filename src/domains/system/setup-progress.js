@@ -4,7 +4,7 @@ const fs = require("node:fs"),
 const { writeJsonFile } = require("../../shared/fs/json-file-store");
 const base = ["lights", "twitch", "music", "deck", "overlays"];
 const goals = {
-  requests: ["twitch", "music", "method", "playback"],
+  requests: ["twitch", "music", "method", "moderation", "playback"],
   commands: ["twitch", "command"],
   twitch: ["twitch"],
   music: ["music"],
@@ -12,7 +12,7 @@ const goals = {
   deck: ["deck"],
   overlays: ["overlays"],
 };
-const manual = ["method", "playback", "command"];
+const manual = ["method", "moderation", "playback", "command"];
 const features = [...base, ...manual];
 const validGoals = (value) =>
   Array.isArray(value) &&
@@ -23,6 +23,7 @@ const steps = (state) =>
   state.goals ? [...new Set(state.goals.flatMap((id) => goals[id]))] : base;
 module.exports = ({ runtimeDir, readFacts }) => {
   const file = path.join(runtimeDir, "system", "setup-progress.json");
+  const firstInstall = fs.existsSync(path.join(runtimeDir, "system", "welcome.pending"));
   let state = {
       version: 1,
       revision: 0,
@@ -95,6 +96,14 @@ module.exports = ({ runtimeDir, readFacts }) => {
         return {
           ok: true,
           ...state,
+          welcome: firstInstall && !state.dismissed && !state.goals,
+          resume: firstInstall && !state.dismissed && !state.completed && Boolean(state.goals),
+          chat: facts.chat === true,
+          roles: facts.roles === true,
+          replies: facts.replies === true,
+          intakePaused: facts.intakePaused === true,
+          points: facts.points === true,
+          requestMode: ["chat", "points"].includes(facts.requestMode) ? facts.requestMode : null,
           twitchActive: facts.twitchActive === true,
           musicActive: facts.musicActive === true,
           features: plan.map((id) => ({
@@ -132,7 +141,7 @@ module.exports = ({ runtimeDir, readFacts }) => {
       next.dismissed = false;
       next.completed = false;
       next.skipped = [];
-      next.done = next.done.filter((id) => manual.includes(id));
+      next.done = next.done.filter((id) => steps(next).includes(id));
     }
     if (input.action === "confirm") {
       next.done = [...new Set([...next.done, input.feature])];
