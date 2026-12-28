@@ -14,12 +14,14 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
   let timer;
   let revision = 0;
   let reconnectUntil = 0;
+  let preparingSince;
 
   const working = () =>
     current?.checking ||
     current?.downloading ||
     ["preparing", "restarting"].includes(current?.operation?.phase);
-  const read = () => request("/system/update/status", { cache: "no-store" });
+  const read = () =>
+    request("/system/update/status", { cache: "no-store", signal: AbortSignal.timeout(8000) });
   const post = (action, body = {}) =>
     request("/system/update/" + action, { method: "POST", body: JSON.stringify(body) });
 
@@ -30,14 +32,16 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     const ready =
       current?.staged?.verified &&
       (!current.latest?.available || current.latest.version === current.staged.version);
-    install.hidden = !(current?.canRestart && ready);
+    install.hidden = locked || !(current?.canRestart && ready);
     install.disabled = locked;
-    download.hidden = !current?.canRestart || ready;
+    download.hidden =
+      locked || !current?.canRestart || ready || current.latest?.available === false;
     download.textContent = current?.latest?.available
-      ? "Update to " + current.latest.version
+      ? "Download " + current.latest.version
       : "Update now";
     download.disabled = locked;
-    installer.hidden = locked || !current || current.canRestart;
+    installer.hidden =
+      locked || Boolean(current?.canRestart && current.operation?.phase !== "failed");
     installer.href =
       current?.latest?.installerUrl || "https://github.com/NameSRoby/Groby-s-Deck/releases/latest";
     rollback.disabled = locked || !current?.canRestart || !current.rollback;
@@ -56,28 +60,37 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     byId("stagedVersion").textContent = value.staged?.version || "None";
     byId("rollbackVersion").textContent = value.rollback?.version || "None";
     checkOnLaunch.checked = value.checkOnLaunch === true;
-    progress.hidden = !value.downloading;
+    const phase = value.operation?.phase;
+    progress.hidden = !(value.downloading || value.checking || working());
     const { received, total } = value.progress || {};
-    if (total > 0) {
+    if (value.downloading && total > 0) {
       progress.max = total;
       progress.value = received;
     } else progress.removeAttribute("value");
 
-    const phase = value.operation?.phase;
+    if (phase !== "preparing") preparingSince = undefined;
     const target = value.operation?.version;
     if (phase === "restarting") {
-      reconnectUntil ||= Date.now() + 90000;
       message(
         "Restarting",
-        "Groby’s Deck is installing the verified files and will reopen automatically.",
+        "Restart requested. The app will close and reopen automatically. No further click is needed.",
       );
     } else if (phase === "preparing") {
+      preparingSince ??= Date.now();
+      const seconds = Math.floor((Date.now() - preparingSince) / 1000);
+      const detail =
+        value.operation.action === "Rollback"
+          ? "Checking your recovery snapshot."
+          : "Unpacking files and backing up your current version.";
       message(
-        "Preparing",
-        "Unpacking the verified update and backing up your version. The app will restart when ready.",
+        "Preparing · " + seconds + "s",
+        detail + " Keep the app open. It will restart automatically when ready.",
       );
     } else if (value.downloading) {
-      message("Downloading", "Downloading the release and verifying its checksum…");
+      message(
+        total > 0 ? "Downloading · " + Math.floor((100 * received) / total) + "%" : "Downloading",
+        "Verifying the download. You choose when to restart.",
+      );
     } else if (value.checking) {
       message("Checking", "Checking for stable releases…");
     } else if (value.hosted && !value.canRestart) {
@@ -88,7 +101,7 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     } else if (phase === "failed" || phase === "rolled-back") {
       message(
         phase === "rolled-back" ? "Previous version restored" : "Update failed",
-        "See runtime/updates/update.log for details. You can retry from here.",
+        "Check runtime/updates/update.log. Retry here or run the Windows installer in your existing folder after exiting the app.",
         true,
       );
     } else if (value.lastError) {
@@ -103,7 +116,9 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
         "Version " +
           value.staged.version +
           " is verified. " +
-          (value.canRestart ? "Restart to install it." : "Use the Windows installer to update."),
+          (value.canRestart
+            ? "Save your work, then choose Restart to install when ready. You can keep working until then."
+            : "Use the Windows installer to update."),
       );
     } else if (value.stagedInvalid) {
       message(
@@ -124,11 +139,11 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
       message(
         "Not checked",
         value.canRestart
-          ? "Update now checks for a release and restarts only if needed. Saved settings stay on this PC."
+          ? "Update now downloads the latest release. You choose when to restart."
           : "Check for a stable release.",
       );
     }
-    if (phase !== "restarting") reconnectUntil = 0;
+    reconnectUntil = 0;
     controls();
   }
 
@@ -145,15 +160,19 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
         )
           render(value);
       } catch {
-        if (revision === started && reconnectUntil && Date.now() >= reconnectUntil) {
-          current.operation = null;
-          reconnectUntil = 0;
-          message(
-            "Waiting for the app",
-            "If Groby’s Deck hasn’t reopened, start it from Windows and check the update log.",
-            true,
-          );
-          controls();
+        if (revision === started && !busy) {
+          reconnectUntil ||= Date.now() + 90000;
+          if (Date.now() >= reconnectUntil) {
+            current = null;
+            progress.hidden = true;
+            reconnectUntil = 0;
+            message(
+              "Waiting for the app",
+              "Connection lost. Reopen the app from Windows to check progress. If the update failed, exit the app and run Setup in the same folder.",
+              true,
+            );
+            controls();
+          }
         }
       }
       poll();
@@ -164,6 +183,8 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
     if (busy || working()) return;
     revision++;
     busy = true;
+    progress.removeAttribute("value");
+    progress.hidden = false;
     message(title, text);
     controls();
     poll();
@@ -209,6 +230,7 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
         const checked = await post("check");
         if (!checked.canRestart || !checked.latest?.available) return checked;
         render(checked);
+        progress.hidden = false;
         message("Downloading", "Downloading and verifying the update...");
         const staged = await post("download");
         if (
@@ -217,9 +239,7 @@ globalThis.initCoreUpdates = ({ byId, request }) => {
           staged.staged.version !== checked.latest.version
         )
           throw new Error("Update changed. Check again before restarting.");
-        render(staged);
-        message("Preparing", "Preparing to install the verified update…");
-        return post("apply");
+        return staged;
       },
       "Checking",
       "Checking for a newer stable release…",

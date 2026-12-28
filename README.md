@@ -16,7 +16,7 @@ _Screenshots use demo data and simulated connections. Your buttons and available
 
 **First install** — Download the Windows **setup installer** from the [latest release](https://github.com/NameSRoby/Groby-s-Deck/releases/latest). Twitch Integration and Song Request are selected by default. Launch Groby’s Deck from the Start menu.
 
-**Already installed?** Save open edits, then choose **Dashboard > Core updates > Update now**. The app verifies the download, restarts and keeps your saved settings. On older builds, use **More > Updates & packages > Check for updates > Download and restart**.
+**Already installed?** Save open edits, then choose **Dashboard > Core updates > Update now**. After verification, select **Restart to install** when ready. Earlier builds may restart automatically. Your saved settings stay in place. On older builds, use **More > Updates & packages > Check for updates > Download and restart**.
 
 **If a previous update closed the app and it never reopened**, run the latest setup installer in your existing Groby’s Deck folder. Check the destination before continuing. Keep the existing folder and its data.
 

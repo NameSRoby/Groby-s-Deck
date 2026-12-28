@@ -247,3 +247,87 @@ test("confirmation during status polling exposes the rollback version with insta
   assert.equal(status.operation.phase, "installed");
   assert.equal(status.rollback?.version, "0.6.0");
 });
+
+test(
+  "an interrupted restart can be retried only after the Windows runner releases its lock",
+  { skip: process.platform !== "win32" },
+  (t) => {
+    const root = temporaryRoot();
+    const original = process.env;
+    process.env = {
+      ...original,
+      RAVELINK_WINDOWS_HOST: "1",
+      RAVELINK_WINDOWS_UPDATE_PROTOCOL: "1",
+    };
+    t.after(() => {
+      process.env = original;
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    const dir = path.join(root, "runtime", "updates");
+    fs.mkdirSync(dir, { recursive: true });
+    const service = createCoreUpdateService({ rootDir: root });
+    const operation = {
+      phase: "restarting",
+      action: "Apply",
+      version: "0.6.2",
+      startedAt: new Date(Date.now() - 100000).toISOString(),
+    };
+    fs.writeFileSync(path.join(dir, "operation.json"), JSON.stringify(operation));
+    assert.equal(service.status().operation.phase, "failed");
+    const open = fs.openSync;
+    t.mock.method(fs, "openSync", (file, ...args) => {
+      if (file === path.join(dir, "transaction.lock"))
+        throw Object.assign(Error("busy"), { code: "EBUSY" });
+      return open(file, ...args);
+    });
+    assert.equal(service.status().operation.phase, "restarting");
+  },
+);
+
+test("automatic restart hides duplicate install and recovers after lost contact", async (t) => {
+  const nodes = {};
+  const byId = (id) => (nodes[id] ??= { classList: { toggle() {} }, removeAttribute() {} });
+  let timer,
+    now = 0,
+    state = {
+      canRestart: true,
+      staged: { verified: true, version: "0.8.47" },
+      operation: { phase: "restarting" },
+    };
+  const context = {
+    AbortSignal,
+    Date: { now: () => now },
+    setTimeout: (fn) => (timer = fn),
+    clearTimeout() {},
+  };
+  require("node:vm").runInNewContext(
+    fs.readFileSync(path.join(__dirname, "../public/core/core-updates.js"), "utf8"),
+    context,
+  );
+  const load = context.initCoreUpdates({
+    byId,
+    request: async () => {
+      if (!state) throw Error("offline");
+      return state;
+    },
+  });
+  await load();
+  assert.equal(nodes.applyUpdate.hidden, true);
+  assert.equal(nodes.updateInstaller.hidden, true);
+  state = null;
+  await timer();
+  now = 91000;
+  await timer();
+  assert.equal(nodes.checkForUpdate.disabled, false);
+  assert.equal(nodes.updateInstaller.hidden, false);
+  assert.equal(nodes.applyUpdate.hidden, true);
+  state = {
+    canRestart: true,
+    staged: { verified: true, version: "0.8.47" },
+    operation: { phase: "failed" },
+  };
+  await load();
+  assert.equal(nodes.applyUpdate.hidden, false);
+  assert.equal(nodes.applyUpdate.disabled, false);
+  assert.equal(nodes.updateInstaller.hidden, false);
+});

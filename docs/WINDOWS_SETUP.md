@@ -15,7 +15,7 @@ Windows 10 x64 build 19041 or later is required. App audio capture requires buil
 
 ## Install or upgrade
 
-For an existing Windows installation, save open edits and choose **Dashboard > Core updates > Update now**. On 0.8.4, use **Check for updates** and **Download and restart**. The app verifies the ZIP, keeps saved settings and retains the previous version for recovery. Use the installer below for first-time setup or an older launcher without restart support.
+For an existing Windows installation, save open edits and choose **Dashboard > Core updates > Update now**. After verification, choose **Restart to install** when ready. Older releases may restart automatically. On 0.8.4, use **Check for updates** and **Download and restart**. The app verifies the ZIP, keeps saved settings and retains the previous version for recovery. Use the installer below for first-time setup or an older launcher without restart support.
 
 Run `Grobys-Deck-Windows-v<version>-setup-installer.exe`. Setup detects a registered or running installation by its location, including custom folder names. If you use a portable copy that Setup has yet to find, choose its folder on the destination page. Setup upgrades or repairs in place and keeps your accounts, runtime data, mods and feature settings.
 

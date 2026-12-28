@@ -1030,3 +1030,9 @@ body:has(.setupWalk:not([hidden]))
   height: calc(100dvh - var(--setup-footer, 180px) - 36px) !important;
   min-height: 320px !important;
 }
+#updateProgress {
+  width: 100%;
+  height: 12px;
+  margin-top: 12px;
+  accent-color: var(--accent);
+}

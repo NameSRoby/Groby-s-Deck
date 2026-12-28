@@ -16,10 +16,14 @@ const byId = (id) => document.getElementById(id);
 let state = { features: [] };
 let available = { features: [] };
 let lifecycleEvents;
+let refreshRevision = 0;
 let installedMarkup, availableMarkup, failureText;
 
-function acceptSnapshot(snapshot) {
-  if (snapshot.instanceId === state.instanceId && snapshot.revision < state.revision) return;
+function acceptSnapshot(snapshot, catalogChanged = false) {
+  if (snapshot.instanceId === state.instanceId && snapshot.revision < state.revision) {
+    if (catalogChanged) render();
+    return;
+  }
   state = snapshot;
   const overview = byId("dashboardOverview");
   if (overview)
@@ -178,23 +182,50 @@ function render() {
             `<tr><td><div class="modIdentity"><strong>${escapeHtml(row.name)}</strong><span>${escapeHtml(row.description || row.id)}</span></div></td><td>${escapeHtml(row.version)}</td><td class="resourceCell">LIMIT ${Number(row.resources?.activeRssMiB || 0).toFixed(0)} MiB<br><span>${row.downloadRequired ? "DOWNLOAD FROM GITHUB" : `${Math.ceil(Number(row.bytes || 0) / 1024)} KiB PACKAGE`}</span></td><td><button type="button" data-feature-install="${escapeHtml(row.id)}" data-feature-download="${row.downloadRequired ? "1" : "0"}">${row.downloadRequired ? "DOWNLOAD & INSTALL" : "INSTALL"}</button></td></tr>`,
         )
         .join("")
-    : '<tr><td colspan="4">NO PACKAGES AVAILABLE</td></tr>';
+    : `<tr><td colspan="4">${available.warnings?.length ? "No additional local packages. Online check incomplete." : available.features.length ? "All available packages are installed." : "No packages available."}</td></tr>`;
   if (availableRows !== availableMarkup)
     byId("availableFeatureRows").innerHTML = availableMarkup = availableRows;
 }
 
-async function refresh() {
+function packageWarning({ featureId, error }) {
+  const row = [...state.features, ...available.features].find((item) => item.id === featureId);
+  const reason =
+    error === "remote_feature_timeout"
+      ? "GitHub timed out"
+      : /^remote_feature_http_\d+$/.test(error)
+        ? "GitHub returned HTTP " + error.split("_").pop()
+        : ["remote_feature_manifest_invalid", "remote_feature_version_retired"].includes(error)
+          ? "Package version or manifest rejected"
+          : "Online check failed";
+  return `${row?.name || featureId} — ${reason}.`;
+}
+
+async function refresh(manual = false) {
+  const revision = ++refreshRevision;
   const [snapshot, packages] = await Promise.all([
-    api("/api/features"),
-    api("/api/features-available"),
+    api("/api/features", { cache: "no-store" }),
+    api("/api/features-available", { cache: "no-store" }),
   ]);
+  if (revision !== refreshRevision) return;
   available = packages;
-  acceptSnapshot(snapshot);
-  if (packages.warnings?.length)
-    notice(
-      "Some downloadable features could not be checked. Confirm internet access and select Check for packages.",
-      true,
+  acceptSnapshot(snapshot, true);
+  if (packages.warnings?.length) {
+    const missing = packages.warnings.some(
+      ({ featureId }) =>
+        ![...state.features, ...packages.features].some((item) => item.id === featureId),
     );
+    notice(
+      packages.warnings.map(packageWarning).join(" ") +
+        (missing ? " Try checking again." : " Local packages are still available."),
+      missing,
+    );
+  } else if (manual) {
+    notice(
+      packages.features.some((row) => row.updateAvailable)
+        ? "Package updates available."
+        : "Package check complete.",
+    );
+  }
 }
 
 function notice(message, bad = false) {
@@ -203,7 +234,18 @@ function notice(message, bad = false) {
 }
 
 export async function initFeaturePlatform() {
-  byId("refreshFeatures").onclick = () => refresh().catch((error) => notice(error.message, true));
+  const check = byId("refreshFeatures");
+  check.onclick = async () => {
+    check.disabled = true;
+    notice("Checking packages…");
+    try {
+      await refresh(true);
+    } catch (error) {
+      notice(error.message, true);
+    } finally {
+      check.disabled = false;
+    }
+  };
   byId("featureRows").onclick = async (event) => {
     const page = event.target.closest("[data-feature-page]");
     if (page) {

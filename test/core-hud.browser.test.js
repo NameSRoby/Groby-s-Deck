@@ -237,11 +237,18 @@ test("clean HUD boots and remains usable on desktop and mobile", async (t) => {
   await page.locator("#updateStatus").filter({ hasText: "Up to date" }).waitFor();
   assert.equal(downloads, 0);
   assert.equal(installs, 0);
+  assert.equal(await page.locator("#downloadUpdate").isHidden(), true);
   update.latest = { version: "99.0", available: true };
+  await page.locator("#checkForUpdate").click();
   await page.locator("#downloadUpdate").click();
   await page.locator("#updateNotice").filter({ hasText: "Could not finish the update." }).waitFor();
   await page.locator("#downloadUpdate").click();
+  await page.locator("#updateStatus").filter({ hasText: "Ready to install" }).waitFor();
+  assert.equal(installs, 0);
+  await page.locator("#applyUpdate").click();
   await page.locator("#updateStatus").filter({ hasText: "Preparing" }).waitFor();
+  assert.equal(await page.locator("#updateProgress").isVisible(), true);
+  assert.equal(await page.locator("#applyUpdate").isHidden(), true);
   assert.equal(downloads, 2);
   assert.equal(installs, 1);
   await page.close();

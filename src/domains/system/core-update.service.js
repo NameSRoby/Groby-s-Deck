@@ -172,6 +172,23 @@ function createCoreUpdateService(options = {}) {
     return { checkOnLaunch: value?.checkOnLaunch === true };
   }
 
+  function operationExpired(operation) {
+    // The Windows runner holds transaction.lock exclusively until it exits.
+    // A slow backup must never allow a second apply. An interrupted handoff
+    // should become retryable once the runner and its lock are gone.
+    const started = Date.parse(operation.startedAt);
+    const elapsed = Date.now() - started;
+    const grace = operation.phase === "restarting" ? 90000 : 600000;
+    if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < grace) return false;
+    try {
+      const fd = fs.openSync(path.join(updateDir, "transaction.lock"), "r");
+      fs.closeSync(fd);
+      return true;
+    } catch (error) {
+      return error.code === "ENOENT";
+    }
+  }
+
   function status() {
     const currentVersion = localVersion(rootDir);
     const staged = readJson(stagedPath);
@@ -185,8 +202,7 @@ function createCoreUpdateService(options = {}) {
         !fs.existsSync(pendingHealthPath)
       )
         phase = "installed";
-      else if (!canRestart || Date.now() - Date.parse(operation.startedAt) > 600000)
-        phase = "failed";
+      else if (!canRestart || operationExpired(operation)) phase = "failed";
     }
     // The host renames pending-health to available-rollback before marking the
     // operation installed. Read the rollback record after observing that transition.
