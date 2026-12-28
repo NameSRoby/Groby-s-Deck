@@ -3,7 +3,7 @@
  * Developer context and change constraints:
  * docs/DEVELOPMENT.md#song-requests-providers-and-playback
  */
-module.exports = function playerRouting({ preferences, queue, tidal, changed }) {
+module.exports = function playerRouting({ preferences, queue, tidal, changed, combined }) {
   return async (request) => {
     const relevant =
       request.capability === "song.player.preferences.v1" ||
@@ -26,8 +26,28 @@ module.exports = function playerRouting({ preferences, queue, tidal, changed }) 
       request.capability === "song.playlist.admin.v1"
     )
       request.activePlayer = selected.player;
+    if (request.capability === "song.player.preferences.v1" && request.method === "transport")
+      return { value: await combined.run(payload) };
+    if (
+      selected.player === "combined" &&
+      request.capability === "song.queue.submit.v1" &&
+      request.method === "submit"
+    )
+      return { value: await combined.submit(payload, selected.profile) };
     if (request.capability === "song.player.preferences.v1" && request.method === "select") {
+      const switching = selected.player === "combined" || payload.player === "combined";
+      if (
+        switching &&
+        (combined.busy() || queue.status().counts.queued || queue.playbackStatus().managed)
+      )
+        return {
+          value: {
+            ok: false,
+            code: "Finish or clear the current queue before changing Combined playback.",
+          },
+        };
       const result = await preferences("select", payload);
+      if (result.ok && switching) combined.reset();
       if (result.ok && result.player !== selected.player) {
         queue.configurePlaybackSource({
           source: queue.playbackStatus().playbackSource,

@@ -13,7 +13,7 @@
   const picker = document.createElement("div");
   picker.className = "playerProviderPicker";
   picker.innerHTML =
-    '<label for="songPlayerProvider">PLAYER</label><select id="songPlayerProvider"><option value="youtube">YouTube</option><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="soundcloud">SoundCloud</option></select><span id="playerProviderHint">Embedded YouTube playback</span>';
+    '<label for="songPlayerProvider">PLAYER</label><select id="songPlayerProvider"><option value="youtube">YouTube</option><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="soundcloud">SoundCloud</option><option value="combined">Combined</option></select><span id="playerProviderHint">Embedded YouTube playback</span>';
   document.querySelector("main").prepend(picker);
   const providerNotices = installProviderNotices();
   const embedWarning = document.createElement("aside");
@@ -333,14 +333,17 @@
     url.pathname = "/auth/tidal/callback";
     return url.href;
   };
-  const selected = () => $("songPlayerProvider").value;
+  // The highlighted setup can differ from the player that still owns playback.
+  const selected = () =>
+    $("songPlayerProvider").value === "combined" ? savedPlayer : $("songPlayerProvider").value;
+  window.grobyPlaybackProvider = selected;
   window.grobyPlayerActive = (provider) => providerReady && selected() === provider;
   const providerCall = call;
   call = (capability, method, payload) =>
     providerCall(
       capability,
       method,
-      capability === "song.queue.read.v1" && method === "status"
+      capability === "song.queue.read.v1" && method === "status" && selected() !== "combined"
         ? { ...payload, provider: selected() }
         : payload,
     );
@@ -370,6 +373,7 @@
     void refreshState();
   }
   const soundcloud = installSoundCloudPlayer();
+  const combinedPlayer = window.installCombinedPlayer({ soundcloud, selected });
   const volumeControls = installPlayerVolumeControls(soundcloud);
   window.grobySoundCloud = soundcloud;
   let soundcloudQueue = null;
@@ -399,15 +403,32 @@
       $("nowProvider").textContent = "TIDAL";
       return;
     }
+    if (state.managed?.combined) state = { ...state, primary: state.managed };
     const currentProvider = state.primary?.candidate?.provider || state.primary?.provider;
     const visible =
-      currentProvider && currentProvider !== selected() ? { ...state, primary: null } : state;
+      currentProvider && selected() !== "combined" && currentProvider !== selected()
+        ? { ...state, primary: null }
+        : state;
     originalRenderPlayback(visible);
     renderNowDetails(visible.primary);
     if (selected() === "soundcloud" && soundcloudQueue)
       soundcloud.render(soundcloudQueue, state, originalRenderQueue);
   };
   renderQueue = function (state) {
+    volumeControls.track(state.trackVolume);
+    if (selected() === "combined") {
+      originalRenderQueue({
+        ...state,
+        queue: state.queue.map((item) => ({
+          ...item,
+          candidate: {
+            ...item.candidate,
+            title: item.candidate.title + " / " + item.candidate.provider,
+          },
+        })),
+      });
+      return;
+    }
     if (selected() === "spotify") return spotify.renderQueue();
     if (selected() === "soundcloud") {
       soundcloudQueue = state;
@@ -501,7 +522,11 @@
             $("tidalInstallStatus").textContent =
               "Companion installation details could not be refreshed.";
         });
-      if (companionInstall?.installed && !["0.1.12"].includes(companionInstall.version))
+      if (
+        companionInstall?.installed &&
+        companionInstall.bundledVersion &&
+        companionInstall.version !== companionInstall.bundledVersion
+      )
         $("tidalConnection").textContent = "Desktop companion update needed — open Setup";
       if (view === "setup") await refreshCatalogApi();
       renderTidalQueue();
@@ -680,7 +705,8 @@
       needsUpdate =
         companionInstall.installed &&
         (companionInstall.previousBundle ||
-          companionInstall.version !== "0.1.12" ||
+          (companionInstall.bundledVersion &&
+            companionInstall.version !== companionInstall.bundledVersion) ||
           companionInstall.rebindRequired);
     if (needsUpdate) $("tidalConnection").textContent = "Desktop companion update needed";
     $("tidalInstallStatus").textContent = needsUpdate
@@ -742,9 +768,13 @@
     }
   }
   async function submitForPlayer(event) {
-    if (selected() === "spotify") return spotify.submit(event);
-    if (selected() === "soundcloud") return soundcloud.submit(event);
-    if (selected() === "youtube") return originalSubmit(event);
+    const submit = {
+      combined: combinedPlayer.submit,
+      spotify: spotify.submit,
+      soundcloud: soundcloud.submit,
+      youtube: originalSubmit,
+    }[selected()];
+    if (submit) return submit(event);
     event?.preventDefault?.();
     const query = $("videoInput").value.trim();
     if (!query) {
@@ -794,7 +824,10 @@
     $("catalogStatus").hidden = tidal;
     $("songSearchFilters").hidden = false;
     nativeLimit.hidden = !tidal;
-    tabs.setAttribute("aria-label", `${tidal ? "TIDAL" : "YouTube"} controls`);
+    tabs.setAttribute(
+      "aria-label",
+      picker.querySelector("select").selectedOptions[0].textContent + " controls",
+    );
     policy.hidden = false;
     $("playerProviderHint").textContent = tidal
       ? "Search songs · queue in order in TIDAL Desktop"
@@ -823,10 +856,28 @@
     void soundcloud.select();
     void volumeControls.select();
     spotify.select();
+    combinedPlayer.select();
     void refreshState();
   }
   $("songPlayerProvider").onchange = async () => {
     const picker = $("songPlayerProvider");
+    if (picker.value === "combined") {
+      return window.openCombinedPreview(
+        (payload) => call("song.player.preferences.v1", "combined", payload),
+        async () => {
+          player?.pauseVideo?.();
+          picker.value = savedPlayer = "combined";
+          showView("player");
+          providerReady = true;
+          choosePlayer();
+          await combinedPlayer.send("connect");
+        },
+        () => {
+          picker.value = savedPlayer;
+        },
+      );
+    }
+    document.getElementById("combinedPreview")?.close();
     providerReady = false;
     player?.pauseVideo?.();
     picker.disabled = true;
@@ -834,14 +885,13 @@
       const result = await call("song.player.preferences.v1", "select", {
         player: picker.value,
       });
-      if (!result.ok) throw new Error("Could not save your player selection.");
+      if (!result.ok) throw new Error(result.code || "Could not save your player selection.");
       savedPlayer = picker.value;
       providerReady = true;
       choosePlayer();
     } catch (error) {
       picker.value = savedPlayer;
       providerReady = true;
-      choosePlayer();
       setNotice(error.message, true);
     } finally {
       picker.disabled = false;

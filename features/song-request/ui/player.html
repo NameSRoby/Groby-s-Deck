@@ -504,7 +504,7 @@ else globalThis.GrobyRandomId = browserRandomId;
       let embedPlayer;
       let embedReady = false;
       function youtubePlayerState(state) {
-        if ($("songPlayerProvider")?.value !== "youtube") {
+        if (window.grobyPlaybackProvider?.() !== "youtube") {
           if (state === 1) player?.pauseVideo?.();
           return;
         }
@@ -827,7 +827,7 @@ else globalThis.GrobyRandomId = browserRandomId;
       function applyYoutubeRequestType(allowNonMusic) {
         $("allowNonMusic").value = allowNonMusic ? "media" : "music";
         $("derivativeFilters").hidden = allowNonMusic;
-        if ($("songPlayerProvider")?.value === "youtube") {
+        if (window.grobyPlaybackProvider?.() === "youtube") {
           $("videoInput").closest("label").firstChild.textContent = allowNonMusic
             ? "VIDEO SEARCH OR TRUSTED LINK" : "SONG QUERY OR TRUSTED LINK";
           $("videoInput").placeholder = allowNonMusic
@@ -956,7 +956,7 @@ else globalThis.GrobyRandomId = browserRandomId;
           setNotice(
             result.nativeError
               ? "Restriction saved, but " +
-                  (document.getElementById("songPlayerProvider")?.value === "spotify"
+                  (window.grobyPlaybackProvider?.() === "spotify"
                     ? "Spotify"
                     : "TIDAL") +
                   " needs attention: " +
@@ -1178,7 +1178,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         }
         refreshing = true;
         let loaded = false;
-        const provider = $("songPlayerProvider")?.value;
+        const provider = window.grobyPlaybackProvider?.();
         try {
           const [queueState, playback] = await Promise.all([
             call("song.queue.read.v1", "status", {
@@ -1195,7 +1195,7 @@ else globalThis.GrobyRandomId = browserRandomId;
             }),
             call("song.playback.read.v1", "status", null),
           ]);
-          if (provider && provider !== $("songPlayerProvider")?.value) {
+          if (provider && provider !== window.grobyPlaybackProvider?.()) {
             refreshQueued = true;
             return;
           }
@@ -1223,7 +1223,7 @@ else globalThis.GrobyRandomId = browserRandomId;
           if (playback.control?.revision > appliedChatPlaybackRevision) {
             appliedChatPlaybackRevision = playback.control.revision;
             chatPlaybackPaused = playback.control.paused;
-            if ($("songPlayerProvider").value === "youtube")
+            if (window.grobyPlaybackProvider?.() === "youtube")
               playback.control.paused ? player?.pauseVideo?.() : player?.playVideo?.();
           }
           if (lease && playback.managed?.entryId !== lease.entryId) {
@@ -1296,7 +1296,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         }
       }
       window.onYouTubeIframeAPIReady = () => {
-        if (watchMode || embedPlayer || ($("songPlayerProvider") && $("songPlayerProvider").value !== "youtube")) return;
+        if (watchMode || embedPlayer || ($("songPlayerProvider") && window.grobyPlaybackProvider?.() !== "youtube")) return;
         embedPlayer = new YT.Player("playerFrame", {
           width: "100%",
           height: "100%",
@@ -1324,7 +1324,7 @@ else globalThis.GrobyRandomId = browserRandomId;
               youtubePlaybackGuard().autoplayBlocked();
             },
             onError: (event) => {
-              if (watchMode || document.getElementById("songPlayerProvider")?.value !== "youtube") return;
+              if (watchMode || window.grobyPlaybackProvider?.() !== "youtube") return;
               void youtubePlaybackGuard().failed(event?.data);
             },
           },
@@ -1497,7 +1497,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         const script = document.createElement("script");
         script.src = "https://www.youtube.com/iframe_api";
         script.onerror = () => {
-          if (document.getElementById("songPlayerProvider")?.value === "youtube")
+          if (window.grobyPlaybackProvider?.() === "youtube")
             setNotice(
               "YouTube player failed to load. Check the network connection and refresh.",
               true,
@@ -1505,7 +1505,7 @@ else globalThis.GrobyRandomId = browserRandomId;
         };
         document.head.appendChild(script);
         setTimeout(() => {
-          if (!playerReady && document.getElementById("songPlayerProvider")?.value !== "tidal")
+          if (!playerReady && window.grobyPlaybackProvider?.() !== "tidal")
             setNotice("YouTube player did not initialize. Refresh the Player tab to retry.", true);
         }, 10000);
       }
@@ -2384,8 +2384,14 @@ body[data-player-provider="youtube"] #queue td.rowActions > .rowActions {
     grid-column: 1 / -1;
   }
 }
+.youtubeWatchMode select {
+  min-width: 0;
+  max-width: 100%;
+}
 .youtubeWatchMode:not([hidden]) {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
 }
@@ -2399,6 +2405,178 @@ body[data-player-provider="youtube"] #queue td.rowActions > .rowActions {
 .youtubeWatchMode,
 .youtubeWatchExtensions {
   margin: 0 0 12px;
+}
+
+body[data-player-provider="combined"] {
+  --player-accent: #c5a5ff;
+  --player-fill: #c5a5ff;
+  --player-ink: #1e1634;
+}
+#combinedPreview {
+  position: static;
+  flex: 1 0 100%;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  max-height: none;
+  overflow: visible;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: clamp(12px, 2vw, 20px);
+  background:
+    linear-gradient(115deg, color-mix(in srgb, #aa83ff 8%, transparent), transparent 52%),
+    var(--panel);
+}
+#combinedPreview :is(header, footer),
+.trackLevel:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#combinedPreview header {
+  position: static;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  justify-content: space-between;
+}
+#combinedPreview [data-mark] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+#combinedPreview [data-mark]::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: var(--brand-color);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  flex: none;
+}
+#combinedPreview h2 {
+  margin: 0;
+  font-size: 17px;
+}
+#combinedPreview p,
+#combinedPreview legend,
+.trackLevel span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 12px;
+}
+#combinedPreview p[role="status"] {
+  margin: 10px 0 0;
+}
+#combinedPreview form:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(345px, 42%)), 1fr));
+  gap: 12px 20px;
+  align-items: start;
+}
+#combinedPreview fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 234px), 1fr));
+  gap: 8px;
+  grid-column: 1/-1;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+#combinedPreview legend {
+  padding: 0;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+#combinedPreview fieldset div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  font-size: 13px;
+}
+#combinedPreview [data-role="main"] {
+  border-color: #b698ed;
+  background: color-mix(in srgb, #ad80ff 12%, var(--surface));
+}
+#combinedPreview [data-role="enabled"] {
+  border-color: var(--muted);
+}
+#combinedPreview label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+#combinedPreview :is(textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+#combinedPreview textarea {
+  resize: vertical;
+  min-height: 60px;
+  height: 60px;
+}
+#combinedPreview footer {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  justify-content: flex-end;
+}
+#combinedPreview footer button:first-child {
+  margin-right: auto;
+}
+#combinedPreview ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#combinedPreview li {
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.volumeControl .trackLevel[hidden] {
+  display: none;
+}
+.volumeControl .trackLevel:not([hidden]) {
+  justify-content: flex-start;
+  grid-column: 1/-1;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+.trackLevel span {
+  margin: 0;
+}
+.trackLevel button {
+  font-size: 13px;
+}
+
+/* Setup takes the place of the previous player's controls without unmounting it. */
+main:has(#combinedPreview[open]) > :not(.playerProviderPicker),
+.playerProviderPicker:has(#combinedPreview[open]) #playerProviderHint {
+  display: none !important;
 }
 
 /**
@@ -2949,6 +3127,7 @@ function applyPlayerBranding(provider) {
 // keep their existing text, radio semantics, focus behavior and click handlers.
 (() => {
   const colors = {
+    combined: "#c5a5ff",
     youtube: "#ff6978",
     tidal: "#dce8ed",
     spotify: "#1ed760",
@@ -2961,10 +3140,17 @@ function applyPlayerBranding(provider) {
         "data:image/svg+xml," +
         encodeURIComponent(
           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="' +
-            window.PlaylistProviders[name] +
+            (name === "combined"
+              ? "M2 4h3c6 0 6 7 11 7V7l7 5-7 5v-4C8 13 9 6 5 6H2zm0 14h3c2 0 3-2 4.5-4l1.8 1.4C10 17 8 20 5 20H2z"
+              : window.PlaylistProviders[name]) +
             '"/></svg>',
         );
-      const selector = '[data-choice-for="songPlayerProvider"] [data-choice-value="' + name + '"]';
+      const selector =
+        ':is([data-choice-for="songPlayerProvider"] [data-choice-value="' +
+        name +
+        '"],#combinedPreview [data-mark="' +
+        name +
+        '"])';
       return (
         selector +
         "{--brand-color:" +
@@ -3123,7 +3309,7 @@ function installProviderNotices() {
   let provider = "";
   return {
     update(view) {
-      const selected = $("songPlayerProvider").value;
+      const selected = window.grobyPlaybackProvider?.();
       details.hidden = view !== "player" || !notes[selected];
       if (selected !== provider) {
         provider = selected;
@@ -3920,7 +4106,7 @@ function installChatCommandPermissions(container) {
  */
 /* exported installSoundCloudPlayer */
 function installSoundCloudPlayer() {
-  const active = () => $("songPlayerProvider")?.value === "soundcloud";
+  const active = () => window.grobyPlaybackProvider?.() === "soundcloud";
   const api = (method, payload = {}) => call("song.soundcloud.player.v1", method, payload);
   let widget = null,
     current = null,
@@ -4409,7 +4595,11 @@ function installSoundCloudPlayer() {
       current = null;
       void pull();
     }
-    widget?.setVolume(state.volume?.outputPercent ?? 40);
+    const level = state.volume?.outputPercent ?? 40;
+    if (widget && current && current.lastLevel !== level) {
+      widget.setVolume(level);
+      current.lastLevel = level;
+    }
     if (playback.control?.revision > chatControlRevision) {
       chatControlRevision = playback.control.revision;
       chatPlaybackPaused = playback.control.paused;
@@ -4435,6 +4625,8 @@ function installSoundCloudPlayer() {
     submit,
     pull,
     render,
+    loadSdk,
+    frame,
     offset: () => page * 10,
     setVolume: (value) => widget?.setVolume(value),
   };
@@ -4601,13 +4793,59 @@ function installPlayerVolumeControls(soundcloud) {
   note.id = "volumeNotice";
   note.setAttribute("role", "status");
   group.append(note);
+  const song = document.createElement("div");
+  song.className = "trackLevel";
+  song.hidden = true;
+  song.innerHTML =
+    '<button type="button">Save song volume</button><span role="status"></span><button type="button">Forget</button>';
+  group.append(song);
+  const [remember, forget] = song.querySelectorAll("button"),
+    label = song.querySelector("span");
+  let track = null,
+    writing = false;
+  function describe() {
+    song.hidden = !track;
+    if (!track) return;
+    forget.hidden = track.saved == null;
+    remember.disabled = forget.disabled = writing;
+    label.textContent = writing
+      ? "Saving..."
+      : track.error ||
+        (track.saved == null
+          ? "Applies on the next play"
+          : "Saved for this song " + track.saved + "%");
+  }
+  async function storeLevel(action) {
+    if (!track || writing) return;
+    const token = track.token;
+    const level = slider.valueAsNumber;
+    writing = true;
+    describe();
+    try {
+      const reply = await call("song.player.preferences.v1", "track-volume", {
+        action,
+        token,
+        level,
+      });
+      if (!reply.ok) throw Error(reply.code);
+      if (track?.token === token) track = { token, saved: action === "save" ? level : null };
+    } catch (error) {
+      if (track?.token === token) track.error = error.message;
+    } finally {
+      writing = false;
+      describe();
+    }
+  }
+  remember.onclick = () => storeLevel("save");
+  forget.onclick = () => storeLevel("forget");
+  let lastOutput;
   let busy = false,
     nativeAvailable = false,
     generation = 0,
     volumeRevision = 0,
     volumePointer = false,
     volumeProtectUntil = 0;
-  const selected = () => $("songPlayerProvider").value;
+  const selected = () => window.grobyPlaybackProvider?.();
   async function native() {
     if (selected() === "spotify") {
       if (!nativeAvailable) throw Error("Choose an active Premium playback device in Setup first.");
@@ -4691,7 +4929,7 @@ function installPlayerVolumeControls(soundcloud) {
       });
       if (!reply.ok) throw new Error(reply.code || reply.reason || "Volume could not be saved.");
       if (selected() === provider && revision === volumeRevision)
-        note.textContent = "Volume saved.";
+        note.textContent = "Volume adjusted.";
     },
     {
       interval: 220,
@@ -4722,12 +4960,17 @@ function installPlayerVolumeControls(soundcloud) {
       if (volumePointer || volume.active() || Date.now() < volumeProtectUntil) return false;
       slider.value = state?.control ?? 100;
       $("volumeOut").textContent = `${slider.value} // OUTPUT ${state?.outputPercent ?? 40}%`;
-      player?.setVolume?.(state?.outputPercent ?? 40);
+      const output = state?.outputPercent ?? 40;
+      if (lastOutput !== output && selected() === "youtube" && player?.setVolume) {
+        player.setVolume(output);
+        lastOutput = output;
+      }
       return true;
     },
   };
   slider.onchange = () => void refreshState();
   async function select() {
+    lastOutput = undefined;
     const current = ++generation;
     group.hidden = false;
     floor.parentElement.hidden = false;
@@ -4754,10 +4997,16 @@ function installPlayerVolumeControls(soundcloud) {
   }
   return {
     select,
+    track(state) {
+      if (!writing || state?.token !== track?.token) {
+        track = state;
+        describe();
+      }
+    },
     spotifyStatus(status) {
       if (selected() !== "spotify") return;
-      group.hidden = !["official", "hybrid"].includes(status.mode) || !status.volumeAvailable;
-      nativeAvailable = status.officialControls && status.volumeAvailable;
+      group.hidden = !status.volumeAvailable;
+      nativeAvailable = status.connected && status.volumeAvailable;
       $("volume").disabled = !nativeAvailable;
       note.textContent = nativeAvailable
         ? "Controls volume on your selected Spotify Premium device."
@@ -4959,7 +5208,7 @@ function installSpotifyAccount({ setup, api, action, refresh, explain }) {
  */
 /* exported installSpotifyPlayer */
 function installSpotifyPlayer({ showView, volumeControls }) {
-  const active = () => $("songPlayerProvider").value === "spotify";
+  const active = () => window.grobyPlaybackProvider?.() === "spotify";
   const api = (method, payload = {}) => call("song.spotify.player.v1", method, payload);
   const explain = (code) =>
     ({
@@ -5405,8 +5654,10 @@ function installPlayerFavorites({ selected }) {
   host.className = "playerFavorites";
   const save = document.createElement("button"),
     remove = document.createElement("button"),
+    dislike = document.createElement("button"),
     notice = document.createElement("span");
   for (const [button, label, icon] of [
+    [dislike, "Hide or block current track", "\u2298"],
     [save, "Favorite current song", "\u2661+"],
     [remove, "Remove favorite", "\u2661\u2212"],
   ]) {
@@ -5417,7 +5668,7 @@ function installPlayerFavorites({ selected }) {
   }
   notice.className = "favoriteNotice";
   notice.setAttribute("role", "status");
-  host.append(save, remove, notice);
+  host.append(save, remove, dislike, notice);
   document.querySelector(".nowFacts").append(host);
   const report = (message, failed = false) => {
     notice.textContent = message;
@@ -5425,7 +5676,7 @@ function installPlayerFavorites({ selected }) {
   };
   async function write(value) {
     if (save.disabled) return;
-    save.disabled = remove.disabled = true;
+    save.disabled = remove.disabled = dislike.disabled = true;
     report("");
     try {
       const player = selected(),
@@ -5443,6 +5694,24 @@ function installPlayerFavorites({ selected }) {
         (player === "tidal" && !state.connected)
       )
         throw Error("Start a song in this player first.");
+      if (value === "dislike") {
+        if (!current.uid) throw Error("Open the desktop companion and start playback first.");
+        const reply = await call(capability, "dislike", { trackId, currentUid: current.uid });
+        if (!reply.ok)
+          throw Error(
+            /current_changed/.test(reply.error)
+              ? "Track changed. Check the current song."
+              : player === "spotify"
+                ? "Hide unavailable. Use the updated Spotify companion with a supported playlist."
+                : "Block not confirmed. Use the updated TIDAL companion with a mix or radio station.",
+          );
+        report(
+          player === "spotify"
+            ? "Hide request accepted for this playlist."
+            : "Track blocked in TIDAL mixes and radio.",
+        );
+        return;
+      }
       const result = await call(capability, "favorite", { trackId, save: value });
       if (!result.ok)
         throw Error(
@@ -5471,13 +5740,17 @@ function installPlayerFavorites({ selected }) {
     } catch (error) {
       report(error.message, true);
     } finally {
-      save.disabled = remove.disabled = false;
+      save.disabled = remove.disabled = dislike.disabled = false;
     }
   }
+  dislike.onclick = () => write("dislike");
   save.onclick = () => write(true);
   remove.onclick = () => write(false);
   const sync = () => {
     report("");
+    dislike.title =
+      selected() === "spotify" ? "Hide in this Spotify playlist" : "Block in TIDAL mixes and radio";
+    dislike.setAttribute("aria-label", dislike.title);
     host.hidden = !["tidal", "spotify"].includes(selected());
   };
   $("songPlayerProvider").addEventListener("change", sync);
@@ -5549,6 +5822,456 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
   });
 }
 
+/** Opening this dialog must never change the selected live provider. */
+window.openCombinedPreview = async function (request, activate, restore) {
+  const existing = document.getElementById("combinedPreview");
+  if (existing) {
+    existing.querySelector("header button").focus();
+    return;
+  }
+  const dialog = document.createElement("dialog");
+  dialog.id = "combinedPreview";
+  dialog.setAttribute("aria-labelledby", "combinedTitle");
+  dialog.innerHTML = `<header><h2 data-mark="combined" id="combinedTitle">Combined playback</h2><button type="button">Close</button></header>
+ <p>Choose a main player for plain searches. Use a provider prefix or track link to switch sources.</p>
+ <form hidden>
+ <fieldset><legend>Players</legend></fieldset>
+ <label>When requests finish<select name="background"><option value="resume">Resume main player if previously playing</option><option value="idle">Stay idle</option></select></label>
+ <label>Test routing · one per line<textarea rows="3" maxlength="10020"></textarea></label>
+ <footer><button type="button">Preview order</button><button type="button">Save setup</button><button type="button" class="primary">Start Combined</button></footer>
+ </form><p role="status">Loading providers...</p><ol></ol>`;
+  document.querySelector(".playerProviderPicker").append(dialog);
+  const form = dialog.querySelector("form"),
+    status = dialog.querySelector("[role=status]"),
+    list = dialog.querySelector("ol"),
+    background = form.elements.background;
+  dialog.querySelector("header button").onclick = () => dialog.close();
+  dialog.onclose = () => {
+    dialog.remove();
+    if ($("songPlayerProvider").value !== "combined") return;
+    restore();
+    document.querySelector('[data-choice-value="combined"]')?.focus();
+  };
+  dialog.onkeydown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      dialog.close();
+    }
+  };
+  dialog.show();
+  try {
+    const data = await request({ action: "open" });
+    if (!data.ok) throw Error(data.code);
+    if (!dialog.open) return;
+    const { providers, profile, collections } = data;
+    const names = new Map(providers.map((p) => [p.id, p.name]));
+    const roles = new Map();
+    let main = profile.main;
+    const field = form.querySelector("fieldset");
+    for (const provider of providers) {
+      const row = document.createElement("div"),
+        title = document.createElement("span");
+      title.dataset.mark = provider.id;
+      title.textContent =
+        provider.name + (provider.aliases.length ? " (" + provider.aliases.join(", ") + ")" : "");
+      const select = document.createElement("select");
+      select.setAttribute("aria-label", provider.name + " role");
+      select.add(new Option("Main", "main"));
+      select.add(new Option("Enabled", "enabled"));
+      select.add(new Option("Off", "off"));
+      select.value =
+        provider.id === main ? "main" : profile.enabled.includes(provider.id) ? "enabled" : "off";
+      roles.set(provider.id, select);
+      select.onchange = () => {
+        if (select.value === "main" && provider.id !== main) {
+          roles.get(main).value = "enabled";
+          main = provider.id;
+        } else if (provider.id === main && select.value !== "main") {
+          const other = providers.find((p) => p.id !== main && roles.get(p.id).value === "enabled");
+          if (other) {
+            main = other.id;
+            roles.get(main).value = "main";
+          } else select.value = "main";
+        }
+      };
+      row.append(title, select);
+      field.append(row);
+    }
+    const group = document.createElement("optgroup");
+    group.label = "Groby's Deck playlists";
+    for (const collection of collections)
+      group.append(
+        new Option(collection.name + " (" + collection.count + ")", "library:" + collection.id),
+      );
+    if (group.children.length) background.append(group);
+    background.value =
+      profile.background === "playlist" ? "library:" + profile.collectionId : profile.background;
+    const input = form.querySelector("textarea"),
+      save = form.querySelector("footer button:nth-child(2)"),
+      start = form.querySelector("footer button:last-child"),
+      preview = form.querySelector("footer button:first-child");
+    let busy = false;
+    function refresh() {
+      for (const select of roles.values()) select.parentElement.dataset.role = select.value;
+      list.replaceChildren();
+      const other = providers.find((p) => p.id !== main && roles.get(p.id).value === "enabled");
+      input.placeholder = "Song name or link\n" + (other?.id || "provider") + " artist and title";
+      preview.disabled = save.disabled = start.disabled = busy || !other || !background.value;
+      status.textContent = !other
+        ? "Enable at least one more player. Open any selected desktop apps before starting."
+        : !background.value
+          ? "Choose a background source."
+          : names.get(main) + " handles unprefixed requests. Links select their own provider.";
+    }
+    form.oninput = refresh;
+    form.onchange = refresh;
+    async function run(action) {
+      if (busy) return;
+      const requests = input.value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+      if (
+        action === "preview" &&
+        (requests.length > 20 || requests.some((line) => line.length > 500))
+      ) {
+        status.textContent = "Use up to 20 lines of 500 characters each.";
+        return;
+      }
+      const payload = {
+        action,
+        main,
+        enabled: [...roles].filter(([, select]) => select.value !== "off").map(([id]) => id),
+        background: background.value,
+      };
+      if (background.value.startsWith("library:")) {
+        payload.collectionId = background.value.slice(8);
+        payload.background = "playlist";
+      }
+      if (action === "preview") payload.requests = requests;
+      busy = true;
+      for (const control of form.elements) control.disabled = true;
+      list.replaceChildren();
+      try {
+        const reply = await request(action === "start" ? { ...payload, action: "save" } : payload);
+        if (!reply.ok) throw Error(reply.code);
+        if (action === "start" && dialog.open) {
+          const chosen = await call("song.player.preferences.v1", "select", { player: "combined" });
+          if (!chosen.ok) throw Error(chosen.code);
+          await activate();
+          dialog.close();
+          return;
+        }
+        if (action === "save") {
+          status.textContent = "Setup saved. Live playback is unchanged.";
+          return;
+        }
+        reply.results.forEach((result, i) => {
+          const row = document.createElement("li");
+          row.textContent = result.error
+            ? "Skipped · " + requests[i] + " — " + result.error
+            : result.position +
+              ". " +
+              names.get(result.provider) +
+              " · " +
+              result.query +
+              " (" +
+              result.via +
+              ")";
+          list.append(row);
+        });
+        const end = reply.after;
+        status.textContent =
+          "After requests — " +
+          (end.state === "restored"
+            ? "resume " + names.get(main) + " if it was playing."
+            : end.state === "playing"
+              ? names.get(end.provider) + " · " + end.title
+              : end.state === "unavailable"
+                ? "no eligible playlist tracks."
+                : "stay idle.");
+      } catch (error) {
+        status.textContent = error.message || "Unable to preview.";
+      } finally {
+        busy = false;
+        for (const control of form.elements) control.disabled = false;
+      }
+    }
+    preview.onclick = (event) => {
+      event.preventDefault();
+      void run("preview");
+    };
+    start.onclick = () => void run("start");
+    save.onclick = () => void run("save");
+    form.hidden = false;
+    refresh();
+  } catch (error) {
+    status.textContent = error.message || "Unable to load Combined.";
+  }
+};
+
+/** One visible embedded player per lease. Native audio stays in its own application. */
+window.installCombinedPlayer = function ({ soundcloud, selected }) {
+  const panel = document.createElement("section");
+  panel.id = "combinedLive";
+  panel.hidden = true;
+  panel.innerHTML =
+    '<div role="status"></div><div class="combinedFrame"></div><div class="actions"><button class="primary">Start</button><button>Pause</button><button>Skip</button><button>Stop</button><button>Setup</button></div>';
+  document.querySelector(".playerSide").prepend(panel);
+  const [start, pause, skip, stop, setup] = panel.querySelectorAll("button"),
+    status = panel.firstChild,
+    frame = panel.querySelector(".combinedFrame");
+  let running = false,
+    current = null,
+    timer,
+    operations = Promise.resolve(),
+    paused = false;
+  const active = () => selected() === "combined";
+  function clear() {
+    const old = current;
+    current = null;
+    clearTimeout(old?.timeout);
+    try {
+      old?.stop?.();
+    } catch {}
+    frame.replaceChildren();
+  }
+  function display(text) {
+    status.textContent = text;
+  }
+  function buttons() {
+    start.hidden = running;
+    pause.hidden = skip.hidden = stop.hidden = !running;
+    pause.textContent = paused ? "Resume" : "Pause";
+  }
+  function report(entry, state, position = 0) {
+    if (current !== entry || entry.done) return;
+    if (["failed", "ended", "skipped"].includes(state)) entry.done = true;
+    if (state === "started") clearTimeout(entry.timeout);
+    entry.reports = entry.reports
+      .then(async () => {
+        if (current !== entry) return;
+        const result = await call("song.playback.driver.v1", "acknowledge", {
+          driverId: DRIVER,
+          leaseId: entry.leaseId,
+          state,
+          positionMs: Math.round(Math.max(0, Number(position) || 0)),
+        });
+        if (!result.ok) throw Error(result.code);
+        if (current === entry && ["failed", "ended", "skipped"].includes(state)) {
+          clear();
+          schedule(50);
+        }
+      })
+      .catch((error) => {
+        if (current === entry) {
+          clear();
+          display(error.message);
+        }
+      });
+  }
+  function progress(entry, position) {
+    if (Date.now() - (entry.last || 0) > 4000) {
+      entry.last = Date.now();
+      report(entry, "progress", position);
+    }
+  }
+  async function embed(action) {
+    clear();
+    const entry = (current = { ...action, reports: Promise.resolve() });
+    const { candidate } = entry;
+    entry.timeout = setTimeout(() => {
+      if (current === entry) report(entry, "failed");
+    }, 45000);
+    const owns = () => current === entry && active() && running && !entry.done;
+    try {
+      if (candidate.provider === "soundcloud") {
+        await soundcloud.loadSdk();
+        if (!owns()) return;
+        const widget = SC.Widget(
+          soundcloud.frame(frame, "https://api.soundcloud.com/tracks/" + candidate.providerItemId),
+        );
+        entry.stop = () => widget.pause();
+        entry.play = () => widget.play();
+        widget.bind(SC.Widget.Events.READY, () => {
+          if (!owns()) return;
+          entry.volume = (v) => widget.setVolume?.(v);
+          entry.volume(entry.level);
+          if (!paused) widget.play();
+        });
+        widget.bind(SC.Widget.Events.PLAY, () => {
+          if (!owns() || paused) return widget.pause();
+          entry.started = true;
+          report(entry, "started");
+        });
+        widget.bind(SC.Widget.Events.PLAY_PROGRESS, (event) => {
+          if (owns() && entry.started && !paused) progress(entry, event.currentPosition);
+        });
+        widget.bind(SC.Widget.Events.PAUSE, () => {
+          if (owns() && entry.started) report(entry, "paused");
+        });
+        widget.bind(SC.Widget.Events.FINISH, () =>
+          report(entry, entry.started ? "ended" : "failed"),
+        );
+        widget.bind(SC.Widget.Events.ERROR, () => report(entry, "failed"));
+      } else {
+        ensureYoutubePlayer();
+        for (let i = 0; i < 100 && !window.YT?.Player && owns(); i++)
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        if (!owns()) return;
+        const node = document.createElement("div");
+        frame.append(node);
+        const video = new YT.Player(node, {
+          width: "100%",
+          height: "240",
+          videoId: candidate.providerItemId,
+          playerVars: { origin: location.origin, playsinline: 1 },
+          events: {
+            onReady: (e) => {
+              if (!owns()) return;
+              entry.volume = (v) => e.target.setVolume?.(v);
+              entry.volume(entry.level);
+              if (!paused) e.target.playVideo();
+            },
+            onStateChange: (e) => {
+              if (!owns()) return;
+              if (e.data === 1) {
+                if (paused) return e.target.pauseVideo();
+                entry.started = true;
+                report(entry, "started");
+              }
+              if (e.data === 2 && entry.started)
+                report(entry, "paused", e.target.getCurrentTime() * 1000);
+              if (e.data === 0) report(entry, entry.started ? "ended" : "failed");
+            },
+            onError: () => report(entry, "failed"),
+          },
+        });
+        entry.stop = () => video.pauseVideo();
+        entry.play = () => video.playVideo();
+        entry.heartbeat = () => {
+          if (video.getPlayerState?.() === 1) progress(entry, video.getCurrentTime() * 1000);
+        };
+      }
+    } catch {
+      report(entry, "failed");
+    }
+  }
+  function schedule(delay = 1300) {
+    clearTimeout(timer);
+    if (running && active()) timer = setTimeout(() => void send("tick"), delay);
+  }
+  async function execute(command) {
+    if (!active() || (!running && command !== "connect")) return;
+    clearTimeout(timer);
+    if (command === "skip" || command === "stop") clear();
+    const reply = await call("song.player.preferences.v1", "transport", {
+      action: command,
+      driverId: DRIVER,
+    });
+    if (!active()) return;
+    if (!reply.ok) throw Error(reply.code);
+    running = reply.state !== "stopped";
+    if (reply.state === "embed") {
+      const changed = paused !== reply.paused;
+      paused = reply.paused;
+      if (current?.leaseId !== reply.action.leaseId)
+        void embed({ ...reply.action, level: reply.volume });
+      else if (changed) paused ? current.stop?.() : current.play?.();
+      if (current && current.level !== reply.volume) {
+        current.level = reply.volume;
+        current.volume?.(reply.volume);
+      }
+      current?.heartbeat?.();
+      display(reply.action.candidate.provider + " · " + reply.action.candidate.title);
+    } else {
+      clear();
+      paused = reply.state === "paused" || command === "pause";
+      display(
+        reply.message ||
+          {
+            stopped: "Stopped",
+            ready: "Ready for requests",
+            idle: "Waiting for requests",
+            paused: "Paused",
+            skipped: "Skipped",
+            failed: "Track unavailable",
+          }[reply.state] ||
+          reply.provider + " · " + reply.state,
+      );
+    }
+    buttons();
+    schedule(reply.state === "ready" ? 50 : 1300);
+  }
+  function send(command) {
+    operations = operations
+      .then(() => execute(command))
+      .catch((error) => {
+        running = false;
+        clear();
+        buttons();
+        display(error.message || "Check your players and press Start.");
+      });
+    return operations;
+  }
+  start.onclick = () => send("connect");
+  stop.onclick = () => send("stop");
+  skip.onclick = () => send("skip");
+  pause.onclick = () => send(paused ? "resume" : "pause");
+  setup.onclick = () => $("songPlayerProvider").onchange();
+  window.addEventListener("pagehide", () => {
+    running = false;
+    clearTimeout(timer);
+    clear();
+  });
+  return {
+    send,
+    select() {
+      running = false;
+      clearTimeout(timer);
+      clear();
+      panel.hidden = !active();
+      if (!active()) return;
+      paused = false;
+      buttons();
+      display("Start playback here. Keep this Player open while taking requests.");
+      $("playerFrame").hidden =
+        startPlayer.hidden =
+        $("skip").hidden =
+        $("titleInput").closest("label").hidden =
+          true;
+      $("playerProviderHint").textContent = "Combined · One request queue";
+      $("videoInput").placeholder = "Artist and song, provider prefix or track link";
+      setRequestNotice("Use a provider name or link to override the main player.");
+    },
+    async submit(event) {
+      event?.preventDefault();
+      const query = $("videoInput").value.trim();
+      if (!query || !running) return setRequestNotice("Start Combined and enter a song.", true);
+      $("addSong").disabled = true;
+      try {
+        const result = await call("song.queue.submit.v1", "submit", {
+          query,
+          requestId: globalThis.GrobyRandomId(),
+          requesterId: "local-operator",
+          requesterName: "Local operator",
+          requesterRole: "moderator",
+        });
+        if (!result.ok) throw Error(result.reason || result.code);
+        $("videoInput").value = "";
+        setRequestNotice(
+          "Added " + result.entry.candidate.title + " · " + result.entry.candidate.provider,
+        );
+        void refreshState();
+      } catch (error) {
+        setRequestNotice(error.message, true);
+      } finally {
+        $("addSong").disabled = false;
+      }
+    },
+  };
+};
+
 /**
  * Provider workspace composition and selection.
  * Install helpers in the builder-defined order, then switch playback/setup/moderation
@@ -5564,7 +6287,7 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
   const picker = document.createElement("div");
   picker.className = "playerProviderPicker";
   picker.innerHTML =
-    '<label for="songPlayerProvider">PLAYER</label><select id="songPlayerProvider"><option value="youtube">YouTube</option><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="soundcloud">SoundCloud</option></select><span id="playerProviderHint">Embedded YouTube playback</span>';
+    '<label for="songPlayerProvider">PLAYER</label><select id="songPlayerProvider"><option value="youtube">YouTube</option><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="soundcloud">SoundCloud</option><option value="combined">Combined</option></select><span id="playerProviderHint">Embedded YouTube playback</span>';
   document.querySelector("main").prepend(picker);
   const providerNotices = installProviderNotices();
   const embedWarning = document.createElement("aside");
@@ -5884,14 +6607,17 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
     url.pathname = "/auth/tidal/callback";
     return url.href;
   };
-  const selected = () => $("songPlayerProvider").value;
+  // The highlighted setup can differ from the player that still owns playback.
+  const selected = () =>
+    $("songPlayerProvider").value === "combined" ? savedPlayer : $("songPlayerProvider").value;
+  window.grobyPlaybackProvider = selected;
   window.grobyPlayerActive = (provider) => providerReady && selected() === provider;
   const providerCall = call;
   call = (capability, method, payload) =>
     providerCall(
       capability,
       method,
-      capability === "song.queue.read.v1" && method === "status"
+      capability === "song.queue.read.v1" && method === "status" && selected() !== "combined"
         ? { ...payload, provider: selected() }
         : payload,
     );
@@ -5921,6 +6647,7 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
     void refreshState();
   }
   const soundcloud = installSoundCloudPlayer();
+  const combinedPlayer = window.installCombinedPlayer({ soundcloud, selected });
   const volumeControls = installPlayerVolumeControls(soundcloud);
   window.grobySoundCloud = soundcloud;
   let soundcloudQueue = null;
@@ -5950,15 +6677,32 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
       $("nowProvider").textContent = "TIDAL";
       return;
     }
+    if (state.managed?.combined) state = { ...state, primary: state.managed };
     const currentProvider = state.primary?.candidate?.provider || state.primary?.provider;
     const visible =
-      currentProvider && currentProvider !== selected() ? { ...state, primary: null } : state;
+      currentProvider && selected() !== "combined" && currentProvider !== selected()
+        ? { ...state, primary: null }
+        : state;
     originalRenderPlayback(visible);
     renderNowDetails(visible.primary);
     if (selected() === "soundcloud" && soundcloudQueue)
       soundcloud.render(soundcloudQueue, state, originalRenderQueue);
   };
   renderQueue = function (state) {
+    volumeControls.track(state.trackVolume);
+    if (selected() === "combined") {
+      originalRenderQueue({
+        ...state,
+        queue: state.queue.map((item) => ({
+          ...item,
+          candidate: {
+            ...item.candidate,
+            title: item.candidate.title + " / " + item.candidate.provider,
+          },
+        })),
+      });
+      return;
+    }
     if (selected() === "spotify") return spotify.renderQueue();
     if (selected() === "soundcloud") {
       soundcloudQueue = state;
@@ -6052,7 +6796,11 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
             $("tidalInstallStatus").textContent =
               "Companion installation details could not be refreshed.";
         });
-      if (companionInstall?.installed && !["0.1.12"].includes(companionInstall.version))
+      if (
+        companionInstall?.installed &&
+        companionInstall.bundledVersion &&
+        companionInstall.version !== companionInstall.bundledVersion
+      )
         $("tidalConnection").textContent = "Desktop companion update needed — open Setup";
       if (view === "setup") await refreshCatalogApi();
       renderTidalQueue();
@@ -6231,7 +6979,8 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
       needsUpdate =
         companionInstall.installed &&
         (companionInstall.previousBundle ||
-          companionInstall.version !== "0.1.12" ||
+          (companionInstall.bundledVersion &&
+            companionInstall.version !== companionInstall.bundledVersion) ||
           companionInstall.rebindRequired);
     if (needsUpdate) $("tidalConnection").textContent = "Desktop companion update needed";
     $("tidalInstallStatus").textContent = needsUpdate
@@ -6293,9 +7042,13 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
     }
   }
   async function submitForPlayer(event) {
-    if (selected() === "spotify") return spotify.submit(event);
-    if (selected() === "soundcloud") return soundcloud.submit(event);
-    if (selected() === "youtube") return originalSubmit(event);
+    const submit = {
+      combined: combinedPlayer.submit,
+      spotify: spotify.submit,
+      soundcloud: soundcloud.submit,
+      youtube: originalSubmit,
+    }[selected()];
+    if (submit) return submit(event);
     event?.preventDefault?.();
     const query = $("videoInput").value.trim();
     if (!query) {
@@ -6345,7 +7098,10 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
     $("catalogStatus").hidden = tidal;
     $("songSearchFilters").hidden = false;
     nativeLimit.hidden = !tidal;
-    tabs.setAttribute("aria-label", `${tidal ? "TIDAL" : "YouTube"} controls`);
+    tabs.setAttribute(
+      "aria-label",
+      picker.querySelector("select").selectedOptions[0].textContent + " controls",
+    );
     policy.hidden = false;
     $("playerProviderHint").textContent = tidal
       ? "Search songs · queue in order in TIDAL Desktop"
@@ -6374,10 +7130,28 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
     void soundcloud.select();
     void volumeControls.select();
     spotify.select();
+    combinedPlayer.select();
     void refreshState();
   }
   $("songPlayerProvider").onchange = async () => {
     const picker = $("songPlayerProvider");
+    if (picker.value === "combined") {
+      return window.openCombinedPreview(
+        (payload) => call("song.player.preferences.v1", "combined", payload),
+        async () => {
+          player?.pauseVideo?.();
+          picker.value = savedPlayer = "combined";
+          showView("player");
+          providerReady = true;
+          choosePlayer();
+          await combinedPlayer.send("connect");
+        },
+        () => {
+          picker.value = savedPlayer;
+        },
+      );
+    }
+    document.getElementById("combinedPreview")?.close();
     providerReady = false;
     player?.pauseVideo?.();
     picker.disabled = true;
@@ -6385,14 +7159,13 @@ function installPlaylistStart(playerRestored, showView, startPlayer) {
       const result = await call("song.player.preferences.v1", "select", {
         player: picker.value,
       });
-      if (!result.ok) throw new Error("Could not save your player selection.");
+      if (!result.ok) throw new Error(result.code || "Could not save your player selection.");
       savedPlayer = picker.value;
       providerReady = true;
       choosePlayer();
     } catch (error) {
       picker.value = savedPlayer;
       providerReady = true;
-      choosePlayer();
       setNotice(error.message, true);
     } finally {
       picker.disabled = false;

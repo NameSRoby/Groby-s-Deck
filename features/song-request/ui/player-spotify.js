@@ -5,7 +5,7 @@
  */
 /* exported installSpotifyPlayer */
 function installSpotifyPlayer({ showView, volumeControls }) {
-  const active = () => $("songPlayerProvider").value === "spotify";
+  const active = () => window.grobyPlaybackProvider?.() === "spotify";
   const api = (method, payload = {}) => call("song.spotify.player.v1", method, payload);
   const explain = (code) =>
     ({

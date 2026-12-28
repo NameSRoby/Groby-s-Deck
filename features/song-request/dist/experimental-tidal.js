@@ -17,7 +17,7 @@ module.exports = function createExperimentalTidal({
       rows = [...first.queue];
     for (let offset = 25; offset < Math.min(200, first.counts.queued); offset += 25)
       rows.push(...queue.status({ offset, limit: 25 }).queue);
-    return rows.filter((row) => row.candidate.provider === "tidal");
+    return rows.filter((row) => !row.combined && row.candidate.provider === "tidal");
   };
   const provider = (method, payload) =>
     context.callCapability("tidal.desktop.experimental.v1", method, payload, {
@@ -129,6 +129,7 @@ module.exports = function createExperimentalTidal({
           .map((row) => ({ ...row, deliveryError: delivery.error(row.id) })),
       };
     }
+    if (method === "dislike") return provider("dislike", payload);
     if (method === "favorite") return provider("favorite", payload);
     if (!status?.enabled) return { ok: false, error: "tidal_experiment_disabled" };
     if (method === "review") return provider("review", payload);

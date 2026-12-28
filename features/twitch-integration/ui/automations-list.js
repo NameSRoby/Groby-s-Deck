@@ -127,6 +127,7 @@ window.createAutomationRows = ({
           item = el("div", "automationItem"),
           line = el("div", "automationColumns"),
           control = el("button", "automationEnable");
+        if (preset) item.dataset.builtin = row.handler;
         control.type = "button";
         control.disabled = snapshot.connected === false;
         control.setAttribute("role", "switch");
@@ -174,7 +175,7 @@ window.createAutomationRows = ({
         if (preset)
           title.querySelector("small").textContent =
             row.preview || snapshot.connected === false
-              ? "Connect Twitch to configure"
+              ? "Preview only. Connect Twitch to save."
               : policy?.available === false
                 ? "Enable Song Request in Packages"
                 : pending
@@ -202,7 +203,9 @@ window.createAutomationRows = ({
             button.type = "button";
             button.setAttribute("aria-label", label + " for " + row.name);
             button.setAttribute("aria-pressed", String(mode === activeMode));
-            button.disabled = pending || snapshot.connected === false || !policy.available;
+            button.disabled =
+              pending ||
+              (snapshot.connected === false ? Boolean(row.trigger.rewardId) : !policy.available);
             button.onclick = () => changeMode(row, mode);
             response.append(button);
           }
@@ -250,6 +253,23 @@ window.createAutomationRows = ({
           if (!event.target.closest("button,input,select,textarea,a")) edit(row);
         });
         item.append(line);
+        if (preset && row.handler === "song_request") {
+          const tip = el(
+            "p",
+            "setupMethodTip",
+            snapshot.connected === false || row.preview
+              ? "Go back to Connect Twitch to activate these settings."
+              : activeMode === "points"
+                ? "1. Open Edit if needed. 2. Check title, cost and prompt. Viewer text is required. 3. Turn on visibility, clear Pause redemptions and save."
+                : activeMode === "chat"
+                  ? "1. Choose Edit to set who can request. 2. Save your changes. 3. Check that the switch is on before testing " +
+                    preset.command +
+                    "."
+                  : "Choose Chat or Channel Points to set up Song Request.",
+          );
+          tip.hidden = true;
+          item.append(tip);
+        }
         if (row.trigger.type === "timer") {
           const timer = el("small", "automationTimer");
           timer.dataset.timerId = row.id;

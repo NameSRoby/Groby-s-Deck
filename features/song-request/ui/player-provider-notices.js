@@ -35,7 +35,7 @@ function installProviderNotices() {
   let provider = "";
   return {
     update(view) {
-      const selected = $("songPlayerProvider").value;
+      const selected = window.grobyPlaybackProvider?.();
       details.hidden = view !== "player" || !notes[selected];
       if (selected !== provider) {
         provider = selected;

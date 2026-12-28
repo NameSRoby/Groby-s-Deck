@@ -3885,27 +3885,66 @@ html[data-deck-hidden="true"] .deckButton[data-cycling="true"] {
   }
 }
 
-.deckObsPicker {
+.controlDeck .deckObsPicker {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-sizing: border-box;
+  min-height: 44px;
+  max-width: 100%;
+  flex: 0 0 auto;
+  padding-inline: 12px 4px;
+  gap: 10px;
+  cursor: pointer;
+}
+.deckObsCaption {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding-inline: 10px;
-  border: 1px solid var(--edge);
-  background: var(--surface);
-  border-radius: 8px;
-  color: var(--muted);
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
-  max-width: 100%;
+  color: var(--muted);
 }
-.deckObsPicker select {
-  max-width: 175px;
+.deckObsCaption::before {
+  content: "";
+  width: 13px;
+  height: 9px;
+  border: 1.6px solid currentColor;
+  border-radius: 2px;
+  box-shadow:
+    -3px 3px 0 -1px var(--surface),
+    -3px 3px 0 0 currentColor;
+  margin: 0 0 3px 3px;
+}
+.controlDeck .deckToolbar .deckObsPicker select {
+  box-sizing: border-box;
+  max-width: clamp(150px, 16vw, 220px);
   min-width: 0;
-  padding: 6px 4px;
+  width: 100%;
+  height: 30px;
+  font: inherit;
+  font-weight: 650;
+  font-size: 14px;
   cursor: pointer;
   color: var(--text);
+  background: transparent;
+  border: 0;
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+  padding: 0 6px 0 10px;
+  text-overflow: ellipsis;
+}
+.deckObsPicker option {
   background: var(--panel);
+  color: var(--text);
+}
+.controlDeck .deckObsPicker:is(:hover, :focus-within) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .pillInput {
@@ -4936,7 +4975,7 @@ dialog::backdrop {
 </div>
       </div>
       <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText"><div class="visibleDialogContent"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div><div class="toolbar"><button id="confirmCancel" autofocus>Cancel</button><button id="confirmProceed" class="danger">Delete</button></div></dialog>
-<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.78</span></p>
+<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.80</span></p>
     </main>
     
 <!-- TWITCH_FLOW_SCRIPT_START -->
@@ -5705,6 +5744,7 @@ window.createAutomationRows = ({
           item = el("div", "automationItem"),
           line = el("div", "automationColumns"),
           control = el("button", "automationEnable");
+        if (preset) item.dataset.builtin = row.handler;
         control.type = "button";
         control.disabled = snapshot.connected === false;
         control.setAttribute("role", "switch");
@@ -5752,7 +5792,7 @@ window.createAutomationRows = ({
         if (preset)
           title.querySelector("small").textContent =
             row.preview || snapshot.connected === false
-              ? "Connect Twitch to configure"
+              ? "Preview only. Connect Twitch to save."
               : policy?.available === false
                 ? "Enable Song Request in Packages"
                 : pending
@@ -5780,7 +5820,9 @@ window.createAutomationRows = ({
             button.type = "button";
             button.setAttribute("aria-label", label + " for " + row.name);
             button.setAttribute("aria-pressed", String(mode === activeMode));
-            button.disabled = pending || snapshot.connected === false || !policy.available;
+            button.disabled =
+              pending ||
+              (snapshot.connected === false ? Boolean(row.trigger.rewardId) : !policy.available);
             button.onclick = () => changeMode(row, mode);
             response.append(button);
           }
@@ -5828,6 +5870,23 @@ window.createAutomationRows = ({
           if (!event.target.closest("button,input,select,textarea,a")) edit(row);
         });
         item.append(line);
+        if (preset && row.handler === "song_request") {
+          const tip = el(
+            "p",
+            "setupMethodTip",
+            snapshot.connected === false || row.preview
+              ? "Go back to Connect Twitch to activate these settings."
+              : activeMode === "points"
+                ? "1. Open Edit if needed. 2. Check title, cost and prompt. Viewer text is required. 3. Turn on visibility, clear Pause redemptions and save."
+                : activeMode === "chat"
+                  ? "1. Choose Edit to set who can request. 2. Save your changes. 3. Check that the switch is on before testing " +
+                    preset.command +
+                    "."
+                  : "Choose Chat or Channel Points to set up Song Request.",
+          );
+          tip.hidden = true;
+          item.append(tip);
+        }
         if (row.trigger.type === "timer") {
           const timer = el("small", "automationTimer");
           timer.dataset.timerId = row.id;
@@ -5949,21 +6008,26 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
             ? "Save automation & reward"
             : "Save & create Twitch reward"
           : "Save automation";
-    $("rewardPrerequisite").textContent = chatFeature
-      ? "Chat command " + feature.command + ". Select Channel Points above to use a reward instead."
-      : feature
-        ? !builtinRewardFields()
-          ? "Refresh to verify this reward and Twitch permissions."
-          : bound && $("rewardId").value === newBuiltinReward
-            ? "This reward is missing on Twitch. Save to create a replacement with required viewer text."
-            : $("rewardId").value === newBuiltinReward
-              ? "Save to create the reward and switch from chat to Channel Points."
-              : "Viewers must enter text to redeem this reward."
-        : reward
-          ? $("rewardId").value
-            ? "Save updates this automation and its reward on Twitch together."
-            : "Save creates this reward on Twitch and connects it to the flow below."
-          : "";
+    $("rewardPrerequisite").textContent =
+      feature && !connected
+        ? "Preview only. Connect Twitch before saving this feature."
+        : chatFeature
+          ? "Chat command " +
+            feature.command +
+            ". Select Channel Points above to use a reward instead."
+          : feature
+            ? !builtinRewardFields()
+              ? "Refresh to verify this reward and Twitch permissions."
+              : bound && $("rewardId").value === newBuiltinReward
+                ? "This reward is missing on Twitch. Save to create a replacement with required viewer text."
+                : $("rewardId").value === newBuiltinReward
+                  ? "Save to create the reward and switch from chat to Channel Points."
+                  : "Viewers must enter text to redeem this reward."
+            : reward
+              ? $("rewardId").value
+                ? "Save updates this automation and its reward on Twitch together."
+                : "Save creates this reward on Twitch and connects it to the flow below."
+              : "";
     $("deleteReward").disabled = busy || !connected || !bound || !reward;
     $("deleteReward").hidden =
       !bound || !reward || Boolean(feature && $("rewardId").value !== bound);
@@ -6022,6 +6086,10 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
       $("rewardId").value = mode === "points" ? newBuiltinReward : "";
       switchTrigger();
       render();
+      return;
+    }
+    if (snapshot.connected === false) {
+      if (!row.trigger.rewardId) open(row, mode === "points");
       return;
     }
     if ((!row.trigger.rewardId || missing) && mode === "points") {

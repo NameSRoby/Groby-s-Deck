@@ -33,6 +33,7 @@ function applyPlayerBranding(provider) {
 // keep their existing text, radio semantics, focus behavior and click handlers.
 (() => {
   const colors = {
+    combined: "#c5a5ff",
     youtube: "#ff6978",
     tidal: "#dce8ed",
     spotify: "#1ed760",
@@ -45,10 +46,17 @@ function applyPlayerBranding(provider) {
         "data:image/svg+xml," +
         encodeURIComponent(
           '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="' +
-            window.PlaylistProviders[name] +
+            (name === "combined"
+              ? "M2 4h3c6 0 6 7 11 7V7l7 5-7 5v-4C8 13 9 6 5 6H2zm0 14h3c2 0 3-2 4.5-4l1.8 1.4C10 17 8 20 5 20H2z"
+              : window.PlaylistProviders[name]) +
             '"/></svg>',
         );
-      const selector = '[data-choice-for="songPlayerProvider"] [data-choice-value="' + name + '"]';
+      const selector =
+        ':is([data-choice-for="songPlayerProvider"] [data-choice-value="' +
+        name +
+        '"],#combinedPreview [data-mark="' +
+        name +
+        '"])';
       return (
         selector +
         "{--brand-color:" +

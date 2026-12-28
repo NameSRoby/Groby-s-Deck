@@ -55,6 +55,8 @@ module.exports = function chatPlayerCommands({
         return null;
       const selected = await preferences("status", null);
       if (!selected.ok) return { value: fail("player_preferences_unavailable") };
+      if (action === "volume" && selected.player === "combined")
+        selected.player = queue.playbackStatus().managed?.candidate.provider;
       const native = ["tidal", "spotify"].includes(selected.player),
         player = selected.player === "tidal" ? tidal : spotify;
       const finish = (value) => {
@@ -135,7 +137,9 @@ module.exports = function chatPlayerCommands({
         !self &&
         !current &&
         playback?.managed?.status === "loading" &&
-        playback.managed.candidate?.provider === selected.player
+        (selected.player === "combined"
+          ? playback.managed.combined
+          : playback.managed.candidate?.provider === selected.player)
       )
         choices.push(normalize(playback.managed));
       if (self) choices = choices.filter((r) => r.requesterKey === owner);

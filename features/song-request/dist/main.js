@@ -22,7 +22,7 @@ let context;
 let queue;
 let experimentalTidal, spotify, playerRouting, community, desktopChat, rewardOutcomes;
 let nowPlayingChat;
-let playlists, profileStorage, flushing, playerPreferences, soundcloud;
+let trackVolume, playlists, profileStorage, flushing, playerPreferences, soundcloud;
 let persistTimer;
 let dirty = false;
 let persistenceBackoffMs = 1000;
@@ -192,7 +192,7 @@ function publishOverlay(result, payload) {
 
 async function activate(nextContext) {
   context = nextContext;
-  playerPreferences = require("./player-preferences")(context);
+  playerPreferences = require("./player-preferences")(context, () => playlists?.combinedLibrary());
   shuttingDown = false;
   persistenceBackoffMs = 1000;
   persistedPlaylistPageCount = 0;
@@ -208,6 +208,7 @@ async function activate(nextContext) {
     requestProviders: ["youtube", "tidal", "soundcloud", "spotify"],
     playlistProviders: ["youtube"],
   });
+  trackVolume = require("./track-volume")({ context, queue, preferences: playerPreferences });
   experimentalTidal = require("./experimental-tidal")({
     queue,
     context,
@@ -327,7 +328,21 @@ async function activate(nextContext) {
       publishPlayback(result);
     },
   });
+  const combined = require("./combined-live")({
+    queue,
+    context,
+    preferences: playerPreferences,
+    library: () => playlists.combinedLibrary(),
+    ack: (payload) =>
+      handleRequest({ capability: "song.playback.driver.v1", method: "acknowledge", payload }),
+    changed: (result, payload) => {
+      schedulePersistence();
+      publishChange(result, { method: "submit", payload });
+      publishPlayback(result);
+    },
+  });
   playerRouting = require("./player-routing")({
+    combined,
     preferences: playerPreferences,
     queue,
     tidal: experimentalTidal,
@@ -350,6 +365,7 @@ function sendResponse(request, result) {
 async function handleRequest(request) {
   const previous = rewardOutcomes.before(request, queue);
   const result = await handleOperation(request);
+  await trackVolume.observe(request, result);
   try {
     await rewardOutcomes.capture(request, result, previous, queue);
   } catch {
@@ -420,7 +436,9 @@ async function handleOperation(request) {
   if (request.capability === "song.soundcloud.player.v1")
     return soundcloud(request.method, request.payload || {});
   if (request.capability === "song.player.preferences.v1")
-    return playerPreferences(request.method, request.payload);
+    return request.method === "track-volume"
+      ? trackVolume.save(request.payload)
+      : playerPreferences(request.method, request.payload);
   if (request.capability === "song.playlist.transfer.v1")
     return playlists.transfer(request.payload || {});
   if (request.capability === "song.tidal.experimental.v1")
@@ -466,6 +484,7 @@ async function handleOperation(request) {
   if (request.capability === "song.queue.read.v1") {
     return {
       ...queue.status(request.payload || {}),
+      trackVolume: trackVolume.status(),
       integrations: Object.fromEntries(
         Object.entries(optionalStatus).map(([name, value]) => [name, { ...value }]),
       ),

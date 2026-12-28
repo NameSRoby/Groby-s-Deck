@@ -49,21 +49,26 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
             ? "Save automation & reward"
             : "Save & create Twitch reward"
           : "Save automation";
-    $("rewardPrerequisite").textContent = chatFeature
-      ? "Chat command " + feature.command + ". Select Channel Points above to use a reward instead."
-      : feature
-        ? !builtinRewardFields()
-          ? "Refresh to verify this reward and Twitch permissions."
-          : bound && $("rewardId").value === newBuiltinReward
-            ? "This reward is missing on Twitch. Save to create a replacement with required viewer text."
-            : $("rewardId").value === newBuiltinReward
-              ? "Save to create the reward and switch from chat to Channel Points."
-              : "Viewers must enter text to redeem this reward."
-        : reward
-          ? $("rewardId").value
-            ? "Save updates this automation and its reward on Twitch together."
-            : "Save creates this reward on Twitch and connects it to the flow below."
-          : "";
+    $("rewardPrerequisite").textContent =
+      feature && !connected
+        ? "Preview only. Connect Twitch before saving this feature."
+        : chatFeature
+          ? "Chat command " +
+            feature.command +
+            ". Select Channel Points above to use a reward instead."
+          : feature
+            ? !builtinRewardFields()
+              ? "Refresh to verify this reward and Twitch permissions."
+              : bound && $("rewardId").value === newBuiltinReward
+                ? "This reward is missing on Twitch. Save to create a replacement with required viewer text."
+                : $("rewardId").value === newBuiltinReward
+                  ? "Save to create the reward and switch from chat to Channel Points."
+                  : "Viewers must enter text to redeem this reward."
+            : reward
+              ? $("rewardId").value
+                ? "Save updates this automation and its reward on Twitch together."
+                : "Save creates this reward on Twitch and connects it to the flow below."
+              : "";
     $("deleteReward").disabled = busy || !connected || !bound || !reward;
     $("deleteReward").hidden =
       !bound || !reward || Boolean(feature && $("rewardId").value !== bound);
@@ -122,6 +127,10 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
       $("rewardId").value = mode === "points" ? newBuiltinReward : "";
       switchTrigger();
       render();
+      return;
+    }
+    if (snapshot.connected === false) {
+      if (!row.trigger.rewardId) open(row, mode === "points");
       return;
     }
     if ((!row.trigger.rewardId || missing) && mode === "points") {

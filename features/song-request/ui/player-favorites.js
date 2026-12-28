@@ -5,8 +5,10 @@ function installPlayerFavorites({ selected }) {
   host.className = "playerFavorites";
   const save = document.createElement("button"),
     remove = document.createElement("button"),
+    dislike = document.createElement("button"),
     notice = document.createElement("span");
   for (const [button, label, icon] of [
+    [dislike, "Hide or block current track", "\u2298"],
     [save, "Favorite current song", "\u2661+"],
     [remove, "Remove favorite", "\u2661\u2212"],
   ]) {
@@ -17,7 +19,7 @@ function installPlayerFavorites({ selected }) {
   }
   notice.className = "favoriteNotice";
   notice.setAttribute("role", "status");
-  host.append(save, remove, notice);
+  host.append(save, remove, dislike, notice);
   document.querySelector(".nowFacts").append(host);
   const report = (message, failed = false) => {
     notice.textContent = message;
@@ -25,7 +27,7 @@ function installPlayerFavorites({ selected }) {
   };
   async function write(value) {
     if (save.disabled) return;
-    save.disabled = remove.disabled = true;
+    save.disabled = remove.disabled = dislike.disabled = true;
     report("");
     try {
       const player = selected(),
@@ -43,6 +45,24 @@ function installPlayerFavorites({ selected }) {
         (player === "tidal" && !state.connected)
       )
         throw Error("Start a song in this player first.");
+      if (value === "dislike") {
+        if (!current.uid) throw Error("Open the desktop companion and start playback first.");
+        const reply = await call(capability, "dislike", { trackId, currentUid: current.uid });
+        if (!reply.ok)
+          throw Error(
+            /current_changed/.test(reply.error)
+              ? "Track changed. Check the current song."
+              : player === "spotify"
+                ? "Hide unavailable. Use the updated Spotify companion with a supported playlist."
+                : "Block not confirmed. Use the updated TIDAL companion with a mix or radio station.",
+          );
+        report(
+          player === "spotify"
+            ? "Hide request accepted for this playlist."
+            : "Track blocked in TIDAL mixes and radio.",
+        );
+        return;
+      }
       const result = await call(capability, "favorite", { trackId, save: value });
       if (!result.ok)
         throw Error(
@@ -71,13 +91,17 @@ function installPlayerFavorites({ selected }) {
     } catch (error) {
       report(error.message, true);
     } finally {
-      save.disabled = remove.disabled = false;
+      save.disabled = remove.disabled = dislike.disabled = false;
     }
   }
+  dislike.onclick = () => write("dislike");
   save.onclick = () => write(true);
   remove.onclick = () => write(false);
   const sync = () => {
     report("");
+    dislike.title =
+      selected() === "spotify" ? "Hide in this Spotify playlist" : "Block in TIDAL mixes and radio";
+    dislike.setAttribute("aria-label", dislike.title);
     host.hidden = !["tidal", "spotify"].includes(selected());
   };
   $("songPlayerProvider").addEventListener("change", sync);

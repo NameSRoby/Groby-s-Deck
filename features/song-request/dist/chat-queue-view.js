@@ -20,16 +20,23 @@ function currentReceipt(state) {
 
 function managedCurrent(playback, provider) {
   const current = playback.managed;
-  return current?.candidate?.provider === provider &&
+  return (provider === "combined"
+    ? current?.combined
+    : current?.candidate?.provider === provider) &&
     (current.status === "playing" || (current.status === "paused" && current.started !== false))
     ? current
     : null;
 }
 
 function managedPosition(queue, entry, playback) {
-  const currentId = managedCurrent({ managed: playback }, entry.candidate.provider)?.entryId;
+  const currentId = managedCurrent(
+    { managed: playback },
+    entry.combined ? "combined" : entry.candidate.provider,
+  )?.entryId;
   return queue.filter(
-    (row) => row.candidate.provider === entry.candidate.provider && row.id !== currentId,
+    (row) =>
+      (entry.combined ? row.combined : row.candidate.provider === entry.candidate.provider) &&
+      row.id !== currentId,
   ).length;
 }
 
@@ -43,7 +50,9 @@ function queueView(queue, provider, currentId, state) {
 
 function queueViewFromRows(local, provider, currentId, state) {
   const waiting = local.filter(
-    (row) => row.candidate.provider === provider && rowId(row) !== currentId,
+    (row) =>
+      (provider === "combined" ? row.combined : row.candidate.provider === provider) &&
+      rowId(row) !== currentId,
   );
   const active = new Map(
     (state?.handoffs || [])

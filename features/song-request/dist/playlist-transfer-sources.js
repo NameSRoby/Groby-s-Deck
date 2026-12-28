@@ -16,6 +16,7 @@ module.exports = (context) => {
     spotify,
     spotifyId(value) {
       const id = String(value || "");
+      if (id === "@favorites") return id;
       if (/^(?:spotify:playlist:)?[A-Za-z0-9]{22}$/.test(id))
         return id.replace(/^spotify:playlist:/, "");
       try {
@@ -74,10 +75,11 @@ module.exports = (context) => {
     },
     cancelYoutube: (job) => youtube("cancel", { jobId: job.sourceJobId }),
     async read(job) {
+      const action = job.sourceId === "@favorites" ? "read_favorites" : "read";
       const reply =
         job.sourceKind === "spotify"
           ? await spotify({
-              action: "read",
+              action,
               id: job.sourceId,
               offset: Number(job.cursor || 0),
             })
@@ -86,7 +88,7 @@ module.exports = (context) => {
             : await context.callCapability(
                 "tidal.playlists.host.v1",
                 "action",
-                { action: "read", id: job.sourceId, cursor: job.cursor },
+                { action, id: job.sourceId, cursor: job.cursor },
                 { timeoutMs: 15000 },
               );
       if (!reply) return null;
@@ -117,7 +119,7 @@ module.exports = (context) => {
       if (input.action === "read_spotify") {
         const sourceId = sources.spotifyId(id);
         const first = await spotify({
-          action: "read",
+          action: sourceId === "@favorites" ? "read_favorites" : "read",
           id: sourceId,
           offset: 0,
         });
@@ -125,12 +127,16 @@ module.exports = (context) => {
         if (first.total > limit) throw Error("playlist_track_limit");
         return {
           kind: "spotify",
-          name: input.name || first.name || "Spotify playlist",
+          name:
+            input.name ||
+            (sourceId === "@favorites" ? "Liked Songs" : first.name || "Spotify playlist"),
           sourceId,
           sourceTotal: first.total,
           sourceRevision: first.revision || "",
         };
       }
+      if (id === "@favorites")
+        return { kind: "tidal", name: input.name || "My Tracks", sourceId: id };
       let sourceId = id;
       if (sourceId.startsWith("https://")) {
         const url = new URL(sourceId);

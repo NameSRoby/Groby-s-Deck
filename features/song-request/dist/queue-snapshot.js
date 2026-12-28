@@ -66,6 +66,7 @@ function restoreEntries(snapshot, requestProviders, now, maxQueue) {
     restored.push({
       id: text(row.id, 160) || `restored_${restored.length + 1}`,
       requestId,
+      ...(row.combined === true ? { combined: true } : {}),
       requesterKey: storedRequester.startsWith("req_")
         ? storedRequester
         : requesterKey(storedRequester),

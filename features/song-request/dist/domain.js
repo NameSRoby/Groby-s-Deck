@@ -65,7 +65,8 @@ function createSongQueue(options = {}) {
   let recentRequesters = [];
   let restrictedRequesterLabels = {};
   let limits = { ...DEFAULTS };
-  let volume = 100;
+  let volume = 100,
+    baseVolume = null;
   let volumeFloorPercent = 0;
   let volumeCeilingPercent = 40;
   const responses = responseDefaults();
@@ -154,7 +155,7 @@ function createSongQueue(options = {}) {
     }
   }
 
-  function pull(payload = {}) {
+  function pull(payload = {}, combined = null) {
     expireLease();
     const driverId = text(payload.driverId, 80);
     const providers = Array.isArray(payload.providers)
@@ -195,10 +196,13 @@ function createSongQueue(options = {}) {
         revision: playbackRevision,
       };
     }
-    const queuedEntry = queue.find((row) => providers.includes(row.candidate.provider));
-    let entry = queuedEntry;
-    let origin = "queue";
+    const queuedEntry = combined
+      ? queue[0]
+      : queue.find((row) => !row.combined && providers.includes(row.candidate.provider));
+    let entry = queuedEntry || combined?.nextBackground();
+    let origin = queuedEntry ? "queue" : "playlist";
     if (
+      !combined &&
       !entry &&
       playlistMode !== "off" &&
       playlist.length &&
@@ -225,6 +229,7 @@ function createSongQueue(options = {}) {
     const leaseId = crypto.randomBytes(18).toString("base64url");
     managedPlayback = {
       source: "managed",
+      ...(combined ? { combined: true } : {}),
       driverId,
       leaseId,
       leaseExpiresAt: Number(now()) + DRIVER_LEASE_MS,
@@ -552,7 +557,7 @@ function createSongQueue(options = {}) {
     };
   }
 
-  function submit(payload = {}, { pending = [] } = {}) {
+  function submit(payload = {}, { pending = [], combined = false } = {}) {
     const requestId = text(payload.requestId, 160);
     const requesterId = text(payload.requesterId, 160);
     const query = text(payload.query, 500);
@@ -620,6 +625,7 @@ function createSongQueue(options = {}) {
     sequence += 1;
     const entry = {
       id: `sr_${Number(now()).toString(36)}_${sequence.toString(36)}`,
+      ...(combined ? { combined: true } : {}),
       requestId,
       requesterKey: requester,
       requesterLabel: text(payload.requesterName, 80) || "Twitch user",
@@ -633,6 +639,7 @@ function createSongQueue(options = {}) {
     };
     queue.push(entry);
     if (
+      !combined &&
       (!playlistProviders || playlistProviders.has(candidate.provider)) &&
       !playlist.some((row) => row.identity === identity)
     ) {
@@ -645,7 +652,9 @@ function createSongQueue(options = {}) {
       trimState();
     }
     const preemptedPlaylist =
-      managedPlayback?.origin === "playlist" && managedPlayback.candidate.provider !== "soundcloud";
+      managedPlayback?.origin === "playlist" &&
+      !managedPlayback.combined &&
+      managedPlayback.candidate.provider !== "soundcloud";
     if (preemptedPlaylist) {
       managedPlayback = null;
       playbackRevision += 1;
@@ -1001,7 +1010,7 @@ function createSongQueue(options = {}) {
           .filter((key) => restrictedRequesterLabels[key])
           .map((key) => [key, { ...restrictedRequesterLabels[key] }]),
       ),
-      volume,
+      volume: baseVolume ?? volume,
       volumeFloorPercent,
       volumeCeilingPercent,
       sequence,
@@ -1130,7 +1139,15 @@ function createSongQueue(options = {}) {
     return { ok: true, code: "released" };
   }
   return Object.freeze({
+    volumeOverride(level, original = volume) {
+      const previous = baseVolume;
+      const baseline = baseVolume ?? original;
+      volume = level ?? baseline;
+      baseVolume = level === null ? null : baseline;
+      return previous !== null;
+    },
     requesterModerationKey: resolveRequesterModerationKey,
+    ...require("./combined-lease")(() => managedPlayback, now),
     controlPlayback: ({ action }) => {
       playbackControl = {
         revision: Math.max(Number(now()), playbackControl.revision + 1),

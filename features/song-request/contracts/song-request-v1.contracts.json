@@ -928,7 +928,10 @@
             "type": ["object", "null"],
             "additionalProperties": false,
             "properties": {
-              "overlayId": { "type": "string", "maxLength": 64 }
+              "overlayId": {
+                "type": "string",
+                "maxLength": 64
+              }
             }
           },
           "response": {
@@ -1171,7 +1174,9 @@
                 "type": "string",
                 "enum": ["save", "load", "delete"]
               },
-              "publishOnly": { "type": "boolean" },
+              "publishOnly": {
+                "type": "boolean"
+              },
               "id": {
                 "type": "string",
                 "maxLength": 64
@@ -1291,7 +1296,10 @@
           "additionalProperties": false,
           "required": ["revision"],
           "properties": {
-            "overlayId": { "type": "string", "maxLength": 64 },
+            "overlayId": {
+              "type": "string",
+              "maxLength": 64
+            },
             "revision": {
               "type": "integer",
               "minimum": 0
@@ -1745,6 +1753,34 @@
               }
             }
           }
+        },
+        "dislike": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trackId", "currentUid"],
+            "properties": {
+              "trackId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "currentUid": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            }
+          }
         }
       }
     },
@@ -1892,7 +1928,7 @@
                 }
               },
               "groupBy": {
-                "enum": ["single", "size", "artist", "album", "genre", "playlist"]
+                "enum": ["single", "size", "artist", "album", "genre", "playlist", "favorites"]
               },
               "splitSize": {
                 "type": "integer",
@@ -1966,6 +2002,54 @@
     {
       "capability": "song.player.preferences.v1",
       "methods": {
+        "combined": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action"],
+            "properties": {
+              "action": {
+                "enum": ["open", "preview", "save"]
+              },
+              "main": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "enabled": {
+                "type": "array",
+                "maxItems": 4,
+                "items": {
+                  "type": "string",
+                  "maxLength": 32
+                }
+              },
+              "background": {
+                "enum": ["resume", "idle", "playlist"]
+              },
+              "collectionId": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "requests": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 500
+                }
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
         "status": {
           "request": {
             "type": ["object", "null"],
@@ -1980,7 +2064,7 @@
                 "type": "boolean"
               },
               "player": {
-                "enum": ["youtube", "tidal", "soundcloud", "spotify"]
+                "enum": ["youtube", "tidal", "soundcloud", "spotify", "combined"]
               },
               "youtubePlayback": {
                 "enum": ["embed", "browser"]
@@ -1995,7 +2079,7 @@
             "required": ["player"],
             "properties": {
               "player": {
-                "enum": ["youtube", "tidal", "soundcloud", "spotify"]
+                "enum": ["youtube", "tidal", "soundcloud", "spotify", "combined"]
               },
               "youtubePlayback": {
                 "enum": ["embed", "browser"]
@@ -2010,10 +2094,53 @@
                 "type": "boolean"
               },
               "player": {
-                "enum": ["youtube", "tidal", "soundcloud", "spotify"]
+                "enum": ["youtube", "tidal", "soundcloud", "spotify", "combined"]
               },
               "youtubePlayback": {
                 "enum": ["embed", "browser"]
+              }
+            }
+          }
+        },
+        "track-volume": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "token"],
+            "properties": {
+              "action": { "enum": ["save", "forget"] },
+              "token": { "type": "string", "minLength": 64, "maxLength": 64 },
+              "level": { "type": "integer", "minimum": 0, "maximum": 100 }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": { "ok": { "type": "boolean" } }
+          }
+        },
+        "transport": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "driverId"],
+            "properties": {
+              "action": {
+                "enum": ["connect", "tick", "pause", "resume", "skip", "stop", "retry"]
+              },
+              "driverId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {
+              "ok": {
+                "type": "boolean"
               }
             }
           }
@@ -2590,6 +2717,34 @@
               },
               "save": {
                 "type": "boolean"
+              }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "dislike": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["trackId", "currentUid"],
+            "properties": {
+              "trackId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "currentUid": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
               }
             }
           },

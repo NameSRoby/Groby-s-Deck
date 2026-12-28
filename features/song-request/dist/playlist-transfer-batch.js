@@ -46,7 +46,8 @@ module.exports = ({ library, sources, limit }) => ({
     // first source is opened here; remaining sources are read by the worker.
     for (const entry of queue) {
       if (input.sourceKind === "spotify") entry.id = sources.spotifyId(entry.id);
-      else if (!/^[A-Za-z0-9_-]{1,160}$/.test(entry.id)) throw Error("tidal_playlist_invalid");
+      else if (entry.id !== "@favorites" && !/^[A-Za-z0-9_-]{1,160}$/.test(entry.id))
+        throw Error("tidal_playlist_invalid");
     }
     if (new Set(queue.map((row) => row.id)).size !== queue.length)
       throw Error("transfer_sources_invalid");

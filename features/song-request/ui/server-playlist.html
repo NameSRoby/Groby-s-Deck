@@ -194,6 +194,11 @@
           display: none;
         }
       }
+      #historySettings { gap: 10px 14px; align-items: center; }
+      #historySettings .switchLabel { font-size: 13px; font-weight: 600; text-transform: none; }
+      #historySummary { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; min-width: 0; }
+      #historySettings button { margin-left: auto; font-size: 13px; }
+      #historySettings button[hidden] { display: none; }
     </style>
     <style>
       .switchLabel {
@@ -284,20 +289,12 @@
         ><span class="spacer"></span
         ><span id="capacity" class="status">0 / 5000 TRACKS</span>
       </div>
-      <div class="band">
-        <label
-          class="switchLabel"
-          title="Keep successfully completed viewer requests in the selected server playlist. Skipped and failed requests are not saved."
-          ><input id="saveHistory" type="checkbox" /> SAVE PLAYED CHAT
-          REQUESTS</label
-        ><label>SAVE INTO<select id="historyDestination"></select></label
-        ><button
-          id="saveHistoryPolicy"
-          title="Save successfully completed viewer requests; skipped and failed songs are excluded"
-        >
-          SAVE HISTORY POLICY</button
-        ><span class="spacer"></span
-        ><span class="status">CHAT REQUESTS IS ALWAYS KEPT</span>
+      <div class="band" id="historySettings">
+        <label class="switchLabel" title="Only completed requests are saved. Skipped and failed songs are excluded.">
+          <input id="saveHistory" type="checkbox" disabled /> Save played chat requests
+        </label>
+        <span id="historySummary" role="status"></span>
+        <button id="useHistoryPlaylist" type="button" hidden>Use this playlist</button>
       </div>
       <div class="band">
         <label
@@ -479,22 +476,13 @@
           ...library.collections.map((item) => {
             const option = document.createElement("option");
             option.value = item.id;
+            if (item.id === library.history?.destinationId) option.dataset.detail = library.history.enabled ? "Chat saves" : "Chat paused";
             option.textContent = `${item.name} (${item.count})`;
             return option;
           }),
         );
         select.value = library.selectedId || current;
-        const destination = $("historyDestination");
-        destination.replaceChildren(
-          ...library.collections.map((item) => {
-            const option = document.createElement("option");
-            option.value = item.id;
-            option.textContent = item.name;
-            return option;
-          }),
-        );
-        destination.value = library.history?.destinationId || "";
-        $("saveHistory").checked = library.history?.enabled === true;
+        renderHistory(library, selected);
         $("delete").disabled = selected?.purpose === "chat-history";
         $("capacity").textContent =
           `${selected?.count || 0} / ${library.limits.tracksPerCollection} TRACKS`;
@@ -628,15 +616,46 @@
           "*",
         );
       }
-      $("saveHistoryPolicy").onclick = () =>
-        mutate(
-          {
-            action: "configure_history",
-            enabled: $("saveHistory").checked,
-            destinationId: $("historyDestination").value,
-          },
-          "Played-request history policy saved.",
-        );
+      let historyState, historyBusy = false;
+      function renderHistory(library, selected) {
+        const { destinationId, enabled } = library.history || {};
+        const destination = library.collections.find(item => item.id === destinationId);
+        historyState = {destination, selected, enabled};
+        showHistory();
+      }
+      function showHistory() {
+        const { destination, selected, enabled } = historyState;
+        const toggle = $("saveHistory"), use = $("useHistoryPlaylist");
+        toggle.checked = Boolean(enabled);
+        toggle.disabled = historyBusy || !destination;
+        $("historySummary").textContent = destination
+          ? (enabled ? "Saving locally to " : "Paused. Local playlist: ") + destination.name
+          : "Choose a playlist for completed requests.";
+        use.hidden = !selected || selected.id === destination?.id;
+        use.disabled = historyBusy;
+        use.textContent = enabled ? "Use this playlist" : "Start saving here";
+        use.title = selected ? "Save future completed requests locally to " + selected.name : "";
+      }
+      async function changeHistory(enabled, target) {
+        if (historyBusy || !target) return;
+        historyBusy = true;
+        $("saveHistory").disabled = $("useHistoryPlaylist").disabled = true;
+        try {
+          const result = await call("song.playlist.admin.v1", "mutate", {
+            action: "configure_history", enabled, destinationId: target.id,
+          });
+          if (!result.ok) throw new Error(result.code || "Could not update chat request saving.");
+          historyState = { ...historyState, enabled, destination: target };
+          await refresh();
+        } catch (error) {
+          notice(error.message, true);
+        } finally {
+          historyBusy = false;
+          showHistory();
+        }
+      }
+      $("saveHistory").onchange = () => changeHistory($("saveHistory").checked, historyState.destination);
+      $("useHistoryPlaylist").onclick = () => changeHistory(true, historyState.selected);
       $("collections").onchange = () =>
         mutate(
           { action: "select", collectionId: $("collections").value },
@@ -878,8 +897,8 @@ window.installTransferFlow = function ({
   sourceSelect.selectedIndex = -1;
   for (const [provider, detail] of [
     ["library", "Choose a saved playlist"],
-    ["tidal", "Your TIDAL account or playlist link"],
-    ["spotify", "Your Spotify companion playlists"],
+    ["tidal", "My Tracks and account playlists"],
+    ["spotify", "Liked Songs and desktop playlists"],
     ["url", "YouTube, SoundCloud, TIDAL or Spotify link"],
     ["csv", "Load a CSV file"],
   ])
@@ -891,8 +910,8 @@ window.installTransferFlow = function ({
     );
   for (const [provider, detail] of [
     ["youtube", "Save matched tracks in Groby’s Deck"],
-    ["tidal", "Create a playlist in your account"],
-    ["spotify", "Create a playlist through your desktop companion"],
+    ["tidal", "My Tracks or playlists"],
+    ["spotify", "Liked Songs or desktop playlists"],
     ["soundcloud", "Save matched tracks in Groby’s Deck"],
     ["csv", "Download the original track details"],
     ["library", "Save an original local copy"],
@@ -906,7 +925,7 @@ window.installTransferFlow = function ({
   output.id = "transferBatchLayout";
   output.hidden = true;
   output.innerHTML =
-    'Selected playlists<select id="transferBatchMode"><option value="playlist">Keep playlists separate</option><option value="single">Merge into one playlist</option></select><span>Separate playlists keep their source names and track order. Merging follows the selected playlist order.</span>';
+    'Save as<select id="transferBatchMode"><option value="playlist">Keep playlists separate</option><option value="single">Merge into one playlist</option></select><span>Separate playlists keep their source names and track order. Merging follows the selected playlist order.</span>';
   sections[1].insertBefore(output, destination);
   const mergedName = document.createElement("label");
   mergedName.id = "transferMergedNameLabel";
@@ -918,6 +937,11 @@ window.installTransferFlow = function ({
     $("transferName").value = $("transferMergedName").value;
   };
   $("transferBatchMode").onchange = () => {
+    if ($("transferBatchMode").value === "favorites") {
+      $("destinationPlan").replaceChildren();
+      paint();
+      return;
+    }
     $("transferGrouping").value = $("transferBatchMode").value;
     $("transferGrouping").dispatchEvent(new Event("change", { bubbles: true }));
     paint();
@@ -988,6 +1012,7 @@ window.installTransferFlow = function ({
     lastId = "",
     choice = "",
     connected = false,
+    collections = false,
     loadingLink = false,
     lastState = "",
     manualStep = false;
@@ -1052,8 +1077,8 @@ window.installTransferFlow = function ({
     hint.textContent = busy
       ? "You can browse the steps. Pause the current operation before changing its source."
       : job
-        ? "Your loaded playlists and current matches stay available while you browse. Read your selection to replace the source."
-        : "Select one or more playlists, then read your selection.";
+        ? "Choose a new source or return to Destination to use your current selection."
+        : "Choose one or more playlists. You can keep them separate or combine them at the destination.";
     for (const name of ["csv", "library", "tidal", "spotify", "url"])
       $(name + "Source").hidden = sourceSelect.value !== name;
     sections[0].style.setProperty(
@@ -1064,14 +1089,28 @@ window.installTransferFlow = function ({
     sections[2].style.setProperty("--step-color", providers.colors[job?.target] || "var(--edge)");
     const loaded = {
       library: $("transferCollection").options.length,
-      tidal: $("tidalPlaylist").options.length,
-      spotify: $("spotifyPlaylist").options.length,
+      tidal: Number($("tidalPlaylist").dataset.count || 0),
+      spotify: Number($("spotifyPlaylist").dataset.count || 0),
       csv: job?.sourceKind === "csv" && !job.dismissed,
     };
-    $("transferName").closest("label").hidden = !loaded[sourceSelect.value];
-    $("readTidal").hidden = !loaded.tidal;
-    $("readSpotify").hidden = !loaded.spotify;
+    const nameBand = $("transferName").closest(".band");
+    nameBand.hidden = !loaded[sourceSelect.value];
+    for (const name of ["spotify", "tidal"]) {
+      const read = $(name === "spotify" ? "readSpotify" : "readTidal");
+      read.hidden = name !== sourceSelect.value || !loaded[name];
+      if (read.dataset.aligned !== "true") {
+        read.dataset.aligned = "true";
+        nameBand.append(read);
+      }
+    }
+    continueSource.hidden =
+      !job ||
+      Boolean(loaded[sourceSelect.value] && ["spotify", "tidal"].includes(sourceSelect.value));
+
     $("useCollection").hidden = !loaded.library;
+    if (["spotify", "tidal"].includes(sourceSelect.value)) {
+      if (sourceControls.lastElementChild !== nameBand) sourceControls.append(nameBand);
+    } else if (sourceControls.firstElementChild !== nameBand) sourceControls.prepend(nameBand);
     const service = Boolean(names[choice]);
     destination.hidden = !service;
     $("transferSourceSave").hidden = choice !== "library";
@@ -1081,7 +1120,28 @@ window.installTransferFlow = function ({
       "Your " +
       (names[job?.target] || "current") +
       " matches are kept until you start finding matches for another destination.";
-    output.hidden = !(job?.sourcePlaylists?.length > 1) || choice === "csv";
+    const mode = $("transferBatchMode"),
+      batch = job?.sourcePlaylists?.length > 1;
+    const libraryName = { spotify: "Spotify Liked Songs", tidal: "TIDAL My Tracks" }[choice];
+    const layout = [batch ? "batch" : "one", libraryName || ""].join("-");
+    if (mode.dataset.layout !== layout) {
+      const previous = mode.dataset.layout ? mode.value : job?.groupBy;
+      mode.dataset.layout = layout;
+      mode.replaceChildren(
+        ...(batch ? [new Option("Keep playlists separate", "playlist")] : []),
+        new Option(batch ? "Merge into one playlist" : "New playlist", "single"),
+        ...(libraryName ? [new Option(libraryName, "favorites")] : []),
+      );
+      mode.value = batch && previous === "playlist" ? "playlist" : "single";
+      if (job?.groupBy === "favorites" && libraryName && job.targetLocked) mode.value = "favorites";
+    }
+    const favorites = mode.value === "favorites";
+    output.hidden = (!batch && !libraryName) || choice === "csv";
+    output.querySelector("span").textContent = favorites
+      ? "Add each selected track once. Existing favorites are kept."
+      : mode.value === "playlist"
+        ? "Keep each source name and track order."
+        : "Save the selection in source order.";
     $("transferBatchMode").disabled = busy || Boolean(job?.targetLocked);
     mergedName.hidden = output.hidden || $("transferBatchMode").value !== "single";
     $("transferMergedName").disabled = busy || Boolean(job?.targetLocked);
@@ -1100,17 +1160,31 @@ window.installTransferFlow = function ({
     $("exportCollection").disabled = !job || busy;
     $("saveMatched").hidden = !matched || ["tidal", "spotify"].includes(job.target) || complete;
     $("writeTidal").hidden = !matched || !["tidal", "spotify"].includes(job.target) || complete;
-    $("writeTidal").textContent =
-      job?.target === "spotify" ? "Create Spotify playlist" : "Create unlisted TIDAL playlist";
+    $("writeTidal").textContent = favorites
+      ? "Add to " + libraryName
+      : mode.value === "playlist"
+        ? "Create " + names[job?.target] + " playlists"
+        : job?.target === "spotify"
+          ? "Create Spotify playlist"
+          : "Create unlisted TIDAL playlist";
     $("saveMatched").disabled = !matched || changed || busy || !job.selected;
     $("previewTransferPlan").disabled = !matched || changed || busy || !job.selected;
     finalActions.hidden = !matched || changed || complete || busy || job?.state === "paused";
     organization.hidden = finalActions.hidden;
+    organization.querySelector("h3").textContent = favorites
+      ? "Add unique tracks to " + libraryName
+      : "Organize destination playlists";
+    $("transferGrouping").closest("label").hidden = favorites;
+    $("splitSizeLabel").hidden = favorites || $("transferGrouping").value !== "size";
     $("transferReview").hidden = !job || changed || busy || complete || job.state === "paused";
     $("exportTransferReport").hidden = !job;
     const needsAccount =
-      !connected &&
-      ((step === 1 && sourceSelect.value === "tidal") || (step === 2 && choice === "tidal"));
+      (step === 1 &&
+        sourceSelect.value === "tidal" &&
+        (!connected || ($("tidalPlaylist").dataset.favorites === "true" && !collections))) ||
+      (step === 2 && choice === "tidal" && (!connected || (favorites && !collections)));
+    if (needsAccount && step === 2) $("matchTidal").disabled = true;
+    if (needsAccount && step === 1) $("readTidal").disabled = true;
     account.hidden = !needsAccount;
     if (needsAccount) {
       account.open = true;
@@ -1130,7 +1204,7 @@ window.installTransferFlow = function ({
         ),
       );
       const name = document.createElement("span");
-      name.textContent = job.name + " · " + job.count + " tracks";
+      name.textContent = job.name + " · " + job.count + (job.count === 1 ? " track" : " tracks");
       route.append(name);
       if (choice) {
         const arrow = document.createElement("span");
@@ -1169,7 +1243,8 @@ window.installTransferFlow = function ({
     source() {
       show(1);
     },
-    account(value) {
+    account(value, access) {
+      collections = access;
       connected = value;
       paint();
     },
@@ -1177,6 +1252,7 @@ window.installTransferFlow = function ({
       loadingLink = value;
       paint();
     },
+    repaint: paint,
     getSource: () => sourceSelect.value,
     show,
   };
@@ -1214,16 +1290,7 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
   input.setAttribute("aria-label", "Search " + label);
   const list = document.createElement("div");
   list.className = "playlistBrowserRows";
-  const footer = document.createElement("div");
-  footer.className = "playlistBrowserFooter";
-  const previous = document.createElement("button"),
-    next = document.createElement("button"),
-    count = document.createElement("span");
-  previous.type = next.type = "button";
-  previous.textContent = "Previous";
-  next.textContent = "Next";
-  footer.append(previous, count, next);
-  root.append(input, list, footer);
+  root.append(input, list);
   const selected = new Set(),
     tools = document.createElement("div"),
     all = document.createElement("button"),
@@ -1244,8 +1311,7 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
   select.hidden = true;
   select.style.setProperty("display", "none", "important");
   select.after(root);
-  let page = 0,
-    lastSelection = "";
+  let lastSelection = "";
   function commit() {
     select.value = [...select.options].find((row) => selected.has(row.value))?.value || "";
     select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -1266,16 +1332,31 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
       options = [...select.options].filter((row) =>
         row.textContent.toLocaleLowerCase().includes(needle),
       );
-    if (!multiple && select.value !== lastSelection && !needle)
-      page = Math.max(0, Math.floor(options.findIndex((row) => row.value === select.value) / 6));
+    const reveal = !multiple && select.value !== lastSelection && !needle;
     lastSelection = select.value;
-    page = Math.max(0, Math.min(page, Math.ceil(options.length / 6) - 1));
+    const offset = list.scrollTop;
+    const focus = list.contains(document.activeElement)
+      ? document.activeElement.dataset.playlistId
+      : null;
     list.replaceChildren();
-    for (const option of options.slice(page * 6, page * 6 + 6)) {
+    let active;
+    for (const option of options) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "playlistBrowserRow";
-      button.textContent = option.textContent;
+      const title = document.createElement("span");
+      title.textContent = option.dataset.name || option.textContent;
+      button.append(title);
+      if (option.dataset.detail) {
+        const info = document.createElement("small");
+        info.textContent = option.dataset.detail;
+        button.append(info);
+        button.title = title.textContent + " - " + info.textContent;
+        button.setAttribute("aria-description", info.textContent);
+      }
+      if (reveal && select.value === option.value) active = button;
+      button.dataset.playlistId = option.value;
+      button.setAttribute("aria-label", option.textContent);
       button.setAttribute(
         "aria-pressed",
         String(multiple ? selected.has(option.value) : option.value === select.value),
@@ -1292,29 +1373,18 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
         }
       };
       list.append(button);
+      if (focus === option.value) button.focus({ preventScroll: true });
     }
     if (!options.length) {
       const empty = document.createElement("p");
       empty.textContent = select.options.length ? "No matching playlists." : "No playlists loaded.";
       list.append(empty);
     }
-    count.textContent = options.length
-      ? `${page * 6 + 1}-${Math.min(options.length, page * 6 + 6)} of ${options.length}`
-      : "0 playlists";
-    previous.disabled = page === 0;
-    next.disabled = (page + 1) * 6 >= options.length;
-    footer.hidden = options.length <= 6;
+    list.scrollTop = offset;
+    if (active) list.scrollTop = active.offsetTop - (list.clientHeight - active.offsetHeight) / 2;
   }
   input.oninput = () => {
-    page = 0;
-    render();
-  };
-  previous.onclick = () => {
-    page--;
-    render();
-  };
-  next.onclick = () => {
-    page++;
+    list.scrollTop = 0;
     render();
   };
   all.onclick = () => {
@@ -1357,7 +1427,131 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
 (() => {
   const style = document.createElement("style");
   style.textContent =
-    "#libraryView{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}#libraryView[hidden]{display:none}#libraryView .librarySidebar{position:sticky;top:12px;display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin:0}#libraryView .librarySidebar>label{width:100%}#libraryView .librarySidebar>.spacer{display:none}#libraryView .librarySidebar>.status{width:100%}#libraryView .librarySidebar .playlistBrowserRows{grid-template-columns:1fr}.libraryDetails{min-width:0}@media(max-width:900px){#libraryView{grid-template-columns:1fr}#libraryView .librarySidebar{position:static}#libraryView .librarySidebar .playlistBrowserRows{grid-template-columns:repeat(2,minmax(0,1fr))}}.playlistBrowser{width:min(100%,640px);min-width:0;font-size:13px}.playlistBrowser>input{width:100%;min-width:0;margin-bottom:8px}.playlistBrowserRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.playlistBrowserRow{height:auto!important;min-height:44px;text-align:left!important;white-space:normal;overflow-wrap:anywhere;padding:10px!important;line-height:1.4}.playlistBrowserRow[aria-pressed=true]{border-color:var(--accent);background:var(--surface,#101a2c)}.playlistBrowserFooter{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.playlistBrowserFooter[hidden]{display:none}.playlistBrowserFooter span{color:var(--muted)}label:has(>.playlistBrowser){width:min(100%,640px);min-width:0}section:has(>.playlistBrowser){min-width:0}@media(max-width:560px){.playlistBrowserRows{grid-template-columns:1fr}}";
+    "#libraryView{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}#libraryView[hidden]{display:none}#libraryView .librarySidebar{position:sticky;top:12px;display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin:0}#libraryView .librarySidebar>label{width:100%}#libraryView .librarySidebar>.spacer{display:none}#libraryView .librarySidebar>.status{width:100%}#libraryView .librarySidebar .playlistBrowserRows{grid-template-columns:1fr}.libraryDetails{min-width:0}@media(max-width:900px){#libraryView{grid-template-columns:1fr}#libraryView .librarySidebar{position:static}}.playlistBrowser{width:min(100%,640px);min-width:0;font-size:13px}.playlistBrowser>input{width:100%;min-width:0;margin-bottom:8px}.playlistBrowserRows{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:494px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;align-content:start}.playlistBrowserRow{display:flex!important;align-items:center;justify-content:flex-start!important;gap:8px;min-width:0;height:auto!important;min-height:44px;text-align:left!important;white-space:normal;overflow-wrap:anywhere;padding:8px 12px!important;line-height:1.4}.playlistBrowserRow>span{min-width:0}.playlistBrowserRow>small{margin-left:auto;text-align:right;font-size:12px;font-weight:400;color:var(--muted);max-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.playlistBrowserRow[aria-pressed=true]{border-color:var(--accent);background:var(--surface,#101a2c)}.playlistBrowserRow:focus-visible{outline:2px solid currentColor;outline-offset:-3px}@media(max-width:560px){.playlistBrowserRows{max-height:min(494px,55vh)}.playlistBrowserRow>small{max-width:40%}}label:has(>.playlistBrowser){width:min(100%,640px);min-width:0}section:has(>.playlistBrowser){min-width:0}@media(max-width:560px){.playlistBrowserRows{grid-template-columns:1fr}}";
+  document.head.append(style);
+})();
+
+/** One searchable list for account playlists and the provider's saved tracks.
+ * Loading more rows must never steal navigation or discard a selection. */
+window.installTransferAccounts = ({ execute, workspace, playlistBrowsers, readSelection }) => {
+  const accounts = {};
+  for (const [provider, key] of [
+    ["spotify", "Spotify"],
+    ["tidal", "Tidal"],
+  ]) {
+    const select = $(provider + "Playlist"),
+      browser = playlistBrowsers[select.id],
+      refresh = $("list" + key),
+      more = $("more" + key),
+      status = $(provider + "SourceStatus"),
+      read = $("read" + key);
+    const root = $(select.id + "Browser");
+    const list = root.querySelector(".playlistBrowserRows");
+    root.querySelector(".playlistSelectionTools").append(refresh);
+    root.append(more);
+    select.options[0].dataset.detail =
+      provider === "spotify" ? "Spotify favorites" : "TIDAL favorites";
+    list.addEventListener(
+      "scroll",
+      () => {
+        if (
+          cursor &&
+          !pending &&
+          !select.disabled &&
+          list.scrollTop > 0 &&
+          list.scrollTop + list.clientHeight >= list.scrollHeight - 88
+        )
+          void load(true);
+      },
+      { passive: true },
+    );
+    let cursor = "",
+      pending = false,
+      loaded = false;
+    function sync() {
+      const rows = browser.selected();
+      select.dataset.count = String(rows.length);
+      select.dataset.favorites = String(rows.some((row) => row.id === "@favorites"));
+      read.textContent =
+        rows.length > 1 ? "Continue with " + rows.length + " playlists" : "Continue to destination";
+      if (workspace.getSource() === provider) workspace.repaint();
+    }
+    select.addEventListener("change", sync);
+    read.onclick = () => readSelection(provider, select.id, "read_" + provider);
+    async function load(append = false, force = false) {
+      if (pending || (loaded && !force && !append)) return;
+      pending = true;
+      refresh.disabled = more.disabled = true;
+      status.textContent = "Loading playlists...";
+      try {
+        const result = await execute("list_" + provider, { cursor: append ? cursor : "" });
+        const existing = Array.from(select.options);
+        const rows = append ? existing : existing.slice(0, 1);
+        const seen = new Set(rows.map((row) => row.value));
+        for (const item of result.playlists) {
+          if (!seen.has(item.id)) {
+            const option = new Option(item.name, item.id);
+            const details = [];
+            if (Number.isSafeInteger(item.trackCount) && item.trackCount >= 0)
+              details.push(
+                item.trackCount.toLocaleString() + (item.trackCount === 1 ? " track" : " tracks"),
+              );
+            if (item.owner) details.push("By " + item.owner);
+            if (item.description) details.push(item.description);
+            option.dataset.detail =
+              details.join(" \u00b7 ") ||
+              (provider === "spotify" ? "Spotify playlist" : "TIDAL playlist");
+            rows.push(option);
+            seen.add(item.id);
+          }
+        }
+        select.replaceChildren(...rows);
+        cursor = append && result.cursor === cursor ? "" : result.cursor || "";
+        more.hidden = !cursor;
+        loaded = true;
+        browser.render();
+        status.textContent = "";
+        const count = browser.selected().length;
+        if (count !== Number(select.dataset.count || 0)) sync();
+      } catch (error) {
+        status.textContent =
+          provider === "spotify"
+            ? "Open the Spotify desktop companion to load playlists. Liked Songs uses library access."
+            : error.message;
+      } finally {
+        pending = false;
+        refresh.disabled = more.disabled = select.disabled;
+      }
+    }
+    refresh.onclick = () => load(false, true);
+    more.onclick = () => load(true);
+    accounts[provider] = { load };
+  }
+  return accounts;
+};
+
+(() => {
+  const style = document.createElement("style");
+  style.textContent = `
+ #transferSourceControls .accountSource{margin-top:14px;min-width:0}
+ #transferSourceControls .accountSource .playlistBrowser{display:grid;width:100%;max-width:none;grid-template-columns:minmax(180px,1fr) auto;gap:12px;align-items:center}
+ #transferSourceControls .accountSource .playlistBrowser>input{margin:0;width:100%;max-width:none}
+ #transferSourceControls .playlistSelectionTools{margin:0;gap:6px}
+ #transferSourceControls .playlistSelectionTools span{flex-basis:auto;order:-1;margin-inline-end:6px}
+ #transferSourceControls .playlistBrowserRows{grid-column:1/-1}
+ #transferSourceControls .playlistBrowser>button{grid-column:1/-1;justify-self:center}
+ #transferSourceControls .playlistBrowserRow::before{margin-inline-end:5px}
+ #transferSourceControls .playlistBrowserRow[data-playlist-id="@favorites"]::before{content:"\\2665 ";color:var(--accent)}
+ #transferSourceControls .playlistBrowserRow[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent);background:color-mix(in srgb,var(--accent) 16%,var(--panel))}
+ #transferSourceControls .playlistBrowserRow[aria-pressed=true]::before{content:"\\2713 ";color:var(--text)}
+ #transferSourceControls .playlistBrowserRow:focus-visible{outline:2px solid var(--text);outline-offset:-3px}
+ #transferSourceControls .accountSource p:empty,#transferStep1 .transferStepNavigation:not(:has(button:not([hidden]))){display:none}
+ #transferSourceControls>.band:has(#transferName){display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:12px 0 0}
+ #transferSourceControls>.band label:has(#transferName){flex:1;min-width:min(100%,200px);max-width:480px}
+ #transferSourceControls #transferName{width:100%;max-width:none}
+ #transferStep1 .providerChoices button{min-height:72px}
+ @media(max-width:980px){#transferSourceControls .accountSource .playlistBrowser{grid-template-columns:minmax(0,1fr)}}
+ `;
   document.head.append(style);
 })();
 
@@ -1614,15 +1808,6 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
     '<h2>Your playlists</h2><button id="transferSelectedPlaylist" class="primary">Transfer this playlist</button>';
   libraryView.querySelector(".libraryDetails").prepend(heading);
   $("transferSelectedPlaylist").onclick = () => startTransfer();
-  for (const [element, title] of [[$("saveHistory").closest(".band"), "Save played requests"]]) {
-    const importing = title === "Import a playlist link";
-    const details = document.createElement(importing ? "section" : "details");
-    details.className = "playlistTools";
-    const summary = document.createElement(importing ? "h3" : "summary");
-    summary.textContent = title;
-    element.before(details);
-    details.append(summary, element);
-  }
   const flow = window.installTransferFlow({
     panel,
     sourceControls,
@@ -1692,7 +1877,9 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
       ? waitLabel + " - will resume automatically"
       : job.state === "review" && job.kind !== "matching"
         ? "Playlist loaded - choose a destination"
-        : stages[job.state] || job.state;
+        : job.state === "writing" && job.groupBy === "favorites"
+          ? "Adding to favorites"
+          : stages[job.state] || job.state;
     activity.dataset.attention = String(waiting || ["paused", "uncertain"].includes(job.state));
     // The detailed report is collapsed by default. Recovery instructions must
     // remain visible beside Resume rather than live only inside that report.
@@ -1701,29 +1888,32 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
     $("transferMeter").max = Math.max(1, job.count);
     $("transferMeter").value = Math.min(job.count, processed);
     $("transferMeter").hidden = ["review", "canceled", "complete"].includes(job.state);
-    $("transferNextStep").textContent = waiting
-      ? "Your progress is saved. " +
-        job.processed +
-        " of " +
-        job.count +
-        " tracks checked. Trying again in about " +
-        Math.max(1, Math.ceil((job.retryAt - Date.now()) / 1000)) +
-        " seconds. You can leave this page open or return later."
-      : job.state === "matching"
-        ? "Matching continues in the background. Review the results when it finishes."
-        : job.state === "reading"
-          ? "Loading tracks from the source. No destination playlist has been changed."
-          : job.state === "writing"
-            ? "Sending the selected tracks and verifying the destination. Keep this job until verification finishes."
-            : job.state === "uncertain"
-              ? "Check the destination before continuing. Use Check uncertain delivery below; tracks will not be resent automatically."
-              : job.state === "paused"
-                ? "Progress is saved. Resolve the issue shown below, then Resume."
-                : job.state === "complete"
-                  ? "Your playlists are ready. Open the destination below or find local playlists in Library."
-                  : job.kind === "matching"
-                    ? "Review the suggested matches below. Select the tracks you want, then save to the destination."
-                    : "Save the source locally, or choose a destination below to match its tracks.";
+    $("transferNextStep").textContent =
+      job.state === "canceled"
+        ? "Choose a source to start another transfer."
+        : waiting
+          ? "Your progress is saved. " +
+            job.processed +
+            " of " +
+            job.count +
+            " tracks checked. Trying again in about " +
+            Math.max(1, Math.ceil((job.retryAt - Date.now()) / 1000)) +
+            " seconds. You can leave this page open or return later."
+          : job.state === "matching"
+            ? "Matching continues in the background. Review the results when it finishes."
+            : job.state === "reading"
+              ? "Loading tracks from the source. No destination playlist has been changed."
+              : job.state === "writing"
+                ? "Sending the selected tracks and verifying the destination. Keep this job until verification finishes."
+                : job.state === "uncertain"
+                  ? "Check the destination before continuing. Use Check uncertain delivery below; tracks will not be resent automatically."
+                  : job.state === "paused"
+                    ? "Progress is saved. Resolve the issue shown below, then Resume."
+                    : job.state === "complete"
+                      ? "Your playlists are ready. Open the destination below or find local playlists in Library."
+                      : job.kind === "matching"
+                        ? "Review the suggested matches below. Select the tracks you want, then save to the destination."
+                        : "Save the source locally, or choose a destination below to match its tracks.";
     if (job.sourceTruncated)
       $("transferNextStep").textContent +=
         " Source limit reached: only the first " +
@@ -1748,7 +1938,7 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
         : (job.completedWritten || 0) + job.written;
     $("transferStats").textContent =
       job.count +
-      " source tracks / " +
+      (job.count === 1 ? " source track / " : " source tracks / ") +
       (job.kind === "matching" ? job.selected + " selected" : job.valid + " included") +
       " / " +
       saved +
@@ -1971,17 +2161,17 @@ window.installCommunityPlaylists = function (libraryView) {
   main.append(panel);
   panel.innerHTML = `<h2>Playlist transfers</h2><details><summary>Library capacity</summary><div class="band"><label>Songs per playlist / transfer<input id="trackCapacity" type="number" min="5000" max="10000" step="500" value="5000"></label><button id="saveTrackCapacity">Save capacity</button></div><p>Default 5,000; adjustable up to 10,000. The feature storage quota and service limits still apply.</p></details><p>Import, export or match playlists. Your current playback stays untouched.</p>
     <div class="band"><label>Source<select id="transferSource"><option value="csv">CSV file</option><option value="library">Saved Groby’s Deck playlist</option><option value="tidal">TIDAL account playlist</option><option value="spotify">Spotify account playlist</option><option value="url">Playlist URL</option></select></label>
-    <label>Playlist name<input id="transferName" maxlength="80" placeholder="Imported playlist"></label></div>
+    <label>Playlist name (optional)<input id="transferName" maxlength="80" placeholder="Use source name"></label></div>
     <section id="csvSource"><div class="band"><label>CSV file<input type="file" id="transferFile" accept=".csv,.tsv,text/csv,text/tab-separated-values"></label><label>Delimiter<select id="csvDelimiter"><option value=",">Comma</option><option value=";">Semicolon</option><option value="tab">Tab</option></select></label><button id="readCsv">Read file</button></div>
     <p><span id="csvLimit">Up to 8 MiB and 5,000 rows.</span> Repeated tracks keep their original order.</p><div id="columnMapping" class="band" hidden></div><button id="previewCsv" hidden>Preview import</button></section>
     <section id="librarySource" hidden><div class="band"><label>Saved playlist<select id="transferCollection"></select></label><button id="useCollection">Review playlist</button><button id="exportCollection">Export CSV</button></div></section>
-    <section id="tidalSource" hidden><div class="band"><button id="listTidal">Load account playlists</button><label>Account playlist<select id="tidalPlaylist"></select></label><button id="moreTidal" hidden>Load more from TIDAL</button></div><div class="band"><button id="readTidal" hidden>Read selected playlist</button></div></section>
-    <section id="spotifySource" hidden><p>Read playlists from your signed-in Spotify desktop companion. Playback does not need to be running.</p><div class="band"><button id="listSpotify">Load Spotify playlists</button><label>Spotify playlist<select id="spotifyPlaylist"></select></label><button id="moreSpotify" hidden>Load more Spotify playlists</button><button id="readSpotify">Read selected playlist</button></div><p id="spotifySourceStatus" role="status">Open Spotify with Groby’s Deck from Player / Setup first.</p></section>
+    <section class="accountSource" id="tidalSource" hidden><select id="tidalPlaylist" aria-label="Tidal playlists"><option value="@favorites">My Tracks</option></select><button id="listTidal">Refresh playlists</button><button id="moreTidal" hidden>Load more</button><p id="tidalSourceStatus" role="status"></p><button class="primary" id="readTidal">Continue to destination</button></section>
+    <section class="accountSource" id="spotifySource" hidden><select id="spotifyPlaylist" aria-label="Spotify playlists"><option value="@favorites">Liked Songs</option></select><button id="listSpotify">Refresh playlists</button><button id="moreSpotify" hidden>Load more</button><p id="spotifySourceStatus" role="status"></p><button class="primary" id="readSpotify">Continue to destination</button></section>
     <section id="urlSource" hidden><p>Paste a YouTube, SoundCloud, TIDAL or Spotify playlist link. Load it here, then choose its destination.</p></section>
-    <details><summary>TIDAL account connection</summary><p id="transferAccount">Checking connection…</p><button id="connectPlaylistAccount">Connect TIDAL playlist access</button><button id="checkPlaylistAccount">Check connection</button><a id="transferSignInLink" target="_blank" rel="noopener noreferrer" hidden>Open TIDAL sign-in</a><p>Transfer sign-in requests playlist and collection read/write access. Liked-song transfer controls are planned. New TIDAL playlists are unlisted and accessible by link.</p></details>
+    <details><summary>TIDAL account connection</summary><p id="transferAccount">Checking connection…</p><button id="connectPlaylistAccount">Connect TIDAL playlist access</button><button id="checkPlaylistAccount">Check connection</button><a id="transferSignInLink" target="_blank" rel="noopener noreferrer" hidden>Open TIDAL sign-in</a><p>Transfer sign-in requests playlist and collection read/write access. Transfers to My Tracks keep existing favorites. New TIDAL playlists are unlisted and accessible by link.</p></details>
     <details id="csvExports"><summary>Saved CSV exports</summary><p id="exportsFolder"></p><button id="openExports">Open exports folder</button><button id="refreshExports">Refresh files</button><ul id="exportFiles"></ul><p>CSV copies are saved here before downloading. Your browser chooses the download folder; enable Ask where to save each file in its download settings to choose a different destination each time.</p></details><p id="transferNotice" class="notice" role="status"></p>
     <section id="transferReview" hidden><h3 id="transferSummary"></h3><p id="transferProgress"></p>
-    <div class="band"><button id="saveLocal">Save as new local playlist</button></div><h3>Match to another service</h3><div class="band"><label>Destination<select id="transferTarget"><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="youtube">YouTube (local playlist)</option><option value="soundcloud">SoundCloud (local playlist)</option></select></label><button id="matchTidal">Find TIDAL matches</button><button id="saveMatched">Save matched local playlists</button><p id="destinationHelp">TIDAL and Spotify can create account playlists. Spotify requires the Groby’s Deck desktop companion. YouTube and SoundCloud save matched tracks in your Groby’s Deck library.</p><button id="acceptMatches">Select strong matches (95%+)</button><label>Destination organization<select id="transferGrouping"><option value="single">One playlist</option><option value="playlist">Keep source playlists separate</option><option value="size">Split by song count</option><option value="artist">By primary artist</option><option value="album">By artist and album</option><option value="genre">By primary genre</option></select></label><label id="splitSizeLabel" hidden>Songs per part<input id="transferSplitSize" type="number" min="1" max="10000" value="500"></label><button id="previewTransferPlan">Preview destination playlists</button><button id="writeTidal" class="primary">Create unlisted TIDAL playlist</button><div id="destinationPlan" class="notice"></div><div id="completedDestinations"></div></div>
+    <div class="band"><button id="saveLocal">Save as new local playlist</button></div><h3>Match to another service</h3><div class="band"><label>Destination<select id="transferTarget"><option value="tidal">TIDAL</option><option value="spotify">Spotify</option><option value="youtube">YouTube (local playlist)</option><option value="soundcloud">SoundCloud (local playlist)</option></select></label><button id="matchTidal">Find TIDAL matches</button><button id="saveMatched">Save matched local playlists</button><p id="destinationHelp">TIDAL and Spotify can save favorites or create playlists. Spotify playlist creation requires the Groby’s Deck desktop companion. YouTube and SoundCloud save matched tracks in your Groby’s Deck library.</p><button id="acceptMatches">Select strong matches (95%+)</button><label>Destination organization<select id="transferGrouping"><option value="single">One playlist</option><option value="playlist">Keep source playlists separate</option><option value="size">Split by song count</option><option value="artist">By primary artist</option><option value="album">By artist and album</option><option value="genre">By primary genre</option></select></label><label id="splitSizeLabel" hidden>Songs per part<input id="transferSplitSize" type="number" min="1" max="10000" value="500"></label><button id="previewTransferPlan">Preview destination playlists</button><button id="writeTidal" class="primary">Create unlisted TIDAL playlist</button><div id="destinationPlan" class="notice"></div><div id="completedDestinations"></div></div>
     <div class="band"><button id="pauseTransfer">Pause</button><button id="resumeTransfer">Resume</button><button id="cancelTransfer">Cancel</button><label id="spotifyDestinationRecovery" hidden>Created Spotify playlist link<input id="spotifyRecoveryUrl" type="url" placeholder="Paste the playlist link to check its tracks"></label><button id="reconcileTransfer">Check uncertain delivery</button><button id="exportTransferReport">Export transfer report (CSV)</button><a id="destinationLink" target="_blank" rel="noopener" hidden>Open created TIDAL playlist</a></div>
     <table><thead><tr><th>Source track</th><th>Review / destination match</th></tr></thead><tbody id="transferRows"></tbody></table>
     <div class="pager"><button id="transferPrevious">Previous</button><span id="transferPage"></span><button id="transferNext">Next</button></div></section>`;
@@ -2003,22 +2193,11 @@ window.installCommunityPlaylists = function (libraryView) {
     playlistBrowsers[id] = window.installPlaylistBrowser($(id), label, {
       multiple: id !== "collections",
     });
-  for (const [id, button] of [
-    ["transferCollection", "useCollection"],
-    ["tidalPlaylist", "readTidal"],
-    ["spotifyPlaylist", "readSpotify"],
-  ])
-    $(id).addEventListener("change", () => {
-      const count = playlistBrowsers[id].selected().length;
-      $(button).textContent =
-        id === "transferCollection"
-          ? count > 1
-            ? "Review " + count + " playlists"
-            : "Review playlist"
-          : count > 1
-            ? "Read " + count + " selected playlists"
-            : "Read selected playlist";
-    });
+  $("transferCollection").addEventListener("change", () => {
+    const count = playlistBrowsers.transferCollection.selected().length;
+    $("useCollection").textContent =
+      count > 1 ? "Review " + count + " playlists" : "Review playlist";
+  });
   const workspace = window.installPlaylistWorkspace({
     panel,
     libraryView,
@@ -2050,9 +2229,7 @@ window.installCommunityPlaylists = function (libraryView) {
     pageOffset = 0,
     poll = null,
     visible = false,
-    loading = false,
-    nextCursor = "",
-    loadedPlaylists = [];
+    loading = false;
   const matchingControls = window.installPlaylistMatchReview({
     refresh: () => {
       pageOffset = 0;
@@ -2074,6 +2251,11 @@ window.installCommunityPlaylists = function (libraryView) {
   const errors = {
     transfer_recovery_required:
       "The saved transfer could not be verified. Check storage and retry before making changes.",
+    spotify_favorites_sign_in_required:
+      "Sign in again in Player setup to grant Spotify library access.",
+    tidal_favorites_sign_in_required: "Sign in again with TIDAL to grant access to My Tracks.",
+    transfer_favorites_unconfirmed:
+      "Check your favorites before resuming. Already saved songs stay in your library.",
     transfer_sources_invalid: "Select between 1 and 100 distinct playlists.",
     playlist_track_limit:
       "These playlists exceed this transfer capacity. Select fewer playlists or increase capacity under library settings.",
@@ -2147,6 +2329,8 @@ window.installCommunityPlaylists = function (libraryView) {
       } else await refreshTransfer();
       message(
         {
+          read_spotify: "Spotify source loaded.",
+          read_tidal: "TIDAL source loaded.",
           source_batch:
             "Selected playlists loaded. Choose a destination and whether to keep them separate or merge them.",
           review_source:
@@ -2185,8 +2369,9 @@ window.installCommunityPlaylists = function (libraryView) {
   function render(reply) {
     if (state?.job?.id !== reply.job?.id) {
       $("spotifyRecoveryUrl").value = "";
-      $("transferGrouping").value = reply.job?.groupBy || "single";
-      $("transferBatchMode").value = reply.job?.groupBy === "playlist" ? "playlist" : "single";
+      $("transferGrouping").value =
+        reply.job?.groupBy === "favorites" ? "single" : reply.job?.groupBy || "single";
+      $("transferBatchMode").dataset.layout = "";
     }
     state = reply;
     const job = reply.job;
@@ -2229,6 +2414,12 @@ window.installCommunityPlaylists = function (libraryView) {
     $("writeTidal").hidden = !["tidal", "spotify"].includes(
       job.target || $("transferTarget").value,
     );
+    if (job.groupBy === "favorites" && job.verified)
+      $("completedDestinations").append(
+        job.written +
+          (job.written === 1 ? " unique track confirmed in " : " unique tracks confirmed in ") +
+          (job.target === "spotify" ? "Liked Songs" : "My Tracks"),
+      );
     $("completedDestinations").append(
       ...(job.localDestinations || []).map((item) => {
         const node = document.createElement("p");
@@ -2355,17 +2546,21 @@ window.installCommunityPlaylists = function (libraryView) {
     try {
       const reply = await execute("account");
       const enabled = reply.playlistsEnabled && reply.connected;
-      workspace.account(enabled);
-      $("connectPlaylistAccount").hidden = enabled;
+      const collections = enabled && reply.collectionsEnabled !== false;
+      workspace.account(enabled, collections);
+      $("connectPlaylistAccount").hidden = collections;
       $("transferSignInLink").hidden = true;
       $("connectPlaylistAccount").textContent = reply.connected
         ? "Enable transfers"
         : "Sign in with TIDAL";
-      $("transferAccount").textContent = enabled
-        ? "Using your connected TIDAL account."
-        : reply.connected
-          ? "Your TIDAL account is connected for search. Approve the additional permissions once to enable transfers."
-          : "Sign in to use your TIDAL account.";
+      $("transferAccount").textContent =
+        enabled && !collections
+          ? "Reconnect TIDAL to use My Tracks. Playlist access is already enabled."
+          : enabled
+            ? "Using your connected TIDAL account."
+            : reply.connected
+              ? "Your TIDAL account is connected for search. Approve the additional permissions once to enable transfers."
+              : "Sign in to use your TIDAL account.";
     } catch (error) {
       message(error.message, true);
     }
@@ -2391,9 +2586,11 @@ window.installCommunityPlaylists = function (libraryView) {
     void refresh();
   };
   $("transferSource").onchange = () => {
+    message("");
     for (const id of ["csv", "library", "tidal", "spotify", "url"])
       $(id + "Source").hidden = $("transferSource").value !== id;
     workspace.source();
+    accounts[$("transferSource").value]?.load();
   };
   async function refreshCollections() {
     const reply = await call("song.playlist.read.v1", "status", { limit: 1 });
@@ -2402,7 +2599,13 @@ window.installCommunityPlaylists = function (libraryView) {
       return;
     }
     $("transferCollection").replaceChildren(
-      ...reply.collections.map((row) => new Option(row.name + " (" + row.count + ")", row.id)),
+      ...reply.collections.map((row) => {
+        const option = new Option(row.name + " (" + row.count + ")", row.id);
+        option.dataset.name = row.name;
+        option.dataset.detail =
+          row.count.toLocaleString() + (row.count === 1 ? " track" : " tracks");
+        return option;
+      }),
     );
     $("transferCollection").value = reply.selectedId;
     $("trackCapacity").value = reply.limits.tracksPerCollection;
@@ -2491,39 +2694,12 @@ window.installCommunityPlaylists = function (libraryView) {
   };
   $("useCollection").onclick = () =>
     readSelection("library", "transferCollection", "source_library");
-  $("listTidal").onclick = async () => {
-    try {
-      const result = await execute("list_tidal", { cursor: "" });
-      loadedPlaylists = result.playlists;
-      nextCursor = result.cursor;
-      drawPlaylists();
-      message(result.playlists.length + " account playlists loaded. Select one to continue.");
-    } catch (error) {
-      message(error.message, true);
-    }
-  };
-  const drawPlaylists = () => {
-    const selected = $("tidalPlaylist").value;
-    $("tidalPlaylist").replaceChildren(
-      ...loadedPlaylists.map((row) => new Option(row.name, row.id)),
-    );
-    if ([...$("tidalPlaylist").options].some((option) => option.value === selected))
-      $("tidalPlaylist").value = selected;
-    $("moreTidal").hidden = !nextCursor;
-    workspace.source();
-  };
-  $("moreTidal").onclick = async () => {
-    try {
-      const result = await execute("list_tidal", { cursor: nextCursor });
-      loadedPlaylists.push(...result.playlists);
-      nextCursor = result.cursor;
-      drawPlaylists();
-      message("Account playlist list updated.");
-    } catch (error) {
-      message(error.message, true);
-    }
-  };
-  $("readTidal").onclick = () => readSelection("tidal", "tidalPlaylist", "read_tidal");
+  const accounts = window.installTransferAccounts({
+    execute,
+    workspace,
+    playlistBrowsers,
+    readSelection,
+  });
   for (const [id, action] of [
     ["saveLocal", "save_local"],
     ["acceptMatches", "accept_matches"],
@@ -2553,7 +2729,7 @@ window.installCommunityPlaylists = function (libraryView) {
           ...(sourceKind === "library"
             ? { collectionId: playlists[0].id }
             : { id: playlists[0].id }),
-          name: $("transferName").value,
+          name: $("transferName").value.trim() || playlists[0].name,
         });
   }
   const targetName = () =>
@@ -2599,7 +2775,8 @@ window.installCommunityPlaylists = function (libraryView) {
   };
   const destinationOptions = () => ({
     name: $("transferName").value || state?.job?.name,
-    groupBy: $("transferGrouping").value,
+    groupBy:
+      $("transferBatchMode").value === "favorites" ? "favorites" : $("transferGrouping").value,
     splitSize: Number($("transferSplitSize").value),
   });
   $("previewTransferPlan").onclick = async () => {
@@ -2612,7 +2789,11 @@ window.installCommunityPlaylists = function (libraryView) {
           return node;
         }),
       );
-      message("Destination plan ready. Review the playlist names and track counts.");
+      message(
+        $("transferBatchMode").value === "favorites"
+          ? "Review the unique track count before adding to favorites."
+          : "Destination plan ready. Review the playlist names and track counts.",
+      );
     } catch (error) {
       message(error.message, true);
     }
@@ -2803,37 +2984,6 @@ window.installCommunityPlaylists = function (libraryView) {
     notice: message,
     loading: (value) => workspace.loading(value),
   });
-  let spotifyPlaylists = [],
-    spotifyCursor = "";
-  async function loadSpotify(more = false) {
-    const button = $(more ? "moreSpotify" : "listSpotify");
-    button.disabled = true;
-    $("spotifySourceStatus").textContent = "Reading Spotify playlists...";
-    try {
-      const result = await execute("list_spotify", {
-        cursor: more ? spotifyCursor : "",
-      });
-      spotifyPlaylists = more ? [...spotifyPlaylists, ...result.playlists] : result.playlists;
-      spotifyCursor = result.cursor;
-      $("spotifyPlaylist").replaceChildren(
-        ...spotifyPlaylists.map((row) => new Option(row.name, row.id)),
-      );
-      $("moreSpotify").hidden = !spotifyCursor;
-      $("spotifySourceStatus").textContent =
-        spotifyPlaylists.length + " playlists loaded. Select one to continue.";
-      workspace.source();
-    } catch (error) {
-      $("spotifySourceStatus").textContent =
-        "Could not read Spotify. Open Spotify with Groby’s Deck; prepare the updated companion if needed. " +
-        error.message;
-      message(error.message, true);
-    } finally {
-      button.disabled = false;
-    }
-  }
-  $("listSpotify").onclick = () => loadSpotify();
-  $("moreSpotify").onclick = () => loadSpotify(true);
-  $("readSpotify").onclick = () => readSelection("spotify", "spotifyPlaylist", "read_spotify");
   window.addEventListener("pagehide", () => clearTimeout(poll));
 })();
 

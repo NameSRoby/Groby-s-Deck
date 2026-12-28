@@ -31,12 +31,16 @@ module.exports = function createNowPlayingChat({
       ready = true;
     } catch {}
   }
-  function announce(input, requesterLabel = "") {
+  function announce(input, requesterLabel = "", combined = false) {
     const candidate = publicSong(input);
     const operation = pending.then(async () => {
       if (!ready || queue.status().responses?.now_playing !== true) return;
       const selected = await preferences("status", null);
-      if (!selected?.ok || selected.player !== candidate?.provider || !clean(candidate.title))
+      if (
+        !selected?.ok ||
+        selected.player !== (combined ? "combined" : candidate?.provider) ||
+        !clean(candidate.title)
+      )
         return;
       const signature = crypto
         .createHash("sha256")
@@ -95,7 +99,11 @@ module.exports = function createNowPlayingChat({
   function managed() {
     const current = queue.playbackStatus().managed;
     if (current?.status !== "playing") return;
-    return announce(current.candidate, current.origin === "queue" ? current.requesterLabel : "");
+    return announce(
+      current.candidate,
+      current.origin === "queue" ? current.requesterLabel : "",
+      current.combined,
+    );
   }
   return { load, observe, managed };
 };

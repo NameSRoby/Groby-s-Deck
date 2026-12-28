@@ -79,15 +79,6 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
     '<h2>Your playlists</h2><button id="transferSelectedPlaylist" class="primary">Transfer this playlist</button>';
   libraryView.querySelector(".libraryDetails").prepend(heading);
   $("transferSelectedPlaylist").onclick = () => startTransfer();
-  for (const [element, title] of [[$("saveHistory").closest(".band"), "Save played requests"]]) {
-    const importing = title === "Import a playlist link";
-    const details = document.createElement(importing ? "section" : "details");
-    details.className = "playlistTools";
-    const summary = document.createElement(importing ? "h3" : "summary");
-    summary.textContent = title;
-    element.before(details);
-    details.append(summary, element);
-  }
   const flow = window.installTransferFlow({
     panel,
     sourceControls,
@@ -157,7 +148,9 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
       ? waitLabel + " - will resume automatically"
       : job.state === "review" && job.kind !== "matching"
         ? "Playlist loaded - choose a destination"
-        : stages[job.state] || job.state;
+        : job.state === "writing" && job.groupBy === "favorites"
+          ? "Adding to favorites"
+          : stages[job.state] || job.state;
     activity.dataset.attention = String(waiting || ["paused", "uncertain"].includes(job.state));
     // The detailed report is collapsed by default. Recovery instructions must
     // remain visible beside Resume rather than live only inside that report.
@@ -166,29 +159,32 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
     $("transferMeter").max = Math.max(1, job.count);
     $("transferMeter").value = Math.min(job.count, processed);
     $("transferMeter").hidden = ["review", "canceled", "complete"].includes(job.state);
-    $("transferNextStep").textContent = waiting
-      ? "Your progress is saved. " +
-        job.processed +
-        " of " +
-        job.count +
-        " tracks checked. Trying again in about " +
-        Math.max(1, Math.ceil((job.retryAt - Date.now()) / 1000)) +
-        " seconds. You can leave this page open or return later."
-      : job.state === "matching"
-        ? "Matching continues in the background. Review the results when it finishes."
-        : job.state === "reading"
-          ? "Loading tracks from the source. No destination playlist has been changed."
-          : job.state === "writing"
-            ? "Sending the selected tracks and verifying the destination. Keep this job until verification finishes."
-            : job.state === "uncertain"
-              ? "Check the destination before continuing. Use Check uncertain delivery below; tracks will not be resent automatically."
-              : job.state === "paused"
-                ? "Progress is saved. Resolve the issue shown below, then Resume."
-                : job.state === "complete"
-                  ? "Your playlists are ready. Open the destination below or find local playlists in Library."
-                  : job.kind === "matching"
-                    ? "Review the suggested matches below. Select the tracks you want, then save to the destination."
-                    : "Save the source locally, or choose a destination below to match its tracks.";
+    $("transferNextStep").textContent =
+      job.state === "canceled"
+        ? "Choose a source to start another transfer."
+        : waiting
+          ? "Your progress is saved. " +
+            job.processed +
+            " of " +
+            job.count +
+            " tracks checked. Trying again in about " +
+            Math.max(1, Math.ceil((job.retryAt - Date.now()) / 1000)) +
+            " seconds. You can leave this page open or return later."
+          : job.state === "matching"
+            ? "Matching continues in the background. Review the results when it finishes."
+            : job.state === "reading"
+              ? "Loading tracks from the source. No destination playlist has been changed."
+              : job.state === "writing"
+                ? "Sending the selected tracks and verifying the destination. Keep this job until verification finishes."
+                : job.state === "uncertain"
+                  ? "Check the destination before continuing. Use Check uncertain delivery below; tracks will not be resent automatically."
+                  : job.state === "paused"
+                    ? "Progress is saved. Resolve the issue shown below, then Resume."
+                    : job.state === "complete"
+                      ? "Your playlists are ready. Open the destination below or find local playlists in Library."
+                      : job.kind === "matching"
+                        ? "Review the suggested matches below. Select the tracks you want, then save to the destination."
+                        : "Save the source locally, or choose a destination below to match its tracks.";
     if (job.sourceTruncated)
       $("transferNextStep").textContent +=
         " Source limit reached: only the first " +
@@ -213,7 +209,7 @@ window.installPlaylistWorkspace = function installPlaylistWorkspace({
         : (job.completedWritten || 0) + job.written;
     $("transferStats").textContent =
       job.count +
-      " source tracks / " +
+      (job.count === 1 ? " source track / " : " source tracks / ") +
       (job.kind === "matching" ? job.selected + " selected" : job.valid + " included") +
       " / " +
       saved +

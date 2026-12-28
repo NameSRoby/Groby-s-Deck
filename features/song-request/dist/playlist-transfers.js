@@ -40,6 +40,7 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     recovering = false;
   const save = () => store.index(job);
   const csvUpload = require("./playlist-csv-upload")(install, limit);
+  const favorites = require("./playlist-transfer-favorites")({ provider, save });
   const writer = require("./playlist-transfer-writer")({
     provider,
     save,
@@ -117,7 +118,8 @@ module.exports = function transfers({ context, library, saveLibrary }) {
   async function tick() {
     try {
       if (job.retryAt > Date.now()) return;
-      if (job.state === "writing") return await writer.step();
+      if (job.state === "writing")
+        return job.groupBy === "favorites" ? await favorites.step(job, rows) : await writer.step();
       if (job.state === "reading") return await batch.read({ job, rows, store, save });
       await require("./playlist-transfer-match-step")({
         job,
@@ -146,7 +148,11 @@ module.exports = function transfers({ context, library, saveLibrary }) {
       rows = stored.rows;
       // The intent is committed before the provider call. A locked plan at
       // the start of a group has no destination to reconcile yet.
-      if (
+      if (job.groupBy === "favorites" && job.state === "writing") {
+        job.state = "paused";
+        job.resumeState = "writing";
+        job.error = "Check your favorites before resuming";
+      } else if (
         job.state === "writing" &&
         job.targetLocked &&
         job.intent === "" &&
@@ -197,6 +203,11 @@ module.exports = function transfers({ context, library, saveLibrary }) {
     isRecovering: () => recovering,
   });
   async function mutate(input, offset) {
+    if (
+      input.groupBy === "favorites" &&
+      !["plan", "write_spotify", "write_tidal"].includes(input.action)
+    )
+      throw Error("transfer_grouping_invalid");
     if (input.action === "source_batch") {
       requireMutable();
       const prepared = await batch.prepare(input);
@@ -301,7 +312,12 @@ module.exports = function transfers({ context, library, saveLibrary }) {
         job.sourceKind,
       );
       job.sourcePlaylists = original.sourcePlaylists;
-      job.groupBy = original.groupBy;
+      job.groupBy =
+        original.groupBy === "favorites"
+          ? original.sourcePlaylists?.length > 1
+            ? "playlist"
+            : "single"
+          : original.groupBy;
       await save();
       return status(0);
     }

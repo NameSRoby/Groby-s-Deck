@@ -5,7 +5,7 @@
  */
 /* exported installSoundCloudPlayer */
 function installSoundCloudPlayer() {
-  const active = () => $("songPlayerProvider")?.value === "soundcloud";
+  const active = () => window.grobyPlaybackProvider?.() === "soundcloud";
   const api = (method, payload = {}) => call("song.soundcloud.player.v1", method, payload);
   let widget = null,
     current = null,
@@ -494,7 +494,11 @@ function installSoundCloudPlayer() {
       current = null;
       void pull();
     }
-    widget?.setVolume(state.volume?.outputPercent ?? 40);
+    const level = state.volume?.outputPercent ?? 40;
+    if (widget && current && current.lastLevel !== level) {
+      widget.setVolume(level);
+      current.lastLevel = level;
+    }
     if (playback.control?.revision > chatControlRevision) {
       chatControlRevision = playback.control.revision;
       chatPlaybackPaused = playback.control.paused;
@@ -520,6 +524,8 @@ function installSoundCloudPlayer() {
     submit,
     pull,
     render,
+    loadSdk,
+    frame,
     offset: () => page * 10,
     setVolume: (value) => widget?.setVolume(value),
   };

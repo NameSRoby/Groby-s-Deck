@@ -7,6 +7,21 @@ const { text } = require("./portable-track");
 module.exports = function plan(rows, options = {}, includeTracks = true) {
   const mode = options.groupBy || "single",
     size = Math.max(1, Math.min(10000, Number(options.splitSize) || 500));
+  if (mode === "favorites") {
+    const selected = rows.filter((row) => row.selected).map((row) => row.selected);
+    const provider = selected[0]?.provider;
+    if (
+      !["tidal", "spotify"].includes(provider) ||
+      selected.some((track) => track.provider !== provider || !track.providerItemId)
+    )
+      throw Error("transfer_review_required");
+    return [
+      {
+        name: provider === "spotify" ? "Liked Songs" : "My Tracks",
+        ids: [...new Set(selected.map((track) => track.providerItemId))],
+      },
+    ];
+  }
   if (!["single", "playlist", "size", "artist", "album", "genre"].includes(mode))
     throw new Error("transfer_grouping_invalid");
   const groups = new Map();

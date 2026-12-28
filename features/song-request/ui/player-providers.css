@@ -733,8 +733,14 @@ body[data-player-provider="youtube"] #queue td.rowActions > .rowActions {
     grid-column: 1 / -1;
   }
 }
+.youtubeWatchMode select {
+  min-width: 0;
+  max-width: 100%;
+}
 .youtubeWatchMode:not([hidden]) {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
 }
@@ -748,4 +754,176 @@ body[data-player-provider="youtube"] #queue td.rowActions > .rowActions {
 .youtubeWatchMode,
 .youtubeWatchExtensions {
   margin: 0 0 12px;
+}
+
+body[data-player-provider="combined"] {
+  --player-accent: #c5a5ff;
+  --player-fill: #c5a5ff;
+  --player-ink: #1e1634;
+}
+#combinedPreview {
+  position: static;
+  flex: 1 0 100%;
+  min-width: 0;
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  max-height: none;
+  overflow: visible;
+  color: var(--text);
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  padding: clamp(12px, 2vw, 20px);
+  background:
+    linear-gradient(115deg, color-mix(in srgb, #aa83ff 8%, transparent), transparent 52%),
+    var(--panel);
+}
+#combinedPreview :is(header, footer),
+.trackLevel:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#combinedPreview header {
+  position: static;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  justify-content: space-between;
+}
+#combinedPreview [data-mark] {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+#combinedPreview [data-mark]::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  background: var(--brand-color);
+  mask-size: contain;
+  mask-repeat: no-repeat;
+  flex: none;
+}
+#combinedPreview h2 {
+  margin: 0;
+  font-size: 17px;
+}
+#combinedPreview p,
+#combinedPreview legend,
+.trackLevel span {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 6px 0 12px;
+}
+#combinedPreview p[role="status"] {
+  margin: 10px 0 0;
+}
+#combinedPreview form:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(345px, 42%)), 1fr));
+  gap: 12px 20px;
+  align-items: start;
+}
+#combinedPreview fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 234px), 1fr));
+  gap: 8px;
+  grid-column: 1/-1;
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+#combinedPreview legend {
+  padding: 0;
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+#combinedPreview fieldset div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  font-size: 13px;
+}
+#combinedPreview [data-role="main"] {
+  border-color: #b698ed;
+  background: color-mix(in srgb, #ad80ff 12%, var(--surface));
+}
+#combinedPreview [data-role="enabled"] {
+  border-color: var(--muted);
+}
+#combinedPreview label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+#combinedPreview :is(textarea, select) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+#combinedPreview textarea {
+  resize: vertical;
+  min-height: 60px;
+  height: 60px;
+}
+#combinedPreview footer {
+  grid-column: 1/-1;
+  border-top: 1px solid var(--edge);
+  padding-top: 12px;
+  justify-content: flex-end;
+}
+#combinedPreview footer button:first-child {
+  margin-right: auto;
+}
+#combinedPreview ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+#combinedPreview li {
+  padding: 8px 0;
+  border-top: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.volumeControl .trackLevel[hidden] {
+  display: none;
+}
+.volumeControl .trackLevel:not([hidden]) {
+  justify-content: flex-start;
+  grid-column: 1/-1;
+  border-top: 1px solid var(--edge);
+  padding-top: 10px;
+}
+.trackLevel span {
+  margin: 0;
+}
+.trackLevel button {
+  font-size: 13px;
+}
+
+/* Setup takes the place of the previous player's controls without unmounting it. */
+main:has(#combinedPreview[open]) > :not(.playerProviderPicker),
+.playerProviderPicker:has(#combinedPreview[open]) #playerProviderHint {
+  display: none !important;
 }

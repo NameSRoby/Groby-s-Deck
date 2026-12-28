@@ -51,7 +51,7 @@ module.exports = function createSpotifyPlayer({
       rows = [...first.queue];
     for (let offset = 25; offset < Math.min(200, first.counts.queued); offset += 25)
       rows.push(...queue.status({ offset, limit: 25 }).queue);
-    return rows.filter((row) => row.candidate.provider === "spotify");
+    return rows.filter((row) => !row.combined && row.candidate.provider === "spotify");
   };
   async function run() {
     try {
@@ -137,6 +137,7 @@ module.exports = function createSpotifyPlayer({
         delivery: { processing: Boolean(work), lastError },
       };
     }
+    if (method === "dislike") return provider("dislike", payload);
     if (method === "setup" || method === "control" || method === "favorite")
       return provider(method, payload);
     if (method === "lookup") {

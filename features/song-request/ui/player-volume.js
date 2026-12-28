@@ -31,13 +31,59 @@ function installPlayerVolumeControls(soundcloud) {
   note.id = "volumeNotice";
   note.setAttribute("role", "status");
   group.append(note);
+  const song = document.createElement("div");
+  song.className = "trackLevel";
+  song.hidden = true;
+  song.innerHTML =
+    '<button type="button">Save song volume</button><span role="status"></span><button type="button">Forget</button>';
+  group.append(song);
+  const [remember, forget] = song.querySelectorAll("button"),
+    label = song.querySelector("span");
+  let track = null,
+    writing = false;
+  function describe() {
+    song.hidden = !track;
+    if (!track) return;
+    forget.hidden = track.saved == null;
+    remember.disabled = forget.disabled = writing;
+    label.textContent = writing
+      ? "Saving..."
+      : track.error ||
+        (track.saved == null
+          ? "Applies on the next play"
+          : "Saved for this song " + track.saved + "%");
+  }
+  async function storeLevel(action) {
+    if (!track || writing) return;
+    const token = track.token;
+    const level = slider.valueAsNumber;
+    writing = true;
+    describe();
+    try {
+      const reply = await call("song.player.preferences.v1", "track-volume", {
+        action,
+        token,
+        level,
+      });
+      if (!reply.ok) throw Error(reply.code);
+      if (track?.token === token) track = { token, saved: action === "save" ? level : null };
+    } catch (error) {
+      if (track?.token === token) track.error = error.message;
+    } finally {
+      writing = false;
+      describe();
+    }
+  }
+  remember.onclick = () => storeLevel("save");
+  forget.onclick = () => storeLevel("forget");
+  let lastOutput;
   let busy = false,
     nativeAvailable = false,
     generation = 0,
     volumeRevision = 0,
     volumePointer = false,
     volumeProtectUntil = 0;
-  const selected = () => $("songPlayerProvider").value;
+  const selected = () => window.grobyPlaybackProvider?.();
   async function native() {
     if (selected() === "spotify") {
       if (!nativeAvailable) throw Error("Choose an active Premium playback device in Setup first.");
@@ -121,7 +167,7 @@ function installPlayerVolumeControls(soundcloud) {
       });
       if (!reply.ok) throw new Error(reply.code || reply.reason || "Volume could not be saved.");
       if (selected() === provider && revision === volumeRevision)
-        note.textContent = "Volume saved.";
+        note.textContent = "Volume adjusted.";
     },
     {
       interval: 220,
@@ -152,12 +198,17 @@ function installPlayerVolumeControls(soundcloud) {
       if (volumePointer || volume.active() || Date.now() < volumeProtectUntil) return false;
       slider.value = state?.control ?? 100;
       $("volumeOut").textContent = `${slider.value} // OUTPUT ${state?.outputPercent ?? 40}%`;
-      player?.setVolume?.(state?.outputPercent ?? 40);
+      const output = state?.outputPercent ?? 40;
+      if (lastOutput !== output && selected() === "youtube" && player?.setVolume) {
+        player.setVolume(output);
+        lastOutput = output;
+      }
       return true;
     },
   };
   slider.onchange = () => void refreshState();
   async function select() {
+    lastOutput = undefined;
     const current = ++generation;
     group.hidden = false;
     floor.parentElement.hidden = false;
@@ -184,10 +235,16 @@ function installPlayerVolumeControls(soundcloud) {
   }
   return {
     select,
+    track(state) {
+      if (!writing || state?.token !== track?.token) {
+        track = state;
+        describe();
+      }
+    },
     spotifyStatus(status) {
       if (selected() !== "spotify") return;
-      group.hidden = !["official", "hybrid"].includes(status.mode) || !status.volumeAvailable;
-      nativeAvailable = status.officialControls && status.volumeAvailable;
+      group.hidden = !status.volumeAvailable;
+      nativeAvailable = status.connected && status.volumeAvailable;
       $("volume").disabled = !nativeAvailable;
       note.textContent = nativeAvailable
         ? "Controls volume on your selected Spotify Premium device."

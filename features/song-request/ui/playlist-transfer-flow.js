@@ -62,8 +62,8 @@ window.installTransferFlow = function ({
   sourceSelect.selectedIndex = -1;
   for (const [provider, detail] of [
     ["library", "Choose a saved playlist"],
-    ["tidal", "Your TIDAL account or playlist link"],
-    ["spotify", "Your Spotify companion playlists"],
+    ["tidal", "My Tracks and account playlists"],
+    ["spotify", "Liked Songs and desktop playlists"],
     ["url", "YouTube, SoundCloud, TIDAL or Spotify link"],
     ["csv", "Load a CSV file"],
   ])
@@ -75,8 +75,8 @@ window.installTransferFlow = function ({
     );
   for (const [provider, detail] of [
     ["youtube", "Save matched tracks in Groby’s Deck"],
-    ["tidal", "Create a playlist in your account"],
-    ["spotify", "Create a playlist through your desktop companion"],
+    ["tidal", "My Tracks or playlists"],
+    ["spotify", "Liked Songs or desktop playlists"],
     ["soundcloud", "Save matched tracks in Groby’s Deck"],
     ["csv", "Download the original track details"],
     ["library", "Save an original local copy"],
@@ -90,7 +90,7 @@ window.installTransferFlow = function ({
   output.id = "transferBatchLayout";
   output.hidden = true;
   output.innerHTML =
-    'Selected playlists<select id="transferBatchMode"><option value="playlist">Keep playlists separate</option><option value="single">Merge into one playlist</option></select><span>Separate playlists keep their source names and track order. Merging follows the selected playlist order.</span>';
+    'Save as<select id="transferBatchMode"><option value="playlist">Keep playlists separate</option><option value="single">Merge into one playlist</option></select><span>Separate playlists keep their source names and track order. Merging follows the selected playlist order.</span>';
   sections[1].insertBefore(output, destination);
   const mergedName = document.createElement("label");
   mergedName.id = "transferMergedNameLabel";
@@ -102,6 +102,11 @@ window.installTransferFlow = function ({
     $("transferName").value = $("transferMergedName").value;
   };
   $("transferBatchMode").onchange = () => {
+    if ($("transferBatchMode").value === "favorites") {
+      $("destinationPlan").replaceChildren();
+      paint();
+      return;
+    }
     $("transferGrouping").value = $("transferBatchMode").value;
     $("transferGrouping").dispatchEvent(new Event("change", { bubbles: true }));
     paint();
@@ -172,6 +177,7 @@ window.installTransferFlow = function ({
     lastId = "",
     choice = "",
     connected = false,
+    collections = false,
     loadingLink = false,
     lastState = "",
     manualStep = false;
@@ -236,8 +242,8 @@ window.installTransferFlow = function ({
     hint.textContent = busy
       ? "You can browse the steps. Pause the current operation before changing its source."
       : job
-        ? "Your loaded playlists and current matches stay available while you browse. Read your selection to replace the source."
-        : "Select one or more playlists, then read your selection.";
+        ? "Choose a new source or return to Destination to use your current selection."
+        : "Choose one or more playlists. You can keep them separate or combine them at the destination.";
     for (const name of ["csv", "library", "tidal", "spotify", "url"])
       $(name + "Source").hidden = sourceSelect.value !== name;
     sections[0].style.setProperty(
@@ -248,14 +254,28 @@ window.installTransferFlow = function ({
     sections[2].style.setProperty("--step-color", providers.colors[job?.target] || "var(--edge)");
     const loaded = {
       library: $("transferCollection").options.length,
-      tidal: $("tidalPlaylist").options.length,
-      spotify: $("spotifyPlaylist").options.length,
+      tidal: Number($("tidalPlaylist").dataset.count || 0),
+      spotify: Number($("spotifyPlaylist").dataset.count || 0),
       csv: job?.sourceKind === "csv" && !job.dismissed,
     };
-    $("transferName").closest("label").hidden = !loaded[sourceSelect.value];
-    $("readTidal").hidden = !loaded.tidal;
-    $("readSpotify").hidden = !loaded.spotify;
+    const nameBand = $("transferName").closest(".band");
+    nameBand.hidden = !loaded[sourceSelect.value];
+    for (const name of ["spotify", "tidal"]) {
+      const read = $(name === "spotify" ? "readSpotify" : "readTidal");
+      read.hidden = name !== sourceSelect.value || !loaded[name];
+      if (read.dataset.aligned !== "true") {
+        read.dataset.aligned = "true";
+        nameBand.append(read);
+      }
+    }
+    continueSource.hidden =
+      !job ||
+      Boolean(loaded[sourceSelect.value] && ["spotify", "tidal"].includes(sourceSelect.value));
+
     $("useCollection").hidden = !loaded.library;
+    if (["spotify", "tidal"].includes(sourceSelect.value)) {
+      if (sourceControls.lastElementChild !== nameBand) sourceControls.append(nameBand);
+    } else if (sourceControls.firstElementChild !== nameBand) sourceControls.prepend(nameBand);
     const service = Boolean(names[choice]);
     destination.hidden = !service;
     $("transferSourceSave").hidden = choice !== "library";
@@ -265,7 +285,28 @@ window.installTransferFlow = function ({
       "Your " +
       (names[job?.target] || "current") +
       " matches are kept until you start finding matches for another destination.";
-    output.hidden = !(job?.sourcePlaylists?.length > 1) || choice === "csv";
+    const mode = $("transferBatchMode"),
+      batch = job?.sourcePlaylists?.length > 1;
+    const libraryName = { spotify: "Spotify Liked Songs", tidal: "TIDAL My Tracks" }[choice];
+    const layout = [batch ? "batch" : "one", libraryName || ""].join("-");
+    if (mode.dataset.layout !== layout) {
+      const previous = mode.dataset.layout ? mode.value : job?.groupBy;
+      mode.dataset.layout = layout;
+      mode.replaceChildren(
+        ...(batch ? [new Option("Keep playlists separate", "playlist")] : []),
+        new Option(batch ? "Merge into one playlist" : "New playlist", "single"),
+        ...(libraryName ? [new Option(libraryName, "favorites")] : []),
+      );
+      mode.value = batch && previous === "playlist" ? "playlist" : "single";
+      if (job?.groupBy === "favorites" && libraryName && job.targetLocked) mode.value = "favorites";
+    }
+    const favorites = mode.value === "favorites";
+    output.hidden = (!batch && !libraryName) || choice === "csv";
+    output.querySelector("span").textContent = favorites
+      ? "Add each selected track once. Existing favorites are kept."
+      : mode.value === "playlist"
+        ? "Keep each source name and track order."
+        : "Save the selection in source order.";
     $("transferBatchMode").disabled = busy || Boolean(job?.targetLocked);
     mergedName.hidden = output.hidden || $("transferBatchMode").value !== "single";
     $("transferMergedName").disabled = busy || Boolean(job?.targetLocked);
@@ -284,17 +325,31 @@ window.installTransferFlow = function ({
     $("exportCollection").disabled = !job || busy;
     $("saveMatched").hidden = !matched || ["tidal", "spotify"].includes(job.target) || complete;
     $("writeTidal").hidden = !matched || !["tidal", "spotify"].includes(job.target) || complete;
-    $("writeTidal").textContent =
-      job?.target === "spotify" ? "Create Spotify playlist" : "Create unlisted TIDAL playlist";
+    $("writeTidal").textContent = favorites
+      ? "Add to " + libraryName
+      : mode.value === "playlist"
+        ? "Create " + names[job?.target] + " playlists"
+        : job?.target === "spotify"
+          ? "Create Spotify playlist"
+          : "Create unlisted TIDAL playlist";
     $("saveMatched").disabled = !matched || changed || busy || !job.selected;
     $("previewTransferPlan").disabled = !matched || changed || busy || !job.selected;
     finalActions.hidden = !matched || changed || complete || busy || job?.state === "paused";
     organization.hidden = finalActions.hidden;
+    organization.querySelector("h3").textContent = favorites
+      ? "Add unique tracks to " + libraryName
+      : "Organize destination playlists";
+    $("transferGrouping").closest("label").hidden = favorites;
+    $("splitSizeLabel").hidden = favorites || $("transferGrouping").value !== "size";
     $("transferReview").hidden = !job || changed || busy || complete || job.state === "paused";
     $("exportTransferReport").hidden = !job;
     const needsAccount =
-      !connected &&
-      ((step === 1 && sourceSelect.value === "tidal") || (step === 2 && choice === "tidal"));
+      (step === 1 &&
+        sourceSelect.value === "tidal" &&
+        (!connected || ($("tidalPlaylist").dataset.favorites === "true" && !collections))) ||
+      (step === 2 && choice === "tidal" && (!connected || (favorites && !collections)));
+    if (needsAccount && step === 2) $("matchTidal").disabled = true;
+    if (needsAccount && step === 1) $("readTidal").disabled = true;
     account.hidden = !needsAccount;
     if (needsAccount) {
       account.open = true;
@@ -314,7 +369,7 @@ window.installTransferFlow = function ({
         ),
       );
       const name = document.createElement("span");
-      name.textContent = job.name + " · " + job.count + " tracks";
+      name.textContent = job.name + " · " + job.count + (job.count === 1 ? " track" : " tracks");
       route.append(name);
       if (choice) {
         const arrow = document.createElement("span");
@@ -353,7 +408,8 @@ window.installTransferFlow = function ({
     source() {
       show(1);
     },
-    account(value) {
+    account(value, access) {
+      collections = access;
       connected = value;
       paint();
     },
@@ -361,6 +417,7 @@ window.installTransferFlow = function ({
       loadingLink = value;
       paint();
     },
+    repaint: paint,
     getSource: () => sourceSelect.value,
     show,
   };

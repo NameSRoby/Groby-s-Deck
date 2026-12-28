@@ -18,16 +18,7 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
   input.setAttribute("aria-label", "Search " + label);
   const list = document.createElement("div");
   list.className = "playlistBrowserRows";
-  const footer = document.createElement("div");
-  footer.className = "playlistBrowserFooter";
-  const previous = document.createElement("button"),
-    next = document.createElement("button"),
-    count = document.createElement("span");
-  previous.type = next.type = "button";
-  previous.textContent = "Previous";
-  next.textContent = "Next";
-  footer.append(previous, count, next);
-  root.append(input, list, footer);
+  root.append(input, list);
   const selected = new Set(),
     tools = document.createElement("div"),
     all = document.createElement("button"),
@@ -48,8 +39,7 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
   select.hidden = true;
   select.style.setProperty("display", "none", "important");
   select.after(root);
-  let page = 0,
-    lastSelection = "";
+  let lastSelection = "";
   function commit() {
     select.value = [...select.options].find((row) => selected.has(row.value))?.value || "";
     select.dispatchEvent(new Event("change", { bubbles: true }));
@@ -70,16 +60,31 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
       options = [...select.options].filter((row) =>
         row.textContent.toLocaleLowerCase().includes(needle),
       );
-    if (!multiple && select.value !== lastSelection && !needle)
-      page = Math.max(0, Math.floor(options.findIndex((row) => row.value === select.value) / 6));
+    const reveal = !multiple && select.value !== lastSelection && !needle;
     lastSelection = select.value;
-    page = Math.max(0, Math.min(page, Math.ceil(options.length / 6) - 1));
+    const offset = list.scrollTop;
+    const focus = list.contains(document.activeElement)
+      ? document.activeElement.dataset.playlistId
+      : null;
     list.replaceChildren();
-    for (const option of options.slice(page * 6, page * 6 + 6)) {
+    let active;
+    for (const option of options) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "playlistBrowserRow";
-      button.textContent = option.textContent;
+      const title = document.createElement("span");
+      title.textContent = option.dataset.name || option.textContent;
+      button.append(title);
+      if (option.dataset.detail) {
+        const info = document.createElement("small");
+        info.textContent = option.dataset.detail;
+        button.append(info);
+        button.title = title.textContent + " - " + info.textContent;
+        button.setAttribute("aria-description", info.textContent);
+      }
+      if (reveal && select.value === option.value) active = button;
+      button.dataset.playlistId = option.value;
+      button.setAttribute("aria-label", option.textContent);
       button.setAttribute(
         "aria-pressed",
         String(multiple ? selected.has(option.value) : option.value === select.value),
@@ -96,29 +101,18 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
         }
       };
       list.append(button);
+      if (focus === option.value) button.focus({ preventScroll: true });
     }
     if (!options.length) {
       const empty = document.createElement("p");
       empty.textContent = select.options.length ? "No matching playlists." : "No playlists loaded.";
       list.append(empty);
     }
-    count.textContent = options.length
-      ? `${page * 6 + 1}-${Math.min(options.length, page * 6 + 6)} of ${options.length}`
-      : "0 playlists";
-    previous.disabled = page === 0;
-    next.disabled = (page + 1) * 6 >= options.length;
-    footer.hidden = options.length <= 6;
+    list.scrollTop = offset;
+    if (active) list.scrollTop = active.offsetTop - (list.clientHeight - active.offsetHeight) / 2;
   }
   input.oninput = () => {
-    page = 0;
-    render();
-  };
-  previous.onclick = () => {
-    page--;
-    render();
-  };
-  next.onclick = () => {
-    page++;
+    list.scrollTop = 0;
     render();
   };
   all.onclick = () => {
@@ -161,6 +155,6 @@ window.installPlaylistBrowser = function installPlaylistBrowser(
 (() => {
   const style = document.createElement("style");
   style.textContent =
-    "#libraryView{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}#libraryView[hidden]{display:none}#libraryView .librarySidebar{position:sticky;top:12px;display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin:0}#libraryView .librarySidebar>label{width:100%}#libraryView .librarySidebar>.spacer{display:none}#libraryView .librarySidebar>.status{width:100%}#libraryView .librarySidebar .playlistBrowserRows{grid-template-columns:1fr}.libraryDetails{min-width:0}@media(max-width:900px){#libraryView{grid-template-columns:1fr}#libraryView .librarySidebar{position:static}#libraryView .librarySidebar .playlistBrowserRows{grid-template-columns:repeat(2,minmax(0,1fr))}}.playlistBrowser{width:min(100%,640px);min-width:0;font-size:13px}.playlistBrowser>input{width:100%;min-width:0;margin-bottom:8px}.playlistBrowserRows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.playlistBrowserRow{height:auto!important;min-height:44px;text-align:left!important;white-space:normal;overflow-wrap:anywhere;padding:10px!important;line-height:1.4}.playlistBrowserRow[aria-pressed=true]{border-color:var(--accent);background:var(--surface,#101a2c)}.playlistBrowserFooter{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}.playlistBrowserFooter[hidden]{display:none}.playlistBrowserFooter span{color:var(--muted)}label:has(>.playlistBrowser){width:min(100%,640px);min-width:0}section:has(>.playlistBrowser){min-width:0}@media(max-width:560px){.playlistBrowserRows{grid-template-columns:1fr}}";
+    "#libraryView{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:start}#libraryView[hidden]{display:none}#libraryView .librarySidebar{position:sticky;top:12px;display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;margin:0}#libraryView .librarySidebar>label{width:100%}#libraryView .librarySidebar>.spacer{display:none}#libraryView .librarySidebar>.status{width:100%}#libraryView .librarySidebar .playlistBrowserRows{grid-template-columns:1fr}.libraryDetails{min-width:0}@media(max-width:900px){#libraryView{grid-template-columns:1fr}#libraryView .librarySidebar{position:static}}.playlistBrowser{width:min(100%,640px);min-width:0;font-size:13px}.playlistBrowser>input{width:100%;min-width:0;margin-bottom:8px}.playlistBrowserRows{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:494px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--edge) transparent;align-content:start}.playlistBrowserRow{display:flex!important;align-items:center;justify-content:flex-start!important;gap:8px;min-width:0;height:auto!important;min-height:44px;text-align:left!important;white-space:normal;overflow-wrap:anywhere;padding:8px 12px!important;line-height:1.4}.playlistBrowserRow>span{min-width:0}.playlistBrowserRow>small{margin-left:auto;text-align:right;font-size:12px;font-weight:400;color:var(--muted);max-width:52%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.playlistBrowserRow[aria-pressed=true]{border-color:var(--accent);background:var(--surface,#101a2c)}.playlistBrowserRow:focus-visible{outline:2px solid currentColor;outline-offset:-3px}@media(max-width:560px){.playlistBrowserRows{max-height:min(494px,55vh)}.playlistBrowserRow>small{max-width:40%}}label:has(>.playlistBrowser){width:min(100%,640px);min-width:0}section:has(>.playlistBrowser){min-width:0}@media(max-width:560px){.playlistBrowserRows{grid-template-columns:1fr}}";
   document.head.append(style);
 })();

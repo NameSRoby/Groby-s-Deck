@@ -31,7 +31,8 @@ module.exports = async function requestChatResponses(
     !(request.capability === "song.playback.driver.v1" && result?.code === "started")
   )
     send(responseRequest, result);
-  if (responseRequest.method === "submit" && result?.ok) await desktopChat.record(result.entry);
+  if (responseRequest.method === "submit" && result?.ok && !result.entry?.combined)
+    await desktopChat.record(result.entry);
   if (request.capability === "song.playback.observe.v1" && result?.ok) {
     const entry = await desktopChat.observe(request.payload);
     await nowPlayingChat.observe(request.payload, entry);

@@ -388,6 +388,7 @@ function createPlaylistService(options) {
         saveLibrary: persist,
         ready: () => !recovering && !recoveryError,
       }),
+    combinedLibrary: () => (recovering || recoveryError ? null : library),
     installPublicPlaylist,
     trackLimit: () => library.status().limits.tracksPerCollection,
     transfer: (input) =>
