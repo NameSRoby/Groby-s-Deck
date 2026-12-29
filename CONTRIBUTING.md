@@ -1,6 +1,6 @@
 # Contributing to Groby’s Deck
 
-Thanks for helping improve RaveLink. Useful contributions include reproducible
+Thanks for helping improve Groby’s Deck. Useful contributions include reproducible
 bug reports, clearer setup instructions, fixture compatibility reports and
 focused fixes. You do not need lights or a Twitch account to run most tests.
 
@@ -84,6 +84,17 @@ providers. Do not make ordinary tests send real lighting commands or contact an
 account. Native-capture tests may skip when the compiled helper is unavailable;
 report skips and any untested hardware/account behavior honestly. Automated
 coverage does not establish real-device compatibility.
+
+## README and release notes
+
+Keep the README focused on what people can do with the app and where to start.
+Update examples and links when workflows change. Keep version history on
+[GitHub Releases](https://github.com/NameSRoby/Groby-s-Deck/releases).
+
+Lead each release with the changes that matter most to users. Explain what
+they can do, where to find it and which problems were fixed. Call out any
+required action, compatibility limit or change to existing settings. Keep
+download and upgrade instructions together and leave out routine internal work.
 
 ## Pull requests
 
