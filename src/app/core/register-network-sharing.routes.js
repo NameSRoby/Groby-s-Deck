@@ -1,9 +1,9 @@
 const { requireLocalOperator } = require("../runtime/local-operator.middleware");
 const { rateLimit } = require("express-rate-limit");
 module.exports = function registerNetworkSharing(app, service, firewall) {
-  app.get("/api/network-sharing", requireLocalOperator, (_req, res) => {
+  app.get("/api/network-sharing", requireLocalOperator, (req, res) => {
     res.setHeader("Cache-Control", "no-store");
-    res.json(service.snapshot());
+    res.json(service.snapshot(req.socket.localPort));
   });
   app.get("/api/network-sharing/qr.svg", requireLocalOperator, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");

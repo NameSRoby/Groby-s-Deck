@@ -1,6 +1,7 @@
 // [TITLE] Module: capabilities/mod-platform/http/register-mod-platform.routes.js
 // [TITLE] Purpose: loopback-only operator API for the optional mod host
 
+const applicationRoot = require("../../../shared/fs/application-root");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -60,7 +61,7 @@ module.exports = function registerModPlatformRoutes(app, options = {}) {
   const packageManager = options.packageManager;
   const inbox = options.inbox || null;
   const uploadRoot = path.resolve(
-    String(options.uploadRoot || path.join(process.cwd(), "runtime", "mods", "uploads")),
+    String(options.uploadRoot || path.join(applicationRoot, "runtime", "mods", "uploads")),
   );
   if (!app || !express || !registry || !packageManager) {
     throw new Error(

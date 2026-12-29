@@ -42,6 +42,21 @@ async function environment(t, options = {}) {
   return { ...created, server, runtimeDir, local, configure };
 }
 
+test("sharing follows the bound HTTP port and preserves an explicitly saved LAN port", async (t) => {
+  const e = await environment(t, { port: 0 });
+  const state = await fetch(e.local + "/api/network-sharing").then((r) => r.json());
+  const bound = e.server.address().port;
+  assert.equal(state.localhost, e.local + "/");
+  assert.equal(state.port, bound === 65535 ? 5051 : bound + 1);
+  const sharing = createSharing({ runtimeDir: e.runtimeDir, corePort: 0 });
+  t.after(() => sharing.stop());
+  await sharing.activate(6100);
+  assert.equal(sharing.snapshot().port, 6101);
+  await sharing.configure({ enabled: false, port: 7100 });
+  await sharing.activate(6200);
+  assert.equal(sharing.snapshot().port, 7100);
+});
+
 test("firewall setup is explicit, same-origin and unavailable to LAN callers", async (t) => {
   let calls = 0;
   const e = await environment(t, {

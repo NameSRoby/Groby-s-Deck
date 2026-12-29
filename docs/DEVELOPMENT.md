@@ -245,6 +245,17 @@ Each process entrypoint selects a profile and calls `start-core-server.js`.
 lifecycle handles listening, SIGINT, SIGTERM, host shutdown requests, and listen
 errors. The lighting-only entrypoint never imports feature or mod extensions.
 
+Use the supplied data and package roots. Standalone modules can use
+`src/shared/fs/application-root.js` for installation-relative defaults. A Windows
+shortcut can start the app in an unrelated working directory. For local URLs,
+use the listener port or the extension's `getCoreOrigin()`. An OS-assigned port
+is available after the listening event, even before the first browser request.
+
+Feature and mod registries serialize changes per package ID. Close admission
+before taking a snapshot of workers to stop. Keep desktop companion loading
+behind its own provider so a missing companion cannot block unrelated features.
+The relocation and shutdown fixtures live in `test/platform-portability.test.js`.
+
 The lifecycle registry records an owner, an identifier, a type, and a stop hook
 for bounded background work. It drains in reverse registration order so dependent
 services stop before their dependencies. Concurrent shutdown requests share one

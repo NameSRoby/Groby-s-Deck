@@ -195,7 +195,7 @@ test(
     await surface.locator("#volume:not([disabled])").waitFor();
     await surface.locator("#volume").fill("50");
     await surface.locator("#volume").dispatchEvent("change");
-    await surface.locator("#volumeNotice").filter({ hasText: "Volume saved" }).waitFor();
+    await surface.locator("#volumeNotice").filter({ hasText: "Volume adjusted." }).waitFor();
     assert.equal(
       calls.find((row) => row.path.endsWith("/volume")).query.get("volume_percent"),
       "20",

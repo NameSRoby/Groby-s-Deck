@@ -7,6 +7,7 @@
 // [DEV] Package operations are serialized because filesystem switches and approval
 // [DEV] changes are rare control-plane work where determinism matters more than throughput.
 
+const applicationRoot = require("../../../shared/fs/application-root");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const { replacePackage, swapPackages } = require("../../../shared/packages/package-switch");
@@ -37,9 +38,9 @@ async function copyVerifiedTree(sourceRoot, destinationRoot, files) {
 }
 
 module.exports = function createModPackageManager(options = {}) {
-  const modsRoot = path.resolve(String(options.modsRoot || path.join(process.cwd(), "mods")));
+  const modsRoot = path.resolve(String(options.modsRoot || path.join(applicationRoot, "mods")));
   const runtimeRoot = path.resolve(
-    String(options.runtimeRoot || path.join(process.cwd(), "runtime", "mods")),
+    String(options.runtimeRoot || path.join(applicationRoot, "runtime", "mods")),
   );
   const stagingRoot = path.join(runtimeRoot, "staging");
   const rollbackRoot = path.join(runtimeRoot, "rollback");

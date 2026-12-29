@@ -1,5 +1,13 @@
 # Repository health and security review
 
+## 0.8.48
+
+The Windows build bundles Song Request 0.45.66 and Twitch Integration 0.12.81.
+Tests cover relocated installations, startup on an OS-assigned port, missing
+desktop companions, simultaneous mod switches and shutdown during startup.
+The Windows updater tests include a move from 0.8.47 to 0.8.48 and rollback.
+The audio probe build inputs and binary are checked against the 0.8.44 release.
+
 ## 0.8.47
 
 Windows packages include Song Request 0.45.66 and Twitch Integration 0.12.80. Regression coverage includes first-run guidance, playlist transfers, Combined routing and per-track volume. The audio probe uses the same verified binary and inputs as 0.8.46.

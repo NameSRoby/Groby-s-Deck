@@ -1,6 +1,7 @@
 // [TITLE] Module: capabilities/mod-platform/packages/mod-drop-inbox.js
 // [TITLE] Purpose: detect untrusted drop-in packages without executing them
 
+const applicationRoot = require("../../../shared/fs/application-root");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -15,7 +16,7 @@ function candidateId(name) {
 }
 
 module.exports = function createModDropInbox(options = {}) {
-  const inboxRoot = path.resolve(String(options.inboxRoot || path.join(process.cwd(), "mods")));
+  const inboxRoot = path.resolve(String(options.inboxRoot || path.join(applicationRoot, "mods")));
   const legacyRoot = options.legacyInboxRoot && path.resolve(options.legacyInboxRoot);
   const bundledRoot = options.bundledInboxRoot && path.resolve(options.bundledInboxRoot);
   const roots = [...new Set([bundledRoot, inboxRoot, legacyRoot].filter(Boolean))];

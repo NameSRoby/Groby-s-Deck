@@ -30,7 +30,7 @@ const createTaughtColorPreviewService = require("../../domains/colors/taught-col
 const createMusicToLightService = require("../../domains/music-to-light/music-to-light.service");
 
 module.exports = function createCoreServer(options = {}) {
-  const rootDir = path.resolve(options.rootDir || path.join(__dirname, "../../.."));
+  const rootDir = path.resolve(options.rootDir || require("../../shared/fs/application-root"));
   const runtimeDir = path.resolve(options.runtimeDir || path.join(rootDir, "runtime"));
   const widgetIntakeToken = String(
     options.widgetIntakeToken ?? process.env.RAVELINK_WIDGET_INTAKE_TOKEN ?? "",
@@ -306,7 +306,7 @@ module.exports = function createCoreServer(options = {}) {
   });
   const widgetIntakeLimiter = createTokenBucket(options.widgetIntakeLimiterOptions);
   const app = express();
-  const configuredPort = Number(options.port || process.env.PORT || 5050);
+  const configuredPort = Number(options.port ?? (process.env.PORT || 5050));
   let boundPort;
   const networkSharing = require("../../domains/system/network-sharing.service")({
     runtimeDir,
@@ -463,6 +463,9 @@ module.exports = function createCoreServer(options = {}) {
   });
   return {
     app,
+    setListeningPort(port) {
+      boundPort = port;
+    },
     services: Object.freeze({
       lightingCore: core,
       musicToLight,

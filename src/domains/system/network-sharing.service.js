@@ -56,7 +56,7 @@ module.exports = function networkSharing({
   interfaces = os.networkInterfaces,
 } = {}) {
   const file = path.join(runtimeDir, "system", "network-sharing.json");
-  let config = { enabled: false, port: corePort >= 1024 && corePort < 65535 ? corePort + 1 : 5051 },
+  let config = { enabled: false },
     current = null,
     closing = new Set(),
     error = null,
@@ -67,13 +67,13 @@ module.exports = function networkSharing({
     if (!stat.isFile() || stat.size > 1024) throw fault("network_sharing_invalid");
     config = validate(JSON.parse(fs.readFileSync(file, "utf8")));
   } catch {}
-  function snapshot() {
+  function snapshot(port = corePort) {
     return {
       ok: true,
       enabled: config.enabled,
       active: !!current,
-      port: config.port,
-      localhost: `http://127.0.0.1:${corePort}/`,
+      port: config.port ?? (port >= 1024 && port < 65535 ? port + 1 : 5051),
+      localhost: `http://127.0.0.1:${port}/`,
       urls: current ? addresses(interfaces).map((ip) => `http://${ip}:${config.port}/`) : [],
       error,
     };

@@ -6,6 +6,23 @@
 (() => {
   const nav = document.getElementById("tabs"),
     more = document.querySelector("#moreNav .moreNavMenu");
+  // More can be the first item on a wrapped row. Keep its menu in the window
+  // without moving the trigger or overriding the mobile sheet and inline rail.
+  const disclosure = more.parentElement;
+  function alignMenu() {
+    more.style.removeProperty("right");
+    if (!disclosure.open || getComputedStyle(more).position !== "absolute") return;
+    const { left } = more.getBoundingClientRect();
+    if (left < 10) more.style.right = left - 10 + "px";
+  }
+  new MutationObserver(alignMenu).observe(disclosure, { attributeFilter: ["open"] });
+  if (typeof ResizeObserver === "function") {
+    const menuLayout = new ResizeObserver(alignMenu);
+    menuLayout.observe(nav);
+    menuLayout.observe(more);
+  }
+  window.addEventListener("resize", alignMenu);
+  window.addEventListener("groby:tabs-arranged", alignMenu);
   const known = {
     dashboard: "Dashboard",
     lights: "Lights",

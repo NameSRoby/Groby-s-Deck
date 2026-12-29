@@ -57,14 +57,17 @@ function createSetupPointer(doc, reportAnchor) {
     (nodes[0].closest("dialog[open]") || doc.body).append(caption);
     caption.showPopover?.();
     const r = nodes[0].getBoundingClientRect();
-    const bottom =
-      doc.querySelector(".setupWalk:not([hidden])")?.getBoundingClientRect().top ??
-      view.innerHeight;
+    const footer = doc.querySelector(".setupWalk:not([hidden])")?.getBoundingClientRect();
+    const bottom = footer?.height ? footer.top : view.innerHeight;
     if (
       nodes[0].matches(".preset-card") ||
       (!reportAnchor && (r.top < 36 || r.bottom > bottom - 6))
-    )
+    ) {
       nodes[0].scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+      const box = nodes[0].getBoundingClientRect();
+      if (footer?.height && box.bottom > bottom - 12)
+        view.scrollBy({ top: box.top + box.height / 2 - bottom / 2, behavior: "instant" });
+    }
     position();
   }
   function record(e) {

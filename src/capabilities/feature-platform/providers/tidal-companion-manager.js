@@ -11,13 +11,25 @@ module.exports = function createManager({
   getCoreOrigin,
   installer: suppliedInstaller,
 }) {
-  const companionRoot = require("../../../shared/packages/resolve-tidal-companion")(rootDir);
-  const installer = suppliedInstaller || require(path.join(companionRoot, "installer.cjs"));
   return function manage(payload, caller) {
     if (caller.featureId !== "song-request") return { ok: false, error: "tidal_companion_denied" };
     try {
       if (!["status", "install", "update", "uninstall"].includes(payload?.action))
         return { ok: false, error: "tidal_companion_action_invalid" };
+      const companionRoot = require("../../../shared/packages/resolve-tidal-companion")(rootDir);
+      let installer = suppliedInstaller;
+      if (!installer) {
+        try {
+          installer = require(path.join(companionRoot, "installer.cjs"));
+        } catch {
+          return {
+            ok: payload.action === "status",
+            available: false,
+            installed: false,
+            error: "TIDAL companion files are unavailable. Repair the Groby’s Deck installation.",
+          };
+        }
+      }
       const coreUrl = getCoreOrigin?.() ?? payload.coreUrl;
       const resources = installer.discover()[0];
       if (!resources)

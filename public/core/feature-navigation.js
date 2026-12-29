@@ -185,6 +185,7 @@ new MutationObserver(() => {
   if (presentationFrame) return;
   presentationFrame = requestAnimationFrame(() => {
     presentationFrame = null;
+    fitSongOverlayEditor();
     const message = presentation();
     for (const view of views.values())
       for (const frame of view.panel.querySelectorAll(".featurePageFrame[data-ready]"))
@@ -210,9 +211,25 @@ export function workspacePages(feature) {
   );
 }
 
+const targets = {
+  twitch: ["twitch-integration", "connection", ""],
+  transfers: ["song-request", "server-playlist", "transfer-guide"],
+  songOverlay: ["song-request", "overlay-editor", ""],
+  songs: ["song-request", "player", "song-setup"],
+  moderation: ["song-request", "player", "song-moderation"],
+  playback: ["song-request", "player", "song-playback"],
+  requests: ["twitch-integration", "automations", "song-requests"],
+  presets: ["twitch-integration", "automations", "automation-presets"],
+};
+
 let navigationRevision = 0;
 export function cancelSetupNavigation() {
   navigationRevision++;
+}
+
+export function setupWorkspace(destination) {
+  const [id, page] = targets[destination] || [];
+  return { view: views.get(id), page };
 }
 export async function openSetupDestination(destination, workflow) {
   const revision = ++navigationRevision;
@@ -243,16 +260,6 @@ export async function openSetupDestination(destination, workflow) {
       window.dispatchEvent(new CustomEvent("ravelink:counter-widget-draft", { detail: workflow }));
     return;
   }
-  const targets = {
-    twitch: ["twitch-integration", "connection", ""],
-    transfers: ["song-request", "server-playlist", "transfer-guide"],
-    songOverlay: ["song-request", "overlay-editor", ""],
-    songs: ["song-request", "player", "song-setup"],
-    moderation: ["song-request", "player", "song-moderation"],
-    playback: ["song-request", "player", "song-playback"],
-    requests: ["twitch-integration", "automations", "song-requests"],
-    presets: ["twitch-integration", "automations", "automation-presets"],
-  };
   const target = targets[destination];
   // The guide can be used before the first feature inventory has registered its tabs.
   if (target && !views.has(target[0]) && globalThis.coreStartup) {

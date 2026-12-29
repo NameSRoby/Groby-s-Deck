@@ -37,6 +37,16 @@ function fixture(stopAll = async () => []) {
   return { process: runtimeProcess, calls, runtime, config };
 }
 
+test("invalid port settings fail before any service is started", () => {
+  for (const PORT of ["invalid", "5050.5", "-1", "65536"]) {
+    assert.throws(
+      () =>
+        startCoreServer({}, { process: { env: { PORT } }, createCoreServer: () => assert.fail() }),
+      /PORT must be an integer/,
+    );
+  }
+});
+
 test("the gateway receives the actual loopback port when Windows assigns it", async (t) => {
   const runtimeProcess = new EventEmitter();
   runtimeProcess.env = { PORT: "0" };
@@ -70,6 +80,33 @@ test("the gateway receives the actual loopback port when Windows assigns it", as
   assert.ok(activated > 0);
   assert.equal(activated, runtime.server.address().port);
   assert.ok(message.endsWith(":" + activated));
+});
+
+test("companions know the assigned port before the first browser request", async (t) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const runtimeDir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "deck-origin-"));
+  const runtimeProcess = new EventEmitter();
+  runtimeProcess.env = { PORT: "5050" };
+  runtimeProcess.exit = () => {};
+  let origin;
+  const runtime = startCoreServer(
+    {
+      port: 0,
+      runtimeDir,
+      dryRun: true,
+      extend(context) {
+        origin = context.getCoreOrigin;
+      },
+    },
+    { process: runtimeProcess, log: { log() {}, error() {} } },
+  );
+  t.after(async () => {
+    await runtime.stop("test");
+    fs.rmSync(runtimeDir, { recursive: true, force: true });
+  });
+  await require("node:events").once(runtime.server, "listening");
+  assert.equal(origin(), "http://127.0.0.1:" + runtime.server.address().port);
 });
 
 test("signals and the shutdown route share one drain and close HTTP afterwards", async () => {

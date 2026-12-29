@@ -10,6 +10,7 @@
   --workspace-padding: 12px;
   --workspace-card-padding: 13px;
   --workspace-gap: 8px;
+  --workspace-radius: 3px;
 }
 :root[data-workspace-profile="spacious"] {
   --workspace-font: 17px;
@@ -22,6 +23,7 @@
   --workspace-padding: clamp(16px, 2vw, 28px);
   --workspace-card-padding: clamp(16px, 2vw, 26px);
   --workspace-gap: 16px;
+  --workspace-radius: 16px;
 }
 :root[data-workspace-profile="sidebar"] {
   --workspace-font: 15px;
@@ -34,6 +36,7 @@
   --workspace-padding: clamp(13px, 1.4vw, 20px);
   --workspace-card-padding: 17px;
   --workspace-gap: 11px;
+  --workspace-radius: 8px;
 }
 :root:not([data-workspace-profile="normal"]):where([data-workspace-profile]) body {
   font-size: var(--workspace-font);
@@ -41,7 +44,7 @@
 :root:not([data-workspace-profile="normal"]):where([data-workspace-profile])
   :is(body > main, .studioHeader, .canvasToolbar, .layersPanel, dialog)
   :is(
-    button:not(.iconButton),
+    button:not(.iconButton, .deckButton),
     select,
     input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
     textarea
@@ -126,5 +129,158 @@
 @media (pointer: coarse) {
   :root[data-workspace-profile="compact"] {
     --workspace-control: 40px;
+  }
+}
+
+/* Keep provider brand marks, canvas content and user-designed tiles intact. */
+:root[data-workspace-profile="compact"] {
+  --workspace-keyline: inset 2px 0 color-mix(in srgb, var(--accent) 72%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-workspace-profile="spacious"] :is(body > main, dialog) :is(h2, h3, legend) {
+  letter-spacing: -0.015em;
+}
+:root:is(
+  [data-workspace-profile="compact"],
+  [data-workspace-profile="spacious"],
+  [data-workspace-profile="sidebar"]
+) {
+  &
+    :is(
+      dialog,
+      .themePanel,
+      .dashboardCard,
+      .dashboardReward,
+      .dashboardPackage,
+      .permissionCard,
+      .sourceCard,
+      .choiceCard,
+      .featureWorkspace,
+      .rewardSettings,
+      .automationExamples,
+      .studioHeader,
+      .canvasToolbar,
+      .layersPanel,
+      .quoteChatSetting,
+      .commandListOptions,
+      .importState,
+      .combinedFrame
+    ) {
+    border-radius: var(--workspace-radius);
+    &:where(:root[data-workspace-profile="compact"] *) {
+      border-color: color-mix(in srgb, var(--accent) 42%, var(--edge));
+      box-shadow: var(--workspace-keyline);
+    }
+    &:where(:root[data-workspace-profile="sidebar"] *) {
+      border-inline-start: 2px solid color-mix(in srgb, var(--accent) 58%, var(--edge));
+    }
+  }
+  &
+    :is(body > main, dialog, .themePanel, .studioHeader, .canvasToolbar, .layersPanel)
+    :is(
+      button:not(.deckButton, .iconButton),
+      input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]),
+      select,
+      textarea
+    ) {
+    border-radius: min(10px, var(--workspace-radius));
+  }
+  &
+    :is(
+      .syntaxTabs,
+      .automationCategories,
+      .playerViewTabs,
+      .commandListActions,
+      .manualNavigation,
+      .toolbar,
+      .referenceTools
+    ) {
+    gap: var(--workspace-gap);
+    flex-wrap: wrap;
+  }
+}
+:root[data-workspace-profile="sidebar"]
+  :is(.syntaxTabs, .automationCategories, .playerViewTabs, .manualNavigation)
+  button:is(.active, [aria-selected="true"], [aria-pressed="true"]) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: inset 0 -3px var(--accent);
+}
+@media (max-width: 480px) {
+  :root[data-workspace-profile="spacious"] {
+    --workspace-padding: 10px;
+    --workspace-control-pad: 9px 8px;
+    --workspace-row-pad: 10px 5px;
+    --workspace-card-padding: 12px;
+    --workspace-gap: 10px;
+  }
+}
+
+/* Adapt editing and review areas to the space inside each feature frame. */
+:root.flow-feature[data-workspace-profile="compact"] {
+  & .permissionList {
+    gap: 4px;
+    max-height: clamp(240px, 45vh, 420px);
+  }
+  & .permissionCard {
+    padding: 8px;
+  }
+  & main :is(.toolbar, .playerViewTabs, .automationCategories, .syntaxTabs) {
+    gap: 4px;
+  }
+  & main :is(.playerSide, .queueSide) {
+    padding: 10px;
+  }
+  & main table th {
+    letter-spacing: 0.045em;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (min-width: 1000px) {
+    & .permissionList {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+}
+:root.flow-feature[data-workspace-profile="spacious"] {
+  & .permissionList {
+    max-height: clamp(290px, 48vh, 520px);
+    padding-right: 5px;
+  }
+  & main :is(.permissionCard, .sourceCard, .choiceCard, .queueSide, .rewardSettings) {
+    border-radius: var(--workspace-radius);
+    background-color: color-mix(in srgb, var(--surface) 68%, var(--panel));
+  }
+  & main :is(.playerViewTabs, .syntaxTabs, .automationCategories) button {
+    border-radius: 24px;
+  }
+  @media (min-width: 760px) {
+    & main :is(.permissionCard, .sourceCard) {
+      padding: 16px;
+    }
+    & main .queueSide {
+      border: 1px solid var(--edge);
+    }
+  }
+}
+:root.flow-feature[data-workspace-profile="sidebar"] {
+  & .permissionList {
+    gap: 0 12px;
+    max-height: clamp(260px, 45vh, 460px);
+  }
+  & main .permissionList .permissionCard {
+    border: 0;
+    border-bottom: 1px solid var(--edge);
+    border-radius: 0;
+    background: transparent;
+  }
+  & main .permissionList .permissionCard:is(:hover, :focus-within) {
+    background: var(--surface);
+  }
+  & main .queueSide {
+    border-inline-start: 2px solid var(--edge);
+  }
+  & main :is(.requestHeading, .permissionsHeading, .automationListToolbar) {
+    padding-block: 8px;
+    border-block-end: 1px solid var(--edge);
   }
 }

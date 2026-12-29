@@ -5,6 +5,7 @@
  * subscriptions during shutdown. Feature storage allows more small pages than mods,
  * but retains its byte grant and the same path/link validation.
  */
+const applicationRoot = require("../../../shared/fs/application-root");
 const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
@@ -21,32 +22,17 @@ const MAX_INSTALLED_FEATURES = 16;
 
 module.exports = function createFeatureHostRegistry(options = {}) {
   const featuresRoot = path.resolve(
-    options.featuresRoot || path.join(process.cwd(), "features", "installed"),
+    options.featuresRoot || path.join(applicationRoot, "features", "installed"),
   );
   const runtimeRoot = path.resolve(
-    options.runtimeRoot || path.join(process.cwd(), "runtime", "features"),
+    options.runtimeRoot || path.join(applicationRoot, "runtime", "features"),
   );
   const supervisorFactory = options.supervisorFactory || createFeatureProcessSupervisor;
   const supersededFeatureIds = new Set(options.supersededFeatureIds || []);
   const providers = new Map(Object.entries(options.providers || {}));
-  const mutations = new Map();
-  let closing = false;
-  function serialize(operation) {
-    return (featureId, ...args) => {
-      if (closing) return Promise.resolve({ ok: false, error: "feature_platform_stopping" });
-      const id = String(featureId || "");
-      const task = (mutations.get(id) || Promise.resolve())
-        .catch(() => {})
-        .then(() => operation(id, ...args));
-      mutations.set(id, task);
-      void task
-        .finally(() => {
-          if (mutations.get(id) === task) mutations.delete(id);
-        })
-        .catch(() => {});
-      return task;
-    };
-  }
+  const { serialize, drain } = require("../../supervised-runtime/host/package-mutations")(
+    "feature_platform_stopping",
+  );
   // Up to 21 library collections (250 pages each), one 2,000-page transfer,
   // and feature metadata fit within 8,192 keys. The byte quota still applies.
   const storage = createQuotaJsonStorage({
@@ -485,7 +471,8 @@ module.exports = function createFeatureHostRegistry(options = {}) {
     }
     if (restoredDefaults) await discover();
     const older = [...catalog.values()].filter(needsUpdate);
-    for (const row of older) await packageManager.update(row.id, { bundledOnly: true });
+    for (const row of older)
+      await serialize((id) => packageManager.update(id, { bundledOnly: true }))(row.id);
     if (older.length) await discover();
     return Promise.all(
       [...catalog.keys()]
@@ -580,8 +567,7 @@ module.exports = function createFeatureHostRegistry(options = {}) {
   }
 
   async function shutdown() {
-    closing = true;
-    await Promise.allSettled([...mutations.values()]);
+    await drain();
     const active = [...supervisors.values()]
       .map((supervisor) => ({ supervisor, before: supervisor.getStatus() }))
       .filter(({ before }) => before.pid);

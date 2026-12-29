@@ -2,6 +2,7 @@
 // [TITLE] Purpose: opt-in composition of the independent core and third-party mod host
 
 const path = require("node:path");
+const platformShutdown = require("./platform-shutdown");
 const createModApprovalStore = require("../../capabilities/mod-platform/packages/mod-approval-store");
 const createModPackageManager = require("../../capabilities/mod-platform/packages/mod-package-manager");
 const createModDropInbox = require("../../capabilities/mod-platform/packages/mod-drop-inbox");
@@ -58,7 +59,6 @@ module.exports = function createModPlatformExtension(options = {}) {
       log: options.log || console,
     });
     registry.discover();
-    let closing = false;
     const startup = Promise.all(
       [...new Set([modsRoot, inboxRoot, legacyInboxRoot].filter(Boolean))].map((root) =>
         require("../../shared/fs/migrate-package-manifests")(
@@ -69,9 +69,9 @@ module.exports = function createModPlatformExtension(options = {}) {
         ),
       ),
     )
-      .then(() => inbox.start())
+      .then(() => (shutdown.started() ? inbox.list() : inbox.start()))
       .then(async (result) => {
-        if (!closing) {
+        if (!shutdown.started()) {
           registry.discover();
           await registry.startInstalled();
         }
@@ -83,6 +83,11 @@ module.exports = function createModPlatformExtension(options = {}) {
         );
         return { ok: false, error: "mod_inbox_unavailable" };
       });
+    const shutdown = platformShutdown(
+      () => startup,
+      () => inbox.shutdown(),
+      () => registry.shutdown(),
+    );
     const routes = registerModPlatformRoutes(context.app, {
       express: context.express,
       registry,
@@ -97,12 +102,7 @@ module.exports = function createModPlatformExtension(options = {}) {
       inbox,
       routes,
       startup,
-      async shutdown() {
-        closing = true;
-        await startup;
-        await inbox.shutdown();
-        return registry.shutdown();
-      },
+      shutdown,
     });
   };
 };

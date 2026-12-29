@@ -545,6 +545,15 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       .json(result);
   });
   require("./register-fixture.routes")(app, { core, hardwareOnboarding, hasForeignOrigin });
+  function widgetPayload(req) {
+    // The operator may have bound an alternate or OS-assigned port. Never
+    // derive a token-bearing widget's default destination from a Host header.
+    const body = req.body || {};
+    return {
+      ...body,
+      baseUrl: String(body.baseUrl || "").trim() || `http://127.0.0.1:${req.socket.localPort}`,
+    };
+  }
   app.post("/system/widget-template-get", widgetTemplateAttempts, (req, res) => {
     if (!isLocalOrSameHostRequest(req))
       return res.status(403).json({ ok: false, error: "local_request_required" });
@@ -557,7 +566,7 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
       res.setHeader("Retry-After", String(admission.retryAfterSeconds));
       return res.status(429).json({ ok: false, error: "widget_template_rate_limited" });
     }
-    return res.json(generateWidgetTemplate(req.body || {}));
+    return res.json(generateWidgetTemplate(widgetPayload(req)));
   });
   app.post("/system/widget-template-rebuild", (req, res) => {
     if (!isLocalOrSameHostRequest(req))
@@ -566,7 +575,7 @@ module.exports = function registerLightingCoreRoutes(app, options = {}) {
     const rotated = widgetTokenVault.rotate();
     if (!rotated.ok) return res.status(rotated.status || 500).json(rotated);
     const generated = generateWidgetTemplate({
-      ...(req.body || {}),
+      ...widgetPayload(req),
       widgetIntakeToken: rotated.token,
     });
     return res.json({

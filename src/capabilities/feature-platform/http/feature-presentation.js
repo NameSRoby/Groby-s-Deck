@@ -20,6 +20,30 @@ function contributionPresentation(createPointer, guideStep) {
     parent.postMessage({ channel, type: "setup-anchor", top }, "*"),
   );
   const channel = "ravelink-feature-ui-v1";
+  const connectionTab = '[data-task="Connection"][aria-pressed="false"]';
+  const tabs = {
+    login: connectionTab,
+    twitch: connectionTab,
+    "request-access": connectionTab,
+    method: '[data-automation-category="builtin"][aria-pressed="false"]',
+    command:
+      '.automationCategories:not(:has([data-automation-category="reward"][aria-pressed="true"])) [data-automation-category="command"][aria-pressed="false"]',
+    music: '.playerViewTabs [data-view="setup"][aria-selected="false"]',
+    moderation: '.playerViewTabs [data-view="moderation"][aria-selected="false"]',
+    playback: '.playerViewTabs [data-view="player"][aria-selected="false"]',
+    transfers: "#transfersTab:not(.primary)",
+  };
+  document.addEventListener(
+    "click",
+    (event) => {
+      const step = document.documentElement.dataset.setupFocus;
+      if (step && step !== "clear" && event.target.closest("[data-setup-next]"))
+        requestAnimationFrame(() => {
+          if (document.documentElement.dataset.setupFocus === step) spotlight(step);
+        });
+    },
+    true,
+  );
   // Keep the actual controls in place, including nested dialogs and validation errors.
   function spotlight(step) {
     const choices = {
@@ -50,6 +74,8 @@ function contributionPresentation(createPointer, guideStep) {
       choices[step] = "#activation,#notice";
     if (step === "music" && document.querySelector("#combinedPreview[open]"))
       choices.music = "#combinedPreview";
+    const tab = tabs[step] && document.querySelector(tabs[step]);
+    if (tab) choices[step] = tabs[step];
     const keep = choices[step] ? [...document.querySelectorAll(choices[step])] : [];
     const muted = new Set();
     if (keep.length) {
@@ -74,6 +100,7 @@ function contributionPresentation(createPointer, guideStep) {
     for (const node of muted)
       if (!node.classList.contains("setupPeripheral")) node.classList.add("setupPeripheral");
     if (step === "clear") pointer.clear();
+    else if (tab) pointer.show(step, () => [tabs[step], "Open " + tab.textContent.trim()]);
     else pointer.show(step, (find, seen) => guideStep(step, find, seen));
   }
   const fixedViewport = document.documentElement.hasAttribute("data-feature-viewport");
@@ -143,10 +170,6 @@ function contributionPresentation(createPointer, guideStep) {
           : all.dataset.originalLabel;
       }
       spotlight(step);
-      if (step === "twitch" || step === "request-access")
-        document.querySelector('[data-task="Connection"]')?.click();
-      if (step === "method")
-        document.querySelector('[data-automation-category="builtin"]')?.click();
       return;
     }
     if (event.data.type === "setup-view") {

@@ -2,6 +2,7 @@
  * no selected fixture count is ever used as an area-wide RGB broadcast.
  * Startup, send and teardown are bounded, and shutdown invalidates pending starts.
  */
+const applicationRoot = require("../../shared/fs/application-root");
 const resolveCa = require("./hue-ca-path");
 const { setTimeout: delay } = require("node:timers/promises");
 const keyFor = (c) => [c.bridgeIp, c.username, c.clientKey, c.entertainmentAreaId].join("|");
@@ -46,11 +47,11 @@ module.exports = function createHueEntertainmentRuntime(options = {}) {
       unavailable = "node_dtls_client_unavailable";
     }
   }
-  const certPath = resolveCa(options.rootDir || process.cwd());
+  const certPath = resolveCa(options.rootDir || applicationRoot);
   const request = require("./hue-entertainment-http")({
     http,
     timeoutMs,
-    rootDir: options.rootDir || process.cwd(),
+    rootDir: options.rootDir || applicationRoot,
   });
   async function ownsUnconfirmedStart(session) {
     const data = await request(session.config, session.version, session.resource);

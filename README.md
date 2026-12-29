@@ -42,6 +42,7 @@ _Screenshots use demo data and simulated connections. Your buttons and available
 
 ## Recent updates
 
+- **[0.8.48](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.48)** improves workspace layouts, guides you through tab selection and fixes startup, local connections and optional package handling.
 - **[0.8.47](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.47)** adds guided setup, Combined playback, saved song volumes and transfers for multiple playlists and favorites.
 - **[0.8.46](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.46)** keeps custom commands working when rewards are paused. Find chat replies faster, build OBS buttons from your own collections and adjust song overlays from the selected layer.
 - **[0.8.45](https://github.com/NameSRoby/Groby-s-Deck/releases/tag/v0.8.45)** adds goal-based setup and fixes switching between Chat and Channel Points. Choose **Setup guide → Choose goals → Take song requests** to get from connecting Twitch to testing playback.

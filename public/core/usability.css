@@ -365,6 +365,10 @@ html[data-developer-mode="true"] [data-developer-only] {
     bottom: 12px;
     max-height: 75dvh;
   }
+  body:has(.setupWalk:not([hidden])) #moreNav .moreNavMenu {
+    bottom: var(--setup-footer, 220px);
+    max-height: calc(100dvh - var(--setup-footer, 220px) - 48px);
+  }
   .hudHeader {
     flex-wrap: wrap;
   }

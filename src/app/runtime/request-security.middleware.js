@@ -173,7 +173,7 @@ function installRequestSecurityMiddleware(app, options = {}) {
   const jsonParserDeck = express.json({ limit: "256kb", strict: true });
   const jsonParserLarge = express.json({ limit: "22mb", strict: true });
   const urlencodedParser = express.urlencoded({ extended: true });
-  const port = Number(options.port || process.env.PORT || 5050);
+  const port = Number(options.port ?? (process.env.PORT || 5050));
   const allowWidgetCrossOrigin = options.allowWidgetCrossOrigin === true;
   const isWidgetCrossOriginEnabled =
     typeof options.isWidgetCrossOriginEnabled === "function"
@@ -193,7 +193,7 @@ function installRequestSecurityMiddleware(app, options = {}) {
     } catch {}
     const originValidation = validateBrowserOrigin(req, {
       allowRemoteWrite,
-      port,
+      port: req.socket?.localPort || port,
       allowedOrigins: /^\/api\/spotify\/bridge\/(hello|next|result|heartbeat)$/.test(requestPath)
         ? ["https://xpui.app.spotify.com"]
         : widgetCrossOriginEnabled && requestPath === "/widget/events"

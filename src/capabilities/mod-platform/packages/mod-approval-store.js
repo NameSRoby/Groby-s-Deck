@@ -5,6 +5,7 @@
 // [TITLE] - report additions, removals, increases, and decreases on update
 // [TITLE] - atomically approve or revoke a mod without storing credentials
 
+const applicationRoot = require("../../../shared/fs/application-root");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -101,7 +102,7 @@ async function writeStore(storePath, store) {
 
 module.exports = function createModApprovalStore(options = {}) {
   const storePath = path.resolve(
-    String(options.storePath || path.join(process.cwd(), "runtime", "mods", "approvals.json")),
+    String(options.storePath || path.join(applicationRoot, "runtime", "mods", "approvals.json")),
   );
   const now = typeof options.now === "function" ? options.now : Date.now;
 

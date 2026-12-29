@@ -3,6 +3,7 @@
  * Developer context and change constraints:
  * docs/DEVELOPMENT.md#supervised-workers-contracts-and-packages
  */
+const applicationRoot = require("../../../shared/fs/application-root");
 const path = require("node:path");
 const { readJsonFileWithMetadata, writeJsonFile } = require("../../../shared/fs/json-file-store");
 
@@ -11,7 +12,7 @@ const MAX_FEATURES = 64;
 
 module.exports = function createFeatureStateStore(options = {}) {
   const storePath = path.resolve(
-    options.storePath || path.join(process.cwd(), "runtime", "features", "state.json"),
+    options.storePath || path.join(applicationRoot, "runtime", "features", "state.json"),
   );
   const now = typeof options.now === "function" ? options.now : Date.now;
   const loaded = readJsonFileWithMetadata(storePath, {

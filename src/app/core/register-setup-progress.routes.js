@@ -1,8 +1,5 @@
 /** Progress reports only readiness booleans; account and fixture details stay with their owners. */
 const { requireLocalOperator } = require("../runtime/local-operator.middleware");
-const {
-  groupsForScopes,
-} = require("../../capabilities/feature-platform/providers/twitch-permission-groups");
 const { rateLimit } = require("express-rate-limit");
 module.exports = (
   app,
@@ -44,8 +41,9 @@ module.exports = (
         .rows.filter((row) => row.configured && row.enabled !== false);
       const account = active("twitch-integration") ? getTwitch()?.status() : null;
       const policy = account?.connected && plan.includes("method") ? getRequestPolicy?.() : null;
-      const scopes = account?.grantedScopes || account?.scopes || [];
-      const groups = groupsForScopes(scopes);
+      const groups = (account?.permissionGroups || [])
+        .filter((group) => group.available)
+        .map((group) => group.id);
       const chat = groups.includes("chat-read"),
         points = groups.includes("rewards");
       return {

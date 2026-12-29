@@ -12,7 +12,9 @@ module.exports = function startCoreServer(options, dependencies = {}) {
   const log = dependencies.log || console;
   const createServer = dependencies.createCoreServer || require("../core/create-core-server");
   const label = options.label || "CORE";
-  const port = Number(runtimeProcess.env.PORT || 5050);
+  const port = Number(options.port ?? (runtimeProcess.env.PORT || 5050));
+  if (!Number.isInteger(port) || port < 0 || port > 65535)
+    throw new RangeError("PORT must be an integer from 0 to 65535");
   const host = String(runtimeProcess.env.HOST || "127.0.0.1").trim() || "127.0.0.1";
   const core = createServer({
     ...options,
@@ -21,6 +23,7 @@ module.exports = function startCoreServer(options, dependencies = {}) {
   });
   const server = core.app.listen(port, host, function listening() {
     const boundPort = this?.address?.()?.port ?? port;
+    core.setListeningPort?.(boundPort);
     log.log(
       `[${label}] Groby’s Deck ${options.description || ""}listening on http://${host}:${boundPort}`,
     );

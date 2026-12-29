@@ -174,6 +174,12 @@ test("tab placement saves locally, survives reload and supports moving tabs back
   assert.equal(await page.locator('[data-tab="lights"]').getAttribute("aria-selected"), "true");
   await page.reload({ waitUntil: "networkidle" });
   assert.equal(await page.locator("html").getAttribute("data-workspace-profile"), "sidebar");
+  await page.locator("#themeButton").click();
+  await page.locator("#customizeTabs").click();
+  await page.keyboard.press("Escape");
+  await page.locator("#moreNav summary").click({ timeout: 5000 });
+  assert.equal(await page.locator("#moreNav").evaluate((el) => el.open), true);
+  await page.locator("#moreNav summary").click();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(
     await page.locator("#tabs").evaluate((node) => getComputedStyle(node).flexDirection),

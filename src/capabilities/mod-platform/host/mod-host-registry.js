@@ -5,6 +5,7 @@
 // [TITLE] - enforce explicit activation and a global active-process ceiling
 // [TITLE] - route requests and shutdown only through per-mod supervisors
 
+const applicationRoot = require("../../../shared/fs/application-root");
 const fs = require("node:fs");
 const path = require("node:path");
 const createModProcessSupervisor = require("./mod-process-supervisor");
@@ -47,7 +48,7 @@ function safeReadManifest(filePath) {
 }
 
 module.exports = function createModHostRegistry(options = {}) {
-  const modsRoot = path.resolve(String(options.modsRoot || path.join(process.cwd(), "mods")));
+  const modsRoot = path.resolve(String(options.modsRoot || path.join(applicationRoot, "mods")));
   const requestedMax = Number(options.maxActiveMods);
   const maxActiveMods = Number.isInteger(requestedMax)
     ? Math.min(16, Math.max(1, requestedMax))
@@ -61,7 +62,7 @@ module.exports = function createModHostRegistry(options = {}) {
       ? options.supervisorOptions
       : {};
   const runtimeRoot = path.resolve(
-    String(options.runtimeRoot || path.join(process.cwd(), "runtime", "mods")),
+    String(options.runtimeRoot || path.join(applicationRoot, "runtime", "mods")),
   );
   const approvalStore =
     options.approvalStore ||
@@ -94,6 +95,10 @@ module.exports = function createModHostRegistry(options = {}) {
         };
   const catalog = new Map();
   const supervisors = new Map();
+  const { serialize, drain, isClosing } =
+    require("../../supervised-runtime/host/package-mutations")("mod_platform_stopping");
+  const enable = serialize(startMod);
+  const disable = serialize(stopMod);
   function saveEnabledPreference(id, enabled, fingerprint) {
     try {
       options.onEnabledPreference?.(id, enabled, fingerprint);
@@ -299,7 +304,7 @@ module.exports = function createModHostRegistry(options = {}) {
     return count;
   }
 
-  async function enable(modId, activationOptions = {}) {
+  async function startMod(modId, activationOptions = {}) {
     const id = String(modId || "");
     const row = catalog.get(id);
     if (!row) return { ok: false, error: "mod_not_found", modId: id };
@@ -347,6 +352,10 @@ module.exports = function createModHostRegistry(options = {}) {
       supervisors.delete(id);
       supervisor = null;
     }
+    // Other IDs may have finished admission while this one awaited consent.
+    if (isClosing()) return { ok: false, error: "mod_platform_stopping", modId: id };
+    if (activeSupervisorCount() >= maxActiveMods)
+      return { ok: false, error: "active_mod_limit", modId: id, maxActiveMods };
     if (!supervisor) {
       supervisor = supervisorFactory({
         ...supervisorOptions,
@@ -375,7 +384,7 @@ module.exports = function createModHostRegistry(options = {}) {
     return activationResult(started);
   }
 
-  async function disable(modId) {
+  async function stopMod(modId) {
     const id = String(modId || "");
     if (!catalog.has(id)) return { ok: false, error: "mod_not_found", modId: id };
     saveEnabledPreference(id, false);
@@ -520,8 +529,15 @@ module.exports = function createModHostRegistry(options = {}) {
   }
 
   async function shutdown() {
-    await Promise.allSettled([...supervisors.values()].map((supervisor) => supervisor.stop()));
+    await drain();
+    const results = await Promise.allSettled(
+      [...supervisors.values()].map(async (supervisor) => supervisor.stop()),
+    );
     resourceMonitor.shutdown();
+    const errors = results
+      .filter((result) => result.status === "rejected")
+      .map((result) => result.reason);
+    if (errors.length) throw new AggregateError(errors, "Mod worker shutdown failed");
     return list();
   }
 

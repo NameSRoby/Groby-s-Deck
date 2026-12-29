@@ -205,6 +205,10 @@ for (const channel of ["ravelink-feature-ui-v1", "groby-feature-ui-v1"]) {
       .frameLocator("#surface");
     const developerSection = contribution.locator("#developerApplication");
     await developerSection.waitFor({ state: "attached" });
+    assert.equal(
+      await contribution.locator("#localUrl").inputValue(),
+      `http://localhost:${server.address().port}/features-ui/twitch-integration/connection`,
+    );
     await contribution.locator("#state").filter({ hasText: "STATUS UNAVAILABLE" }).waitFor();
     assert.equal(await developerSection.isHidden(), true);
     const coreAccent = await page

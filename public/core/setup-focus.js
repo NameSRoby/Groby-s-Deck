@@ -1,14 +1,40 @@
 /** Keep the active task and guide reachable. Remember exactly which nodes we changed. */
 import "./setup-pointer.js";
-import { cancelSetupNavigation, openSetupDestination } from "./feature-navigation.js";
+import { cancelSetupNavigation, setupWorkspace, selectMainTab } from "./feature-navigation.js";
 const channel = "ravelink-feature-ui-v1";
+function nextSetupTab(destination) {
+  const { view, page } = setupWorkspace(destination);
+  const key =
+    { deck: "dashboard", fixtures: "lights", lights: "lights", overlays: "overlays" }[
+      destination
+    ] || "features";
+  const main = view?.tab || document.querySelector('[data-tab="' + key + '"]');
+  if (main && !main.classList.contains("active")) {
+    if (main.matches(".navigationHidden,[hidden]")) {
+      // Preserve the user's menu layout when a workspace is explicitly hidden.
+      selectMainTab(main.dataset.tab);
+      view?.open();
+    } else {
+      const menu = main.closest("details:not([open])");
+      return menu ? menu.querySelector("summary") : main;
+    }
+  }
+  if (view)
+    return view.panel.querySelector('[data-page="' + page + '"]:not([aria-pressed="true"])');
+  const selector = {
+    dashboard: '#deckButtonMode:not([aria-pressed="true"])',
+    lights: destination === "fixtures" ? '[data-light-tab="fixtures"]:not(.active)' : null,
+    features: '[data-maintenance="packages"]:not([aria-selected="true"])',
+  }[key];
+  return selector && document.querySelector(selector);
+}
 export function setupFocus(guide) {
   let sequence = 0,
     frame,
     interval,
     target;
   const muted = new Set();
-  let pointer, pointerDoc;
+  let pointer, pointerDoc, navigation;
   function prompt(next, key) {
     const doc = next.id === "overlayDesignerFrame" ? next.contentDocument : document;
     if (!doc?.body) return;
@@ -98,6 +124,7 @@ export function setupFocus(guide) {
     sequence++;
     cancelSetupNavigation();
     clearInterval(interval);
+    navigation?.abort();
 
     signal(frame, "clear");
     if (target?.id === "overlayDesignerFrame")
@@ -132,9 +159,25 @@ export function setupFocus(guide) {
   async function show(step) {
     clear();
     const revision = sequence;
-    const opened = await openSetupDestination(step.destination);
-    if (revision !== sequence || opened === false) return;
+    await globalThis.coreStartup;
+    if (revision !== sequence) return;
     const find = () => {
+      if (revision !== sequence) return;
+      const tab = nextSetupTab(step.destination);
+      if (tab && tab.getClientRects().length) {
+        if (target !== tab) {
+          signal(frame, "clear");
+          frame = null;
+          pointer?.clear();
+          highlight(tab);
+          pointerDoc = document;
+          pointer = window.createSetupPointer(document);
+          tab.focus({ preventScroll: true });
+          const label = (tab.querySelector("strong") || tab).textContent.trim();
+          pointer.show(step.id, () => [".setupActiveTarget", "Open " + label]);
+        }
+        return;
+      }
       const panel = document.querySelector("main > [data-panel]:not([hidden])");
       if (!panel) return;
       const button =
@@ -160,14 +203,16 @@ export function setupFocus(guide) {
         panel.querySelector(selector || ".featurePageFrame:not([hidden])") ||
         panel;
       if (target !== next) {
+        pointer?.clear();
         if (frame && frame !== next) {
           signal(frame, "clear");
           frame = null;
         }
         highlight(next);
         if (next.matches(".featurePageFrame")) frame = next;
-        const top = next.getBoundingClientRect().top + scrollY - 24;
-        window.scrollTo({ top: Math.max(0, top), behavior: "instant" });
+        const top = next.getBoundingClientRect().top;
+        if (top < 0 || top > guide.getBoundingClientRect().top - 120)
+          next.scrollIntoView({ block: "start", behavior: "instant" });
       }
       if (next.id === "overlayDesignerFrame")
         next.contentDocument?.body?.setAttribute("data-setup", "active");
@@ -176,6 +221,10 @@ export function setupFocus(guide) {
         signal(frame, step.focusKey || step.id);
       }
     };
+    navigation = new AbortController();
+    const advance = () => requestAnimationFrame(find);
+    for (const event of ["click", "toggle"])
+      document.addEventListener(event, advance, { capture: true, signal: navigation.signal });
     find();
     interval = setInterval(find, 700);
   }

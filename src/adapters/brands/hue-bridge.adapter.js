@@ -1,3 +1,4 @@
+const applicationRoot = require("../../shared/fs/application-root");
 const clampNumber = require("../../shared/validation/clamp-number");
 // [TITLE] Module: adapters/brands/hue-bridge.adapter.js
 // [TITLE] Purpose: Hue transport adapter boundary
@@ -40,7 +41,7 @@ module.exports = function createHueBridgeAdapter(options = {}) {
     options.egressGovernor && typeof options.egressGovernor.run === "function"
       ? options.egressGovernor
       : null;
-  const rootDir = String(options.rootDir || process.cwd()).trim();
+  const rootDir = String(options.rootDir || applicationRoot).trim();
   const createRestAgent = require("./hue-rest-agent")(rootDir);
   const createHueEntertainment =
     typeof options.createHueEntertainmentRuntime === "function"

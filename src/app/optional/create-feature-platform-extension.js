@@ -4,6 +4,7 @@
  * docs/DEVELOPMENT.md#startup-and-shutdown
  */
 const path = require("node:path");
+const platformShutdown = require("./platform-shutdown");
 const { readJsonFile, writeJsonFile } = require("../../shared/fs/json-file-store");
 const createFeatureHostRegistry = require("../../capabilities/feature-platform/host/feature-host-registry");
 const registerFeaturePlatformRoutes = require("../../capabilities/feature-platform/http/register-feature-platform.routes");
@@ -188,46 +189,47 @@ function createFeaturePlatformExtension(options = {}) {
       context.app,
       getTidalCatalog,
     );
-    const spotifyProvider = require("../../../integrations/spotify-desktop/playback-provider.cjs")({
-      runtimeDir: context.runtimeDir,
-      getCoreOrigin: context.getCoreOrigin,
-      fetch: options.spotifyOfficialFetch,
-      protect: options.spotifyProtect,
-      unprotect: options.spotifyUnprotect,
-      onQueueChanged: () => {
-        registry?.request("song-request", "song.spotify.player.v1", "flush", {}).catch(() => {});
-      },
-      onSnapshot: (snapshot) => {
-        const current = snapshot.current;
-        registry
-          ?.request(
-            "song-request",
-            "song.playback.observe.v1",
-            "observe",
-            current
-              ? {
-                  provider: "spotify",
-                  sourceId: "ravelink-companion",
-                  available: true,
-                  title: current.title || "Spotify",
-                  artists: current.artists,
-                  album: current.album,
-                  artworkUrl: current.artworkUrl,
-                  durationMs: Math.round(current.durationMs),
-                  positionMs: Math.round(current.positionMs),
-                  status: current.paused ? "paused" : current.buffering ? "paused" : "playing",
-                  observedAt: Date.now(),
-                }
-              : {
-                  provider: "spotify",
-                  sourceId: "ravelink-companion",
-                  available: false,
-                },
-            { timeoutMs: 1000 },
-          )
-          .catch(() => {});
-      },
-    });
+    const spotifyProvider =
+      require("../../capabilities/feature-platform/providers/lazy-spotify-provider")({
+        runtimeDir: context.runtimeDir,
+        getCoreOrigin: context.getCoreOrigin,
+        fetch: options.spotifyOfficialFetch,
+        protect: options.spotifyProtect,
+        unprotect: options.spotifyUnprotect,
+        onQueueChanged: () => {
+          registry?.request("song-request", "song.spotify.player.v1", "flush", {}).catch(() => {});
+        },
+        onSnapshot: (snapshot) => {
+          const current = snapshot.current;
+          registry
+            ?.request(
+              "song-request",
+              "song.playback.observe.v1",
+              "observe",
+              current
+                ? {
+                    provider: "spotify",
+                    sourceId: "ravelink-companion",
+                    available: true,
+                    title: current.title || "Spotify",
+                    artists: current.artists,
+                    album: current.album,
+                    artworkUrl: current.artworkUrl,
+                    durationMs: Math.round(current.durationMs),
+                    positionMs: Math.round(current.positionMs),
+                    status: current.paused ? "paused" : current.buffering ? "paused" : "playing",
+                    observedAt: Date.now(),
+                  }
+                : {
+                    provider: "spotify",
+                    sourceId: "ravelink-companion",
+                    available: false,
+                  },
+              { timeoutMs: 1000 },
+            )
+            .catch(() => {});
+        },
+      });
     context.app.use("/api/spotify/bridge", spotifyProvider.router());
     require("../../capabilities/feature-platform/http/register-spotify-oauth.routes")(
       context.app,
@@ -472,7 +474,29 @@ function createFeaturePlatformExtension(options = {}) {
         next(error);
       }
     });
-    registry.subscribeLifecycle(() => {
+    const shutdown = platformShutdown(
+      () => unsubscribeIntake?.(),
+      () => unsubscribeLifecycle?.(),
+      () => twitchFlowActions.shutdown(),
+      () => automations.shutdown(),
+      () => spotifyProvider.close(),
+      () => tidalBridge?.shutdown(),
+      () => tidalCatalog?.shutdown(),
+      () => mediaObserver.stop(),
+      () => twitchClips.shutdown(),
+      () => twitchOAuth?.shutdown?.(),
+      async () => {
+        // Close admission immediately, then finish any outstanding discovery
+        // before the updater can move files out from under it.
+        try {
+          return await registry.shutdown();
+        } finally {
+          await startup;
+        }
+      },
+    );
+    const unsubscribeIntake = registry.subscribeLifecycle(() => {
+      if (shutdown.started()) return;
       void intake.configure({}).catch(() => {});
     });
 
@@ -516,6 +540,7 @@ function createFeaturePlatformExtension(options = {}) {
     if (tidalEnabled) enableTidalExperiment();
     let songWasActive = false;
     const unsubscribeLifecycle = registry.subscribeLifecycle((snapshot) => {
+      if (shutdown.started()) return;
       const songLifecycle = snapshot?.features?.find((row) => row.id === "song-request")?.lifecycle;
       if (!["active", "enabling"].includes(songLifecycle)) mediaObserver.stop().catch(() => {});
       if (songLifecycle === "active" && !songWasActive) mediaObserver.replay();
@@ -548,6 +573,7 @@ function createFeaturePlatformExtension(options = {}) {
     }));
     void startup
       .then(() => {
+        if (shutdown.started()) return null;
         if (
           registry
             .list()
@@ -575,18 +601,7 @@ function createFeaturePlatformExtension(options = {}) {
       registry,
       startup,
       mediaObserver,
-      async shutdown() {
-        twitchFlowActions.shutdown();
-        automations.shutdown();
-        unsubscribeLifecycle?.();
-        spotifyProvider.close();
-        tidalBridge?.shutdown();
-        tidalCatalog?.shutdown();
-        await mediaObserver.stop();
-        await twitchClips.shutdown();
-        await twitchOAuth?.shutdown?.();
-        return registry.shutdown();
-      },
+      shutdown,
     });
   };
 }

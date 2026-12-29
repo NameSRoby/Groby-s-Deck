@@ -1,6 +1,7 @@
 // [TITLE] Module: feature-platform/packages/feature-package-manager.js
 // [TITLE] Purpose: verified install, update, rollback, and removal of first-party features
 
+const applicationRoot = require("../../../shared/fs/application-root");
 const fs = require("node:fs");
 const { replacePackage, swapPackages } = require("../../../shared/packages/package-switch");
 const path = require("node:path");
@@ -42,7 +43,7 @@ const compareVersions = require("../../../shared/contracts/compare-package-versi
 
 module.exports = function createFeaturePackageManager(options = {}) {
   const installedRoot = path.resolve(
-    options.installedRoot || path.join(process.cwd(), "features", "installed"),
+    options.installedRoot || path.join(applicationRoot, "features", "installed"),
   );
   const packageRoots = (
     Array.isArray(options.packageRoots) ? options.packageRoots : [options.packageRoot]
@@ -53,7 +54,7 @@ module.exports = function createFeaturePackageManager(options = {}) {
     .map(validateOfficialSource)
     .filter(Boolean);
   const runtimeRoot = path.resolve(
-    options.runtimeRoot || path.join(process.cwd(), "runtime", "features"),
+    options.runtimeRoot || path.join(applicationRoot, "runtime", "features"),
   );
   const rollbackRoot = path.join(installedRoot, ".rollback");
   let mutation = Promise.resolve();

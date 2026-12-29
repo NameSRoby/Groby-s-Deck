@@ -12,6 +12,7 @@
 // [TITLE] - reject links and enforce exact serialized-byte quotas
 // [TITLE] - serialize atomic mutations and return bounded status metadata
 
+const applicationRoot = require("../fs/application-root");
 const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -39,7 +40,7 @@ module.exports = function createQuotaJsonStorage(options = {}) {
       ? options.maximumKeys
       : MAX_KEYS;
   const dataRoot = path.resolve(
-    String(options.dataRoot || path.join(process.cwd(), "runtime", "mods", "data")),
+    String(options.dataRoot || path.join(applicationRoot, "runtime", "mods", "data")),
   );
   const identityPattern =
     options.identityPattern instanceof RegExp ? options.identityPattern : DEFAULT_IDENTITY_RE;

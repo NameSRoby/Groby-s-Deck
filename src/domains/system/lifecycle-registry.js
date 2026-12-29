@@ -56,7 +56,13 @@ module.exports = function createLifecycleRegistry(options = {}) {
     // hooks twice while the first call is awaiting a slow worker or socket.
     if (shutdown) return shutdown;
     stopping = true;
-    shutdown = drain();
+    // A hook can synchronously signal another shutdown. Publish the shared
+    // promise first, while still starting the first hook in this turn.
+    let finish;
+    shutdown = new Promise((resolve) => {
+      finish = resolve;
+    });
+    finish(drain());
     return shutdown;
   }
 
