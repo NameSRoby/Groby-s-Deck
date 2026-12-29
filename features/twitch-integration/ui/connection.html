@@ -429,11 +429,7 @@
           entering your own Client ID or restoring the server package.
         </p>
         <div class="grid">
-          <label
-            >LOCAL OAUTH URL<input
-              id="localUrl"
-              value="http://localhost:5050/features-ui/twitch-integration/connection"
-              readonly /></label
+          <label>LOCAL OAUTH URL<input id="localUrl" readonly /></label
           ><label
             >PUBLIC TWITCH CLIENT ID<input
               id="clientId"
@@ -611,6 +607,9 @@
         permissionDirty = false,
         authBusy = false;
       const $ = (id) => document.getElementById(id);
+      const localUrl = new URL("/features-ui/twitch-integration/connection", location.href);
+      localUrl.hostname = "localhost";
+      $("localUrl").value = localUrl.href;
       function writeText(node, value) {
         if (node.textContent !== value) node.textContent = value;
       }
