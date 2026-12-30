@@ -29,7 +29,9 @@ export function conditionEditor(host, initial, catalog) {
     groups.get(name).append(new Option(action.label, action.id));
   }
   if (!catalog.some((a) => a.id === initial.actionId))
-    source.select.add(new Option("Missing action", initial.actionId));
+    source.select.add(
+      new Option(initial.actionId ? "Missing action" : "Choose what to check…", initial.actionId),
+    );
   source.select.value = initial.actionId;
   const field = choice(
       "Check",
@@ -70,9 +72,12 @@ export function conditionEditor(host, initial, catalog) {
   function sync() {
     const binary = ["available", "active", "muted"].includes(field.select.value);
     const knownStatus = field.select.value === "status" && statusChoice.select.options.length > 0;
-    boolean.field.hidden = !binary;
-    statusChoice.field.hidden = !knownStatus;
-    valueField.hidden = binary || knownStatus;
+    const pending = !source.select.value;
+    host.classList.toggle("deckPendingCheck", pending);
+    field.field.hidden = operator.field.hidden = pending;
+    boolean.field.hidden = pending || !binary;
+    statusChoice.field.hidden = pending || !knownStatus;
+    valueField.hidden = pending || binary || knownStatus;
     value.type = field.select.value === "value" ? "number" : "text";
     value.step = "any";
     for (const option of operator.select.options)
@@ -113,11 +118,12 @@ export function conditionEditor(host, initial, catalog) {
     for (const option of field.select.options) option.disabled = !has[option.value];
     if (explicit && fields.length === 1) field.select.value = fields[0];
     else if (explicit && !has[field.select.value]) field.select.value = "available";
-    help.textContent =
-      action?.conditionHint ||
-      (Object.values(has).filter(Boolean).length === 1
-        ? "This action currently reports availability only."
-        : "Checks use the current state reported by this action.");
+    help.textContent = !source.select.value
+      ? "Choose an action or device. Its available checks will appear here."
+      : action?.conditionHint ||
+        (Object.values(has).filter(Boolean).length === 1
+          ? "This action currently reports availability only."
+          : "Checks use the current state reported by this action.");
     sync();
   }
   source.select.onchange = () => supported(true);
@@ -180,7 +186,7 @@ export function buildFlowGroup(
       el(
         "p",
         "deckEditorHint",
-        "Unknown or disconnected state stops the flow; it does not count as No.",
+        "If the state is unknown or disconnected, the flow stops before either branch.",
       ),
     );
     return (validate) => {

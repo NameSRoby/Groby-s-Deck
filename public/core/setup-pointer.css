@@ -6,6 +6,9 @@
 .playlistBrowserRow[data-setup-next],
 [data-provider][data-setup-next],
 .preset-card[data-setup-next],
+.deckStartChoice[data-setup-next],
+.triggerCard[data-setup-next],
+.quickAction[data-setup-next],
 .permissionCard[data-setup-next],
 [data-fixture-brand][data-setup-next] {
   outline: 2px solid var(--accent, #e44985) !important;

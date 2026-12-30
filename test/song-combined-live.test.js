@@ -121,6 +121,46 @@ test("live worker orders slow lookups, waits for pause, fulfills only on start a
   assert.equal((await h.request("song.queue.read.v1", "status", {})).counts.queued, 0);
   assert.equal(log.filter((v) => v === "enqueue").length, 1);
 });
+test("Clearing upcoming requests keeps the paused song and its original lease", async (t) => {
+  const { h, tick, submit, native, ack } = await setup(t);
+  native.current.paused = true;
+  await submit("sc current");
+  const { action } = await tick();
+  await ack(action.leaseId, "started");
+  await ack(action.leaseId, "paused");
+  await submit("next song");
+  const read = () =>
+    h.request("song.queue.read.v1", "status", { upcomingOnly: true, offset: 10, limit: 10 });
+  const page = await read();
+  assert.equal(page.page.offset, 0);
+  assert.deepEqual(
+    page.queue.map((row) => row.candidate.title),
+    ["next song"],
+  );
+  const cleared = await h.request("song.queue.admin.v1", "moderate", {
+    action: "clear",
+    upcomingOnly: true,
+  });
+  assert.equal(cleared.removed, 1);
+  assert.equal((await read()).counts.queued, 0);
+  assert.equal((await tick()).action.leaseId, action.leaseId);
+  assert.ok((await ack(action.leaseId, "ended")).ok);
+});
+
+test("A queued native request reflects manual pause and accepts one explicit resume", async (t) => {
+  const { tick, submit, native, log } = await setup(t);
+  native.current.paused = true;
+  await submit("waiting");
+  assert.equal((await tick()).paused, true);
+  assert.equal((await tick()).paused, true);
+  assert.deepEqual(log, ["enqueue"]);
+  assert.match((await tick("resume")).message, /Resuming/);
+  assert.equal((await tick()).paused, false);
+  assert.equal((await tick("pause")).paused, true);
+  assert.equal((await tick()).paused, true);
+  assert.deepEqual(log, ["enqueue", "resume", "pause"]);
+});
+
 test("SoundCloud returns to the main player only when Groby paused it", async (t) => {
   const { tick, submit, ack, log, native } = await setup(t);
   assert.equal((await submit("yt unavailable")).ok, false);
@@ -183,7 +223,111 @@ test("Secondary desktop autoplay pauses before the next embedded track", async (
   native.current = { uid: "autoplay", paused: false };
   native.handoffs[0].phase = "finished";
   assert.equal((await tick()).state, "ended");
-  assert.equal((await tick()).state, "waiting");
+  assert.equal(native.current.paused, true);
   assert.deepEqual(log, ["enqueue", "pause"]);
   assert.equal((await tick()).state, "embed");
+});
+
+test("Combined keeps Automatic selected and allows a pinned source again after leaving", async (t) => {
+  const { h, pref, tick } = await setup(t);
+  const pin = () =>
+    h.request("song.observer.admin.v1", "control", { action: "select", source: "youtube" });
+  assert.equal((await pin()).playbackSource, "auto");
+  await tick("stop");
+  await pref("select", { player: "spotify" });
+  assert.equal((await pin()).playbackSource, "youtube");
+  await pref("select", { player: "combined" });
+  assert.equal((await h.request("song.playback.read.v1", "status", null)).playbackSource, "auto");
+});
+
+test("Skip racing an end acknowledgement cannot consume the next request", async (t) => {
+  const { tick, submit, ack, native, log } = await setup(t);
+  native.current.paused = true;
+  await submit("sc first");
+  await submit("next song");
+  const item = await tick();
+  await ack(item.action.leaseId, "started");
+  await ack(item.action.leaseId, "ended");
+  await tick("skip");
+  assert.deepEqual(log, []);
+  assert.equal((await tick()).state, "waiting");
+  assert.deepEqual(log, ["enqueue"]);
+});
+
+test("Editing services preserves playback and refuses to orphan active or queued songs", async (t) => {
+  const { tick, submit, pref, native, ack } = await setup(t);
+  native.current.paused = true;
+  await submit("sc music");
+  const playing = await tick();
+  await ack(playing.action.leaseId, "started");
+  await submit("next song");
+  const change = (main, enabled) =>
+    pref("combined", { action: "apply", main, enabled, background: "resume" });
+  assert.equal((await change("spotify", ["spotify", "youtube"])).ok, false);
+  assert.equal((await change("soundcloud", ["soundcloud", "youtube"])).ok, false);
+  assert.equal((await change("soundcloud", ["soundcloud", "spotify", "youtube"])).ok, true);
+  assert.equal((await tick()).action.leaseId, playing.action.leaseId);
+  assert.equal((await pref("combined", { action: "open" })).profile.main, "soundcloud");
+  assert.equal((await ack(playing.action.leaseId, "ended")).ok, true);
+});
+
+test("Startup restores Automatic for Combined even when the previous overlay was pinned", async () => {
+  const calls = [];
+  const result = await require("../features/song-request/dist/restore-player")({
+    preferences: async () => ({ ok: true, player: "combined" }),
+    queue: {
+      playbackStatus: () => ({ playbackSource: "youtube" }),
+      configurePlaybackSource: (s) => calls.push(s),
+    },
+    context: {
+      callCapability: async (_, method, data) => {
+        calls.push(data);
+        return { ok: true };
+      },
+    },
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls, [
+    { source: "auto", suspend: true },
+    { action: "select", provider: "auto" },
+    { action: "start" },
+  ]);
+});
+
+test("TIDAL skip waits for Windows and a matching native receipt, then pauses autoplay once", async () => {
+  const actions = [],
+    observed = [];
+  const state = {
+    connected: true,
+    ready: true,
+    current: { uid: "one", entryId: "requested" },
+    handoffs: [{ entryId: "requested", uid: "one", phase: "playing" }],
+  };
+  const transport = require("../features/song-request/dist/combined-native").createNative({
+    queue: { playbackStatus: () => ({ observed }) },
+    context: {
+      callCapability: async (id, method, data) => {
+        if (method === "status") return state;
+        assert.equal(id, "media.windows.now-playing.v1");
+        actions.push(data.action);
+        return { ok: true };
+      },
+    },
+  });
+  const entry = { candidate: { provider: "tidal" }, nativeId: "requested" };
+  await assert.rejects(transport.step(entry, "skip"), { awaitingMedia: true });
+  observed.push({ provider: "tidal", available: true, status: "playing", observedAt: Date.now() });
+  assert.equal((await transport.step(entry, "")).state, "started");
+  await transport.step(entry, "skip");
+  await transport.step(entry, "skip");
+  assert.deepEqual(actions, ["next"]);
+  state.current = { uid: "two" };
+  state.handoffs[0].phase = "finished";
+  assert.equal((await transport.step(entry, "")).state, "skipped");
+  const quiet = () => transport.quiet({ enabled: ["tidal"] }, "soundcloud");
+  assert.equal(await quiet(), false);
+  assert.equal(await quiet(), false);
+  observed[0].status = "paused";
+  assert.equal(await quiet(), true);
+  assert.deepEqual(actions, ["next", "pause"]);
 });

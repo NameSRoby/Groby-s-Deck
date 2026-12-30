@@ -8,13 +8,18 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 const spec = require("../desktop/windows-host/prerequisites.json").webview2;
-const compiler = [
-  process.env.ISCC_PATH,
-  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, "Programs/Inno Setup 6/ISCC.exe"),
-  ...[process.env["ProgramFiles(x86)"], process.env.ProgramFiles]
-    .filter(Boolean)
-    .map((root) => path.join(root, "Inno Setup 6", "ISCC.exe")),
-].find((p) => p && fs.existsSync(p));
+const findInnoCompiler = require("../scripts/lib/find-inno-compiler");
+const compiler = findInnoCompiler();
+test("Setup and prerequisite tests resolve a portable compiler and prefer an explicit executable", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "Deck build tools "));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, "ISCC.exe");
+  fs.writeFileSync(file, "fixture");
+  const env = { Path: [".", '"' + root + '"'].join(path.delimiter), ISCC_PATH: root };
+  assert.equal(findInnoCompiler(env), file);
+  assert.equal(findInnoCompiler({ ...env, ISCC_PATH: process.execPath }), process.execPath);
+  assert.equal(findInnoCompiler({ PATH: "." }), "");
+});
 const run = (file, args, env) =>
   spawnSync(file, args, {
     encoding: "utf8",

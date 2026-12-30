@@ -86,6 +86,7 @@ module.exports = function fixture(t, overrides = {}) {
       managedRewards: structuredClone(managedRewards),
       scopes: ["channel:manage:redemptions", "user:read:chat", "user:write:chat"],
     }),
+    listRewards: async () => ({ ok: true, rewards: structuredClone(rewards) }),
     bindReward: async (input) => {
       if (!rewards.some((row) => row.id === input.rewardId && row.manageable))
         return { ok: false, error: "twitch_reward_not_manageable" };

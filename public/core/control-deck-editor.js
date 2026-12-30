@@ -1,4 +1,5 @@
-import { actionSearch, focusActionResults } from "./control-deck-action-presentation.js";
+import { guideButton, libraryChoices } from "./control-deck-guide.js";
+import { focusActionResults } from "./control-deck-action-presentation.js";
 import { addActionShortcuts, editScript } from "./control-deck-script-editor.js";
 import { deckNode as node } from "./control-deck-dom.js";
 import { connectButtonMotion, paintButtonCycle } from "./control-deck-motion.js";
@@ -68,7 +69,8 @@ export function createDeckEditor({
   async function commit(fn, status) {
     if (busy) return;
     busy = true;
-    dialog.querySelectorAll("button,input,select,textarea").forEach((el) => (el.disabled = true));
+    const enabled = dialog.querySelectorAll(":is(button,input,select,textarea):enabled");
+    enabled.forEach((el) => (el.disabled = true));
     try {
       await fn();
       dialog.close();
@@ -77,9 +79,7 @@ export function createDeckEditor({
       error(status, e.message);
     } finally {
       busy = false;
-      dialog
-        .querySelectorAll("button,input,select,textarea")
-        .forEach((el) => (el.disabled = false));
+      enabled.forEach((el) => (el.disabled = false));
     }
   }
   function show() {
@@ -191,7 +191,9 @@ export function createDeckEditor({
         };
     const status = base(
       current ? "Edit button" : "Add a button",
-      "Choose an app action or a function supplied by a mod. Saving a button does not run it.",
+      current
+        ? "Edit the steps below. Changes take effect when you save."
+        : "Start with a shortcut or build your own flow. Saving never runs a button.",
     );
     const quickActions = node("div", "deckEditorQuickActions");
     if (onObsSetup) {
@@ -244,6 +246,7 @@ export function createDeckEditor({
         for (const item of shortcuts.children)
           item.setAttribute("aria-pressed", String(item === filter));
         if (category === "All") search.value = "";
+        if (search.nextElementSibling?.matches("select")) search.nextElementSibling.value = "";
         drawLibrary();
       };
       shortcuts.append(filter);
@@ -269,7 +272,7 @@ export function createDeckEditor({
     behavior.id = "deckButtonBehavior";
     const targetPage = select(
       config.pages.map((p) => [p.id, p.name]),
-      draft.pageId || config.pages[0].id,
+      draft.pageId || config.pages.find((page) => page.id !== pageId)?.id || config.pages[0].id,
     );
     targetPage.id = "deckFolderPage";
     const pageField = field("Page to open", targetPage);
@@ -367,14 +370,7 @@ export function createDeckEditor({
     actionTarget.id = "deckToggleActionTarget";
     const actionTargetField = field("Add library action to", actionTarget);
     library.insertBefore(actionTargetField, list);
-    const toggleShortcut = node("button", "deckQuickButton", "Create a toggle");
-    toggleShortcut.type = "button";
-    toggleShortcut.onclick = () => {
-      behavior.value = "toggle";
-      visibility();
-      actionTarget.focus();
-    };
-    quickActions.append(toggleShortcut);
+
     addActionShortcuts({ catalog, quickActions, choose, targetEditor });
     const script = node("button", "", "Edit script");
     script.type = "button";
@@ -396,7 +392,7 @@ export function createDeckEditor({
       }
     };
     quickActions.append(script);
-    library.prepend(node("h3", "", "Quick actions"), quickActions);
+    library.prepend(quickActions);
     const appearance = node("details", "deckAppearanceEditor");
     appearance.open = true;
     appearance.append(node("summary", "", "Button appearance"));
@@ -569,7 +565,12 @@ export function createDeckEditor({
       appearancePanel = node("div", "deckEditorAppearancePanel"),
       meta = node("div", "deckEditorMeta");
     actionsPanel.append(layout);
-    meta.append(nameField, positionField);
+    const badge = node("button", "deckIdentity");
+    badge.type = "button";
+    badge.title = "Edit appearance";
+    badge.setAttribute("aria-label", "Edit appearance");
+    badge.onclick = () => editorTabs.showAppearance();
+    meta.append(badge, nameField, positionField);
     const previewDock = node("aside", "deckEditorPreviewDock");
     previewDock.append(
       node("h3", "", "Live preview"),
@@ -600,6 +601,11 @@ export function createDeckEditor({
       }
       previewSymbol.hidden = display.value === "text" || !!imageId;
       previewSymbol.textContent = symbol.value;
+      badge.textContent = imageId ? "" : symbol.value || "◆";
+      badge.style.backgroundImage = imageId
+        ? "url(/api/control-deck/media/" + encodeURIComponent(imageId) + ")"
+        : "";
+      badge.style.setProperty("--badge", color.value);
       previewTitle.hidden = display.value === "image";
       previewTitle.textContent = title.value || "New button";
       motion.sync();
@@ -627,6 +633,8 @@ export function createDeckEditor({
       )
         actionTarget.value = "first";
       hold.hidden = folder || behavior.value === "slider";
+      guide.update();
+      drawLibrary();
     }
     function targetEditor() {
       return actionTarget.value === "hold"
@@ -649,11 +657,13 @@ export function createDeckEditor({
       if (actionTarget.value === "hold") hold.open = true;
       if (!current && (title.value === "New button" || !title.value.trim()))
         title.value = action.defaultTitle || action.label;
-      if (!current) symbol.value = action.defaultSymbol || action.symbol || "◆";
+      if (!current && symbol.value === draft.appearance.symbol)
+        symbol.value = action.defaultSymbol || action.symbol || "◆";
       if (["folder", "slider"].includes(behavior.value) && action.control?.type !== "slider")
         behavior.value = "action";
       visibility();
       redrawPreview();
+      guide.reveal(target.host);
     }
     profileColors.onchange = redrawPreview;
     const publicPresets = getPresets();
@@ -684,6 +694,7 @@ export function createDeckEditor({
       presets.onchange = () => {
         const preset = publicPresets.find((preset) => preset.id === presets.value);
         if (!preset || busy) return;
+        guide.reset();
         behavior.value = "action";
         pressEditor.replace(clone(preset.steps));
         alternateEditor.replace([]);
@@ -717,50 +728,7 @@ export function createDeckEditor({
       profileColors.checked = false;
       redrawPreview();
     });
-    const libraryEntries = catalog
-      .filter((action) => action.kind !== "condition")
-      .map((action) => {
-        const button = node("button", "deckActionChoice");
-        button.type = "button";
-        button.dataset.deckAction = action.id;
-        button.append(
-          node("span", "deckActionSymbol", action.symbol || "◆"),
-          node("strong", "", action.label),
-          node("small", "", `${action.group}${action.available === false ? " · Unavailable" : ""}`),
-        );
-        button.title = action.description || action.label;
-        button.onclick = () => choose(action);
-        return {
-          button,
-          action,
-          score: actionSearch(action),
-        };
-      });
-    let libraryQuery;
-    function drawLibrary() {
-      const query = search.value.trim().toLowerCase();
-      const key = category + "|" + query;
-      if (key === libraryQuery) return;
-      libraryQuery = key;
-      const buttons = libraryEntries
-        .filter(
-          ({ action }) =>
-            category === "All" ||
-            (action.group === "OBS" &&
-              (category === "OBS" ||
-                action.label.startsWith(category === "Scenes" ? "Scene: " : "Scene collection: "))),
-        )
-        .map((entry) => ({ button: entry.button, rank: entry.score(query) }))
-        .filter((item) => item.rank >= 0)
-        .sort((a, b) => b.rank - a.rank)
-        .map((entry) => entry.button);
-      const empty =
-        category !== "All" && !query
-          ? "Connect OBS to load its scenes and collections."
-          : "No matching actions.";
-      list.replaceChildren(...(buttons.length ? buttons : [node("p", "", empty)]));
-      list.scrollTop = 0;
-    }
+    const drawLibrary = libraryChoices(catalog, choose, search, behavior, list, () => category);
     file.onchange = async () => {
       const image = file.files[0];
       if (!image) return;
@@ -792,7 +760,34 @@ export function createDeckEditor({
       control.oninput = redrawPreview;
     search.oninput = drawLibrary;
     focusActionResults(search, () => list.querySelector("button"));
-    behavior.onchange = visibility;
+    const guide = guideButton({
+      form,
+      library,
+      press,
+      alternate,
+      hold,
+      trigger,
+      sequenceOptions,
+      behavior,
+      actionTarget,
+      search,
+      catalog,
+      choose,
+      targetPage,
+      title,
+      redrawPreview,
+      editors: [pressEditor, alternateEditor, holdEditor],
+      current,
+    });
+    behavior.onchange = () => {
+      guide.reset();
+      if (behavior.value === "slider") {
+        category = "All";
+        search.value = "";
+        shortcuts.firstElementChild.click();
+      }
+      visibility();
+    };
     const actions = node("div", "deckEditorActions"),
       submit = node("button", "primary", "Save button");
     submit.type = "button";
@@ -804,7 +799,7 @@ export function createDeckEditor({
       try {
         steps = behavior.value === "folder" ? [] : pressEditor.read();
         alternateSteps = behavior.value === "toggle" ? alternateEditor.read() : [];
-        holdSteps = behavior.value === "folder" ? [] : holdEditor.read();
+        holdSteps = ["folder", "slider"].includes(behavior.value) ? [] : holdEditor.read();
         sequence = !["folder", "slider"].includes(behavior.value) ? sequenceOptions.read() : {};
       } catch (e) {
         editorTabs.showActions();
@@ -812,13 +807,16 @@ export function createDeckEditor({
       }
       if (behavior.value !== "folder" && !steps.length) {
         editorTabs.showActions();
-        return error(status, "Choose an action from the library.");
+        return error(status, "Choose a starting point or add an action before saving.");
       }
-      if (behavior.value === "toggle" && !alternateSteps.length)
+      if (behavior.value === "toggle" && !alternateSteps.length) {
+        editorTabs.showActions();
         return error(status, "Add the second press action for this switch.");
+      }
       if (
         behavior.value === "slider" &&
-        (steps.length !== 1 || !catalog.find((a) => a.id === steps[0].actionId)?.control)
+        (steps.length !== 1 ||
+          catalog.find((a) => a.id === steps[0].actionId)?.control?.type !== "slider")
       )
         return error(status, "Choose one volume or slider action from the library.");
       const value = {
@@ -898,8 +896,11 @@ export function createDeckEditor({
     redrawPreview();
     show();
     applyInitialPreset?.();
-    title.focus();
-    title.select();
+    actionsPanel.scrollTop = 0;
+    if (current || initialPreset) {
+      title.focus();
+      title.select();
+    } else guide.focus();
   }
   return { button, page };
 }

@@ -152,6 +152,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
       });
       undoLayout = remember ? { revision: snapshot.revision, config: previous } : null;
       render();
+      window.dispatchEvent(new Event("ravelink:setup-changed"));
       return snapshot;
     } catch (error) {
       await refresh(true);
@@ -765,7 +766,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
           event.preventDefault();
           const at = page.buttons.findIndex((b) => b.id === button.id),
             forward = ["ArrowRight", "ArrowDown"].includes(event.key);
-          if (!forward && at === 0) return;
+          if ((!forward && at === 0) || (forward && at === page.buttons.length - 1)) return;
           moveButton(button.id, page.buttons[at + (forward ? 2 : -1)]?.id || "", true);
         };
         wrapper.append(tile, remove, grip);
@@ -798,8 +799,10 @@ export function initControlDeck(panel, onOverview = () => {}) {
         next.storageError !== snapshot.storageError;
       snapshot = next;
       audioUi.settle();
-      if (changed || syncProfile(next.config.pages)) render();
-      else display.scheduleFeedback();
+      if (changed || syncProfile(next.config.pages)) {
+        reorder.cancel();
+        render();
+      } else display.scheduleFeedback();
       document.dispatchEvent(new CustomEvent("ravelink-deck-state", { detail: next.windowsAudio }));
     },
     offline() {

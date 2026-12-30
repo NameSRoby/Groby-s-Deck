@@ -23,9 +23,15 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
       el,
       rect: el.getBoundingClientRect(),
     }));
+    const origin = grid.getBoundingClientRect();
+    const tile = capture.closest(".deckTile");
+    const from = slots.findIndex((slot) => slot.el === tile);
+    if (from < 0) return;
     const restore = () => {
-      for (const slot of slots) grid.append(slot.el);
+      if (tile.parentElement === grid && tile.nextElementSibling !== slots[from + 1]?.el)
+        grid.insertBefore(tile, slots[from + 1]?.el || null);
     };
+    let lastIndex = from;
     let moved = false,
       targetId,
       ghost,
@@ -44,7 +50,10 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
       scroller = scroller.parentElement;
     scroller ||= document.scrollingElement;
     const clearMarks = () =>
-      host.querySelectorAll("[data-drop]").forEach((el) => delete el.dataset.drop);
+      host.querySelectorAll("[data-drop]").forEach((el) => {
+        delete el.dataset.drop;
+        delete el.dataset.dropSide;
+      });
     const preview = () => {
       if (!ghost && source) {
         ghost = source.cloneNode(true);
@@ -55,29 +64,44 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
         ghost.setAttribute("aria-hidden", "true");
         grid.append(ghost);
         source.dataset.dragging = "true";
-        note(
-          "Moving “" +
-            button.title +
-            "”. Drop before the highlighted button; other buttons shift along.",
-        );
+        note("Moving “" + button.title + "”. Release to place it or press Escape to cancel.");
       }
       if (ghost) {
         ghost.style.left = Math.min(lastX + 14, innerWidth - ghost.offsetWidth - 8) + "px";
         ghost.style.top = Math.min(lastY + 14, innerHeight - ghost.offsetHeight - 8) + "px";
       }
-      clearMarks();
-      restore();
-      for (const slot of slots) slot.rect = slot.el.getBoundingClientRect();
-      const target = slots.find(
+      const box = grid.getBoundingClientRect();
+      const px = lastX - box.left + origin.left,
+        py = lastY - box.top + origin.top;
+      // Hit-test the original slots in grid coordinates. Moving the preview must not move its own hit targets.
+      const index = slots.findIndex(
         ({ rect }) =>
-          lastX >= rect.left && lastX <= rect.right && lastY >= rect.top && lastY <= rect.bottom,
-      )?.el;
-      const targetButton = target?.querySelector("[data-deck-button]") || target;
-      targetId = targetButton ? targetButton.dataset.deckButton || "" : undefined;
-      if (target && target !== source.closest(".deckTile")) {
-        targetButton.dataset.drop = "true";
-        grid.insertBefore(source.closest(".deckTile"), target);
+          px >= rect.left - 5 &&
+          px <= rect.right + 5 &&
+          py >= rect.top - 5 &&
+          py <= rect.bottom + 5,
+      );
+      if (index === lastIndex) return;
+      lastIndex = index;
+      clearMarks();
+      targetId = undefined;
+      if (index < 0 || index === from) {
+        restore();
+        return;
       }
+      const over = slots[index].el;
+      const grip = over.querySelector(".deckDragHandle");
+      if (!grip && over.id !== "deckAddButton") {
+        restore();
+        return;
+      }
+      const after = index > from && !!grip;
+      const anchor = after ? slots[index + 1]?.el : over;
+      targetId = anchor?.querySelector(".deckDragHandle")?.dataset.buttonId || "";
+      const marker = over.querySelector("[data-deck-button]") || over;
+      marker.dataset.drop = "true";
+      marker.dataset.dropSide = after ? "after" : "before";
+      grid.insertBefore(tile, anchor || ghost);
     };
     const scroll = () => {
       scrollFrame = 0;
@@ -101,6 +125,7 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
       }
     };
     const move = (e) => {
+      if (e.pointerId !== event.pointerId) return;
       if (!moved && Math.hypot(e.clientX - x, e.clientY - y) < 8) return;
       moved = true;
       e.preventDefault();
@@ -119,23 +144,47 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("keydown", escape, true);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("resize", cancel);
       clearMarks();
-      if (moved) restore();
+      if (moved && tile.isConnected) restore();
       ghost?.remove();
       if (source) delete source.dataset.dragging;
       dragCleanup = null;
     };
-    const end = () => {
+    const end = (e) => {
+      if (e.pointerId !== event.pointerId) return;
+      if (moved) {
+        lastX = e.clientX;
+        lastY = e.clientY;
+        preview();
+      }
       cleanup();
       if (moved) {
         suppressClick();
         if (targetId !== undefined) moveButton(button.id, targetId);
+        else note("Position unchanged.");
       }
     };
-    const cancel = () => {
+    const cancel = (e) => {
+      if (e?.pointerId != null && e.pointerId !== event.pointerId) return;
       cleanup();
-      if (moved) suppressClick();
+      if (moved) {
+        suppressClick();
+        note("Move cancelled.");
+      }
     };
+    const escape = (e) => {
+      if (e.key === "Escape" && moved) {
+        e.preventDefault();
+        e.stopPropagation();
+        cancel();
+      }
+    };
+    window.addEventListener("keydown", escape, true);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("resize", cancel);
     dragCleanup = cancel;
     window.addEventListener("pointermove", move, { passive: false });
     window.addEventListener("pointerup", end);
@@ -157,6 +206,10 @@ export function createButtonMover({ state, profileView, save, note, host, explai
     if (from < 0 || buttonId === targetId) return;
     const [button] = page.buttons.splice(from, 1),
       at = page.buttons.findIndex((b) => b.id === targetId);
+    if ((at < 0 ? page.buttons.length : at) === from) {
+      note("Position unchanged.");
+      return;
+    }
     page.buttons.splice(at < 0 ? page.buttons.length : at, 0, button);
     void save(config)
       .then(() => {

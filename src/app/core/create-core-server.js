@@ -306,7 +306,7 @@ module.exports = function createCoreServer(options = {}) {
   });
   const widgetIntakeLimiter = createTokenBucket(options.widgetIntakeLimiterOptions);
   const app = express();
-  const configuredPort = Number(options.port ?? (process.env.PORT || 5050));
+  const configuredPort = require("../../shared/core-endpoint").corePort(options.port);
   let boundPort;
   const networkSharing = require("../../domains/system/network-sharing.service")({
     runtimeDir,

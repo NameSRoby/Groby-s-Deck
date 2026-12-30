@@ -52,7 +52,7 @@ function validate(value) {
 }
 module.exports = function networkSharing({
   runtimeDir,
-  corePort = 5050,
+  corePort = require("../../shared/core-endpoint").corePort(),
   interfaces = os.networkInterfaces,
 } = {}) {
   const file = path.join(runtimeDir, "system", "network-sharing.json");

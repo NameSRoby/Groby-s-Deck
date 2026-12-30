@@ -322,6 +322,9 @@ function createFeaturePlatformExtension(options = {}) {
           caller.featureId === "song-request"
             ? getTidalCatalog().playlists(payload)
             : { ok: false, error: "tidal_playlist_denied" },
+        "tidal.desktop.experimental.v1/peak": require("../../domains/control-deck/tidal-peak")(() =>
+          tidalBridge?.status(),
+        ),
         "tidal.desktop.experimental.v1/status": () =>
           tidalBridge ? tidalBridge.status() : { ok: true, enabled: false },
         "tidal.desktop.experimental.v1/favorite": (payload, caller) =>

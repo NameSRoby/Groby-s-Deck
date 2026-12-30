@@ -1,5 +1,6 @@
 /** Read-only overview. Optional workers are queried only while Dashboard is visible. */
 const { requireLocalOperator } = require("../runtime/local-operator.middleware");
+const mediaStatus = require("../../domains/control-deck/deck-media-status");
 module.exports = function registerDashboardRoutes(app, { core, music, getRegistry }) {
   app.get("/api/dashboard", requireLocalOperator, async (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
@@ -28,13 +29,14 @@ module.exports = function registerDashboardRoutes(app, { core, music, getRegistr
             }),
           ]);
           if (queue.ok && playback.ok) {
-            const current = playback.value.primary;
+            const media = mediaStatus({ queue: queue.value, playback: playback.value });
+            const entryId = mediaStatus.currentRequest(playback.value)?.entryId || "";
             song = {
               paused: queue.value.paused,
-              queued: queue.value.counts.queued,
-              title: current?.candidate?.title || current?.title || "",
-              canSkip: Boolean(playback.value.managed?.entryId),
-              entryId: playback.value.managed?.entryId || "",
+              queued: media.queued,
+              title: media.current?.title || "",
+              canSkip: Boolean(entryId),
+              entryId,
             };
           }
         } catch {

@@ -252,3 +252,14 @@ test("mod approval errors and mismatched manifests cannot switch the installed v
     "installed_package_invalid",
   );
 });
+
+test("status requested during install sees the completed package", async (t) => {
+  const paths = await fixture(t);
+  const source = path.join(paths.root, "source");
+  await createPackage(source);
+  const manager = createModPackageManager(paths);
+  const installing = manager.install(source);
+  const checking = manager.getInstalledStatus("example.package-mod");
+  assert.equal((await installing).ok, true);
+  assert.equal((await checking).ok, true);
+});

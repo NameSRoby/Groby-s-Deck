@@ -24,10 +24,18 @@ function track(row) {
     observedAt: Number(row.observedAt) || 0,
   };
 }
+// Native queue admission can precede playback. Keep that request pending until takeover.
+function currentRequest(playback) {
+  const request = playback?.managed;
+  if (request?.combined && request.status === "loading" && playback.primary?.status === "playing")
+    return null;
+  return request;
+}
 module.exports = function mediaStatus(state, { limit = 5 } = {}) {
   if (!state) return { available: false, current: null, next: [], queued: null };
   const playback = state.playback || {},
-    primary = playback.primary;
+    managed = currentRequest(playback),
+    primary = managed?.combined ? managed : playback.primary;
   const native = state.nativeStatus?.current,
     receipts = state.nativeStatus?.handoffs || [];
   let current = track(primary);
@@ -41,17 +49,15 @@ module.exports = function mediaStatus(state, { limit = 5 } = {}) {
     receipt?.title === current.title
   )
     current.requester = text(native.requesterLabel, 80);
-  const queue = (state.queue?.queue || []).filter(
-    (row) => row.id !== playback.managed?.entryId && row.id !== native?.entryId,
+  const rows = state.queue?.queue || [];
+  const queue = rows.filter(
+    (row) => !row.id || (row.id !== managed?.entryId && row.id !== native?.entryId),
   );
   const nativeNext = (state.nativeStatus?.queueOrder || [])
     .filter((id) => id !== native?.entryId)
     .map((id) => receipts.find((row) => row.entryId === id))
     .filter(Boolean)
     .map((row) => ({ ...row, provider: state.selectedPlayer }));
-  const managedIncluded = (state.queue?.queue || []).some(
-    (row) => row.id === playback.managed?.entryId,
-  );
   const reported = state.nativeStatus?.capacity?.queued,
     incomplete =
       Number.isInteger(reported) && reported > (state.nativeStatus?.queueOrder || []).length;
@@ -64,8 +70,18 @@ module.exports = function mediaStatus(state, { limit = 5 } = {}) {
       .filter(Boolean),
     nativeQueueIncomplete: incomplete,
     queued:
-      Math.max(0, (state.queue?.counts?.queued ?? queue.length) - (managedIncluded ? 1 : 0)) +
+      Math.max(0, (state.queue?.counts?.queued ?? rows.length) - (rows.length - queue.length)) +
       (Number.isInteger(reported) ? reported : nativeNext.length),
     paused: state.queue?.paused === true,
   };
 };
+
+module.exports.currentRequest = currentRequest;
+
+// Fetch one extra row for the active track. Identical read parameters let intake
+// controls and widgets share the same request during a refresh.
+module.exports.queuePage = (limit = 5) => ({
+  limit: Math.min(20, limit) + 1,
+  playlistLimit: 1,
+  moderationLimit: 1,
+});

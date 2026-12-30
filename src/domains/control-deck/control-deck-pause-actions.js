@@ -1,5 +1,6 @@
 /** Toggle decisions come from the current owner, never macro click history. */
 const { fault } = require("./control-deck-config");
+const { queuePage } = require("./deck-media-status");
 const ids = ["song.playback-toggle", "song.intake-toggle", "rewards.toggle"];
 const empty = { type: "object", additionalProperties: false, properties: {} };
 module.exports = function pauseActions({ feature, getRewards, activeFeature }) {
@@ -35,11 +36,7 @@ module.exports = function pauseActions({ feature, getRewards, activeFeature }) {
     }
     if (!activeFeature("song-request")) throw fault("control_deck_action_unavailable");
     if (id === "song.intake-toggle") {
-      const reply = await reader("song.queue.read.v1", "status", {
-        limit: 5,
-        playlistLimit: 1,
-        moderationLimit: 1,
-      });
+      const reply = await reader("song.queue.read.v1", "status", queuePage());
       if (!reply.ok || typeof reply.value?.paused !== "boolean")
         throw fault("song_intake_state_unknown");
       return { paused: reply.value.paused };

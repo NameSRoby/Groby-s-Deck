@@ -142,7 +142,7 @@ module.exports = function createModPackageManager(options = {}) {
     return exclusive(() => installUnlocked(sourcePath, installOptions));
   }
 
-  function installArchive(archivePath, installOptions) {
+  function withArchive(archivePath, use) {
     return exclusive(async () => {
       await fs.promises.mkdir(stagingRoot, { recursive: true });
       const extracted = path.join(
@@ -154,7 +154,7 @@ module.exports = function createModPackageManager(options = {}) {
           limits: archiveLimits,
         });
         if (!result.ok) return result;
-        return await installUnlocked(extracted, installOptions);
+        return await use(extracted);
       } finally {
         if (await pathExists(extracted))
           await fs.promises.rm(extracted, { recursive: true, force: true });
@@ -162,27 +162,13 @@ module.exports = function createModPackageManager(options = {}) {
     });
   }
 
+  function installArchive(archivePath, installOptions) {
+    return withArchive(archivePath, (source) => installUnlocked(source, installOptions));
+  }
   function inspectArchive(archivePath) {
-    return exclusive(async () => {
-      await fs.promises.mkdir(stagingRoot, { recursive: true });
-      const extracted = path.join(
-        stagingRoot,
-        `inspect-${process.pid}-${crypto.randomBytes(6).toString("hex")}`,
-      );
-      try {
-        const result = await extractZipArchive(archivePath, extracted, {
-          limits: archiveLimits,
-        });
-        if (!result.ok) return result;
-        return await inspectSource(extracted);
-      } finally {
-        if (await pathExists(extracted))
-          await fs.promises.rm(extracted, { recursive: true, force: true });
-      }
-    });
+    return withArchive(archivePath, inspectSource);
   }
-
-  async function approve(modId, expectedFingerprint) {
+  function withInstalled(modId, use) {
     return exclusive(async () => {
       let locations;
       try {
@@ -200,36 +186,27 @@ module.exports = function createModPackageManager(options = {}) {
           detail: installed.error || "id_mismatch",
           modId,
         };
-      return await approvalStore.approve(installed.manifest, expectedFingerprint);
+
+      return use(installed, locations);
     });
   }
-
-  async function getInstalledStatus(modId) {
-    let locations;
-    try {
-      locations = pathsFor(modId);
-    } catch {
-      return { ok: false, error: "invalid_mod_id" };
-    }
-    const installed = await verifyPackageDirectory(locations.target, {
-      limits,
-    });
-    if (!installed.ok || installed.manifest.id !== modId)
+  function approve(modId, expectedFingerprint) {
+    return withInstalled(modId, (installed) =>
+      approvalStore.approve(installed.manifest, expectedFingerprint),
+    );
+  }
+  function getInstalledStatus(modId) {
+    return withInstalled(modId, async (installed, locations) => {
       return {
-        ok: false,
-        error: "installed_package_invalid",
-        detail: installed.error || "id_mismatch",
+        ok: true,
         modId,
+        version: installed.manifest.version,
+        packageFingerprint: require("./mod-content-fingerprint")(installed.manifest),
+        approval: await approvalStore.getStatus(installed.manifest),
+        rollbackAvailable: await pathExists(locations.rollback),
+        dataPresent: await pathExists(locations.data),
       };
-    return {
-      ok: true,
-      modId,
-      version: installed.manifest.version,
-      packageFingerprint: require("./mod-content-fingerprint")(installed.manifest),
-      approval: await approvalStore.getStatus(installed.manifest),
-      rollbackAvailable: await pathExists(locations.rollback),
-      dataPresent: await pathExists(locations.data),
-    };
+    });
   }
 
   function rollback(modId) {

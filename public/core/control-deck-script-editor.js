@@ -189,13 +189,7 @@ export function addActionShortcuts({ catalog, quickActions, choose, targetEditor
     control.type = "button";
     control.onclick = () => {
       const area = targetEditor().host;
-      const existing = area.querySelectorAll(".deckStepHeading select");
-      if (
-        existing.length !== 1 ||
-        existing[0].value !== action.id ||
-        area.querySelector(".deckFlowGroup")
-      )
-        choose(action);
+      choose(action);
       const params = area.querySelectorAll("[data-deck-parameter]");
       params[params.length - 1]?.focus();
     };

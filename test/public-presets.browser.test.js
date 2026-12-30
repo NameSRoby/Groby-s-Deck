@@ -147,7 +147,10 @@ test("fresh offline installation has public presets, styles and free navigation 
   if ((await page.locator("#deckButtonMode").getAttribute("aria-pressed")) === "false")
     await followTab(page, "#deckButtonMode");
   await page.locator("#deckQuickAdd[data-setup-next]").click({ timeout: 5000 });
+  await page.locator(".deckStartChoice[data-setup-next]").first().click({ timeout: 4000 });
   await page.locator("#deckActionSearch[data-setup-next]").waitFor({ timeout: 4000 });
+  await page.keyboard.press("Escape");
+  await page.locator(".deckStartChoice").first().waitFor();
   await page.keyboard.press("Escape");
   await page.locator(".setupStepsToggle").click();
   await page.locator('[data-setup-feature="overlays"] .setupGo').click();
@@ -206,6 +209,7 @@ test("fresh offline installation has public presets, styles and free navigation 
   await frame.getByText("Twitch not connected", { exact: true }).waitFor();
   await frame.locator('[data-automation-category="command"]').click();
   await frame.locator("#commandExamples option").first().waitFor({ state: "attached" });
+  await frame.locator(".automationExamples:has(#commandExamples) > summary").click();
   assert.equal(await frame.locator("#commandExamples").isVisible(), true);
   const [presetRect, draftRect] = await Promise.all([
     frame.locator("#commandExamples").boundingBox(),
@@ -487,7 +491,9 @@ test("request setup directs users to install a missing offline package", async (
     .frameLocator("#surface");
   await connection.locator("[data-setup-next]").first().waitFor();
   await connection.locator('[data-permission="chat-read"] input').check();
-  await connection.locator("#checkPermissions[data-setup-next]").click();
+  assert.equal(await connection.locator("#checkPermissions[data-setup-next]").count(), 0);
+  await connection.locator('[data-permission="rewards"][data-setup-next]').waitFor();
+  await connection.locator("#checkPermissions").click();
   assert.equal(await connection.locator("#permissionGroups input:not(:checked)").count(), 0);
   assert.equal(await connection.locator('[data-permission="roles"].setupPeripheral').count(), 0);
   await page.locator(".setupForward").click();
@@ -586,5 +592,46 @@ test("music completion offers transfers and overlay guidance without changing go
   await next();
   await page.locator(".setupFinishClose").click();
   assert.deepEqual((await api("/api/presentation/setup")).goals, ["music"]);
+  assert.deepEqual(errors, []);
+});
+
+test("guided creation follows the selected trigger and both toggle presses", async (t) => {
+  const { page, base, errors, api } = await freshOffline(t, false, true);
+  page.setDefaultTimeout(6000);
+  await page.goto(base, { waitUntil: "domcontentloaded" });
+  await page.locator(".setupNext").click();
+  for (const goal of ["commands", "deck"])
+    await page.locator('#setupGoals [value="' + goal + '"]').check();
+  await page.locator(".setupStart").click();
+  await page.locator(".setupStepsToggle").click();
+  await page.locator('[data-setup-feature="command"] .setupGo').click();
+  await followTab(page, '[data-tab="feature:twitch-integration"]');
+  await followTab(page, '[data-page="automations"]');
+  const panel = page.frameLocator('iframe[data-page-id="automations"]').frameLocator("#surface");
+  await followTab(panel, "#newAutomation");
+  await followTab(panel, "#triggerChooser [data-trigger=command]");
+  await panel.locator("#command[data-setup-next]").fill("!guide");
+  await followTab(panel, "#flow [data-starter=chat]");
+  await panel.locator("#flow [data-deck-parameter=message][data-setup-next]").fill("Welcome");
+  await panel.locator(".toolbar[data-setup-next] #save:disabled").waitFor();
+  await page.locator(".setupStepsToggle").click();
+  await page.locator('[data-setup-feature="deck"] .setupGo').click();
+  await followTab(page, '[data-tab="dashboard"]');
+  if ((await page.locator("#deckButtonMode").getAttribute("aria-pressed")) === "false")
+    await followTab(page, "#deckButtonMode");
+  const configured = async () =>
+    (await api("/api/presentation/setup")).features.find((f) => f.id === "deck").ready;
+  assert.equal(await configured(), false);
+  await followTab(page, "#deckQuickAdd");
+  await followTab(page, '.deckStartChoice[aria-label="Create a toggle"]');
+  for (let i = 0; i < 2; i++) {
+    await followTab(page, ".deckSequence .deckFlowSelectTarget");
+    await page.locator("#deckActionSearch[data-setup-next]").fill("playback");
+    await page.locator(".deckActionChoice[data-setup-next]").click();
+  }
+  await page.locator("#deckButtonName").fill("Test toggle");
+  await followTab(page, "#deckSaveButton");
+  await page.locator("#deckEditor").waitFor({ state: "hidden" });
+  assert.equal(await configured(), true);
   assert.deepEqual(errors, []);
 });

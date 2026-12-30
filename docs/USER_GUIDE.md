@@ -22,6 +22,8 @@ at http://127.0.0.1:5050/ in your usual browser. Use **Groby’s Deck > Open in 
 to open it there. The window supports Reload, Back/Forward and F11 full screen.
 Closing the window keeps Core in the tray; **Groby’s Deck > Exit** stops it.
 
+Reopen the guided setup from the cogwheel under **Review setup**. Choose **Build a button deck** to try a starter, or **Run Twitch automations** to build a command. **Steps** lets you revisit a task. For a toggle, choose an action for each press before saving. For a command, choose a trigger, try **Reply in chat** and check **Access** before enabling it.
+
 Select the **network icon** in the header to enable **Allow full controls on my private
 network**. Save, then open one of the listed addresses on another device on the
 same Wi-Fi or Ethernet network. Everyone on that private network who has the
@@ -461,12 +463,20 @@ latest saved design. The canvas shows whether you have unsaved edits. Choose
 
 **TTS, Alerts / TTS and Lighting Automation have been removed in 0.7.0.** No speech runtime or voice asset is shipped.
 
+### Use a Channel Points reward you already have
+
+Open **Twitch Integration → Rewards & automations → Built-in features**. On Change lights, Teach color, Song Request or Add to playlist, select **Existing reward**. Pick a custom reward from your connected channel and choose **Link reward**. Each feature needs viewer text. If a reward is unavailable, check its text setting on Twitch and whether another feature already uses it, then choose **Refresh**.
+
+Groby’s Deck reads new redemptions for linked rewards. Manage the reward and review requests on Twitch. Switching to Chat, pausing intake or disabling a feature leaves the linked reward visible on Twitch. Pause it there before stopping intake. To have the app handle automatic refunds and completion, use **Channel Points** to create an app-managed reward.
+
 ### Stream workflows and run tools
+
+Use **Twitch Integration → Rewards & automations → Create automation** for a chat command, reward, event or timer. [Try a reply or build a conditional flow](TWITCH_AUTOMATIONS.md).
 
 Open **Twitch Integration > Rewards & automations > Set up a workflow**.
 Choose **Win / loss**, **Challenge tally**, **Speedrun attempts**, **Nuzlocke
 tally**, or **Custom counters**. You can also open a saved chat command and
-choose **Build a counter workflow from this command**. For example,
+open **Command settings → Create a counter workflow**. For example,
 `!addloss` with `${countaddloss}` uses the counter named `addloss`.
 
 Review the command names and roles before creating the workflow. Existing
@@ -514,13 +524,19 @@ Save each draft when it is ready.
 
 Adjust Player volume and choose **Save song volume** while a track is playing. The same action is available in the button editor under Song Request and in the Music presets. The saved slider position uses your current output range. Each service identifies its own tracks, including in Combined playback. Desktop players need a connected device with volume control.
 
-On the next play, the level applies once. Adjust it freely during playback. Save again to replace the remembered level or choose **Forget** to remove it.
+A saved level applies once per play. If you move the slider, that change takes priority and carries over to unsaved tracks. Choose **Save song volume** again to replace the remembered level or **Forget** to remove it.
+
+**Auto-level TIDAL songs** is optional and starts off. It appears in TIDAL and Combined playback. With the desktop companion connected, the first eligible song establishes a reference from the Windows TIDAL app meter. On later unsaved songs the player can make one small adjustment within your output range. It skips silence, ambiguous meters and tracks you adjust yourself. It estimates levels from peaks, so songs can still differ in perceived loudness.
 
 ## Combined playback
 
 Open **Song Request > Player > Combined**. Choose a main provider for plain searches and at least one other provider. Open the selected desktop players and connect their companions first. For TIDAL, enable the player in Now Playing Sources so the app can verify pauses.
 
 With Spotify as main, a song title searches Spotify. Use `sc artist title` or `soundcloud artist title` to search SoundCloud. A supported track link chooses its own enabled provider. Conflicting prefixes and links are rejected. **Preview order** checks routing without playing anything. **Save setup** saves your choices. **Start Combined** activates them. Keep that Player open and use Start again after reopening.
+
+To change services later, open **Combined > Setup > Edit services**, choose the main and additional services, then select **Apply changes**. Setup shows the connection and search settings for your selected services. Combined sets Now Playing tracking to **Automatic**.
+
+**Up next** lists pending requests in groups of ten. Use **Previous** and **Next** to browse the queue. **Pause intake** blocks new viewer requests while playback continues. **Clear upcoming** keeps the current Combined request. The separate **Request Queue** uses **Clear pending** for the same action. Clearing the Deck queue cannot recall songs already sent to a desktop player.
 
 Requests keep their arrival order even when searches finish out of order. Desktop requests join the native queue, so existing tracks may play first. Resume a paused desktop player to let it advance. Playback confirmation triggers reward fulfillment. **Stop** ends an embedded track or waits for the current desktop request to finish. Use Skip to advance sooner. Finish or clear remaining requests before changing modes.
 
@@ -553,7 +569,9 @@ or YouTube Music track link to queue its video ID. Provider account,
 region, advertising and embedding restrictions still apply. Repeated playback
 errors pause automatic queue pulls; requests without confirmed playback remain
 available for review instead of being silently advanced. Resume after resolving
-the player error. Native rewards complete only after confirmed playback.
+the player error. If levels change between tracks even with **Auto-level TIDAL songs** off, check TIDAL’s own volume normalization. Both settings can affect the final output independently.
+
+App-managed song rewards complete only after confirmed playback. Linked rewards require review on Twitch.
 
 ## Source and tests
 
@@ -603,7 +621,7 @@ production dependencies only; `npm ci` supplies development and test tools.
 
 ## Community playlist reward
 
-In **Twitch Integration**, choose the **Add to playlist** reward type and create the reward with song text input enabled. Each accepted redemption uses the selected player, enters its normal moderated request queue, and is saved once to a **Community - [provider]** playlist under **Playlists & Transfers > Library**. Repeat contributions do not duplicate the saved song.
+In **Built-in features → Add to playlist**, create a Channel Points reward or link an existing one with viewer text enabled. Each accepted redemption uses the selected player, enters its normal moderated request queue, and is saved once to a **Community - [provider]** playlist under **Playlists & Transfers > Library**. Repeat contributions do not duplicate the saved song.
 
 Spotify and TIDAL also sync the saved list to the connected music account. TIDAL needs playlist read/write access. For Spotify, prepare the updated companion, fully quit Spotify, and open it with Groby’s Deck again; native playlist writes have automated coverage, with limited live validation. No Spotify Premium account or new OAuth app is required for the companion route. The Library shows pending, synced and uncertain-write states, with account links and explicit retry controls. Local copies remain available while the provider is offline.
 

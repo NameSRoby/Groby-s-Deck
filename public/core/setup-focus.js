@@ -47,11 +47,68 @@ export function setupFocus(guide) {
       if (key.startsWith("install-") && next.matches("button"))
         return [".setupActiveTarget", "Select this to continue"];
       if (key === "deck") {
-        if (!find("#deckEditor[open]") && seen.has("deckSaveButton")) return;
-        if (!find("#deckEditor[open]")) return ["#deckQuickAdd", "Add a button"];
-        if (!seen.has("action")) return ["#deckActionSearch", "Find and choose an action"];
-        if (!find("#deckButtonName")?.value) return ["#deckButtonName", "Name this button"];
-        return ["#deckSaveButton", "Check the action, then save"];
+        if (!find("#deckEditor[open]"))
+          return seen.has("deckSaveButton") || seen.has("deckDeleteButton")
+            ? undefined
+            : ["#deckQuickAdd", "Add a button"];
+        if (find("#deckAppearancePanel"))
+          return ["#deckEditorTab0", "Return to Actions to review the flow"];
+        if (find("#deckActionSearch")) {
+          const result = find(".deckActionChoice");
+          return find("#deckActionSearch").value.trim() && result
+            ? [result, "Choose a result to add it"]
+            : [
+                "#deckActionSearch",
+                result ? "Search or choose a shortcut" : "Try another search or category",
+              ];
+        }
+        if (find(".deckStartChoice"))
+          return [".deckStartChoice", "Choose a starting point or use a preset"];
+        const type = find("#deckButtonBehavior")?.value;
+        if (!type) return;
+        const flows = doc.querySelectorAll("#deckActionsPanel .deckButtonForm > .deckSequence");
+        if (type === "slider" && !flows[0]?.querySelector(".deckStep"))
+          return [".deckBrowse", "Choose a slider"];
+        if (type !== "folder" && type !== "slider") {
+          for (const [index, flow] of Array.from(flows).entries()) {
+            if (index && type !== "toggle") continue;
+            if (!flow.querySelector(".deckStep"))
+              return [
+                flow.querySelector(".deckFlowSelectTarget"),
+                index ? "Choose the second press action" : "Choose an action, wait or condition",
+              ];
+          }
+          const source = Array.from(
+            doc.querySelectorAll(
+              "#deckActionsPanel .deckFlowCondition select:first-of-type, #deckActionsPanel .deckStepHeading select",
+            ),
+          ).find((el) => !el.value && el.getClientRects().length);
+          if (source) return [source, "Choose what this step uses"];
+          const branch = find(
+            ".deckFlowGroup[data-step-kind=if]:not(:has(.deckFlowBranch .deckStep)) > .deckFlowBranch > .deckSequenceTools > .deckFlowSelectTarget",
+          );
+          if (branch) return [branch, "Add a step to Then or Otherwise"];
+          const empty = find(
+            "#deckActionsPanel .deckFlowGroup:not([data-step-kind=if]) > .deckFlowBranch:not(:has(.deckStep)) .deckFlowSelectTarget",
+          );
+          if (empty) return [empty, "Choose an action for this group"];
+        }
+        const invalid = find("#deckActionsPanel :is(input,textarea,select):invalid");
+        if (invalid) return [invalid, "Complete this setting"];
+        const name = find("#deckButtonName")?.value.trim();
+        if (!name || name === "New button")
+          return [
+            "#deckButtonName",
+            type === "folder"
+              ? "Check the page to open, then name your button"
+              : "Give your button a name",
+          ];
+        return [
+          "#deckSaveButton",
+          type === "folder"
+            ? "Check the page to open before saving"
+            : "Save your button without running it",
+        ];
       }
       if (key === "overlays") {
         if (seen.has("copyUrl")) return;

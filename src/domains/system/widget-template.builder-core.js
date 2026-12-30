@@ -3,7 +3,7 @@
 
 function normalizeWidgetPayload(input = {}) {
   const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
-  let baseUrl = String(source.baseUrl || "http://127.0.0.1:5050")
+  let baseUrl = String(source.baseUrl || "")
     .trim()
     .slice(0, 2048);
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
@@ -20,7 +20,7 @@ function normalizeWidgetPayload(input = {}) {
     playlistRewardId: String(source.playlistRewardId || "")
       .trim()
       .slice(0, 512),
-    baseUrl: baseUrl || "http://127.0.0.1:5050",
+    baseUrl: baseUrl || require("../../shared/core-endpoint").loopbackOrigin(),
     widgetIntakeToken: String(source.widgetIntakeToken || "")
       .trim()
       .slice(0, 512),

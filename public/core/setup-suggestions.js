@@ -39,14 +39,20 @@ const tours = {
       [
         "command",
         "presets",
-        "Pick a starter or create a chat command. Review the reply and who can use it, then save.",
+        "Choose Create automation → Chat command. Try !rules and Reply in chat. Check Access before saving and enabling it.",
       ],
     ],
   ],
   deck: [
     "Add a deck button",
     "Put a favorite action within reach.",
-    [["deck", "deck", "Choose Add button. Pick an action, check the settings and save."]],
+    [
+      [
+        "deck",
+        "deck",
+        "Choose Add button and a starting point. Search for an action or build a sequence. Review and save without running it.",
+      ],
+    ],
   ],
   overlay: [
     "Add a stream widget",

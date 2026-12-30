@@ -257,7 +257,7 @@ module.exports = function streamOverlays({
                   "song-request",
                   "song.queue.read.v1",
                   "status",
-                  { limit: Math.min(20, limit + 1), playlistLimit: 1, moderationLimit: 1 },
+                  mediaStatus.queuePage(limit),
                   { timeoutMs: 2000 },
                 ),
                 registry.request("song-request", "song.playback.read.v1", "status", null, {

@@ -114,6 +114,7 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
     }
   }
   function defaultStep() {
+    if (!options.trigger) return { actionId: "", params: {}, delayMs: 0 };
     const action =
       catalog.find((a) => a.available && a.id !== WAIT && a.kind !== "condition") || catalog[0];
     return action
@@ -144,7 +145,22 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       ],
       ["Remove action", "Remove", () => steps.splice(index, 1), false],
     ]) {
-      const control = button(text, () => change(fn));
+      const control = button(text, () => {
+        if (!change(fn) || options.trigger) return;
+        const at =
+          label === "Move action up"
+            ? index - 1
+            : label === "Remove action"
+              ? Math.min(index, steps.length - 1)
+              : index + 1;
+        const card = list.children[at];
+        const focus =
+          card?.querySelector(
+            ".deckStepHeading select, .deckFlowCondition select, button:enabled",
+          ) || selectTarget;
+        focus.focus({ preventScroll: true });
+        (card || focus).scrollIntoView({ block: "nearest" });
+      });
       control.setAttribute("aria-label", label);
       control.disabled = disabled;
       controls.append(control);
@@ -158,6 +174,9 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       if (options.parallel && steps.length >= 8)
         throw Error("A Together block can start up to eight steps.");
       if (!change(() => steps.push(clone(step)))) throw Error(notice.textContent);
+    },
+    resetTarget() {
+      shared.active = null;
     },
     append(step) {
       const target = shared.active && host.contains(shared.active.host) ? shared.active : api;
@@ -268,7 +287,10 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       }
       if (!catalog.some((action) => action.id === step.actionId))
         choice.add(
-          new Option("Unavailable: " + (step.actionId || "choose an action"), step.actionId || ""),
+          new Option(
+            step.actionId ? "Unavailable: " + step.actionId : "Choose an action…",
+            step.actionId || "",
+          ),
         );
       choice.value = step.actionId;
       card.append(el("div", "deckFlowKind", waiting ? "WAIT" : "THEN · Do action"));
@@ -292,7 +314,16 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       card.append(row);
       if (waiting) card.append(wait.field);
       else {
-        if (action?.description) card.append(el("p", "deckEditorHint", action.description));
+        if (action?.description && (action.available !== false || options.trigger))
+          card.append(el("p", "deckEditorHint", action.description));
+        if (action?.available === false && !action.unavailableReason && !options.trigger)
+          card.append(
+            el(
+              "p",
+              "deckUnavailable",
+              "Unavailable · Check the connection or choose a different action.",
+            ),
+          );
         if (action?.available === false && action.unavailableReason)
           card.append(
             el("p", "deckEditorHint", "Action unavailable: " + action.unavailableReason + "."),
@@ -300,10 +331,17 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
         card.append(params);
       }
       if (delay) card.append(delay.field);
-      card.append(controls);
+      if (!options.trigger) {
+        const kind = card.querySelector(".deckFlowKind");
+        kind.textContent = waiting ? "Wait" : action?.group || "Action";
+        kind.append(controls);
+        if (steps.length === 1) {
+          controls.children[0].hidden = controls.children[1].hidden = true;
+        }
+      } else card.append(controls);
       list.append(card);
       readers.push((validate = true) => {
-        if (!choice.value) throw Error("Choose an action.");
+        if (validate && !choice.value) throw Error("Choose an action.");
         const values = waiting ? { durationMs: wait.read(validate) } : parameters(validate);
         const trigger = options.trigger?.();
         if (
@@ -374,7 +412,9 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       () => ({
         type: "if",
         condition: {
-          actionId: (catalog.find((a) => a.id !== WAIT) || {}).id || "missing",
+          actionId: options.trigger
+            ? (catalog.find((a) => a.id !== WAIT) || {}).id || "missing"
+            : "",
           field: "available",
           operator: "equals",
           value: true,
@@ -400,6 +440,18 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
     );
     control.dataset.flowRestore = "true";
     tools.append(control);
+  }
+  if (!options.trigger) {
+    const [, wait, first, timed, condition, ...groups] = tools.children;
+    condition.dataset.flowCondition = "true";
+    const advanced = el("details", "deckMoreSteps");
+    advanced.append(el("summary", "", "More steps"), first, timed, ...groups);
+    selectTarget.textContent = "+ Add action";
+    tools.replaceChildren(selectTarget, wait, condition, advanced);
+    host.querySelector(":scope > .deckEditorHint").remove();
+    selectTarget.addEventListener("click", () => {
+      host.dispatchEvent(new CustomEvent("deck-pick-action", { bubbles: true, detail: title }));
+    });
   }
   draw();
   return api;

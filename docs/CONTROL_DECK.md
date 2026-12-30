@@ -50,6 +50,13 @@ buttons into order with a floating preview and live insertion position, tap them
 last layout change. Add pages with **+ Page**, and choose a folder behavior to
 open another page. Editing a button never executes its action.
 
+Start with **Run an action**, a toggle, a page link or a sequence. Sliders, soundboard
+clips and Twitch chat shortcuts appear when their actions are in the library.
+**Build a sequence** starts empty. **If / otherwise** starts with a check you choose.
+Choose **Run an action** to search and filter the library. Existing buttons open directly in the editor. Choose **Add action** in a specific press or branch to open its picker. **Back** or Escape returns to the flow without adding a step. Click the button icon beside its name to edit its appearance.
+
+When dragging, the preview shows the final position. Drop on a neighboring tile to swap places, or press Escape to cancel. A cancelled drag does not change Undo history.
+
 The button editor separates **Actions** from **Appearance**. Actions contains the
 library, button behaviour, keyboard trigger, press/hold flows and sequence
 controls. Appearance contains icons, colours, backlight, backgrounds, toggle
@@ -105,16 +112,16 @@ desktop/application; provider controls use their dedicated owners.
 
 In the button editor, build the **Press action** from top to bottom:
 
-- **+ Add action** adds a function and its normal controls.
+- **+ Add action** targets that press or branch. Choose a function in the library to add it.
 - **+ Add wait** inserts a timer; choose seconds, minutes or hours.
-- **Action → wait → action** creates a timed-action starter. Choose what happens
+- Under **More steps**, **Action → wait → action** creates a timed-action starter. Choose what happens
   first, how long it stays that way, and what happens afterwards. For example:
   set an OBS source visible → wait 10 seconds → set that source hidden.
-- **Wait first** delays the start. Add more action/wait blocks to continue the chain.
+- Under **More steps**, **Wait first** delays the start. Add more action/wait blocks to continue the chain.
 - Duplicate, move or remove individual steps. The old sixteen-step cutoff is gone;
   the saved deck still has its ordinary overall size limit.
 
-**Sequence controls** sets 1–1,000 repetitions. Enable **Press again to stop a
+**Repeat & stop settings** sets 1–1,000 repetitions. Enable **Press again to stop a
 running sequence** to make that same button stop it; **Stop running actions**
 stops all running sequences. Waiting/running status shows the current step and
 repetition. First/second-press and optional hold sequences remain available.

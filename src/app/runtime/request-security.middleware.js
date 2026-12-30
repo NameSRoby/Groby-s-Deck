@@ -173,7 +173,7 @@ function installRequestSecurityMiddleware(app, options = {}) {
   const jsonParserDeck = express.json({ limit: "256kb", strict: true });
   const jsonParserLarge = express.json({ limit: "22mb", strict: true });
   const urlencodedParser = express.urlencoded({ extended: true });
-  const port = Number(options.port ?? (process.env.PORT || 5050));
+  const port = require("../../shared/core-endpoint").corePort(options.port);
   const allowWidgetCrossOrigin = options.allowWidgetCrossOrigin === true;
   const isWidgetCrossOriginEnabled =
     typeof options.isWidgetCrossOriginEnabled === "function"

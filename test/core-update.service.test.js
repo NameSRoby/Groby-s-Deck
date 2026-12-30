@@ -36,6 +36,7 @@ test("strict semantic release versions compare without prerelease ambiguity", ()
     "0.8.46",
     "0.8.47",
     "0.8.48",
+    "0.8.49",
     "0.8.5",
     "0.9.0",
   ];

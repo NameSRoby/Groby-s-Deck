@@ -220,7 +220,12 @@ export function createSetupGuide() {
     if (row.id === "permissions" && row.done) return "Reviewed";
     if (row.skipped) return "Skipped";
     if (row.ready) return "Configured";
-    if (row.done) return row.confirm ? "Completed" : "Completed earlier - Check connection";
+    if (row.done)
+      return row.confirm
+        ? "Completed"
+        : row.id === "deck"
+          ? "Completed earlier · Check your buttons"
+          : "Completed earlier - Check connection";
     return "To do";
   }
   function render() {
@@ -317,6 +322,7 @@ export function createSetupGuide() {
     }
     if (plan[index].id === "permissions") plan[index].reviewed = true;
     if (index + 1 < plan.length) return go(index + 1);
+    if (!state.completed) await refresh();
     if (state.completed) {
       if (await change("dismiss")) suggest();
     } else dismiss();

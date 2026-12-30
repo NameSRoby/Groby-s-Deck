@@ -12,10 +12,19 @@ Command access levels are everyone, subscribers/founders, VIPs, moderators and b
 
 Older imported templates are converted when loaded or saved, preserving names, totals, roles, cooldowns, aliases and enabled states. A private local backup precedes storage migration.
 
-Open **Twitch Integration → Rewards & automations**. Choose **New automation**,
-select its **When** trigger, then connect actions, conditions and waits using the
-same builder as deck buttons. For a new Channel Points reward, **Save & create Twitch reward** saves the flow
-and creates its reward together. Saving never executes the flow.
+Open **Twitch Integration → Rewards & automations → Create automation**. Choose **Chat command**, **Channel Points**, **Twitch event** or **Timer**. You can also explore editable examples. The **When** section defines what starts the automation. **Then** shows suggestions for that trigger and leaves the flow empty until you add a step.
+
+### Try a chat command
+
+1. Choose **Chat command** and type `!rules`. The command doubles as its name if you leave Name blank. New commands start with broadcaster and moderator access. Choose **Everyone** to let viewers use it.
+2. Select **Reply in chat** and write your reply. Use **Sender name** to include the person who typed the command. **Text after command** inserts their arguments. For a command that simply repeats viewer input, choose **Repeat viewer text** instead. For example, `!echo Good game` produces `Good game`. Anyone with access can supply the words your bot posts.
+3. Review **Command settings** for offline access, aliases, phrases and cooldowns. Choose **Save paused** to try building a command without activating it. Use the list switch to enable it later. The example uses sample text and never posts to Twitch.
+
+### Build a longer flow
+
+Choose **Browse all actions** to filter by category or search by name. You can begin with a wait or **Add condition**. Choose the state to check, then use **Add action** inside **Then** or **Otherwise**. A missing state stops the flow. Use **More steps** for repetition, groups and temporary changes. Collapse steps to scan a long sequence. Changing the trigger keeps the actions, so check that any event-specific fields still apply.
+
+For a new Channel Points reward, **Save & create Twitch reward** creates the reward on Twitch and saves the flow. Saving never executes its steps.
 
 The management list separates **Chat commands**, **Channel Points** and **Timers &
 events**. Each category has its own list; scrolling never continues into another
@@ -50,6 +59,10 @@ Request, and Add to playlist. Open a feature to edit its name, chat access, or
 Channel Points reward. The switch pauses the feature's chat and reward intake.
 **Delete reward on Twitch** is a separate confirmed action. An enabled feature
 returns to chat intake when its reward is removed.
+
+For a custom reward that already exists, choose **Existing reward** on the feature row. Check the name, points cost and prompt, then choose **Link reward**. All four built-ins need viewer text. A reward can trigger one feature at a time. If you are replacing an active app-managed reward, pause it first.
+
+Linked rewards run the feature when new events arrive. Manage their settings and resolve requests in Twitch’s reward queue. Disable **Skip Reward Requests Queue** on Twitch if you need to issue manual refunds. Pause the reward on Twitch before disabling the feature or changing to Chat. Changing a feature locally cannot prevent viewers from spending points on an externally managed reward.
 
 Reward details include title, cost, prompt, viewer text input, colour, visibility,
 pause, per-stream/per-viewer limits and a global cooldown. Twitch permits editing

@@ -1,14 +1,21 @@
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const create = require("../src/domains/control-deck/song-volume");
-test("connected TIDAL volume follows its real gain and retains exact requested values within native rounding", () => {
+test("connected TIDAL shows the requested slider across normalized Windows gain changes", () => {
   const native = { connected: true, volumeAvailable: true },
     audio = {
       available: true,
       apps: [{ key: "app:" + "c".repeat(64), name: "TIDALPlayer", volume: 13 }],
     };
   const volume = { control: 100, outputPercent: 40, floorPercent: 0, ceilingPercent: 40 };
-  assert.equal(create.projection("tidal", native, audio, volume).level, 33);
+  assert.equal(create.projection("tidal", native, audio, volume).level, 100);
+  volume.control = 25;
+  volume.outputPercent = 10;
+  for (const gain of [5, 6, 7, 9, 6]) {
+    audio.apps[0].volume = gain;
+    assert.equal(create.projection("tidal", native, audio, volume).level, 25);
+  }
+  assert.equal(create.projection("tidal", native, null, volume).level, 25);
   volume.control = 37;
   volume.outputPercent = 15;
   audio.apps[0].volume = 15;

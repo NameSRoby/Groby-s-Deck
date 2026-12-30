@@ -1205,7 +1205,9 @@
   outline: 2px dashed var(--muted);
   outline-offset: 3px;
   box-shadow: -7px 0 0 0 var(--text);
-  transform: translateX(5px);
+}
+[data-drop-side="after"] {
+  box-shadow: 7px 0 0 0 var(--text);
 }
 .deckDragGhost {
   position: fixed !important;
@@ -3937,4 +3939,562 @@ html[data-deck-hidden="true"] .deckButton[data-cycling="true"] {
 .controlDeck .deckObsPicker:is(:hover, :focus-within) {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Button creation */
+.deckButtonEditor [hidden] {
+  display: none !important;
+}
+.deckButtonEditor .deckFolderLayout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.deckStart h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  outline: none;
+}
+.deckStartGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 10px;
+}
+.deckButtonEditor .deckStartChoice {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 4px 8px;
+  align-content: center;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+  padding: 14px;
+  min-height: 94px;
+  line-height: 1.35;
+}
+.deckStartChoice span {
+  grid-row: span 2;
+  font-size: 24px;
+  color: var(--accent);
+  text-align: center;
+}
+.deckStartChoice small,
+.deckGuideHint {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.deckStartChoice:hover,
+.deckStartChoice:focus-visible {
+  border-color: var(--accent);
+}
+.deckGuideHint {
+  margin: 0;
+}
+.deckDestination:not(:empty) {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.deckButtonEditor .deckSequence > h3,
+.deckButtonEditor .deckHoldEditor > h3,
+.deckSliderFlow > .deckSequenceTools,
+.deckSliderFlow .deckStepControls,
+.deckSliderFlow .deckFlowKind {
+  display: none;
+}
+.deckButtonEditor .deckSequenceTools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+.deckButtonEditor .deckSequenceTools > .deckFlowSelectTarget {
+  margin: 0;
+  border-color: var(--accent);
+}
+.deckMoreSteps summary,
+.deckExtraOptions summary {
+  cursor: pointer;
+  padding: 11px 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.deckMoreSteps[open] {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
+}
+.deckMoreSteps[open] summary {
+  grid-column: 1/-1;
+}
+.deckMoreSteps button {
+  white-space: normal;
+  font-size: 12px;
+}
+.deckButtonEditor .deckActionLibrary {
+  max-height: calc(100% - 1px);
+  min-width: 0;
+}
+.deckButtonEditor .deckEditorQuickActions button:first-child {
+  grid-column: 1/-1;
+}
+@media (max-width: 800px) {
+  .deckButtonEditor .deckEditorLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deckButtonEditor .deckButtonForm {
+    order: -1;
+  }
+  .deckButtonEditor .deckActionLibrary {
+    position: static;
+    max-height: none;
+  }
+  .deckStartGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .deckButtonEditor .deckStartChoice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px;
+    justify-content: flex-start;
+    font-size: 13px;
+  }
+  .deckStartChoice span {
+    font-size: 18px;
+  }
+  .deckStartChoice small {
+    font-size: 12px;
+  }
+}
+
+.deckButtonEditor .deckStarting > :not(.deckStart, .deckPresetField) {
+  display: none;
+}
+.deckButtonEditor .deckButtonForm.deckStarting > .deckPresetField.deckField {
+  grid-column: 1/-1;
+}
+.deckButtonEditor .deckStartGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.deckButtonEditor .deckStartBack {
+  justify-self: start;
+}
+.deckButtonEditor .deckSliderFlow > .deckSequenceTools {
+  display: none;
+}
+.deckButtonEditor [data-flow-selected="true"] > .deckSequenceTools > .deckFlowSelectTarget {
+  background: var(--accent);
+  color: white;
+}
+.deckButtonEditor .deckButtonForm > .deckSequence {
+  padding-top: 0;
+  margin: 0;
+}
+.deckButtonEditor .deckEditorQuickActions > #deckScriptOpen {
+  grid-column: auto;
+}
+.deckButtonEditor .deckEditorQuickActions > button:last-child:nth-child(even) {
+  grid-column: 1/-1;
+}
+
+.deckButtonEditor .deckFlowCondition.deckPendingCheck > .deckField:first-child {
+  grid-column: 1/-1;
+}
+.deckButtonEditor .deckFlowCondition {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.deckButtonEditor .deckFlowGroup[data-step-kind="if"] {
+  container-type: inline-size;
+}
+@container (min-width:660px) {
+  .deckButtonEditor .deckFlowGroup[data-step-kind="if"] > .deckFlowBranch {
+    display: inline-block;
+    width: calc(50% - 6px);
+    vertical-align: top;
+  }
+  .deckButtonEditor .deckFlowBranch[aria-label="Otherwise"] {
+    margin-left: 10px;
+  }
+}
+
+/* One editing surface. The action picker occupies the same space as the flow. */
+.deckEditor.deckButtonEditor[open] {
+  width: min(1020px, calc(100vw - 32px));
+  height: min(910px, calc(100dvh - 28px));
+  border-radius: 16px;
+}
+.deckButtonEditor .deckEditorLayout {
+  display: block;
+  max-width: 920px;
+  margin: auto;
+}
+.deckButtonEditor .deckEditorMeta {
+  grid-template-columns: 58px minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 14px;
+  padding: 6px 24px 16px;
+}
+.deckButtonEditor .deckIdentity {
+  height: 56px;
+  width: 56px;
+  border-radius: 14px;
+  font-size: 23px;
+  background: color-mix(in srgb, var(--badge) 19%, var(--panel)) center/cover;
+  border-color: color-mix(in srgb, var(--badge) 70%, var(--edge));
+  padding: 0;
+  overflow: hidden;
+}
+.deckButtonEditor .deckEditorTabPanel {
+  background: color-mix(in srgb, var(--bg) 46%, var(--panel));
+  padding: 22px 26px;
+  scroll-padding: 18px;
+}
+.deckButtonEditor .deckButtonForm {
+  gap: 16px;
+}
+.deckButtonEditor .deckButtonForm > * {
+  min-width: 0;
+}
+.deckButtonEditor .deckStart {
+  display: grid;
+  gap: 16px;
+}
+.deckButtonEditor .deckStart[hidden] {
+  display: none;
+}
+.deckButtonEditor .deckStart h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.deckButtonEditor .deckStartGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  gap: 10px;
+}
+.deckButtonEditor .deckStartChoice {
+  background: var(--panel);
+  grid-template-columns: 40px 1fr;
+  gap: 5px 12px;
+  min-height: 110px;
+  border-color: color-mix(in srgb, var(--edge) 67%, transparent);
+  border-radius: 12px;
+}
+.deckButtonEditor .deckStartChoice span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #99c9ff;
+  background: #529aff24;
+  font-size: 22px;
+}
+.deckButtonEditor .deckStartChoice:nth-child(3n + 2) span {
+  color: #d8baff;
+  background: #b584ff24;
+}
+.deckButtonEditor .deckStartChoice:nth-child(3n) span {
+  color: #68dfc2;
+  background: #36cda124;
+}
+.deckButtonEditor .deckStartChoice:is(:hover, :focus-visible) {
+  background: var(--surface);
+  border-color: #9bbfff;
+}
+.deckButtonEditor .deckStarterShortcuts h4 {
+  margin: 2px 0 10px;
+}
+.deckButtonEditor .deckStart .deckPresetField {
+  max-width: none;
+  margin: 0;
+}
+.deckButtonEditor .deckEditorLayout .deckEditorQuickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.deckButtonEditor .deckEditorLayout .deckEditorQuickActions button {
+  flex: 1 1 124px;
+  font-size: 13px;
+  border-color: var(--edge);
+  text-align: center;
+}
+.deckButtonEditor .deckEditorLayout .deckActionLibrary {
+  position: static;
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.deckButtonEditor .deckActionLibrary > * {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.deckButtonEditor .deckActionLibrary > #deckActionSearch {
+  grid-column: 1;
+  margin: 0;
+}
+.deckButtonEditor .deckActionLibrary > select {
+  grid-column: 2;
+}
+.deckButtonEditor .deckActionLibrary .deckActionList {
+  grid-template-columns: repeat(auto-fit, minmax(min(252px, 100%), 1fr));
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+}
+.deckButtonEditor .deckActionChoice {
+  min-height: 62px;
+  border-radius: 10px;
+}
+.deckButtonEditor .deckActionChoice strong {
+  font-size: 14px;
+}
+.deckButtonEditor .deckActionChoice small {
+  font-size: 12px;
+}
+.deckButtonEditor .deckPickerHead,
+.deckFlowBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.deckButtonEditor .deckDestination:not(:empty) {
+  font-size: 18px;
+  color: var(--text);
+  margin: 0;
+}
+.deckFlowBar > .deckField {
+  flex: 1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.deckFlowBar > .deckField span {
+  white-space: nowrap;
+}
+.deckFlowBar > .deckField select {
+  max-width: 270px;
+  font-size: 14px;
+}
+.deckButtonEditor .deckFlowTrigger {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 17px;
+}
+.deckButtonEditor .deckFlowTrigger:before {
+  content: "WHEN";
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #acccff;
+  background: #508dff22;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+.deckButtonEditor .deckStepList > .deckStep {
+  background: var(--panel);
+  border-radius: 13px;
+  padding: 14px 18px 16px;
+  margin: 16px 0 12px;
+  border-color: color-mix(in srgb, var(--edge) 70%, transparent);
+}
+.deckButtonEditor .deckStepList > .deckStep:before {
+  height: 16px;
+  top: -17px;
+  left: 25px;
+}
+.deckButtonEditor .deckStepHeading {
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 0;
+}
+.deckButtonEditor .deckStepNumber {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #7ca7ef24;
+  color: #c0d8ff;
+  font-size: 14px;
+}
+.deckButtonEditor .deckStepHeading select {
+  font-size: 15px;
+  min-height: 42px;
+}
+.deckButtonEditor .deckFlowKind {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #b8d5ff;
+  letter-spacing: 0;
+}
+.deckButtonEditor .deckFlowKind .deckStepControls {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 4px;
+}
+.deckButtonEditor .deckFlowKind button {
+  min-height: 32px;
+  padding: 4px 9px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.deckButtonEditor .deckFlowKind button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.deckButtonEditor .deckUnavailable {
+  font-size: 13px;
+  color: #efbc82;
+  margin: 10px 0 0 40px;
+}
+.deckButtonEditor .deckStepParameters:empty {
+  display: none;
+}
+.deckButtonEditor .deckSequenceTools {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  gap: 8px;
+}
+.deckButtonEditor .deckSequenceTools > .deckFlowSelectTarget {
+  background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+  color: var(--text);
+}
+.deckButtonEditor .deckExtraOptions,
+.deckButtonEditor .deckHoldEditor {
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, transparent);
+  border-radius: 10px;
+  margin: 0;
+  padding: 0 12px;
+  background: var(--panel);
+}
+.deckButtonEditor .deckHoldEditor > summary,
+.deckButtonEditor .deckExtraOptions > summary {
+  padding: 12px 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.deckButtonEditor .deckHoldEditor[open] {
+  padding-bottom: 12px;
+}
+.deckButtonEditor #deckDeleteButton {
+  order: -1;
+  margin-right: auto;
+  color: #ff9eae;
+}
+.deckButtonEditor #deckSaveButton {
+  order: 2;
+}
+@media (max-width: 680px) {
+  .deckEditor.deckButtonEditor[open] {
+    width: calc(100vw - 12px);
+    max-width: 100%;
+    height: calc(100dvh - 12px);
+    max-height: 100dvh;
+  }
+  .deckButtonEditor .deckEditorMeta {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    padding: 4px 12px 8px;
+    gap: 8px;
+  }
+  .deckButtonEditor .deckIdentity,
+  .deckButtonEditor > .deckEditorHint {
+    display: none;
+  }
+  .deckButtonEditor .deckEditorTabPanel {
+    padding: 12px;
+    scrollbar-gutter: auto;
+  }
+  .deckButtonEditor .deckStartGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .deckButtonEditor .deckStartChoice {
+    padding: 10px;
+    gap: 5px;
+  }
+  .deckButtonEditor .deckStartChoice span {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 17px;
+  }
+  .deckButtonEditor .deckStepList > .deckStep {
+    padding: 9px;
+  }
+  .deckButtonEditor .deckActionLibrary > #deckActionSearch,
+  .deckButtonEditor .deckActionLibrary > select {
+    grid-column: 1/-1;
+  }
+  .deckFlowBar > .deckField {
+    flex-basis: 100%;
+  }
+  .deckButtonEditor > .deckEditorActions {
+    gap: 5px;
+    padding: 10px;
+  }
+  .deckButtonEditor > .deckEditorActions button {
+    font-size: 12px;
+    padding: 6px;
+  }
+}
+
+.deckButtonEditor .deckScriptHome {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.deckButtonEditor .deckScriptHome label {
+  margin: 0;
+}
+.deckButtonEditor .deckFlowBar:has(.deckScriptHome label:not([hidden])) {
+  align-items: end;
+}
+.deckButtonEditor .deckFlowBar:has(.deckScriptHome label:not([hidden])) > .deckField {
+  flex-basis: 240px;
+}
+.deckButtonEditor .deckStepHeading + .deckStepParameters:not(:empty) {
+  margin-top: 12px;
+}
+.deckButtonEditor:has(#deckActionsPanel:not([hidden]) .deckActionLibrary:not([hidden]))
+  > .deckEditorActions {
+  display: none;
+}
+.deckButtonEditor .deckFlowBar + .deckPresetField {
+  max-width: none;
+  margin: 0;
+}
+.deckButtonEditor .deckSliderFlow .deckFlowTrigger:before {
+  content: "LEVEL";
+}
+.deckButtonEditor .deckActionLibrary .deckPickerHead {
+  position: sticky;
+  top: -22px;
+  background: var(--panel);
+  padding: 8px 10px;
+  border-radius: 10px;
+  z-index: 2;
+}
+@media (max-width: 680px) {
+  .deckButtonEditor .deckActionLibrary .deckPickerHead {
+    top: -12px;
+  }
 }

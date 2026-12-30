@@ -71,11 +71,12 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
     force: true,
   });
   assert.equal(refresh.value.force, true);
-  for (const operation of ["chat", "points", "clear-missing"]) {
+  for (const operation of ["chat", "points", "clear-missing", "link"]) {
     const reply = await registry.request("twitch-integration", "twitch.automations.v1", "reward", {
       revision: 0,
       id: "a".repeat(24),
       operation,
+      ...(operation === "link" ? { rewardId: "reward-one" } : {}),
     });
     assert.equal(reply.value.operation, operation);
   }

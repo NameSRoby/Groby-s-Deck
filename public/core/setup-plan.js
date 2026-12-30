@@ -20,7 +20,7 @@ const steps = {
   music: [
     "Choose a player",
     "songs",
-    "In Player setup, select your music service and save it. Connect the companion if prompted. Play a track locally to check the audio output.",
+    "Choose a service and follow its Setup prompts. For Combined, choose a main player and at least one other service. Return to Setup → Edit services to change them. Check volume on Playback before testing.",
   ],
   method: [
     "Choose a request method",
@@ -43,7 +43,7 @@ const steps = {
   command: [
     "Try an automation",
     "presets",
-    "Choose a starter recipe or open Channel Points. Review access, costs and actions, save, then enable it. Test with a safe message or reward on your channel.",
+    "Choose Create automation and a trigger. For a chat command, try !rules and Reply in chat. Write the reply and review Access. Save paused if you want to check it first. Enable it before testing.",
     "Test passed",
   ],
   lights: [
@@ -54,7 +54,7 @@ const steps = {
   deck: [
     "Button deck",
     "deck",
-    "Select Add button and choose a preset or action. Name it and save. Check the action before pressing your new button.",
+    "Select Add button. Pick a starting point or preset, then choose actions. A toggle needs both presses. Check the name and save. Saving never runs the button.",
   ],
   overlays: [
     "Overlays",
@@ -108,8 +108,8 @@ export function planSteps(state) {
         focusKey,
         title: "Review Twitch access",
         help: state.goals.includes("requests")
-          ? "Select all for full Twitch support, including ads and channel controls. For requests only, review the highlighted permissions."
-          : "Select all for full Twitch support, including ads and channel controls. You can also choose individual permissions.",
+          ? "Review the highlighted permissions for requests. Include Channel Points if you plan to use rewards."
+          : "Choose only the permissions you need. For bot replies, allow reading commands and sending chat messages.",
       });
     }
     plan.push({
@@ -165,7 +165,7 @@ export function describeStep(step, state) {
   if (step.id === "method") {
     info.confirm = null;
     info.help =
-      "Under Built-in features, enable Song Request. Choose Chat for free requests or Channel Points for a reward. Follow the instructions on the Song Request row. Only one method can be active.";
+      "Enable Song Request. Choose Chat for !sr, Channel Points to create a reward, or Existing reward to link one that requires viewer text. Review linked redemptions and issue refunds on Twitch.";
     if (state.intakePaused)
       info.help += " Requests are paused. Resume them in Dashboard reward controls before testing.";
     if (state.requestMode === "points" && !state.points)
@@ -173,9 +173,6 @@ export function describeStep(step, state) {
     if (state.requestMode === "chat" && !state.chat)
       info.help += " Chat needs Read chat commands in Twitch.";
   }
-  if (step.id === "music")
-    info.help =
-      "Select your service above. In Setup, follow its connection prompts. For Combined, choose one main player and enable another, then start Combined. Check your volume before testing.";
   if (step.id === "playback")
     info.help =
       "Open the queue and start playback if prompted. " +
@@ -183,8 +180,5 @@ export function describeStep(step, state) {
         ? "Redeem your Song Request reward with an artist and title. This uses real points."
         : "Send !sr followed by an artist and title in your Twitch chat.") +
       " Check that it appears in the queue and plays. Only confirm after you hear it.";
-  if (step.id === "command")
-    info.help =
-      "Choose Chat commands or Channel Points. Choose a starter or New automation, set the trigger and response, then save and enable it. Confirm after a test on your channel.";
   return info;
 }

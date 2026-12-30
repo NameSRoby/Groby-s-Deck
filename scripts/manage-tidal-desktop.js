@@ -33,11 +33,14 @@ try {
             "--pairing-file",
             path.resolve(__dirname, "../runtime/experimental-tidal-pairing.json"),
           ),
-          coreUrl: option("--core-url", "http://127.0.0.1:5050"),
+          coreUrl:
+            mode === "install"
+              ? option("--core-url") || require("../src/shared/core-endpoint").loopbackOrigin()
+              : undefined,
         });
   console.log(JSON.stringify(result, null, 2));
   if (mode === "install")
-    console.log("Start TIDAL normally, then refresh the TIDAL Player status in RaveLink.");
+    console.log("Start TIDAL normally, then refresh the TIDAL Player status in Groby's Deck.");
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

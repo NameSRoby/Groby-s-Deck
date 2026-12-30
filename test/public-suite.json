@@ -1,6 +1,8 @@
 [
   "source-runtime.test.js",
   "start-core-server.test.js",
+  "platform-portability.test.js",
+  "control-deck.widgets.test.js",
   "installation-check.test.js",
   "install-official-features.test.js",
   "windows-host.test.js",
@@ -82,6 +84,7 @@
   "watchtime-policy.test.js",
   "quote-import.test.js",
   "twitch-automation-ipc.test.js",
+  "twitch-automations.browser.test.js",
   "control-deck.request-mode.test.js",
   "twitch-automation-triggers.test.js",
   "control-deck.test.js",

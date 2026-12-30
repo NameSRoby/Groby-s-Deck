@@ -424,7 +424,7 @@ function createSystemWidgetEventController(deps = {}) {
       requesterId,
       requesterName: meta.userName,
       requesterRole: ["vip", "moderator"].includes(meta.userRole) ? meta.userRole : "viewer",
-      notifyChat: transport === "native" || transport === "chat",
+      notifyChat: ["native", "linked", "chat"].includes(transport),
       ...(transport === "chat" ? { responseMessageId: meta.redemptionId } : {}),
       ...(transport === "native" && action === "song_request" ? { rewardRedemption: true } : {}),
       query: meta.userInput,
@@ -547,7 +547,8 @@ function createSystemWidgetEventController(deps = {}) {
       };
     }
 
-    const bridgeResult = await executeReward(meta, config, action, transport);
+    const linked = transport === "native" && payload.linkedReward === true;
+    const bridgeResult = await executeReward(meta, config, action, linked ? "linked" : transport);
     const body = resultBody(bridgeResult);
     const refundRecommended = body.refundRecommended === true;
     const bridgeOk = resultOk(bridgeResult) && !refundRecommended;
@@ -556,8 +557,9 @@ function createSystemWidgetEventController(deps = {}) {
     counters[action] += 1;
     if (!bridgeOk) counters.failed += 1;
     const desiredStatus = bridgeOk ? "FULFILLED" : "CANCELED";
-    const settlement =
-      action === "song_request" && bridgeOk && transport === "native"
+    const settlement = linked
+      ? { attempted: false, ok: bridgeOk, reason: "linked_reward_manual_review" }
+      : action === "song_request" && bridgeOk && transport === "native"
         ? {
             attempted: false,
             ok: true,

@@ -25,6 +25,10 @@ module.exports = ({
       if (!row || row.trigger.type !== "reward") throw fault("twitch_automation_missing");
       if (runs.has(row.id)) throw fault("control_deck_busy");
       const builtin = row.handler !== "flow";
+      const link = builtin && input.operation === "link";
+      const unlink = row.builtinLinked && input.operation === "chat";
+      if (row.builtinLinked && !link && !unlink && input.operation !== "clear-missing")
+        throw fault("twitch_reward_link_read_only");
       const modeChange = builtin && ["chat", "points"].includes(input.operation);
       const fields = builtin ? { ...input.fields, userInputRequired: true } : input.fields;
       const clearMissing = builtin && input.operation === "clear-missing" && row.trigger.rewardId;
@@ -36,7 +40,8 @@ module.exports = ({
         throw fault("song_request_chat_access_required");
       if (
         builtin &&
-        (input.operation === "points" ||
+        (link ||
+          input.operation === "points" ||
           input.operation === "create" ||
           (input.operation === "update" && fields.paused === false))
       ) {
@@ -53,7 +58,37 @@ module.exports = ({
           throw fault(inspected.error || "twitch_reward_already_bound");
         if (account() !== owner) throw fault("twitch_automation_account_changed");
       }
-      if (clearMissing) result = { ok: true, rewardId: "" };
+      if (link) {
+        if (getProvider().status().monitorConfig?.intakeMode === "streamelements")
+          throw fault("twitch_native_intake_required");
+        if (data.rows.length >= 128 && !data.rows.some((saved) => saved.id === row.id))
+          throw fault("twitch_automation_limit");
+        if (
+          !input.rewardId ||
+          rows(owner, true).some(
+            (other) => other.id !== row.id && other.trigger.rewardId === input.rewardId,
+          )
+        )
+          throw fault("twitch_automation_trigger_exists");
+        const catalog = await getProvider().listRewards({ force: true });
+        if (account() !== owner) throw fault("twitch_automation_account_changed");
+        if (!catalog.ok) throw fault(catalog.error || "twitch_rewards_unavailable");
+        const target = catalog.rewards.find((item) => item.id === input.rewardId);
+        if (!target) throw fault("twitch_reward_missing");
+        if (!target.userInputRequired) throw fault("twitch_reward_text_required");
+        if (target.managedPurpose && target.managedPurpose !== row.handler)
+          throw fault("twitch_automation_trigger_exists");
+        const previous = catalog.rewards.find((item) => item.id === row.trigger.rewardId);
+        if (
+          previous &&
+          previous.id !== target.id &&
+          previous.enabled &&
+          !previous.paused &&
+          !row.builtinLinked
+        )
+          throw fault("twitch_pause_previous_reward");
+        result = { ok: true, rewardId: target.id, linked: target.managedPurpose !== row.handler };
+      } else if (unlink || clearMissing) result = { ok: true, rewardId: "" };
       else if (input.operation === "create") {
         result = await getProvider().createReward({
           ...fields,
@@ -80,9 +115,15 @@ module.exports = ({
         trigger: { ...row.trigger, rewardId: input.operation === "delete" ? "" : result.rewardId },
       };
       delete next.legacy;
+      if (result.linked) next.builtinLinked = true;
+      else delete next.builtinLinked;
       if (
         builtin &&
-        (modeChange || clearMissing || input.operation === "create" || input.operation === "delete")
+        (link ||
+          modeChange ||
+          clearMissing ||
+          input.operation === "create" ||
+          input.operation === "delete")
       ) {
         const chat = Boolean(
           clearMissing || input.operation === "chat" || input.operation === "delete",
@@ -95,7 +136,12 @@ module.exports = ({
         if (chat && next.trigger.rewardId && row.handler !== "song_request")
           next.builtinChat = true;
         else delete next.builtinChat;
-        if ((clearMissing || input.operation === "create") && row.trigger.rewardId)
+        if (
+          !row.builtinLinked &&
+          (link || clearMissing || input.operation === "create") &&
+          row.trigger.rewardId &&
+          next.trigger.rewardId !== row.trigger.rewardId
+        )
           detach(owner, row.trigger.rewardId);
       }
       if (input.operation === "delete") {
@@ -106,7 +152,8 @@ module.exports = ({
       data.rows.push(next);
       data.revision++;
       persist();
-      liveRewards.edited(result.rewardId || row.trigger.rewardId, input.fields?.paused);
+      if (!link && !unlink)
+        liveRewards.edited(result.rewardId || row.trigger.rewardId, input.fields?.paused);
       await liveRewards.sync(true);
       return { ...status(), reward: result };
     });

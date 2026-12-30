@@ -22,6 +22,16 @@ function projection(player, native, audio, volume) {
     high = volume?.ceilingPercent;
   const range =
     Number.isInteger(low) && Number.isInteger(high) && low >= 0 && high <= 100 && low <= high;
+  // TIDAL can apply album normalization to the Windows session on every track.
+  // Its connected player takes the queue's requested level, unlike a Windows fallback.
+  if (linkedNative && range && Number.isInteger(volume.control))
+    return {
+      available: true,
+      target: apps.length === 1 ? apps[0].key : "",
+      low,
+      high,
+      level: volume.control,
+    };
   const available = range && apps.length === 1 && Number.isInteger(apps[0].volume);
   return {
     available,

@@ -39,7 +39,7 @@ function write(root, relative, value) {
   fs.writeFileSync(target, value);
 }
 
-for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43", "0.8.47", "0.8.48"])
+for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43", "0.8.47", "0.8.48", "0.8.49"])
   test(
     "Windows updater preserves mutable data and can restore managed files: " + targetVersion,
     { skip: !windows },
@@ -59,7 +59,9 @@ for (const targetVersion of ["0.6.2", "0.7.1a", "0.8.43", "0.8.47", "0.8.48"])
         root,
         "RELEASE_BUILD.json",
         JSON.stringify({
-          version: { "0.8.48": "0.8.47", "0.8.47": "0.8.46" }[targetVersion] || "0.6.1",
+          version:
+            { "0.8.49": "0.8.48", "0.8.48": "0.8.47", "0.8.47": "0.8.46" }[targetVersion] ||
+            "0.6.1",
           channel: "release",
         }),
       );

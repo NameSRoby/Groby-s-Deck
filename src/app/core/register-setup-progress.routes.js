@@ -1,5 +1,11 @@
 /** Progress reports only readiness booleans; account and fixture details stay with their owners. */
 const { requireLocalOperator } = require("../runtime/local-operator.middleware");
+const { isDeepStrictEqual } = require("node:util");
+const initialButtons = new Map(
+  require("../../domains/control-deck/control-deck-config")
+    .defaults()
+    .pages.flatMap((page) => page.buttons.map((button) => [button.id, button])),
+);
 const { rateLimit } = require("express-rate-limit");
 module.exports = (
   app,
@@ -64,7 +70,13 @@ module.exports = (
         lightsVerified: configured.some((row) => row.reachable === true),
         twitch: account?.connected === true,
         music,
-        deck: getDeck().config.pages.some((page) => page.buttons.length > 0),
+        deck:
+          plan.includes("deck") &&
+          getDeck().config.pages.some((page) =>
+            page.buttons.some(
+              (button) => !isDeepStrictEqual(button, initialButtons.get(button.id)),
+            ),
+          ),
         overlays: getOverlays()
           ?.store.snapshot()
           .documents.some((doc) => doc.widgets.length > 0),

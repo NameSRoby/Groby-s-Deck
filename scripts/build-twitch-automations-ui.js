@@ -193,6 +193,7 @@ const js = [
     ";",
   read(path.join(root, "features/twitch-integration/ui/automations-list.js")),
   read(path.join(root, "features/twitch-integration/ui/automation-reward-editor.js")),
+  read(path.join(root, "features/twitch-integration/ui/builtin-linker.js")),
   ...modules.map(([name, exports]) => {
     let source = read(path.join(root, `public/core/control-deck-${name}.js`)).replace(
       /^import .*;\n/gm,
@@ -209,6 +210,7 @@ const js = [
   }),
   read(path.join(root, "features/twitch-integration/ui/automation-status-polling.js")),
   read(path.join(root, "features/twitch-integration/ui/counter-workflow-editor.js")),
+  read(path.join(root, "features/twitch-integration/ui/automation-workspace.js")),
   read(path.join(root, "features/twitch-integration/ui/automations-controller.js")),
 ].join("\n");
 syncFile(

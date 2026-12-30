@@ -239,7 +239,7 @@ function render() {
   );
   $("NowPlaying").textContent = song?.title || "No song information";
   $("QueueCount").textContent = song
-    ? `${song.queued} queued requests`
+    ? `${song.queued} queued request${song.queued === 1 ? "" : "s"}`
     : "Enable Song Request to control its queue here.";
   $("Intake").textContent = song?.paused ? "Resume requests" : "Pause requests";
   badge(

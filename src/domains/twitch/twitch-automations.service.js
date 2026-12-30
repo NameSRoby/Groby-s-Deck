@@ -583,12 +583,13 @@ module.exports = ({
       !liveAllowed ||
       intakePaused(row?.handler || "all")
     ) {
-      await getProvider().settle({
-        broadcasterId: owner,
-        rewardId: event.reward.id,
-        redemptionId: event.id,
-        status: "CANCELED",
-      });
+      if (!row?.builtinLinked)
+        await getProvider().settle({
+          broadcasterId: owner,
+          rewardId: event.reward.id,
+          redemptionId: event.id,
+          status: "CANCELED",
+        });
       return {
         handled: true,
         body: {
@@ -608,7 +609,11 @@ module.exports = ({
     if (row.handler !== "flow")
       return {
         handled: true,
-        ...(await legacy(event, { [row.handler]: { rewardId: event.reward.id } })),
+        ...(await legacy(
+          event,
+          { [row.handler]: { rewardId: event.reward.id } },
+          row.builtinLinked === true,
+        )),
       };
     const started = launch(row, event);
     if (!started.accepted)

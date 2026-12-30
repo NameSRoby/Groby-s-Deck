@@ -35,7 +35,12 @@ function createSetupPointer(doc, reportAnchor) {
     caption = null;
   }
   function point(selector, text) {
-    const next = selector ? Array.from(doc.querySelectorAll(selector)).filter(visible) : [];
+    const next = selector
+      ? (typeof selector === "string"
+          ? Array.from(doc.querySelectorAll(selector))
+          : [selector]
+        ).filter(visible)
+      : [];
     if (
       next.length === nodes.length &&
       next.every((el, i) => nodes[i] === el) &&
@@ -57,11 +62,14 @@ function createSetupPointer(doc, reportAnchor) {
     (nodes[0].closest("dialog[open]") || doc.body).append(caption);
     caption.showPopover?.();
     const r = nodes[0].getBoundingClientRect();
-    const footer = doc.querySelector(".setupWalk:not([hidden])")?.getBoundingClientRect();
-    const bottom = footer?.height ? footer.top : view.innerHeight;
+    const pane = nodes[0].closest(".deckEditorTabPanel")?.getBoundingClientRect();
+    const footer =
+      !nodes[0].closest("dialog[open]") &&
+      doc.querySelector(".setupWalk:not([hidden])")?.getBoundingClientRect();
+    const bottom = footer?.height ? footer.top : (pane?.bottom ?? view.innerHeight);
     if (
       nodes[0].matches(".preset-card") ||
-      (!reportAnchor && (r.top < 36 || r.bottom > bottom - 6))
+      (!reportAnchor && (r.top < (pane?.top ?? 0) + 36 || r.bottom > bottom - 6))
     ) {
       nodes[0].scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
       const box = nodes[0].getBoundingClientRect();
@@ -88,9 +96,8 @@ function createSetupPointer(doc, reportAnchor) {
 
       if (el.matches("[data-preset]")) seen.add("preset");
       if (el.id) seen.add(el.id);
-      if (el.matches("#deckQuickAdd")) seen.clear();
+      if (el.matches("#deckQuickAdd,#newAutomation,.triggerCard,#discardDraft")) seen.clear();
       if (el.matches("#fixtureLanDiscovery button,#fixtureActionResult button")) seen.add("device");
-      if (el.matches(".deckActionChoice")) seen.add("action");
       if (el.matches("[data-fixture-brand]")) {
         seen.clear();
         seen.add("brand");
@@ -117,8 +124,17 @@ function createSetupPointer(doc, reportAnchor) {
     reset();
     doc.removeEventListener("click", record, true);
     doc.removeEventListener("change", record, true);
+    doc.removeEventListener("input", onInput, true);
     view.removeEventListener("scroll", position, true);
     view.removeEventListener("resize", position);
+  }
+  let frame;
+  function onInput() {
+    if (!frame)
+      frame = view.requestAnimationFrame(() => {
+        frame = 0;
+        update?.();
+      });
   }
   function show(key, fn) {
     if (step !== key) {
@@ -126,6 +142,7 @@ function createSetupPointer(doc, reportAnchor) {
       step = key;
       doc.addEventListener("click", record, true);
       doc.addEventListener("change", record, true);
+      doc.addEventListener("input", onInput, true);
       view.addEventListener("scroll", position, true);
       view.addEventListener("resize", position);
     }

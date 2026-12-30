@@ -8,6 +8,7 @@ const object = (properties, required = []) => ({
   properties,
   required,
 });
+const { currentRequest, queuePage } = require("./deck-media-status");
 module.exports = function actions({
   core,
   music,
@@ -484,7 +485,7 @@ module.exports = function actions({
             ? "song.spotify.player.v1"
             : null;
       const state = await feature(capability || "song.playback.read.v1", "status", null);
-      const current = capability ? state.value?.current : state.value?.managed;
+      const current = capability ? state.value?.current : currentRequest(state.value);
       if (!state.ok || !current || (capability && !current.uid))
         throw fault("song_request_not_playing");
       let payload;
@@ -503,7 +504,7 @@ module.exports = function actions({
         if (!current.requesterKey) throw fault("song_requester_unknown");
         payload = {
           action: "block",
-          provider,
+          provider: current.candidate?.provider || provider,
           requesterKey: current.requesterKey,
           removePending: true,
           ...(capability ? { currentUid: current.uid } : {}),
@@ -513,7 +514,7 @@ module.exports = function actions({
     }
     if (id === "song.skip") {
       const playback = await feature("song.playback.read.v1", "status", null);
-      const entryId = playback.value?.managed?.entryId;
+      const entryId = currentRequest(playback.value)?.entryId;
       if (!playback.ok || !entryId) throw fault("song_request_not_playing");
       return feature("song.queue.admin.v1", "moderate", { action: "skip", entryId });
     }
@@ -543,7 +544,7 @@ module.exports = function actions({
     ]);
     if (activeFeature("song-request") && !songRead && Date.now() - songReadAt >= 1000) {
       songRead = Promise.all([
-        reader("song.queue.read.v1", "status", { limit: 5, playlistLimit: 1, moderationLimit: 1 }),
+        reader("song.queue.read.v1", "status", queuePage()),
         reader("song.playback.read.v1", "status", null),
       ])
         .then(([queue, playback]) => {

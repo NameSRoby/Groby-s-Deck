@@ -1,5 +1,12 @@
 # Repository health and security review
 
+## 0.8.49
+
+Windows packages include Song Request 0.45.67 and Twitch Integration 0.12.82.
+Regression tests cover guided creation, linked Channel Points rewards, manual
+volume, Combined playback and Windows upgrades from 0.8.48 with rollback.
+The build verifies the pinned audio probe and its source inputs.
+
 ## 0.8.48
 
 The Windows build bundles Song Request 0.45.66 and Twitch Integration 0.12.81.

@@ -11,11 +11,12 @@ const dismissibles = require("../../../../public/core/dismissible-surfaces");
 const fs = require("node:fs");
 const path = require("node:path");
 const pointer = require("../../../../public/core/setup-pointer");
+const automationGuide = require("./automation-setup-pointer");
 const guide = require("./feature-setup-pointer");
 const surfaceCss = ["setup-pointer.css", "theme-surfaces.css", "workspace-density.css"]
   .map((file) => fs.readFileSync(path.join(__dirname, "../../../../public/core", file), "utf8"))
   .join("\n");
-function contributionPresentation(createPointer, guideStep) {
+function contributionPresentation(createPointer, guideStep, guideAutomation) {
   const pointer = createPointer(document, (top) =>
     parent.postMessage({ channel, type: "setup-anchor", top }, "*"),
   );
@@ -26,8 +27,6 @@ function contributionPresentation(createPointer, guideStep) {
     twitch: connectionTab,
     "request-access": connectionTab,
     method: '[data-automation-category="builtin"][aria-pressed="false"]',
-    command:
-      '.automationCategories:not(:has([data-automation-category="reward"][aria-pressed="true"])) [data-automation-category="command"][aria-pressed="false"]',
     music: '.playerViewTabs [data-view="setup"][aria-selected="false"]',
     moderation: '.playerViewTabs [data-view="moderation"][aria-selected="false"]',
     playback: '.playerViewTabs [data-view="player"][aria-selected="false"]',
@@ -65,7 +64,7 @@ function contributionPresentation(createPointer, guideStep) {
       playback: '#songPlaybackPage,.playerViewTabs [data-view="player"]',
       command: document.querySelector("#editor:not([hidden])")
         ? "#editor,#notice"
-        : '.automationExamples:not([hidden]),#newAutomation,[data-automation-category="command"],[data-automation-category="reward"]',
+        : "#triggerChooser,.automationExamples:not([hidden]),#newAutomation,.automationCategories,#notice",
     };
     if (
       (step === "request-access" || step === "twitch" || step === "login") &&
@@ -101,7 +100,10 @@ function contributionPresentation(createPointer, guideStep) {
       if (!node.classList.contains("setupPeripheral")) node.classList.add("setupPeripheral");
     if (step === "clear") pointer.clear();
     else if (tab) pointer.show(step, () => [tabs[step], "Open " + tab.textContent.trim()]);
-    else pointer.show(step, (find, seen) => guideStep(step, find, seen));
+    else
+      pointer.show(step, (find, seen) =>
+        step === "command" ? guideAutomation(find, seen) : guideStep(step, find, seen),
+      );
   }
   const fixedViewport = document.documentElement.hasAttribute("data-feature-viewport");
   let scheduled = false,
@@ -187,11 +189,7 @@ function contributionPresentation(createPointer, guideStep) {
       }
       if (event.data.target === "automation-presets") {
         document.querySelector('[data-automation-category="command"]')?.click();
-        const examples = document.querySelector(".automationExamples");
-        if (examples) {
-          examples.open = true;
-          examples.scrollIntoView({ block: "start" });
-        }
+        document.getElementById("newAutomation")?.scrollIntoView({ block: "nearest" });
       }
       return;
     }
@@ -240,14 +238,14 @@ html[data-setup-focus^="overlay-"] .canvas-segment-label{visibility:hidden}
 html[data-setup-focus=transfers] #transferSourceSave:has([data-setup-next]){margin-top:42px}
 html[data-setup-focus=transfers] #transferDestination:has([data-setup-next]){margin-top:42px}
 
-html:is([data-setup-focus=twitch],[data-setup-focus="request-access"]) #checkPermissions{background:var(--accent);color:white;}html[data-setup-focus="request-access"] #permissionGroups .permissionCard:not(.setupPeripheral){order:-1;}html[data-setup-focus=login] #permissionSummary{margin-bottom:46px}
+html[data-setup-focus="request-access"] #permissionGroups .permissionCard:not(.setupPeripheral){order:-1;}html[data-setup-focus=login] #permissionSummary{margin-bottom:46px}
 .setupPeripheral{opacity:.24!important;filter:grayscale(1) blur(2px)!important;pointer-events:none;interactivity:inert}
 
 html[data-setup-focus=method] .automationItem[data-builtin="song_request"] .automationRowTitle small{filter:none}
 html[data-setup-focus=method] .setupMethodTip[hidden]{display:block!important;padding:8px 12px;margin:0;line-height:1.55}
 html[data-setup-focus=method] [data-builtin="song_request"]:has([data-setup-next]) .automationColumns > :not(:has([data-setup-next]),[data-setup-next],.automationRowTitle),
 html[data-setup-focus=music] main:has([data-choice-value][data-setup-next]) #songSetupPage,
-html[data-setup-focus=music] #songSetupPage:has([data-setup-next]) :is(button,a):not([data-setup-next]),
+html[data-setup-focus=music] #songSetupPage:not(:has(#combinedSetup:not([hidden]))):has([data-setup-next]) :is(button,a):not([data-setup-next]),
 html[data-setup-focus="request-access"] #permissionSelectionNote{opacity:.26;filter:grayscale(1) blur(2px)}
 html:is([data-setup-focus=twitch],[data-setup-focus="request-access"]) #permissionGroups{scroll-padding-bottom:12px;max-height:none;}
 .flow-feature,.flow-feature body{min-height:0!important;height:auto!important}
@@ -270,5 +268,5 @@ module.exports = (content) =>
     .replace("</head>", `<style>${css}${tasks.css}${surfaceCss}</style></head>`)
     .replace(
       "</body>",
-      `<script>window.GrobyPresentationColors=(${colors.toString()});(${dismissibles.toString()})();(${tasks.taskNavigation.toString()})();(${contributionPresentation.toString()})(${pointer.toString()},${guide.toString()});(${feedback.toString()})();(${choices.toString()})();</script></body>`,
+      `<script>window.GrobyPresentationColors=(${colors.toString()});(${dismissibles.toString()})();(${tasks.taskNavigation.toString()})();(${contributionPresentation.toString()})(${pointer.toString()},${guide.toString()},${automationGuide.toString()});(${feedback.toString()})();(${choices.toString()})();</script></body>`,
     );

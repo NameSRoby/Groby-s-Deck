@@ -8,7 +8,7 @@ module.exports = function createRedemptionRouter({
   chatCommands,
   widgetController,
 }) {
-  return async function route(event, managedRewards) {
+  return async function route(event, managedRewards, linked = false) {
     let requester = chatCommands.profileFor(event?.user_id);
     if (requester.role === "viewer") {
       const resolved = await twitchProvider().resolveRequesterRole(event?.user_id);
@@ -16,6 +16,7 @@ module.exports = function createRedemptionRouter({
     }
     return widgetController?.handleWidgetEvent?.({
       transport: "native",
+      ...(linked ? { linkedReward: true } : {}),
       eventEnvelope: { event: { ...event, requester_role: requester.role } },
       widgetConfig: {
         playlistRewardId: managedRewards?.add_to_playlist?.rewardId || "",

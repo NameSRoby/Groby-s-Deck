@@ -210,28 +210,40 @@ module.exports = function registerFeaturePlatformRoutes(app, options = {}) {
     );
     res.status(result.ok ? 200 : result.error?.retryable ? 503 : 400).json(result);
   });
-  app.get("/features-ui/:featureId/:pageId", requireLocalOperator, async (req, res, next) => {
-    try {
-      const featureId = String(req.params.featureId || "");
-      const pageId = String(req.params.pageId || "");
-      if (!FEATURE_ID_RE.test(featureId) || !PAGE_ID_RE.test(pageId))
-        return res.status(400).type("text/plain").send("invalid_feature_page");
-      const result = await registry.readUiContribution(featureId, pageId);
-      if (!result.ok)
-        return res
-          .status(
-            result.error === "ui_contribution_not_found" || result.error === "feature_not_found"
-              ? 404
-              : 403,
-          )
-          .type("text/plain")
-          .send(result.error);
+  function servePage(render) {
+    return async (req, res, next) => {
+      try {
+        const featureId = String(req.params.featureId || "");
+        const pageId = String(req.params.pageId || "");
+        if (!FEATURE_ID_RE.test(featureId) || !PAGE_ID_RE.test(pageId))
+          return res.status(400).type("text/plain").send("invalid_feature_page");
+        const result = await registry.readUiContribution(featureId, pageId);
+        if (!result.ok)
+          return res
+            .status(
+              result.error === "ui_contribution_not_found" || result.error === "feature_not_found"
+                ? 404
+                : 403,
+            )
+            .type("text/plain")
+            .send(result.error);
+        res.setHeader("Cache-Control", "no-store");
+        return render({ featureId, pageId, result, res });
+      } catch (error) {
+        return next(error);
+      }
+    };
+  }
+  app.get(
+    "/features-ui/:featureId/:pageId",
+    requireLocalOperator,
+    servePage(({ featureId, result, res }) => {
       const feature = registry.list().features.find((row) => row.id === featureId);
       res.setHeader(
         "Content-Security-Policy",
         "default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; frame-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
       );
-      res.setHeader("Cache-Control", "no-store");
+
       res.setHeader("Referrer-Policy", "no-referrer");
       return res.type("html").send(
         featurePageShell(
@@ -240,26 +252,12 @@ module.exports = function registerFeaturePlatformRoutes(app, options = {}) {
           (feature?.uiContributions || []).map((page) => page.id),
         ),
       );
-    } catch (error) {
-      return next(error);
-    }
-  });
-  app.get("/features-content/:featureId/:pageId", requireLocalOperator, async (req, res, next) => {
-    try {
-      const featureId = String(req.params.featureId || "");
-      const pageId = String(req.params.pageId || "");
-      if (!FEATURE_ID_RE.test(featureId) || !PAGE_ID_RE.test(pageId))
-        return res.status(400).type("text/plain").send("invalid_feature_page");
-      const result = await registry.readUiContribution(featureId, pageId);
-      if (!result.ok)
-        return res
-          .status(
-            result.error === "ui_contribution_not_found" || result.error === "feature_not_found"
-              ? 404
-              : 403,
-          )
-          .type("text/plain")
-          .send(result.error);
+    }),
+  );
+  app.get(
+    "/features-content/:featureId/:pageId",
+    requireLocalOperator,
+    servePage(({ featureId, pageId, result, res }) => {
       const external = result.page.embedHosts.map((host) => `https://${host}`);
       const images = result.page.imageHosts.map((host) => `https://${host}`);
       res.setHeader(
@@ -279,7 +277,7 @@ module.exports = function registerFeaturePlatformRoutes(app, options = {}) {
           `sandbox allow-scripts allow-presentation${featureId === "song-request" && pageId === "server-playlist" ? " allow-downloads" : ""}${result.page.embedHosts.length ? " allow-same-origin" : ""}${allowsExternalPopup(featureId, pageId) ? " allow-popups allow-popups-to-escape-sandbox" : ""}`,
         ].join("; "),
       );
-      res.setHeader("Cache-Control", "no-store");
+
       // YouTube rejects IFrame API playback without client identification (error 153).
       // External feature players receive only the loopback origin, never a path or token.
       res.setHeader("Referrer-Policy", result.page.embedHosts.length ? "origin" : "no-referrer");
@@ -293,10 +291,8 @@ module.exports = function registerFeaturePlatformRoutes(app, options = {}) {
       return res
         .type("html")
         .send(result.page.surface === "panel" ? featurePresentation(content) : content);
-    } catch (error) {
-      return next(error);
-    }
-  });
+    }),
+  );
   return Object.freeze({ prefix: "/api/features" });
 };
 

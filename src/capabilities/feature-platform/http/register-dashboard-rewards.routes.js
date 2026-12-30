@@ -18,9 +18,8 @@ module.exports = function registerDashboardRewards(
       status = provider.status();
     if (!status.connected)
       return { ok: true, available: false, reason: "twitch_disconnected", rewards: [] };
-    const builtins = getBuiltinRows().filter(
-      (row) => purposes.has(row.handler) && row.trigger?.rewardId,
-    );
+    const features = getBuiltinRows();
+    const builtins = features.filter((row) => purposes.has(row.handler) && row.trigger?.rewardId);
     const admission = intakePause
       ? {
           chatControlsAvailable: true,
@@ -43,10 +42,17 @@ module.exports = function registerDashboardRewards(
         ...admission,
       };
     const known = new Map(
-      status.managedRewards.map((row) => [
-        row.rewardId,
-        { purpose: row.purpose, managementPurpose: row.purpose },
-      ]),
+      // A replacement link leaves the old Twitch reward intact. Never resume it from Dashboard.
+      status.managedRewards
+        .filter(
+          (managed) =>
+            !features.some(
+              (feature) =>
+                feature.handler === managed.purpose &&
+                feature.trigger.rewardId !== managed.rewardId,
+            ),
+        )
+        .map((row) => [row.rewardId, { purpose: row.purpose, managementPurpose: row.purpose }]),
     );
     for (const row of builtins) {
       const binding = known.get(row.trigger.rewardId);

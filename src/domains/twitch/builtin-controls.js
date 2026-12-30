@@ -71,6 +71,7 @@ module.exports = ({ available, getRows, getConnection, isPaused, isClosed, ident
       rows.some((other) => other.handler === row.handler)
     )
       throw fault("twitch_builtin_preset_required");
+    if (existing?.builtinLinked) row.builtinLinked = true;
     if (existing?.builtinChat) row.builtinChat = true;
     if (
       row.handler !== "flow" &&

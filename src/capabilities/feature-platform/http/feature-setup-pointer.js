@@ -1,7 +1,12 @@
 /** Serialized into the feature sandbox. No credentials or form contents leave the frame. */
 module.exports = function guideStep(step, find, seen) {
   if ((step === "request-access" || step === "twitch") && find("#checkPermissions"))
-    return ["#checkPermissions", "Recommended for full Twitch access"];
+    return step === "request-access"
+      ? [
+          '#permissionGroups :is([data-permission="chat-read"],[data-permission="chat-send"],[data-permission="roles"],[data-permission="rewards"])',
+          "Choose access for chat or Channel Points",
+        ]
+      : ["#permissionGroups", "Select the permissions you need"];
   if (step === "transfers") {
     if (find("#transfersTab:not(.primary)")) return ["#transfersTab", "Open Transfers"];
     if (find("#transferStep1")) {
@@ -92,12 +97,17 @@ module.exports = function guideStep(step, find, seen) {
       : ['#chatCommandSettings [data-command="skip"]', "Review who can skip songs"];
   }
   if (step === "method") {
+    if (find("#builtinLink[open]"))
+      return find("#linkApply")
+        ? ["#linkApply", "Review the limits before linking"]
+        : ["#existingReward", "Choose a reward that requires viewer text"];
     const row = '[data-builtin="song_request"] ';
     if (find(row + '.automationEnable[aria-checked="false"]'))
       return [row + ".automationEnable", "Enable Song Request"];
+    if (seen.has("linkApply") && find(row + ".builtinModes [aria-pressed=true]:last-child")) return;
     if (seen.has("save") && !find("#editorNotice.bad")) return;
     if (!find(row + "#editor"))
-      return [row + ".builtinModes button", "Choose Chat or Channel Points"];
+      return [row + ".builtinModes button", "Choose Chat, Channel Points or Existing reward"];
     if (find("#rewardFields")) {
       if (!find("#rewardTitle")?.value) return ["#rewardTitle", "Name the reward"];
       if (!find("#cost")?.validity.valid) return ["#cost", "Set a points cost"];
@@ -108,22 +118,14 @@ module.exports = function guideStep(step, find, seen) {
     }
     return ["#save", "Review chat access, then save"];
   }
-  if (step === "command") {
-    if (seen.has("save") && !find("#editorNotice.bad")) return;
-    if (!find("#editor")) return ["#newAutomation", "Choose a category, then create an automation"];
-    if (find("#command") && !find("#command").value) return ["#command", "Enter your chat command"];
-    if (find("#rewardTitle") && !find("#rewardTitle").value)
-      return ["#rewardTitle", "Name the reward"];
-    const message = find("#flow textarea");
-    if (message && !message.value) return ["#flow textarea", "Enter your chat reply"];
-    return ["#save", "Review the action, then save"];
-  }
   if (step === "music") {
     if (find("#combinedPreview[open]")) {
       if (find("#combinedPreview footer .primary"))
         return ["#combinedPreview footer .primary", "Review the players, then start Combined"];
       return ["#combinedPreview fieldset select", "Choose a main player and enable another"];
     }
+    if (find("#combinedSetup button"))
+      return ["#combinedSetup button", "Edit services or review their setup below"];
     if (!seen.has("provider"))
       return ['[data-choice-for="songPlayerProvider"] [data-choice-value]', "Choose your player"];
     if (find("#spotifyPrepare")) {
