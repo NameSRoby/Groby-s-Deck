@@ -193,7 +193,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
         "Spotify " + name.toLowerCase() + " requested.",
       );
   async function refresh() {
-    if (!active() || stopped) return;
+    if (stopped || (!active() && (setup.hidden || $("songSetupPage").hidden))) return;
     if (refreshing) return refreshing;
     refreshing = (async () => {
       try {
@@ -201,7 +201,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
         if (!state.ok) throw new Error(state.error || "spotify_companion_unavailable");
         const desktop = desktopStatus();
         accountUI.render(state);
-        volumeControls?.spotifyStatus(state);
+        if (active()) volumeControls?.spotifyStatus(state);
         const desktopMessage = desktop.launching
           ? "Opening Spotify Desktop. Waiting for the companion…"
           : desktop.launchError
@@ -247,7 +247,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
           $("spotify" + name).disabled =
             !state.controlsAvailable || (name === "Skip" && !state.current?.uid);
         renderQueue();
-        if (state.queue?.length) await api("flush");
+        if (active() && state.queue?.length) await api("flush");
       } catch (error) {
         $("spotifyConnection").textContent = $("spotifySetupStatus").textContent = explain(
           error.message,
@@ -387,6 +387,7 @@ function installSpotifyPlayer({ showView, volumeControls }) {
     }
   }
   function select() {
+    $("spotifyOfficialLimit").hidden = true;
     setup.hidden = playback.hidden = current.hidden = !active();
     if (!active()) return;
     document.body.classList.add("tidal-mode");

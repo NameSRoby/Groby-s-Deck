@@ -1213,7 +1213,9 @@
   outline: 2px dashed var(--muted);
   outline-offset: 3px;
   box-shadow: -7px 0 0 0 var(--text);
-  transform: translateX(5px);
+}
+[data-drop-side="after"] {
+  box-shadow: 7px 0 0 0 var(--text);
 }
 .deckDragGhost {
   position: fixed !important;
@@ -3947,6 +3949,564 @@ html[data-deck-hidden="true"] .deckButton[data-cycling="true"] {
   box-shadow: 0 0 0 1px var(--accent);
 }
 
+/* Button creation */
+.deckButtonEditor [hidden] {
+  display: none !important;
+}
+.deckButtonEditor .deckFolderLayout {
+  grid-template-columns: minmax(0, 1fr);
+}
+.deckStart h3 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  outline: none;
+}
+.deckStartGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 10px;
+}
+.deckButtonEditor .deckStartChoice {
+  display: grid;
+  grid-template-columns: 30px 1fr;
+  gap: 4px 8px;
+  align-content: center;
+  align-items: center;
+  text-align: left;
+  white-space: normal;
+  padding: 14px;
+  min-height: 94px;
+  line-height: 1.35;
+}
+.deckStartChoice span {
+  grid-row: span 2;
+  font-size: 24px;
+  color: var(--accent);
+  text-align: center;
+}
+.deckStartChoice small,
+.deckGuideHint {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.deckStartChoice:hover,
+.deckStartChoice:focus-visible {
+  border-color: var(--accent);
+}
+.deckGuideHint {
+  margin: 0;
+}
+.deckDestination:not(:empty) {
+  display: block;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.deckButtonEditor .deckSequence > h3,
+.deckButtonEditor .deckHoldEditor > h3,
+.deckSliderFlow > .deckSequenceTools,
+.deckSliderFlow .deckStepControls,
+.deckSliderFlow .deckFlowKind {
+  display: none;
+}
+.deckButtonEditor .deckSequenceTools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(128px, 100%), 1fr));
+  gap: 8px;
+  padding: 8px;
+}
+.deckButtonEditor .deckSequenceTools > .deckFlowSelectTarget {
+  margin: 0;
+  border-color: var(--accent);
+}
+.deckMoreSteps summary,
+.deckExtraOptions summary {
+  cursor: pointer;
+  padding: 11px 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.deckMoreSteps[open] {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 6px;
+}
+.deckMoreSteps[open] summary {
+  grid-column: 1/-1;
+}
+.deckMoreSteps button {
+  white-space: normal;
+  font-size: 12px;
+}
+.deckButtonEditor .deckActionLibrary {
+  max-height: calc(100% - 1px);
+  min-width: 0;
+}
+.deckButtonEditor .deckEditorQuickActions button:first-child {
+  grid-column: 1/-1;
+}
+@media (max-width: 800px) {
+  .deckButtonEditor .deckEditorLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .deckButtonEditor .deckButtonForm {
+    order: -1;
+  }
+  .deckButtonEditor .deckActionLibrary {
+    position: static;
+    max-height: none;
+  }
+  .deckStartGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .deckButtonEditor .deckStartChoice {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px;
+    justify-content: flex-start;
+    font-size: 13px;
+  }
+  .deckStartChoice span {
+    font-size: 18px;
+  }
+  .deckStartChoice small {
+    font-size: 12px;
+  }
+}
+
+.deckButtonEditor .deckStarting > :not(.deckStart, .deckPresetField) {
+  display: none;
+}
+.deckButtonEditor .deckButtonForm.deckStarting > .deckPresetField.deckField {
+  grid-column: 1/-1;
+}
+.deckButtonEditor .deckStartGrid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.deckButtonEditor .deckStartBack {
+  justify-self: start;
+}
+.deckButtonEditor .deckSliderFlow > .deckSequenceTools {
+  display: none;
+}
+.deckButtonEditor [data-flow-selected="true"] > .deckSequenceTools > .deckFlowSelectTarget {
+  background: var(--accent);
+  color: white;
+}
+.deckButtonEditor .deckButtonForm > .deckSequence {
+  padding-top: 0;
+  margin: 0;
+}
+.deckButtonEditor .deckEditorQuickActions > #deckScriptOpen {
+  grid-column: auto;
+}
+.deckButtonEditor .deckEditorQuickActions > button:last-child:nth-child(even) {
+  grid-column: 1/-1;
+}
+
+.deckButtonEditor .deckFlowCondition.deckPendingCheck > .deckField:first-child {
+  grid-column: 1/-1;
+}
+.deckButtonEditor .deckFlowCondition {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.deckButtonEditor .deckFlowGroup[data-step-kind="if"] {
+  container-type: inline-size;
+}
+@container (min-width:660px) {
+  .deckButtonEditor .deckFlowGroup[data-step-kind="if"] > .deckFlowBranch {
+    display: inline-block;
+    width: calc(50% - 6px);
+    vertical-align: top;
+  }
+  .deckButtonEditor .deckFlowBranch[aria-label="Otherwise"] {
+    margin-left: 10px;
+  }
+}
+
+/* One editing surface. The action picker occupies the same space as the flow. */
+.deckEditor.deckButtonEditor[open] {
+  width: min(1020px, calc(100vw - 32px));
+  height: min(910px, calc(100dvh - 28px));
+  border-radius: 16px;
+}
+.deckButtonEditor .deckEditorLayout {
+  display: block;
+  max-width: 920px;
+  margin: auto;
+}
+.deckButtonEditor .deckEditorMeta {
+  grid-template-columns: 58px minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 14px;
+  padding: 6px 24px 16px;
+}
+.deckButtonEditor .deckIdentity {
+  height: 56px;
+  width: 56px;
+  border-radius: 14px;
+  font-size: 23px;
+  background: color-mix(in srgb, var(--badge) 19%, var(--panel)) center/cover;
+  border-color: color-mix(in srgb, var(--badge) 70%, var(--edge));
+  padding: 0;
+  overflow: hidden;
+}
+.deckButtonEditor .deckEditorTabPanel {
+  background: color-mix(in srgb, var(--bg) 46%, var(--panel));
+  padding: 22px 26px;
+  scroll-padding: 18px;
+}
+.deckButtonEditor .deckButtonForm {
+  gap: 16px;
+}
+.deckButtonEditor .deckButtonForm > * {
+  min-width: 0;
+}
+.deckButtonEditor .deckStart {
+  display: grid;
+  gap: 16px;
+}
+.deckButtonEditor .deckStart[hidden] {
+  display: none;
+}
+.deckButtonEditor .deckStart h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.deckButtonEditor .deckStartGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(255px, 100%), 1fr));
+  gap: 10px;
+}
+.deckButtonEditor .deckStartChoice {
+  background: var(--panel);
+  grid-template-columns: 40px 1fr;
+  gap: 5px 12px;
+  min-height: 110px;
+  border-color: color-mix(in srgb, var(--edge) 67%, transparent);
+  border-radius: 12px;
+}
+.deckButtonEditor .deckStartChoice span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #99c9ff;
+  background: #529aff24;
+  font-size: 22px;
+}
+.deckButtonEditor .deckStartChoice:nth-child(3n + 2) span {
+  color: #d8baff;
+  background: #b584ff24;
+}
+.deckButtonEditor .deckStartChoice:nth-child(3n) span {
+  color: #68dfc2;
+  background: #36cda124;
+}
+.deckButtonEditor .deckStartChoice:is(:hover, :focus-visible) {
+  background: var(--surface);
+  border-color: #9bbfff;
+}
+.deckButtonEditor .deckStarterShortcuts h4 {
+  margin: 2px 0 10px;
+}
+.deckButtonEditor .deckStart .deckPresetField {
+  max-width: none;
+  margin: 0;
+}
+.deckButtonEditor .deckEditorLayout .deckEditorQuickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+}
+.deckButtonEditor .deckEditorLayout .deckEditorQuickActions button {
+  flex: 1 1 124px;
+  font-size: 13px;
+  border-color: var(--edge);
+  text-align: center;
+}
+.deckButtonEditor .deckEditorLayout .deckActionLibrary {
+  position: static;
+  border: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+.deckButtonEditor .deckActionLibrary > * {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+.deckButtonEditor .deckActionLibrary > #deckActionSearch {
+  grid-column: 1;
+  margin: 0;
+}
+.deckButtonEditor .deckActionLibrary > select {
+  grid-column: 2;
+}
+.deckButtonEditor .deckActionLibrary .deckActionList {
+  grid-template-columns: repeat(auto-fit, minmax(min(252px, 100%), 1fr));
+  gap: 8px;
+  max-height: none;
+  overflow: visible;
+}
+.deckButtonEditor .deckActionChoice {
+  min-height: 62px;
+  border-radius: 10px;
+}
+.deckButtonEditor .deckActionChoice strong {
+  font-size: 14px;
+}
+.deckButtonEditor .deckActionChoice small {
+  font-size: 12px;
+}
+.deckButtonEditor .deckPickerHead,
+.deckFlowBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.deckButtonEditor .deckDestination:not(:empty) {
+  font-size: 18px;
+  color: var(--text);
+  margin: 0;
+}
+.deckFlowBar > .deckField {
+  flex: 1;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.deckFlowBar > .deckField span {
+  white-space: nowrap;
+}
+.deckFlowBar > .deckField select {
+  max-width: 270px;
+  font-size: 14px;
+}
+.deckButtonEditor .deckFlowTrigger {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 17px;
+}
+.deckButtonEditor .deckFlowTrigger:before {
+  content: "WHEN";
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #acccff;
+  background: #508dff22;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+.deckButtonEditor .deckStepList > .deckStep {
+  background: var(--panel);
+  border-radius: 13px;
+  padding: 14px 18px 16px;
+  margin: 16px 0 12px;
+  border-color: color-mix(in srgb, var(--edge) 70%, transparent);
+}
+.deckButtonEditor .deckStepList > .deckStep:before {
+  height: 16px;
+  top: -17px;
+  left: 25px;
+}
+.deckButtonEditor .deckStepHeading {
+  grid-template-columns: 30px minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 0;
+}
+.deckButtonEditor .deckStepNumber {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #7ca7ef24;
+  color: #c0d8ff;
+  font-size: 14px;
+}
+.deckButtonEditor .deckStepHeading select {
+  font-size: 15px;
+  min-height: 42px;
+}
+.deckButtonEditor .deckFlowKind {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #b8d5ff;
+  letter-spacing: 0;
+}
+.deckButtonEditor .deckFlowKind .deckStepControls {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 4px;
+}
+.deckButtonEditor .deckFlowKind button {
+  min-height: 32px;
+  padding: 4px 9px;
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+.deckButtonEditor .deckFlowKind button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.deckButtonEditor .deckUnavailable {
+  font-size: 13px;
+  color: #efbc82;
+  margin: 10px 0 0 40px;
+}
+.deckButtonEditor .deckStepParameters:empty {
+  display: none;
+}
+.deckButtonEditor .deckSequenceTools {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  gap: 8px;
+}
+.deckButtonEditor .deckSequenceTools > .deckFlowSelectTarget {
+  background: color-mix(in srgb, var(--accent) 15%, var(--panel));
+  color: var(--text);
+}
+.deckButtonEditor .deckExtraOptions,
+.deckButtonEditor .deckHoldEditor {
+  border: 1px solid color-mix(in srgb, var(--edge) 68%, transparent);
+  border-radius: 10px;
+  margin: 0;
+  padding: 0 12px;
+  background: var(--panel);
+}
+.deckButtonEditor .deckHoldEditor > summary,
+.deckButtonEditor .deckExtraOptions > summary {
+  padding: 12px 4px;
+  cursor: pointer;
+  font-size: 14px;
+}
+.deckButtonEditor .deckHoldEditor[open] {
+  padding-bottom: 12px;
+}
+.deckButtonEditor #deckDeleteButton {
+  order: -1;
+  margin-right: auto;
+  color: #ff9eae;
+}
+.deckButtonEditor #deckSaveButton {
+  order: 2;
+}
+@media (max-width: 680px) {
+  .deckEditor.deckButtonEditor[open] {
+    width: calc(100vw - 12px);
+    max-width: 100%;
+    height: calc(100dvh - 12px);
+    max-height: 100dvh;
+  }
+  .deckButtonEditor .deckEditorMeta {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    padding: 4px 12px 8px;
+    gap: 8px;
+  }
+  .deckButtonEditor .deckIdentity,
+  .deckButtonEditor > .deckEditorHint {
+    display: none;
+  }
+  .deckButtonEditor .deckEditorTabPanel {
+    padding: 12px;
+    scrollbar-gutter: auto;
+  }
+  .deckButtonEditor .deckStartGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .deckButtonEditor .deckStartChoice {
+    padding: 10px;
+    gap: 5px;
+  }
+  .deckButtonEditor .deckStartChoice span {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 17px;
+  }
+  .deckButtonEditor .deckStepList > .deckStep {
+    padding: 9px;
+  }
+  .deckButtonEditor .deckActionLibrary > #deckActionSearch,
+  .deckButtonEditor .deckActionLibrary > select {
+    grid-column: 1/-1;
+  }
+  .deckFlowBar > .deckField {
+    flex-basis: 100%;
+  }
+  .deckButtonEditor > .deckEditorActions {
+    gap: 5px;
+    padding: 10px;
+  }
+  .deckButtonEditor > .deckEditorActions button {
+    font-size: 12px;
+    padding: 6px;
+  }
+}
+
+.deckButtonEditor .deckScriptHome {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.deckButtonEditor .deckScriptHome label {
+  margin: 0;
+}
+.deckButtonEditor .deckFlowBar:has(.deckScriptHome label:not([hidden])) {
+  align-items: end;
+}
+.deckButtonEditor .deckFlowBar:has(.deckScriptHome label:not([hidden])) > .deckField {
+  flex-basis: 240px;
+}
+.deckButtonEditor .deckStepHeading + .deckStepParameters:not(:empty) {
+  margin-top: 12px;
+}
+.deckButtonEditor:has(#deckActionsPanel:not([hidden]) .deckActionLibrary:not([hidden]))
+  > .deckEditorActions {
+  display: none;
+}
+.deckButtonEditor .deckFlowBar + .deckPresetField {
+  max-width: none;
+  margin: 0;
+}
+.deckButtonEditor .deckSliderFlow .deckFlowTrigger:before {
+  content: "LEVEL";
+}
+.deckButtonEditor .deckActionLibrary .deckPickerHead {
+  position: sticky;
+  top: -22px;
+  background: var(--panel);
+  padding: 8px 10px;
+  border-radius: 10px;
+  z-index: 2;
+}
+@media (max-width: 680px) {
+  .deckButtonEditor .deckActionLibrary .deckPickerHead {
+    top: -12px;
+  }
+}
+
 .pillInput {
   display: flex;
   flex-wrap: wrap;
@@ -4869,6 +5429,814 @@ dialog::backdrop {
   }
 }
 
+/* The first decision and the two connected stages of the editor. */
+#triggerChooser:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  margin-bottom: 14px;
+}
+.choiceHeading,
+.flowHeading,
+.flowHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  grid-column: 1/-1;
+}
+.choiceHeading strong {
+  font-size: 18px;
+}
+.triggerCard {
+  display: grid;
+  align-content: start;
+  text-align: left;
+  gap: 5px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 12px;
+  --tone: #8ed6ff;
+}
+.triggerCard[data-trigger="reward"] {
+  --tone: #ceb0ff;
+}
+.triggerCard[data-trigger="timer"] {
+  --tone: #ffce86;
+}
+.triggerCard[data-trigger="event"] {
+  --tone: #80e3c9;
+}
+.triggerCard svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: var(--tone);
+  border-radius: 12px;
+  margin-bottom: 8px;
+}
+.triggerCard span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.triggerCard:is(:hover, :focus-visible) {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 8%, var(--surface));
+}
+
+#editor {
+  --start: #95caff;
+  --do: #80dfc6;
+  --branch: #d5b3ff;
+  container-type: inline-size;
+}
+#editor [hidden],
+#flow .folded > :not(.foldStep),
+#flow > h3,
+#flow .deckFlowTrigger,
+#flow [data-flow-editor] > .deckEditorHint,
+#flow > .deckEditorHint,
+#editorNotice:empty,
+#flow .deckStepNotice:empty,
+#flow .library:not([open]) {
+  display: none !important;
+}
+#editorTitle {
+  margin: 0;
+  font-size: 18px;
+}
+.flowHeader:has(h2:not([hidden])) {
+  margin-bottom: 14px;
+}
+#automationForm {
+  max-width: 1080px;
+  margin: auto;
+  min-width: 0;
+}
+.flowHeader {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+#editor label {
+  min-width: 0;
+  font-size: 14px;
+}
+#editor :is(select, input:not([type="checkbox"], [type="color"])) {
+  min-height: 39px;
+  font-size: 14px;
+}
+#editor :is(button, summary),
+.choiceHeading button {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 11px;
+  line-height: 1.4;
+}
+#editor :is(.foldStep, .foldAll),
+.choiceHeading button {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+#editor :is(.foldStep, .foldAll):hover,
+.choiceHeading button:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+.whenBlock,
+.flowHeading,
+#flow > .deckStepList,
+#flow > .deckSequenceTools,
+#flow > .library {
+  position: relative;
+  margin-left: 42px;
+}
+#automationForm:not(.featureForm) .whenBlock {
+  padding: 14px 18px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel), var(--start) 4%);
+}
+.flowLabel {
+  color: var(--start);
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  display: block;
+}
+.flowLabel:before {
+  content: "1";
+  position: absolute;
+  left: -42px;
+  top: 11px;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 14%, var(--panel));
+  border: 1px solid currentColor;
+}
+.flowHeading {
+  min-height: 44px;
+  margin-top: 8px;
+}
+.flowHeading .flowLabel {
+  color: var(--do);
+}
+.flowHeading .flowLabel:before {
+  content: "2";
+  top: 7px;
+  left: -41px;
+}
+#automationForm:not(.featureForm) .whenBlock:before {
+  content: "";
+  position: absolute;
+  left: -27px;
+  top: 44px;
+  bottom: -14px;
+  border-left: 1px solid var(--line);
+}
+.whenBlock > .fields {
+  margin-top: 8px;
+  align-items: end;
+  gap: 10px 14px;
+}
+#editor .triggerSettings {
+  margin: 0;
+  padding: 5px 0 0;
+}
+#editor .triggerSettings > summary {
+  padding-left: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.triggerInfo {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 14px;
+  overflow-wrap: anywhere;
+}
+#editor .triggerSettings[open] > .fields {
+  padding: 6px 0 12px;
+  align-items: end;
+}
+#editor .automationTriggers {
+  padding: 6px 8px;
+}
+#editor .automationTriggers summary {
+  padding-left: 4px;
+}
+#editor .deckStep {
+  border-radius: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  margin: 0 0 16px;
+}
+#flow .deckStep:first-child:before {
+  display: none;
+}
+#flow .deckStep:before {
+  top: -17px;
+  height: 16px;
+  left: 22px;
+  border-color: var(--do);
+}
+#flow .deckStepHeading {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 8px;
+}
+#flow .deckStepNumber {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--do);
+  background: color-mix(in srgb, var(--do) 12%, transparent);
+}
+#flow .deckStep[data-step-kind="action"] > .deckFlowKind {
+  display: none;
+}
+#flow .deckStep[data-step-kind="action"] > .deckStepHeading {
+  margin-right: 88px;
+}
+#flow
+  .deckStep[data-step-kind="action"]:has(.commandCodeField)
+  > p.deckEditorHint:not(.unavailable) {
+  display: none;
+}
+#editor .deckStepControls {
+  justify-content: end;
+  margin-top: 6px;
+  padding-top: 6px;
+  gap: 3px;
+}
+#editor .deckStepControls button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+#editor .deckStepControls button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+#editor .deckStepControls button:last-child {
+  color: #ffa3b2;
+}
+#editor
+  .deckStepControls:has(button:nth-child(2):disabled)
+  button:nth-child(-n + 2):disabled:first-child:has(+ button:disabled),
+#editor .deckStepControls button:disabled:first-child + button:disabled {
+  display: none;
+}
+#flow .foldStep {
+  position: absolute;
+  right: 12px;
+  top: 15px;
+}
+#flow .folded {
+  padding: 6px;
+}
+#flow .folded > .foldStep {
+  position: static;
+  width: 100%;
+  display: block;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text);
+}
+#flow .deckStep > .deckFlowKind {
+  font-size: 12px;
+  padding: 6px 85px 6px 0;
+  letter-spacing: 0.06em;
+}
+#flow .deckStep[data-step-kind="if"] > .deckFlowKind {
+  color: var(--branch);
+}
+#flow .deckFlowBranch {
+  padding: 12px;
+  margin: 12px 0 2px;
+  background: color-mix(in srgb, var(--bg) 68%, var(--panel));
+  border-left: 3px solid var(--do);
+}
+#flow .deckFlowBranch[aria-label="Otherwise"] {
+  border-left-color: var(--branch);
+}
+#flow .deckFlowBranch > h3 {
+  font-size: 14px;
+  color: var(--do);
+  margin: 0 0 8px;
+}
+#flow .deckFlowBranch[aria-label="Otherwise"] > h3 {
+  color: var(--branch);
+}
+#flow .deckFlowCondition label {
+  justify-content: end;
+}
+#flow [data-flow-selected],
+#flow[data-flow-selected] {
+  outline: none;
+}
+#flow .deckStepParameters > .messageGuide,
+#flow .commandVariablePicker {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#flow :is(.messageGuide, .commandVariablePicker) > summary {
+  color: var(--start);
+  padding-left: 2px;
+  min-height: 28px;
+}
+#flow .messageGuide > summary {
+  color: var(--muted);
+}
+#flow .commandCodeInput {
+  height: 78px;
+  min-height: 78px;
+}
+#flow .deckSequenceTools {
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+#flow .deckFlowSelectTarget {
+  margin: 0;
+  color: var(--do);
+  border-color: color-mix(in srgb, var(--do) 42%, var(--line));
+}
+#flow .otherSteps {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+#flow .otherSteps summary {
+  color: var(--muted);
+}
+#flow .otherSteps[open] {
+  flex: 1 0 100%;
+}
+#flow .otherSteps button {
+  margin: 2px;
+}
+#flow .library {
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+#flow .library > summary {
+  padding: 0 0 6px;
+  font-size: 14px;
+  min-height: 24px;
+}
+#flow .library #addAction {
+  background: var(--accent);
+  color: white;
+  min-height: 39px;
+}
+#automationSyntax {
+  font-size: 13px;
+  margin: 12px 0 4px 42px;
+}
+#automationSyntax a {
+  color: var(--start);
+}
+#automationForm > .toolbar {
+  margin: 14px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#editor #save {
+  min-height: 40px;
+  padding-inline: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+}
+#editor #remove {
+  margin-left: auto;
+  background: transparent;
+  color: #ffa3b2;
+  border-color: transparent;
+}
+@media (max-width: 850px) {
+  #triggerChooser:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:680px) {
+  #editor .fields,
+  #editor .deckStepParameters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #editor .whenBlock,
+  #editor .flowHeading,
+  #flow > .deckStepList,
+  #flow > .deckSequenceTools,
+  #flow > .library,
+  #automationSyntax {
+    margin-left: 0;
+  }
+  #editor .whenBlock:before {
+    display: none;
+  }
+  .flowLabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #editor .flowLabel:before {
+    position: static;
+    width: 23px;
+    height: 23px;
+  }
+  #editor .deckStep,
+  #editor .deckFlowBranch,
+  #automationForm:not(.featureForm) .whenBlock {
+    padding: 10px;
+  }
+  #flow .deckFlowBranch .deckStep {
+    padding: 7px;
+  }
+  #flow .deckFlowBranch {
+    padding: 8px;
+  }
+  #flow .deckFlowBranch .deckFlowBranch {
+    margin-inline: -6px;
+  }
+  #editor .deckStep[data-step-kind="action"] > .deckStepHeading {
+    margin-right: 0;
+  }
+  #flow .foldStep {
+    position: static;
+    display: block;
+    margin-left: auto;
+  }
+  #editor .deckSequenceTools > * {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .triggerInfo {
+    display: block;
+    margin: 4px 0;
+  }
+  #editor .automationActionPicker > * {
+    flex: 1 1 100%;
+  }
+  #editor #remove {
+    margin-left: 0;
+  }
+}
+@media (max-width: 520px) {
+  #triggerChooser:not([hidden]) {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    gap: 8px;
+  }
+  .triggerCard {
+    grid-template-columns: 40px 1fr;
+    gap: 0 12px;
+    padding: 12px;
+  }
+  .triggerCard svg {
+    grid-row: span 2;
+    margin: 0;
+  }
+}
+
+#flow > .firstActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px 42px;
+}
+#flow .quickAction {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--do) 42%, var(--line));
+  background: color-mix(in srgb, var(--do) 8%, var(--panel));
+  min-height: 44px;
+  font-weight: 600;
+}
+#flow .quickAction:hover {
+  background: color-mix(in srgb, var(--do) 16%, var(--panel));
+}
+#flow .quickAction:before {
+  content: "＋";
+  color: var(--do);
+  margin-right: 7px;
+}
+#flow .deckFlowCondition label {
+  width: 100%;
+  margin: 0;
+  max-width: none;
+  min-width: 0;
+  align-items: stretch;
+}
+#flow .deckFlowCondition select {
+  width: 100%;
+}
+#flow .deckFlowCondition {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+#flow .deckFlowKind {
+  overflow-wrap: anywhere;
+}
+#flow .deckStepParameters:has(> .commandCodeField) > .commandVariablePicker {
+  grid-column: 1/2;
+}
+#flow .deckStepParameters:has(> .commandCodeField) > .messageGuide {
+  grid-column: 2/3;
+  text-align: right;
+}
+#flow
+  .deckStepParameters:has(> .commandCodeField)
+  > :is(.commandVariablePicker, .messageGuide)[open] {
+  grid-column: 1/-1;
+  text-align: left;
+}
+#flow .deckStepParameters:has(> .commandVariablePicker[open]) > .messageGuide {
+  grid-column: 1/-1;
+  text-align: left;
+}
+#flow .deckStep[data-step-kind="action"]:has(.commandCodeField) > .deckStepHeading {
+  margin-bottom: 5px;
+}
+#flow .deckStepControls {
+  margin-top: 0;
+}
+#editor #remove:disabled {
+  display: none;
+}
+#flowArea > .flowHeading + #flow {
+  padding-top: 0;
+  margin-top: 0;
+}
+#flow > .deckStepList {
+  padding-top: 0;
+}
+#flow .deckStep[data-step-kind="if"] .deckFlowBranch {
+  min-width: 0;
+}
+@container (min-width:950px) {
+  #flow > .deckStepList > .deckStep[data-step-kind="if"]:not(.folded) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  #flow > .deckStepList > .deckStep[data-step-kind="if"] > :not(.deckFlowBranch) {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width:680px) {
+  #flow > .firstActions {
+    margin-left: 0;
+  }
+  #flow .deckStepParameters:has(> .commandCodeField) > .messageGuide {
+    grid-column: 1/-1;
+    text-align: left;
+  }
+  #flow .deckFlowCondition {
+    grid-template-columns: 1fr;
+  }
+  #flow .deckStep > .deckFlowKind {
+    padding-right: 0;
+  }
+}
+
+#flow .deckFlowCondition label.simplePredicate {
+  display: none;
+}
+#flow .deckFlowCondition .deckField {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+}
+#flow .deckFlowCondition .deckField > * {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+#flow .deckStep[data-step-kind="if"] > .deckFlowKind {
+  text-transform: none;
+  font-size: 15px;
+  letter-spacing: normal;
+}
+#flow .deckStep[data-step-kind="if"] > .deckFlowCondition:has(.simplePredicate) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (max-width:680px) {
+  #flow .deckStep[data-step-kind="if"] > .deckFlowCondition:has(.simplePredicate) {
+    grid-template-columns: 1fr;
+  }
+}
+
+#flow .messageShortcuts,
+#flow .chatExample {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+#flow .messageToken {
+  color: var(--start);
+  background: transparent;
+  border-color: var(--line);
+  font-size: 12px;
+}
+#flow .chatExample {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 14px;
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.chatExample strong {
+  color: var(--muted);
+  font-weight: 500;
+  grid-row: span 2;
+}
+.chatExample span:last-child {
+  color: var(--do);
+}
+#flow .library .firstActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+#flow .library .quickAction {
+  min-height: 34px;
+}
+#flow
+  .library[open]:not(.deckFlowBranch .library)
+  > .firstActions:is(#flow:has(> .firstActions:not([hidden])) *) {
+  display: none;
+}
+#flow .deckStep .deckField {
+  grid-template-columns: minmax(0, 1fr);
+}
+#flow .deckStepParameters > .commandCodeField {
+  grid-column: 1/-1;
+}
+#flow .deckFlowCondition label.simplePredicate {
+  display: none;
+}
+#flow .deckFlowCondition label {
+  justify-content: normal;
+}
+#flow .deckFlowBranch .deckStepParameters {
+  grid-template-columns: minmax(0, 1fr);
+}
+#flow .deckFlowBranch .deckStepParameters:has(> .commandCodeField) > .messageGuide {
+  grid-column: 1/-1;
+  text-align: left;
+}
+
+#triggerChooser .exampleLink {
+  grid-column: 1/-1;
+  justify-self: start;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  min-height: 32px;
+  font-size: 13px;
+  padding: 4px;
+}
+#triggerChooser .exampleLink:hover {
+  text-decoration: underline;
+}
+#flow > .firstActions .quickAction {
+  flex: 1 1 190px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-content: start;
+  text-align: left;
+  gap: 4px 8px;
+  padding: 14px;
+}
+#flow > .firstActions .quickAction:before {
+  grid-row: span 2;
+  font-size: 20px;
+  line-height: 20px;
+}
+#flow > .firstActions .quickAction span {
+  color: var(--muted);
+  font-weight: 400;
+}
+#flow .library .firstActions[hidden],
+#actionHint:empty {
+  display: none;
+}
+#actionHint {
+  font-size: 13px;
+  margin: 6px 0;
+}
+#flow .library .automationActionPicker label:last-of-type {
+  flex-grow: 2;
+}
+#flow .deckStep .deckField > select {
+  min-width: 0;
+  width: 100%;
+}
+
+#flowArea {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+#flow .quickAction .availability {
+  color: #ffd69d;
+  font-weight: 500;
+  grid-column: 2;
+}
+#flow .library .firstActions .availability {
+  display: block;
+}
+#automationForm[data-trigger="reward"]:not(.featureForm) .rewardSettings {
+  padding: 0;
+  margin: 12px 0 0;
+  border: 0;
+}
+#automationForm[data-trigger="reward"]:not(.featureForm) .rewardSettings legend {
+  display: none;
+}
+#automationForm[data-trigger="reward"]:not(.featureForm) .rewardSettings .fields {
+  margin-top: 0;
+  gap: 8px 14px;
+}
+#rewardPrerequisite {
+  margin: 4px 0;
+  font-size: 13px;
+}
+#editor .rewardSettings textarea {
+  min-height: 54px;
+}
+
+#editor #discardDraft {
+  margin-inline-start: auto;
+  background: transparent;
+  color: var(--muted);
+}
+#editor #pauseDraftField input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+#editor #pauseDraftField {
+  font-size: 13px;
+  gap: 6px;
+}
+#editor .whenBlock:has(#handlerField:not([hidden])) #handlerField {
+  grid-column: auto;
+}
+
+#builtinLink select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+}
+#builtinLink section {
+  padding: 14px;
+  border: 1px solid var(--border, #50607a);
+  border-radius: 10px;
+  line-height: 1.5;
+}
+#builtinLink section p:last-child {
+  margin-bottom: 0;
+}
+#linkDetails {
+  min-height: 2.6em;
+  overflow-wrap: anywhere;
+}
+.automationColumns.builtinColumns .builtinModes {
+  white-space: normal;
+  overflow: visible;
+}
+
 </style>
 <!-- AUTOMATION_LAYOUT_STYLE_END --></head>
   <body>
@@ -4879,7 +6247,7 @@ dialog::backdrop {
 
       
 
-<details class="automationExamples" open><summary>Public presets &amp; starter recipes</summary><div class="toolbar"><span>Start with:</span><button id="presetTimer">Chat timer</button><button id="presetSub">Subscriber thank-you</button><button id="presetRaid">Native raid shoutout</button></div><p>Choose a preset, customize it and save when ready. Selecting a preset never runs it.</p><div class="toolbar presetActions"><label>Preset<select id="commandExamples"></select></label><button id="useCommandExample">Use preset as a draft</button></div><p id="commandExampleHelp"></p></details>
+<details class="automationExamples"><summary>Public presets &amp; starter recipes</summary><div class="toolbar"><span>Start with:</span><button id="presetTimer">Chat timer</button><button id="presetSub">Subscriber thank-you</button><button id="presetRaid">Native raid shoutout</button></div><p>Choose a preset, customize it and save when ready. Selecting a preset never runs it.</p><div class="toolbar presetActions"><label>Preset<select id="commandExamples"></select></label><button id="useCommandExample">Use preset as a draft</button></div><p id="commandExampleHelp"></p></details>
 <details class="automationExamples" id="counterWorkflow" hidden>
   <summary>Set up a workflow</summary>
   <form id="counterWorkflowForm">
@@ -4915,18 +6283,18 @@ dialog::backdrop {
       <div id="runs" aria-live="polite"></div>
       <div class="workspace">
 <div class="automationListToolbar"><h2>Your automations</h2><label>Search<input id="automationSearch" type="search" placeholder="Find a command, reward or flow"></label><label>Show<select id="automationFilter"><option value="command">Chat commands</option><option value="reward">Channel Points</option><option value="automation">Timers &amp; events</option><option value="builtin">Built-in features</option><option value="timer">Timers only</option><option value="event">Events</option></select></label></div>
-        <div class="automationCategories" aria-label="Automation categories"><button data-automation-category="command" aria-pressed="true">Chat commands</button><button data-automation-category="reward" aria-pressed="false">Channel Points</button><button data-automation-category="automation" aria-pressed="false">Timers &amp; events</button><button data-automation-category="builtin" aria-pressed="false">Built-in features</button><button id="newAutomation" class="primary">+ New automation</button></div><div id="automationList"></div><details><summary>Recent results</summary><ol id="history"></ol></details><div id="editorParking">
+        <div class="automationCategories" aria-label="Automation categories"><button data-automation-category="command" aria-pressed="true">Chat commands</button><button data-automation-category="reward" aria-pressed="false">Channel Points</button><button data-automation-category="automation" aria-pressed="false">Timers &amp; events</button><button data-automation-category="builtin" aria-pressed="false">Built-in features</button><button id="newAutomation" class="primary" aria-controls="triggerChooser" aria-expanded="false">+ Create automation</button></div><div id="triggerChooser" hidden></div><div id="automationList"></div><details><summary>Recent results</summary><ol id="history"></ol></details><div id="editorParking">
         <section id="editor" hidden>
           <h2 id="editorTitle">New automation</h2>
           <form id="automationForm">
             <div class="fields">
               <label><span id="nameLabel">Name</span><input id="name" required maxlength="80" /></label>
-              <label>WHEN<select id="triggerType"><option value="reward">Channel Points reward is redeemed</option><option value="command">Chat command is sent</option><option value="timer">Timer interval elapses</option><option value="event">Twitch event happens</option></select></label>
+              <label>Trigger<select id="triggerType"><option value="reward">Channel Points reward is redeemed</option><option value="command">Chat command is sent</option><option value="timer">Timer interval elapses</option><option value="event">Twitch event happens</option></select></label>
               
               <label id="rewardChoice">Reward<select id="rewardId"></select></label>
               
 <label id="commandField" hidden>Chat command<input id="command" value="!studiochange" maxlength="41" pattern="![a-z0-9][a-z0-9_]{0,39}" /></label>
-              <button type="button" id="counterWorkflowFromCommand" hidden>Build a counter workflow from this command</button>
+              <button type="button" id="counterWorkflowFromCommand" hidden>Create a counter workflow</button>
               <label id="roleField" hidden>Who can use it?<select id="role"><option value="broadcaster">Broadcaster only</option><option value="moderator">Broadcaster &amp; moderators</option><option value="vip">VIPs &amp; moderators</option><option value="subscriber">Subscribers, VIPs &amp; moderators</option><option value="viewer">Everyone</option></select></label>
 <label id="commandOfflineField" class="check wide" hidden><input type="checkbox" id="commandOffline" checked /> Allow this command while offline</label>
               <details id="commandExtras" class="wide automationTriggers" hidden>
@@ -4963,19 +6331,19 @@ dialog::backdrop {
               <label>Max redemptions per stream (0 = off)<input id="maxStream" type="number" min="0" max="1000000000" value="0" /></label>
               <label>Max per viewer per stream (0 = off)<input id="maxUser" type="number" min="0" max="1000000000" value="0" /></label>
             </div><p id="rewardPrerequisite" role="status"></p></fieldset>
-            <p id="automationSyntax"><a href="/features-ui/twitch-integration/syntax" target="_blank" rel="noopener">Syntax &amp; examples: variables, counters and random chances</a></p><div id="flowArea">
+            <p id="automationSyntax"><a href="/features-ui/twitch-integration/syntax" target="_blank" rel="noopener">Variables &amp; syntax guide</a></p><fieldset id="flowArea">
 
-              <details class="library"><summary>Add another action</summary><p>Use the controls on each step to change it. Add another step here when this command should also control music, OBS, lights or Twitch.</p><div class="automationActionPicker"><label>Search actions<input id="search" type="search" placeholder="Try say in chat, microphone or lights" /></label><label>Choose an action<select id="actionChoice"></select></label><button type="button" id="addAction">Add action</button></div></details>
+              <details class="library"><summary>Choose an action</summary><div class="automationActionPicker"><label>Category<select id="actionGroup"><option value="">All actions</option></select></label><label>Search actions<input id="search" type="search" placeholder="Try say in chat, microphone or lights" /></label><label>Choose an action<select id="actionChoice"></select></label><button type="button" id="addAction">Add action</button></div><p id="actionHint" role="status"></p></details>
               <div class="deckSequence" id="flow"></div>
 
-            </div>
-            <p id="editorNotice" role="status" aria-live="polite"></p><div class="toolbar"><button class="primary" type="button" id="save">Save automation</button><button type="button" id="remove" class="danger">Remove automation…</button><button type="button" id="deleteReward" class="danger" hidden>Delete reward on Twitch…</button></div>
+            </fieldset>
+            <p id="editorNotice" role="status" aria-live="polite"></p><div class="toolbar"><button class="primary" type="button" id="save">Save automation</button><label id="pauseDraftField" class="check" hidden><input type="checkbox" id="pauseDraft">Save paused</label><button type="button" id="discardDraft" hidden>Discard draft</button><button type="button" id="remove" class="danger">Remove automation…</button><button type="button" id="deleteReward" class="danger" hidden>Delete reward on Twitch…</button></div>
           </form>
         </section>
 </div>
       </div>
       <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText"><div class="visibleDialogContent"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div><div class="toolbar"><button id="confirmCancel" autofocus>Cancel</button><button id="confirmProceed" class="danger">Delete</button></div></dialog>
-<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.81</span></p>
+<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.82</span></p>
     </main>
     
 <!-- TWITCH_FLOW_SCRIPT_START -->
@@ -5786,9 +7154,11 @@ window.createAutomationRows = ({
             ? "points"
             : state === "missing"
               ? null
-              : chat
-                ? "chat"
-                : "points";
+              : row.builtinLinked && !chat
+                ? "existing"
+                : chat
+                  ? "chat"
+                  : "points";
         if (preset)
           title.querySelector("small").textContent =
             row.preview || snapshot.connected === false
@@ -5815,6 +7185,7 @@ window.createAutomationRows = ({
           for (const [mode, label] of [
             ["chat", "Chat"],
             ["points", "Channel Points"],
+            ["existing", "Existing reward"],
           ]) {
             const button = el("button", "", label);
             button.type = "button";
@@ -5822,6 +7193,7 @@ window.createAutomationRows = ({
             button.setAttribute("aria-pressed", String(mode === activeMode));
             button.disabled =
               pending ||
+              (mode === "existing" && !snapshot.connected) ||
               (snapshot.connected === false ? Boolean(row.trigger.rewardId) : !policy.available);
             button.onclick = () => changeMode(row, mode);
             response.append(button);
@@ -5882,7 +7254,9 @@ window.createAutomationRows = ({
                   ? "1. Choose Edit to set who can request. 2. Save your changes. 3. Check that the switch is on before testing " +
                     preset.command +
                     "."
-                  : "Choose Chat or Channel Points to set up Song Request.",
+                  : activeMode === "existing"
+                    ? "Review and refund requests on Twitch. Choose Existing reward to change the link."
+                    : "Choose Chat, Channel Points or Existing reward.",
           );
           tip.hidden = true;
           item.append(tip);
@@ -5923,19 +7297,37 @@ window.createAutomationRows = ({
 };
 
 window.createActionPicker = ($, entries) => {
+  const groupFilter = $("actionGroup"),
+    choice = $("actionChoice");
+  let previous;
+  function describe() {
+    const action = entries().find((row) => row.action.id === choice.value)?.action;
+    $("addAction").disabled = !action;
+    $("actionHint").textContent = action
+      ? action.unavailableReason || action.description || ""
+      : "";
+  }
   function renderLibrary() {
+    const rows = entries();
+    if (previous !== rows) {
+      previous = rows;
+      groupFilter.replaceChildren(new Option("All actions", ""));
+      for (const group of [...new Set(rows.map((row) => row.action.group).filter(Boolean))].sort())
+        groupFilter.add(new Option(group, group));
+    }
     const query = $("search").value.trim().toLowerCase();
     $("actionChoice").replaceChildren();
     const groups = new Map();
-    const chatFirst = !query && ["command", "timer"].includes($("triggerType").value);
-    const matches = entries()
+
+    const matches = rows
+      .filter(({ action }) => !groupFilter.value || action.group === groupFilter.value)
       .map(({ action, score }) => ({
         action,
-        rank: chatFirst && action.id === "twitch.action.chat" ? 6 : score(query),
+        rank: score(query),
       }))
       .filter((item) => item.rank >= 0)
       .sort((a, b) => b.rank - a.rank);
-    $("addAction").disabled = !matches.length;
+    if (matches.length && !query) choice.add(new Option("Select an action…", ""));
     if (!matches.length) $("actionChoice").add(new Option("No matches. Try fewer words.", ""));
     for (const { action } of matches) {
       let group = groups.get(action.group);
@@ -5949,7 +7341,10 @@ window.createActionPicker = ($, entries) => {
         new Option(action.label + (action.available ? "" : " · unavailable"), action.id),
       );
     }
+    describe();
   }
+  choice.onchange = describe;
+  groupFilter.onchange = renderLibrary;
   $("search").oninput = renderLibrary;
   DeckFlow.focusActionResults($("search"), () =>
     $("addAction").disabled ? null : $("actionChoice"),
@@ -5964,6 +7359,18 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
     if (!row.trigger.rewardId || row.handler === "flow" || !catalogLoaded) return "";
     const current = rewards.find((item) => item.id === row.trigger.rewardId);
     if (!current) return "missing";
+    if (row.builtinLinked)
+      return (
+        current.title +
+        " · " +
+        (!current.userInputRequired
+          ? "Enable viewer text on Twitch"
+          : !current.enabled
+            ? "Hidden on Twitch"
+            : current.paused
+              ? "Paused on Twitch"
+              : "Linked · Manual review")
+      );
     if (!current.manageable) return "Reward unavailable";
     if (!current.enabled) return "Hidden on Twitch";
     if (current.paused) return "Paused on Twitch";
@@ -6079,6 +7486,12 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
   ) {
     const newBuiltinReward = this.createValue;
     if (busy) return;
+    if (row.builtinLinked && mode === "points") {
+      notice(
+        "Switch to Chat to unlink this reward first. Pause it on Twitch to prevent unused redemptions.",
+      );
+      return;
+    }
     const missing = rewardState(row) === "missing";
     const editing = selected?.id === row.id;
     if (editing && !row.trigger.rewardId) {
@@ -6112,7 +7525,7 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
           }),
         );
         const current = rewards.find((item) => item.id === row.trigger.rewardId);
-        if (current) {
+        if (current && !row.builtinLinked) {
           current.paused = mode === "chat";
           current.userInputRequired = true;
         }
@@ -6190,6 +7603,187 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
     };
   },
 });
+
+window.automationMessages = {
+  twitch_native_intake_required: "Choose native Twitch intake before linking a reward.",
+  twitch_reward_missing: "This reward is no longer available. Refresh the list.",
+  twitch_reward_text_required: "Enable viewer text for this reward on Twitch first.",
+  twitch_pause_previous_reward: "Pause the current reward before replacing it.",
+  twitch_reward_link_read_only: "Manage linked rewards on Twitch.",
+  twitch_counter_workflow_invalid:
+    "Use unique counter names and command endings. Check the prefix and summary command for a duplicate or invalid name.",
+  twitch_counter_workflow_review_required:
+    "The account or workflow changed. Review the workflow again before creating it.",
+  twitch_counter_workflow_conflict:
+    "An existing trigger uses different counters. Change the prefix, summary, or counter names and review again.",
+  twitch_automation_revision_conflict:
+    "The automation list changed. Reopen this automation before saving again.",
+  twitch_automation_trigger_exists:
+    "That reward or command already has an automation. Edit the existing one.",
+  twitch_intake_paused: "Resume this feature in Dashboard reward controls first.",
+  song_intake_paused_or_unavailable: "Resume the Song Request queue before enabling this reward.",
+  song_request_chat_access_required: "Grant Twitch chat read access on the Connection tab first.",
+  twitch_reward_already_bound: "The linked reward still exists. Refresh before editing it.",
+  twitch_builtin_preset_required: "Edit the feature from the Built-in features tab.",
+  twitch_automation_command_reserved:
+    "Choose a new command name. Built-in song and clip commands keep their shared moderation.",
+  twitch_reward_not_manageable:
+    "Twitch only lets this app edit rewards created with its own Twitch application.",
+  twitch_automation_response_unknown:
+    "The result is not confirmed. Refresh and check Twitch before repeating the operation.",
+  twitch_automation_store_unavailable:
+    "The saved automation file could not be read. No automations will run until it is recovered.",
+  control_deck_busy: "This automation is running. Stop it before changing its reward.",
+  twitch_connection_required: "Connect Twitch on the Connection page first.",
+  twitch_scope_missing: "Grant Channel Points access on the Twitch Connection page.",
+  twitch_reward_purpose_exists:
+    "This automation already has a reward on Twitch. Refresh and select that reward.",
+  twitch_reward_creation_in_progress:
+    "Twitch is still creating this reward. Wait, then refresh to check its result.",
+  twitch_automation_flow_empty: "Add at least one action before enabling this flow.",
+  twitch_action_cooldown: "Twitch's cooldown is still active for this action. It was not retried.",
+  twitch_action_unavailable:
+    "Grant this action's permission on Twitch Connection before running it.",
+  twitch_event_value_missing:
+    "This action needs information from its matching Twitch event. Automatic raider targets require an Incoming raid trigger.",
+};
+
+/* global createVisibleDialog */
+window.createBuiltinLinker = ({ call, task, apply, notice }) => {
+  const dialog = document.createElement("dialog");
+  dialog.id = "builtinLink";
+  dialog.setAttribute("aria-labelledby", "linkHeading");
+  dialog.innerHTML =
+    '<div class="visibleDialogContent"><h2 id="linkHeading"></h2><p id="linkInstructions"></p><label>Channel Points reward<select id="existingReward" autofocus></select></label><p role="status" id="linkDetails"></p><section><strong>Manage this reward on Twitch</strong><p>Groby’s Deck can run the feature. It cannot change cost or limits, pause or delete the reward, complete requests or refund points automatically.</p><p>For manual refunds, turn off “Skip Reward Requests Queue” on Twitch. Switching to Chat or disabling this feature leaves the reward available on Twitch.</p></section></div><div class="toolbar"><button id="linkApply" class="primary">Link reward</button><button id="linkRefresh">Refresh</button><button id="linkCancel">Cancel</button></div>';
+  document.body.append(dialog);
+  const view = createVisibleDialog(dialog, { maxWidth: 570 });
+  const get = (id) => dialog.querySelector("#" + id),
+    picker = get("existingReward"),
+    save = get("linkApply"),
+    details = get("linkDetails"),
+    refresh = get("linkRefresh"),
+    cancel = get("linkCancel");
+  cancel.onclick = () => dialog.close();
+  let generation = 0;
+  dialog.addEventListener("close", () => generation++);
+  return async (row, snapshot) => {
+    const revision = snapshot.revision;
+    const currentId =
+      snapshot.builtinPolicies[row.handler].mode === "points" ? row.trigger.rewardId : "";
+    get("linkHeading").textContent = "Use an existing reward for " + row.name;
+    get("linkInstructions").textContent =
+      "Choose a custom reward that requires viewer text. " +
+      (row.trigger.rewardId ? "Linking replaces the current connection. " : "") +
+      "This does not create a reward or change its settings.";
+    let catalog = [];
+    function load() {
+      const token = ++generation;
+      picker.replaceChildren(new Option("Loading rewards…", ""));
+      picker.disabled = refresh.disabled = save.disabled = true;
+      details.textContent = "";
+      call("rewards", { force: true })
+        .then((result) => {
+          if (token !== generation || !dialog.open) return;
+          catalog = result.rewards || [];
+          picker.replaceChildren(
+            new Option(catalog.length ? "Select a reward" : "No custom rewards found", ""),
+          );
+          for (const item of catalog) {
+            const inUse =
+              snapshot.rows.some(
+                (other) => other.id !== row.id && other.trigger.rewardId === item.id,
+              ) ||
+              (item.managedPurpose && item.managedPurpose !== row.handler);
+            const reason = inUse
+              ? "Already linked"
+              : !item.userInputRequired
+                ? "Needs viewer text"
+                : item.paused
+                  ? "Paused"
+                  : !item.enabled
+                    ? "Hidden"
+                    : "";
+            const option = new Option(
+              item.title + " · " + item.cost + " points" + (reason ? " · " + reason : ""),
+              item.id,
+            );
+            option.disabled = !!inUse || !item.userInputRequired;
+            picker.add(option);
+            if (currentId === item.id && !option.disabled) picker.value = item.id;
+          }
+          picker.disabled = !catalog.length;
+          picker.onchange();
+          if (document.activeElement === cancel && !picker.disabled) picker.focus();
+        })
+        .catch(() => {
+          if (token === generation) {
+            picker.replaceChildren(new Option("Rewards unavailable", ""));
+            details.textContent =
+              "Check the Twitch connection and Channel Points permissions, then refresh.";
+          }
+        })
+        .finally(() => {
+          if (token === generation) refresh.disabled = false;
+        });
+    }
+    picker.onchange = () => {
+      const target = catalog.find((item) => item.id === picker.value);
+      const previous = catalog.find((item) => item.id === row.trigger.rewardId);
+      const blocked =
+        previous &&
+        !row.builtinLinked &&
+        previous.enabled &&
+        !previous.paused &&
+        previous.id !== target?.id;
+      save.disabled = !target || !!blocked || target.id === currentId;
+      details.textContent = blocked
+        ? "Pause the current reward before replacing it."
+        : !catalog.length
+          ? "Create a custom reward with viewer text on Twitch, then refresh."
+          : !target
+            ? "For unavailable rewards, enable viewer text on Twitch or remove the other link first."
+            : (target.id === currentId ? "Currently linked. " : "") +
+              (target.paused || !target.enabled
+                ? "Enable and resume this reward on Twitch before testing. "
+                : "") +
+              (target.prompt || "No viewer prompt set.");
+    };
+    refresh.onclick = load;
+    save.onclick = () => {
+      const rewardId = picker.value;
+      task(async () => {
+        save.disabled = refresh.disabled = picker.disabled = cancel.disabled = true;
+        dialog.oncancel = (e) => e.preventDefault();
+        try {
+          const result = await call("reward", {
+            operation: "link",
+            id: row.id,
+            rewardId,
+            revision,
+          });
+          apply(result, catalog);
+          dialog.close();
+          notice("Reward linked to " + row.name + ". Review redemptions on Twitch.");
+        } catch (error) {
+          details.textContent =
+            window.automationMessages[error.message] ||
+            error.message.replaceAll("_", " ") + ". Refresh and try again.";
+          throw error;
+        } finally {
+          dialog.oncancel = null;
+          cancel.disabled = refresh.disabled = picker.disabled = false;
+        }
+      });
+    };
+    picker.replaceChildren();
+    save.disabled = refresh.disabled = true;
+    details.textContent = "";
+    if (await view.open()) {
+      load();
+      cancel.focus();
+    }
+  };
+};
 
 (()=>{
 
@@ -6830,7 +8424,9 @@ function conditionEditor(host, initial, catalog) {
     groups.get(name).append(new Option(action.label, action.id));
   }
   if (!catalog.some((a) => a.id === initial.actionId))
-    source.select.add(new Option("Missing action", initial.actionId));
+    source.select.add(
+      new Option(initial.actionId ? "Missing action" : "Choose what to check…", initial.actionId),
+    );
   source.select.value = initial.actionId;
   const field = choice(
       "Check",
@@ -6871,9 +8467,12 @@ function conditionEditor(host, initial, catalog) {
   function sync() {
     const binary = ["available", "active", "muted"].includes(field.select.value);
     const knownStatus = field.select.value === "status" && statusChoice.select.options.length > 0;
-    boolean.field.hidden = !binary;
-    statusChoice.field.hidden = !knownStatus;
-    valueField.hidden = binary || knownStatus;
+    const pending = !source.select.value;
+    host.classList.toggle("deckPendingCheck", pending);
+    field.field.hidden = operator.field.hidden = pending;
+    boolean.field.hidden = pending || !binary;
+    statusChoice.field.hidden = pending || !knownStatus;
+    valueField.hidden = pending || binary || knownStatus;
     value.type = field.select.value === "value" ? "number" : "text";
     value.step = "any";
     for (const option of operator.select.options)
@@ -6914,11 +8513,12 @@ function conditionEditor(host, initial, catalog) {
     for (const option of field.select.options) option.disabled = !has[option.value];
     if (explicit && fields.length === 1) field.select.value = fields[0];
     else if (explicit && !has[field.select.value]) field.select.value = "available";
-    help.textContent =
-      action?.conditionHint ||
-      (Object.values(has).filter(Boolean).length === 1
-        ? "This action currently reports availability only."
-        : "Checks use the current state reported by this action.");
+    help.textContent = !source.select.value
+      ? "Choose an action or device. Its available checks will appear here."
+      : action?.conditionHint ||
+        (Object.values(has).filter(Boolean).length === 1
+          ? "This action currently reports availability only."
+          : "Checks use the current state reported by this action.");
     sync();
   }
   source.select.onchange = () => supported(true);
@@ -6981,7 +8581,7 @@ function buildFlowGroup(
       el(
         "p",
         "deckEditorHint",
-        "Unknown or disconnected state stops the flow; it does not count as No.",
+        "If the state is unknown or disconnected, the flow stops before either branch.",
       ),
     );
     return (validate) => {
@@ -7166,6 +8766,7 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
     }
   }
   function defaultStep() {
+    if (!options.trigger) return { actionId: "", params: {}, delayMs: 0 };
     const action =
       catalog.find((a) => a.available && a.id !== WAIT && a.kind !== "condition") || catalog[0];
     return action
@@ -7196,7 +8797,22 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       ],
       ["Remove action", "Remove", () => steps.splice(index, 1), false],
     ]) {
-      const control = button(text, () => change(fn));
+      const control = button(text, () => {
+        if (!change(fn) || options.trigger) return;
+        const at =
+          label === "Move action up"
+            ? index - 1
+            : label === "Remove action"
+              ? Math.min(index, steps.length - 1)
+              : index + 1;
+        const card = list.children[at];
+        const focus =
+          card?.querySelector(
+            ".deckStepHeading select, .deckFlowCondition select, button:enabled",
+          ) || selectTarget;
+        focus.focus({ preventScroll: true });
+        (card || focus).scrollIntoView({ block: "nearest" });
+      });
       control.setAttribute("aria-label", label);
       control.disabled = disabled;
       controls.append(control);
@@ -7210,6 +8826,9 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       if (options.parallel && steps.length >= 8)
         throw Error("A Together block can start up to eight steps.");
       if (!change(() => steps.push(clone(step)))) throw Error(notice.textContent);
+    },
+    resetTarget() {
+      shared.active = null;
     },
     append(step) {
       const target = shared.active && host.contains(shared.active.host) ? shared.active : api;
@@ -7320,7 +8939,10 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       }
       if (!catalog.some((action) => action.id === step.actionId))
         choice.add(
-          new Option("Unavailable: " + (step.actionId || "choose an action"), step.actionId || ""),
+          new Option(
+            step.actionId ? "Unavailable: " + step.actionId : "Choose an action…",
+            step.actionId || "",
+          ),
         );
       choice.value = step.actionId;
       card.append(el("div", "deckFlowKind", waiting ? "WAIT" : "THEN · Do action"));
@@ -7344,7 +8966,16 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       card.append(row);
       if (waiting) card.append(wait.field);
       else {
-        if (action?.description) card.append(el("p", "deckEditorHint", action.description));
+        if (action?.description && (action.available !== false || options.trigger))
+          card.append(el("p", "deckEditorHint", action.description));
+        if (action?.available === false && !action.unavailableReason && !options.trigger)
+          card.append(
+            el(
+              "p",
+              "deckUnavailable",
+              "Unavailable · Check the connection or choose a different action.",
+            ),
+          );
         if (action?.available === false && action.unavailableReason)
           card.append(
             el("p", "deckEditorHint", "Action unavailable: " + action.unavailableReason + "."),
@@ -7352,10 +8983,17 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
         card.append(params);
       }
       if (delay) card.append(delay.field);
-      card.append(controls);
+      if (!options.trigger) {
+        const kind = card.querySelector(".deckFlowKind");
+        kind.textContent = waiting ? "Wait" : action?.group || "Action";
+        kind.append(controls);
+        if (steps.length === 1) {
+          controls.children[0].hidden = controls.children[1].hidden = true;
+        }
+      } else card.append(controls);
       list.append(card);
       readers.push((validate = true) => {
-        if (!choice.value) throw Error("Choose an action.");
+        if (validate && !choice.value) throw Error("Choose an action.");
         const values = waiting ? { durationMs: wait.read(validate) } : parameters(validate);
         const trigger = options.trigger?.();
         if (
@@ -7426,7 +9064,9 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       () => ({
         type: "if",
         condition: {
-          actionId: (catalog.find((a) => a.id !== WAIT) || {}).id || "missing",
+          actionId: options.trigger
+            ? (catalog.find((a) => a.id !== WAIT) || {}).id || "missing"
+            : "",
           field: "available",
           operator: "equals",
           value: true,
@@ -7452,6 +9092,18 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
     );
     control.dataset.flowRestore = "true";
     tools.append(control);
+  }
+  if (!options.trigger) {
+    const [, wait, first, timed, condition, ...groups] = tools.children;
+    condition.dataset.flowCondition = "true";
+    const advanced = el("details", "deckMoreSteps");
+    advanced.append(el("summary", "", "More steps"), first, timed, ...groups);
+    selectTarget.textContent = "+ Add action";
+    tools.replaceChildren(selectTarget, wait, condition, advanced);
+    host.querySelector(":scope > .deckEditorHint").remove();
+    selectTarget.addEventListener("click", () => {
+      host.dispatchEvent(new CustomEvent("deck-pick-action", { bubbles: true, detail: title }));
+    });
   }
   draw();
   return api;
@@ -7758,6 +9410,532 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
   };
 }
 
+/** Twitch-specific presentation around the shared sequence editor. */
+window.createAutomationWorkspace = ($, start, addAction, available) => {
+  const chooser = $("triggerChooser"),
+    create = $("newAutomation"),
+    form = $("automationForm"),
+    flow = $("flow"),
+    library = form.querySelector(".library");
+  function node(tag, name, text) {
+    const el = document.createElement(tag);
+    el.className = name;
+    if (text) el.textContent = text;
+    if (tag === "button") el.type = "button";
+    return el;
+  }
+  const types = [
+    [
+      "command",
+      "Chat command",
+      "Someone types !rules in chat",
+      "M4 4h16v12H9l-5 4z M8 9h8 M8 12h5",
+    ],
+    [
+      "reward",
+      "Channel Points",
+      "A viewer redeems a reward",
+      "M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C2 9 5 0 9 4L12 9C22 9 19 0 15 4Z",
+    ],
+    [
+      "event",
+      "Twitch event",
+      "A raid, subscription or follow arrives",
+      "M13 2 4 14h7l-1 8 10-13h-8z",
+    ],
+    [
+      "timer",
+      "Timer",
+      "A reminder runs on a schedule",
+      "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2",
+    ],
+  ];
+  const cancel = node("button", "cancelChoice", "Cancel");
+  const bar = node("div", "choiceHeading");
+  bar.append(node("strong", "", "Start with a trigger"), cancel);
+  chooser.append(bar);
+  function dismiss() {
+    chooser.hidden = true;
+    create.setAttribute("aria-expanded", "false");
+  }
+  cancel.onclick = () => {
+    dismiss();
+    create.focus();
+  };
+  chooser.onkeydown = (e) => {
+    if (e.key === "Escape") cancel.click();
+  };
+  for (const [type, title, example, path] of types) {
+    const card = node("button", "triggerCard");
+    card.dataset.trigger = type;
+    card.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' + path + '"/></svg>';
+    card.append(node("strong", "", title), node("span", "", example));
+    card.onclick = () => {
+      if (!create.disabled) start(type);
+    };
+    chooser.append(card);
+  }
+  const examples = node("button", "exampleLink", "Explore editable examples");
+  examples.onclick = () => {
+    dismiss();
+    const section = $("commandExamples").closest("details");
+    section.hidden = false;
+    section.open = true;
+    $("commandExamples").focus();
+  };
+  chooser.append(examples);
+  create.onclick = () => {
+    if (!chooser.hidden) return dismiss();
+    chooser.hidden = false;
+    create.setAttribute("aria-expanded", "true");
+    chooser.querySelector(".triggerCard").focus();
+  };
+  const fields = form.querySelector(".fields");
+  const header = node("div", "flowHeader");
+  form.before(header);
+  header.append($("editorTitle"));
+  const when = node("div", "whenBlock");
+  fields.before(when);
+  const label = node("strong", "flowLabel", "When");
+  when.append(label, fields, $("rewardFields"));
+  const options = node("details", "triggerSettings wide"),
+    summary = node("summary", ""),
+    info = node("span", "triggerInfo");
+  const extra = node("div", "fields");
+  summary.append(node("strong", "", "Command settings"), info);
+  options.append(summary, extra);
+  fields.append(options);
+  extra.append(
+    $("commandOfflineField"),
+    $("cooldownField"),
+    $("userCooldownField"),
+    $("commandExtras"),
+    $("counterWorkflowFromCommand"),
+  );
+  const role = $("roleField");
+  $("commandField").after(role);
+  role.firstChild.textContent = "Access";
+  const timer = node("details", "triggerSettings wide"),
+    timing = node("div", "fields");
+  timer.append(node("summary", "", "Repeat limits & chat activity"), timing);
+  timing.append(
+    $("timerCount").closest("label"),
+    $("timerMessages").closest("label"),
+    $("timerHelp"),
+  );
+  $("timerFields").append(timer);
+  const limits = node("details", "triggerSettings wide"),
+    rewardGrid = node("div", "fields");
+  limits.append(node("summary", "", "Cooldown, colour & redemption limits"), rewardGrid);
+  for (const id of ["rewardCooldown", "color", "maxStream", "maxUser"])
+    rewardGrid.append($(id).closest("label"));
+  $("rewardFields").querySelector(".fields").append(limits);
+  const then = node("div", "flowHeading"),
+    expand = node("button", "foldAll", "Collapse steps");
+  then.append(node("strong", "flowLabel", "Then"), expand);
+  flow.before(then);
+  flow.after($("automationSyntax"));
+  $("name").placeholder = "Give this automation a name";
+  $("command").placeholder = "!rules";
+  function describe() {
+    if (!options.hidden && $("triggerType").value === "command") {
+      const duration = (id) =>
+        $(id).value + ({ 1: "s", 60: "m", 3600: "h" }[$(id + "Unit").value] || "");
+      info.textContent = [
+        $("commandOffline").checked ? "Also works offline" : "Live only",
+        duration("cooldown") + " cooldown",
+        duration("userCooldown") + " per user",
+        $("aliasCount").textContent,
+        $("phraseCount").textContent,
+      ]
+        .filter(Boolean)
+        .join("  ·  ");
+    }
+  }
+  form.addEventListener("input", describe);
+  form.addEventListener("change", describe);
+  new MutationObserver(describe).observe($("commandExtras"), { childList: true, subtree: true });
+  function trigger(type, feature) {
+    const chat = type === "command";
+    label.hidden = !!feature;
+    const rewardFields = $("rewardFields").querySelector(".fields");
+    const title = $("rewardTitle").closest("label");
+    title.hidden = !feature;
+    $("cost").closest("label").classList.toggle("wide", !feature);
+    $("handlerField").firstChild.textContent = "Reward action";
+    if (!feature && type === "reward") $("rewardTitle").value = $("name").value;
+    $("flowArea").disabled = $("flowArea").hidden;
+    if (feature && limits.isConnected) {
+      rewardFields.append(...rewardGrid.children);
+      limits.remove();
+    } else if (!feature && !limits.isConnected) {
+      for (const id of ["rewardCooldown", "color", "maxStream", "maxUser"])
+        rewardGrid.append($(id).closest("label"));
+      rewardFields.append(limits);
+    }
+    $("name").required = (!chat || !!feature) && !$("name").closest("label").hidden;
+    $("name").placeholder = chat ? "Uses the command if left blank" : "Give this automation a name";
+    if (chat && !feature) $("nameLabel").textContent = "Name (optional)";
+
+    options.hidden = !chat && type !== "event";
+    summary.firstChild.textContent = chat ? "Command settings" : "Event cooldown";
+    if (type === "event") info.textContent = "";
+    $("command").required = chat && !feature;
+    $("command").disabled = !chat || !!feature;
+    for (const id of [
+      "cooldown",
+      "userCooldown",
+      "timerInterval",
+      "calendarNext",
+      "calendarMonths",
+      "timerCount",
+      "timerMessages",
+    ]) {
+      const control = $(id);
+      control.disabled =
+        control.closest("label").hidden || (control.closest("#timerFields") && type !== "timer");
+    }
+    if (chat) describe();
+    starters();
+    for (const card of flow.querySelectorAll(".deckStep")) messageTools(card);
+    form.dataset.trigger = type;
+    form.classList.toggle("featureForm", !!feature);
+  }
+  function reveal(el) {
+    for (let p = el.parentElement; p && p !== form; p = p.parentElement) {
+      if (p.tagName === "DETAILS") p.open = true;
+      if (p.classList.contains("folded")) fold(p, false);
+    }
+  }
+  form.addEventListener("invalid", (e) => reveal(e.target), true);
+  function fold(card, closed) {
+    const toggle = card.querySelector(":scope > .foldStep");
+    if (!toggle) return;
+    card.classList.toggle("folded", closed);
+    toggle.setAttribute("aria-expanded", String(!closed));
+    const choice = card.querySelector(":scope > .deckStepHeading select");
+    const kind = card.querySelector(":scope > .deckFlowKind").textContent;
+    const title = choice?.selectedOptions[0]?.textContent || kind;
+    const message = card.querySelector(
+      ":scope > .deckStepParameters [data-deck-parameter=message]",
+    )?.value;
+    toggle.textContent = closed
+      ? "▸  " + title + (message ? "  ·  " + message.slice(0, 100) : "")
+      : "Collapse";
+    toggle.setAttribute("aria-label", (closed ? "Expand " : "Collapse ") + title);
+    expand.textContent = flow.querySelector(".folded") ? "Expand steps" : "Collapse steps";
+  }
+  expand.onclick = () => {
+    const collapse = !flow.querySelector(".folded");
+    for (const card of flow.querySelectorAll(".deckStep")) fold(card, collapse);
+  };
+  // Keep the shared editor's field, operator and value controls as the saved model.
+  // A boolean comparison reads as a single choice rather than a double negative.
+  function describeCondition(condition, heading) {
+    const select = (label) => condition.querySelector('select[aria-label="' + label + '"]');
+    const source = select("If this action"),
+      check = select("Check"),
+      operator = select("Comparison"),
+      expected = select("Expected state");
+    const states = {
+      available: ["is available", "is unavailable"],
+      active: ["is active", "is inactive"],
+      muted: ["is muted", "is unmuted"],
+    };
+    const field = node("label", "deckField");
+    const predicate = node("select", "");
+    predicate.setAttribute("aria-label", "Condition");
+    field.append(node("span", "", "Condition"), predicate);
+    source.closest("label").after(field);
+    const original = [check, operator, expected].map((el) => el.closest("label"));
+    function update() {
+      const binary = Object.hasOwn(states, check.value);
+      for (const label of original) label.classList.toggle("simplePredicate", binary);
+      field.hidden = !binary;
+      const title = source.selectedOptions[0]?.textContent || "Action";
+      if (binary) {
+        predicate.replaceChildren();
+        for (const option of check.options) {
+          if (option.disabled && !option.selected) continue;
+          const labels = states[option.value] || [option.textContent + "…"];
+          labels.forEach((text, index) =>
+            predicate.add(new Option(text, option.value + "." + index)),
+          );
+        }
+        const positive = (operator.value === "equals") === (expected.value === "true");
+        predicate.value = check.value + (positive ? ".0" : ".1");
+        heading.textContent = "If " + title + " " + states[check.value][positive ? 0 : 1];
+      } else {
+        const values = [...condition.querySelectorAll("label:not([hidden]) :is(select,input)")]
+          .slice(1)
+          .map((el) => el.selectedOptions?.[0]?.textContent || el.value);
+        heading.textContent = "If " + title + " " + values.join(" ");
+      }
+    }
+    predicate.onchange = () => {
+      const [key, negative] = predicate.value.split(".");
+      check.value = key;
+      operator.value = "equals";
+      expected.value = negative === "1" ? "false" : "true";
+      check.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    condition.addEventListener("change", update);
+    update();
+  }
+  function decorateCard(card) {
+    const condition = card.querySelector(":scope > .deckFlowCondition");
+    if (condition) describeCondition(condition, card.querySelector(":scope > .deckFlowKind"));
+    const toggle = node("button", "foldStep");
+    card.prepend(toggle);
+    toggle.onclick = () => fold(card, !card.classList.contains("folded"));
+    fold(card, false);
+    const params = card.querySelector(":scope > .deckStepParameters");
+    if (!params) return;
+    for (const hint of card.querySelectorAll(":scope > p.deckEditorHint"))
+      if (hint.textContent.startsWith("Action unavailable")) hint.classList.add("unavailable");
+    messageTools(card);
+    const help = params.querySelector(".commandCodeHelp"),
+      legend = params.querySelector(".commandCodeLegend");
+    if (help && legend) {
+      const guide = node("details", "messageGuide");
+      guide.append(node("summary", "", "Formatting help"), legend, help);
+      params.append(guide);
+    }
+  }
+  function messageTools(card) {
+    const params = card.querySelector(":scope > .deckStepParameters");
+    const input = params?.querySelector("[data-deck-parameter=message]");
+    const choice = card.querySelector(":scope > .deckStepHeading select")?.value;
+    if (!input || !["twitch.action.chat", "twitch.action.announcement"].includes(choice)) return;
+    input.placeholder = "Type the message your bot will post";
+    params.querySelector(".messageShortcuts")?.remove();
+    params.querySelector(".chatExample")?.remove();
+    input.oninput = null;
+    const tools = node("div", "messageShortcuts");
+    const type = $("triggerType").value;
+    const tokens =
+      type === "command"
+        ? [
+            ["sender", "Sender name"],
+            ["args", "Text after command"],
+          ]
+        : type === "timer"
+          ? [
+              ["channel", "Channel name"],
+              ["game", "Current category"],
+            ]
+          : $("eventType").value === "channel.raid" && type === "event"
+            ? [
+                ["raider", "Raider name"],
+                ["viewers", "Viewer count"],
+              ]
+            : [["sender", "Viewer name"]];
+    for (const [key, title] of tokens) {
+      const insert = node("button", "messageToken", "+ " + title);
+      insert.dataset.insert = key;
+      insert.onclick = () => {
+        input.setRangeText("${" + key + "}", input.selectionStart, input.selectionEnd, "end");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+      };
+      tools.append(insert);
+    }
+    input.closest("label").after(tools);
+    if (type === "command") {
+      const preview = node("div", "chatExample");
+      tools.after(preview);
+      const update = () => {
+        const value = input.value.trim();
+        const text = value.replace(/\$\{(sender|args)\}/g, (_, key) =>
+          key === "sender" ? "Alex" : "Good game",
+        );
+        preview.hidden = !value || text.includes("${") || !value.includes("${");
+        preview.textContent = "";
+        if (preview.hidden) return;
+        preview.append(
+          node("strong", "", "Example"),
+          node(
+            "span",
+            "",
+            "Alex  ·  " +
+              ($("command").value || "!command") +
+              (value.includes("${args}") ? " Good game" : ""),
+          ),
+          node("span", "", "Bot  ·  " + text),
+        );
+      };
+      input.oninput = update;
+      update();
+    }
+  }
+  $("command").addEventListener("input", () => {
+    for (const el of flow.querySelectorAll("[data-deck-parameter=message]")) el.oninput?.();
+  });
+  function showPicker(host) {
+    for (const seq of flow.querySelectorAll("[data-flow-selected]"))
+      delete seq.dataset.flowSelected;
+    if (host !== flow) delete flow.dataset.flowSelected;
+    host.dataset.flowSelected = "true";
+    const name = host.getAttribute("aria-label");
+    library.querySelector("summary").textContent = name
+      ? "Add action · " + name
+      : "Choose an action";
+    host.querySelector(":scope > .deckSequenceTools").after(library);
+    library.open = true;
+    starters();
+  }
+  function moreOnUse(tools) {
+    tools.addEventListener("click", (event) => {
+      const clicked = event.target.closest("button");
+      if (!clicked) return;
+      const more = tools.querySelector(".otherSteps");
+      if (more) more.open = false;
+      if (!clicked.classList.contains("deckFlowSelectTarget")) library.open = false;
+    });
+  }
+  function decorateSequence(host) {
+    const tools = host.querySelector(":scope > .deckSequenceTools");
+    if (tools.dataset.ready) return;
+    tools.dataset.ready = "true";
+    const target = host.querySelector(":scope > .deckFlowSelectTarget");
+    const [add, wait, first, combo, condition, ...other] = tools.children;
+    add.replaceWith(target);
+    moreOnUse(tools);
+    target.textContent = "+ Add action";
+    target.setAttribute(
+      "aria-label",
+      "Add action to " + (host.getAttribute("aria-label") || "main flow"),
+    );
+    target.addEventListener("click", () => {
+      $("actionGroup").value = "";
+      $("search").value = "";
+      $("search").dispatchEvent(new Event("input"));
+      showPicker(host);
+      $("search").focus();
+    });
+    const more = node("details", "otherSteps");
+    more.append(node("summary", "", "More steps"), first, combo, ...other);
+    tools.append(more);
+    wait.title = "Pause before the next step";
+    condition.title = "Create Then and Otherwise paths";
+  }
+  const quick = node("div", "firstActions");
+  const suggestions = node("div", "firstActions");
+  library.querySelector("summary").after(suggestions);
+  function starters() {
+    quick.replaceChildren();
+    suggestions.replaceChildren();
+    const type = $("triggerType").value;
+    const actions = available();
+    function offer(key, id, title, detail, params) {
+      const entry = actions.find((a) => a.id === id);
+      if (!entry) return;
+      for (const row of [quick, suggestions]) {
+        const action = node("button", "quickAction");
+        action.append(node("strong", "", title));
+        if (row === quick) action.append(node("span", "", detail));
+        if (entry.available === false)
+          action.append(node("span", "availability", entry.unavailableReason || "Setup required"));
+        action.dataset.starter = key;
+        action.onclick = () => addAction(id, params);
+        row.append(action);
+      }
+    }
+    const chat = "twitch.action.chat";
+    if (type === "command") {
+      offer("chat", chat, "Reply in chat", "Write the bot’s response.");
+      offer("echo", chat, "Repeat viewer text", "Post the words after the command.", {
+        message: "${args}",
+      });
+    } else if (type === "timer") {
+      offer("chat", chat, "Send a reminder", "Post your message on this schedule.");
+    } else {
+      offer("chat", chat, "Send a chat message", "Write a message for the bot to post.");
+    }
+    if (type === "reward")
+      offer("sound", "native.soundboard.play", "Play a sound", "Choose a saved soundboard clip.");
+    if (type === "event") {
+      const event = $("eventType").value;
+      if (event === "channel.raid")
+        offer(
+          "raid",
+          "twitch.action.shoutout",
+          "Shout out the raider",
+          "Use the incoming channel automatically.",
+          { target: "raider" },
+        );
+      if (["channel.subscribe", "channel.follow", "channel.cheer"].includes(event))
+        offer("thanks", chat, "Thank a viewer", "Include their name in your reply.", {
+          message: "Thanks, ${sender}!",
+        });
+    }
+    offer(
+      "announcement",
+      "twitch.action.announcement",
+      "Post an announcement",
+      "Highlight a message in chat.",
+    );
+  }
+  function refresh() {
+    for (const host of [flow, ...flow.querySelectorAll(".deckFlowBranch")]) decorateSequence(host);
+    for (const card of flow.querySelectorAll(".deckStep:not(:has(> .foldStep))"))
+      decorateCard(card);
+    expand.hidden = flow.querySelectorAll(".deckStep").length < 2;
+    if (!flow.contains(library)) {
+      showPicker(flow);
+      library.open = false;
+    }
+    const empty = !flow.querySelector(".deckStep");
+    quick.hidden = !empty;
+    suggestions.hidden = empty;
+    flow.querySelector(":scope > .deckSequenceTools").before(quick);
+    flow.querySelector(":scope > .deckSequenceTools > .deckFlowSelectTarget").textContent = empty
+      ? "Browse all actions"
+      : "+ Add action";
+  }
+  flow.addEventListener("ravelink-sequence-change", refresh);
+  return {
+    trigger,
+    dismiss,
+    reset() {
+      dismiss();
+      for (const el of [options, timer, limits, $("commandExtras")]) el.open = false;
+      $("editorNotice").textContent = "";
+    },
+    ready() {
+      describe();
+    },
+    added() {
+      library.open = false;
+    },
+  };
+};
+
+window.automationConfirmation = ($, confirmation, task) => {
+  let confirmAction = null;
+  function confirm(title, text, action, proceed = "Delete") {
+    $("confirmProceed").textContent = proceed;
+    $("confirmTitle").textContent = title;
+    $("confirmText").textContent = text;
+    confirmAction = action;
+    void confirmation.open();
+  }
+  $("confirmCancel").onclick = () => {
+    $("confirm").close();
+    confirmAction = null;
+  };
+  $("confirmProceed").onclick = () => {
+    const action = confirmAction;
+    $("confirm").close();
+    confirmAction = null;
+    if (action) void task(action);
+  };
+  $("confirm").addEventListener("close", () => {
+    confirmAction = null;
+  });
+  return confirm;
+};
+
 /** Operator UI. Capabilities cross the sandbox bridge; credentials never enter it. */
 /* global DeckFlow, GrobyVariablePresets, GrobyAutomationPresets, GrobyBuiltinPresets, createDurationInput, createPillInput, createVisibleDialog, calendarDateAfter */
 (() => {
@@ -7766,7 +9944,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     pending = new Map(),
     categoryFilter = $("automationFilter"),
     listSearch = $("automationSearch");
-  const confirmation = createVisibleDialog($("confirm"));
+  const confirm = window.automationConfirmation($, createVisibleDialog($("confirm")), task);
   const connectLink = document.createElement("button");
   connectLink.type = "button";
   connectLink.className = "subtle";
@@ -7821,6 +9999,9 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       initial: 1800,
     }),
   };
+  const workspace = window.createAutomationWorkspace($, startDraft, addAction, () =>
+    actionIndex.map((entry) => entry.action),
+  );
   const rewardEditor = window.createAutomationRewardEditor($, durations.rewardCooldown);
   let sequence = 0,
     snapshot = { revision: 0, connected: false, rows: [], running: [], history: [] },
@@ -7835,8 +10016,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     busy = false,
     connected = false,
     catalogLoaded = false,
-    rewardResultUnknown = "",
-    confirmAction = null;
+    rewardResultUnknown = "";
   const notice = (text) => {
     $("notice").textContent = text;
     $("editorNotice").textContent = text;
@@ -7867,6 +10047,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     },
   });
   function closeEditor() {
+    workspace.dismiss();
     selected = null;
     $("editor").hidden = true;
   }
@@ -7917,45 +10098,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       );
     });
   }
-  const messages = {
-    twitch_counter_workflow_invalid:
-      "Use unique counter names and command endings. Check the prefix and summary command for a duplicate or invalid name.",
-    twitch_counter_workflow_review_required:
-      "The account or workflow changed. Review the workflow again before creating it.",
-    twitch_counter_workflow_conflict:
-      "An existing trigger uses different counters. Change the prefix, summary, or counter names and review again.",
-    twitch_automation_revision_conflict:
-      "The automation list changed. Reopen this automation before saving again.",
-    twitch_automation_trigger_exists:
-      "That reward or command already has an automation. Edit the existing one.",
-    twitch_intake_paused: "Resume this feature in Dashboard reward controls first.",
-    song_intake_paused_or_unavailable: "Resume the Song Request queue before enabling this reward.",
-    song_request_chat_access_required: "Grant Twitch chat read access on the Connection tab first.",
-    twitch_reward_already_bound: "The linked reward still exists. Refresh before editing it.",
-    twitch_builtin_preset_required: "Edit the feature from the Built-in features tab.",
-    twitch_automation_command_reserved:
-      "Choose a new command name. Built-in song and clip commands keep their shared moderation.",
-    twitch_reward_not_manageable:
-      "Twitch only lets this app edit rewards created with its own Twitch application.",
-    twitch_automation_response_unknown:
-      "The result is not confirmed. Refresh and check Twitch before repeating the operation.",
-    twitch_automation_store_unavailable:
-      "The saved automation file could not be read. No automations will run until it is recovered.",
-    control_deck_busy: "This automation is running. Stop it before changing its reward.",
-    twitch_connection_required: "Connect Twitch on the Connection page first.",
-    twitch_scope_missing: "Grant Channel Points access on the Twitch Connection page.",
-    twitch_reward_purpose_exists:
-      "This automation already has a reward on Twitch. Refresh and select that reward.",
-    twitch_reward_creation_in_progress:
-      "Twitch is still creating this reward. Wait, then refresh to check its result.",
-    twitch_automation_flow_empty: "Add at least one action before enabling this flow.",
-    twitch_action_cooldown:
-      "Twitch's cooldown is still active for this action. It was not retried.",
-    twitch_action_unavailable:
-      "Grant this action's permission on Twitch Connection before running it.",
-    twitch_event_value_missing:
-      "This action needs information from its matching Twitch event. Automatic raider targets require an Incoming raid trigger.",
-  };
+  const messages = window.automationMessages;
   async function task(fn) {
     if (busy) return;
     polling.invalidate();
@@ -7981,6 +10124,10 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
   }
   const rewardState = (row) => rewardEditor.state(row, rewards, catalogLoaded);
   function updateControls() {
+    const creating = selected && !builtin() && !snapshot.rows.some((row) => row.id === selected.id);
+    $("discardDraft").hidden = !creating;
+    $("discardDraft").disabled = busy;
+    $("pauseDraftField").hidden = !creating || $("triggerType").value === "reward";
     rewardEditor.controls({
       selected,
       snapshot,
@@ -7993,34 +10140,51 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     height();
   }
   $("automationList").before($("editorParking"));
+  const linkReward = window.createBuiltinLinker({
+    call,
+    task,
+    notice,
+    apply(result, catalog) {
+      snapshot = result;
+      rewards = catalog;
+      catalogLoaded = true;
+      closeEditor();
+      render();
+    },
+  });
   const drawRows = window.createAutomationRows({
     host: $("automationList"),
     parking: $("editorParking"),
     rewardState,
     changeMode: (row, mode) =>
-      rewardEditor.changeMode(row, mode, {
-        busy,
-        selected,
-        snapshot,
-        rewardState,
-        switchTrigger,
-        render,
-        open,
-        task,
-        call,
-        rewards,
-        closeEditor,
-        notice,
-        setPending: (value) => (switchingMode = value),
-        setSnapshot: (value) => (snapshot = value),
-      }),
+      busy
+        ? undefined
+        : mode === "existing"
+          ? linkReward(row, snapshot)
+          : rewardEditor.changeMode(row, mode, {
+              busy,
+              selected,
+              snapshot,
+              rewardState,
+              switchTrigger,
+              render,
+              open,
+              task,
+              call,
+              rewards,
+              closeEditor,
+              notice,
+              setPending: (value) => (switchingMode = value),
+              setSnapshot: (value) => (snapshot = value),
+            }),
     edit: (row) => {
       if (busy) return;
       if (selected?.id === row.id) {
         selected = null;
         $("editor").hidden = true;
         render();
-      } else open(row);
+      } else if (row.builtinLinked) linkReward(row, snapshot);
+      else open(row);
     },
     toggle: (row) =>
       task(async () => {
@@ -8066,16 +10230,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
   );
   function render() {
     const builtins = categoryFilter.value === "builtin" && Boolean(snapshot.builtinPolicies);
-    $("newAutomation").hidden = builtins;
-    const newLabel =
-      {
-        command: "+ New chat command",
-        automation: "+ New timer or event",
-        timer: "+ New timer",
-        event: "+ New event",
-        reward: "+ New reward",
-      }[categoryFilter.value] || "+ New automation";
-    if ($("newAutomation").textContent !== newLabel) $("newAutomation").textContent = newLabel;
+
     $("commandExamples").closest("details").hidden = builtins;
     $("counterWorkflow").style.display = builtins ? "none" : "";
     document
@@ -8271,9 +10426,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       userCooldownSeconds: preset.userCooldownSeconds,
       steps: structuredClone(preset.steps),
     });
-    notice(
-      "Example loaded as a disabled draft. Review its text and roles, save it, then activate it with the list switch.",
-    );
+    notice("Example loaded. Save paused to review it before activating it with the list switch.");
   }
   function fillReward(row) {
     rewardEditor.fill(row, {
@@ -8289,8 +10442,10 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
   }
   function open(row, createPoints = false) {
     if (row.handler !== "flow") categoryFilter.value = "builtin";
+    workspace.reset();
     editRevision = snapshot.revision;
     selected = structuredClone(row);
+    $("pauseDraft").checked = row.enabled === false;
     $("editor").hidden = false;
     $("editorTitle").textContent = builtin()
       ? builtin().name
@@ -8299,7 +10454,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
         : "New automation";
     $("name").value = row.name;
     $("triggerType").value = row.trigger.type;
-    $("command").value = row.trigger.command || "!studiochange";
+    $("command").value = row.trigger.command || "";
     $("commandOffline").checked = row.trigger.onlyLive !== true;
     triggerPills.aliases.set(row.trigger.aliases || []);
     triggerPills.keywords.set(row.trigger.keywords || []);
@@ -8330,11 +10485,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       $("rewardId").value = "";
     fillReward(rewards.find((reward) => reward.id === row.trigger.rewardId));
     $("search").value = "";
-    const library = $("editor").querySelector(".library");
-    library.open = !(row.steps || []).length;
-    library.querySelector("summary").textContent = library.open
-      ? "Choose an action"
-      : "Add another action";
+    $("actionGroup").value = "";
     $("flow").replaceChildren();
     builder = DeckFlow.buildActionSteps(
       $("flow"),
@@ -8349,6 +10500,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     );
     switchTrigger();
     render();
+    workspace.ready();
   }
   function switchTrigger() {
     const type = $("triggerType").value,
@@ -8380,6 +10532,7 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     const trigger = $("flow").querySelector(".deckFlowTrigger");
     renderLibrary();
     if (trigger) trigger.textContent = "WHEN · " + label;
+    workspace.trigger(type, feature);
     updateControls();
   }
   function switchTimerSchedule() {
@@ -8394,7 +10547,10 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       ? "Uses calendar dates in UTC and remembers the next date across restarts. If the app is closed or paused past a date, it runs once when available; missed dates never produce a burst."
       : "When the interval ends, wait for this many new viewer messages before running once. Pause keeps the remaining time; Restart resets the count and interval. A Core restart starts a fresh interval without replaying missed runs.";
   }
-  $("timerSchedule").onchange = switchTimerSchedule;
+  $("timerSchedule").onchange = () => {
+    switchTimerSchedule();
+    workspace.trigger("timer", false);
+  };
   function readTimerTrigger() {
     const base = {
       type: "timer",
@@ -8425,8 +10581,10 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       keywords = chat ? triggerPills.keywords.read() : [];
     return {
       id: selected.id,
-      name: $("name").value.trim(),
-      enabled: snapshot.rows.find((row) => row.id === selected.id)?.enabled ?? selected.enabled,
+      name: $("name").value.trim() || (chat ? $("command").value.trim() : ""),
+      enabled:
+        snapshot.rows.find((row) => row.id === selected.id)?.enabled ??
+        (reward || builtin() ? selected.enabled : !$("pauseDraft").checked),
       trigger: chat
         ? {
             type: "command",
@@ -8446,70 +10604,41 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       handler: builtin() ? selected.handler : !reward ? "flow" : $("handler").value,
       steps: $("handler").value === "flow" || !reward ? builder.read() : [],
       role: $("role").value,
-      cooldownSeconds: durations.cooldown.read(),
-      userCooldownSeconds: durations.userCooldown.read(),
+      cooldownSeconds:
+        chat || type === "event" ? durations.cooldown.read() : (selected.cooldownSeconds ?? 30),
+      userCooldownSeconds: chat
+        ? durations.userCooldown.read()
+        : (selected.userCooldownSeconds ?? 15),
     };
   }
-  function confirm(title, text, action) {
-    $("confirmTitle").textContent = title;
-    $("confirmText").textContent = text;
-    confirmAction = action;
-    void confirmation.open();
-  }
-  $("confirmCancel").onclick = () => {
-    $("confirm").close();
-    confirmAction = null;
-  };
-  $("confirmProceed").onclick = () => {
-    const action = confirmAction;
-    $("confirm").close();
-    confirmAction = null;
-    if (action) void task(action);
-  };
-  $("confirm").addEventListener("close", () => {
-    confirmAction = null;
-  });
   function draftId() {
     const bytes = new Uint8Array(12);
     crypto.getRandomValues(bytes);
     return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
   }
   const automationCategory = (type) => (["timer", "event"].includes(type) ? "automation" : type);
-  $("newAutomation").onclick = () => {
-    if (categoryFilter.value === "builtin") {
-      categoryFilter.value = "reward";
-      listSearch.value = "";
-    }
+  function startDraft(type) {
+    if (busy) return;
+    categoryFilter.value = automationCategory(type);
+    listSearch.value = "";
     open({
       id: draftId(),
       name: "",
       enabled: true,
-      trigger:
-        categoryFilter.value === "command"
-          ? { type: "command", command: "!newcommand" }
-          : categoryFilter.value === "reward"
-            ? { type: "reward", rewardId: "" }
-            : categoryFilter.value === "event"
-              ? { type: "event", event: "channel.subscribe" }
-              : {
-                  type: "timer",
-                  intervalMs: 1800000,
-                  repeatLimit: 0,
-                  onlyLive: true,
-                  minMessages: 0,
-                },
+      trigger: {
+        command: { type, command: "" },
+        reward: { type, rewardId: "" },
+        event: { type, event: "channel.subscribe" },
+        timer: { type, intervalMs: 1800000, repeatLimit: 0, onlyLive: true, minMessages: 0 },
+      }[type],
       handler: "flow",
       steps: [],
       role: "moderator",
       cooldownSeconds: 30,
     });
-    $("name").focus();
-    notice(
-      $("triggerType").value === "reward"
-        ? "Save will create or update its Twitch reward."
-        : "Choose an action and review your settings before saving.",
-    );
-  };
+    $(type === "command" ? "command" : "name").focus();
+    notice("");
+  }
   $("refresh").onclick = () => task(refresh);
   for (const [button, id] of [
     ["presetTimer", "chat-reminder"],
@@ -8544,13 +10673,14 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
     if ($("triggerType").value === "reward" && !builtin()) $("name").value = $("rewardTitle").value;
     $("rewardTitle").dataset.automatic = String(!$("rewardTitle").value.trim());
   };
-  $("addAction").onclick = () => {
-    const action = catalog.find((row) => row.id === $("actionChoice").value);
+  $("addAction").onclick = () => addAction($("actionChoice").value);
+  function addAction(id, params = {}) {
+    const action = catalog.find((row) => row.id === id);
     if (!action || !builder) return;
     try {
       builder.append({
         actionId: action.id,
-        params: structuredClone(action.defaults || {}),
+        params: { ...structuredClone(action.defaults || {}), ...params },
         delayMs: 0,
       });
       const target = $("flow").querySelector("[data-flow-selected]") || $("flow");
@@ -8559,11 +10689,12 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
         card?.querySelector("[data-deck-parameter]:not([disabled])") ||
         card?.querySelector("select")
       )?.focus();
-      notice("Action added. Choose Add actions here to target a branch.");
+      workspace.added();
+      notice("");
     } catch (error) {
       notice(error.message);
     }
-  };
+  }
   const saveAutomation = () => {
     if (!$("automationForm").reportValidity()) {
       notice("Check the highlighted fields before saving.");
@@ -8684,6 +10815,18 @@ function createCounterWorkflowEditor($, { call, current, onApplied }) {
       },
     );
   }
+  $("discardDraft").onclick = () =>
+    confirm(
+      "Discard this draft?",
+      "Unsaved steps and trigger settings will be lost.",
+      () => {
+        closeEditor();
+        render();
+        notice("Draft discarded.");
+        $("newAutomation").focus();
+      },
+      "Discard",
+    );
   $("remove").onclick = () => {
     if (selected) removeAutomation(selected);
   };

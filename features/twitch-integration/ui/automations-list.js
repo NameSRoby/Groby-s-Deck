@@ -169,9 +169,11 @@ window.createAutomationRows = ({
             ? "points"
             : state === "missing"
               ? null
-              : chat
-                ? "chat"
-                : "points";
+              : row.builtinLinked && !chat
+                ? "existing"
+                : chat
+                  ? "chat"
+                  : "points";
         if (preset)
           title.querySelector("small").textContent =
             row.preview || snapshot.connected === false
@@ -198,6 +200,7 @@ window.createAutomationRows = ({
           for (const [mode, label] of [
             ["chat", "Chat"],
             ["points", "Channel Points"],
+            ["existing", "Existing reward"],
           ]) {
             const button = el("button", "", label);
             button.type = "button";
@@ -205,6 +208,7 @@ window.createAutomationRows = ({
             button.setAttribute("aria-pressed", String(mode === activeMode));
             button.disabled =
               pending ||
+              (mode === "existing" && !snapshot.connected) ||
               (snapshot.connected === false ? Boolean(row.trigger.rewardId) : !policy.available);
             button.onclick = () => changeMode(row, mode);
             response.append(button);
@@ -265,7 +269,9 @@ window.createAutomationRows = ({
                   ? "1. Choose Edit to set who can request. 2. Save your changes. 3. Check that the switch is on before testing " +
                     preset.command +
                     "."
-                  : "Choose Chat or Channel Points to set up Song Request.",
+                  : activeMode === "existing"
+                    ? "Review and refund requests on Twitch. Choose Existing reward to change the link."
+                    : "Choose Chat, Channel Points or Existing reward.",
           );
           tip.hidden = true;
           item.append(tip);
@@ -306,19 +312,37 @@ window.createAutomationRows = ({
 };
 
 window.createActionPicker = ($, entries) => {
+  const groupFilter = $("actionGroup"),
+    choice = $("actionChoice");
+  let previous;
+  function describe() {
+    const action = entries().find((row) => row.action.id === choice.value)?.action;
+    $("addAction").disabled = !action;
+    $("actionHint").textContent = action
+      ? action.unavailableReason || action.description || ""
+      : "";
+  }
   function renderLibrary() {
+    const rows = entries();
+    if (previous !== rows) {
+      previous = rows;
+      groupFilter.replaceChildren(new Option("All actions", ""));
+      for (const group of [...new Set(rows.map((row) => row.action.group).filter(Boolean))].sort())
+        groupFilter.add(new Option(group, group));
+    }
     const query = $("search").value.trim().toLowerCase();
     $("actionChoice").replaceChildren();
     const groups = new Map();
-    const chatFirst = !query && ["command", "timer"].includes($("triggerType").value);
-    const matches = entries()
+
+    const matches = rows
+      .filter(({ action }) => !groupFilter.value || action.group === groupFilter.value)
       .map(({ action, score }) => ({
         action,
-        rank: chatFirst && action.id === "twitch.action.chat" ? 6 : score(query),
+        rank: score(query),
       }))
       .filter((item) => item.rank >= 0)
       .sort((a, b) => b.rank - a.rank);
-    $("addAction").disabled = !matches.length;
+    if (matches.length && !query) choice.add(new Option("Select an action…", ""));
     if (!matches.length) $("actionChoice").add(new Option("No matches. Try fewer words.", ""));
     for (const { action } of matches) {
       let group = groups.get(action.group);
@@ -332,7 +356,10 @@ window.createActionPicker = ($, entries) => {
         new Option(action.label + (action.available ? "" : " · unavailable"), action.id),
       );
     }
+    describe();
   }
+  choice.onchange = describe;
+  groupFilter.onchange = renderLibrary;
   $("search").oninput = renderLibrary;
   DeckFlow.focusActionResults($("search"), () =>
     $("addAction").disabled ? null : $("actionChoice"),

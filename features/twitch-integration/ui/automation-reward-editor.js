@@ -5,6 +5,18 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
     if (!row.trigger.rewardId || row.handler === "flow" || !catalogLoaded) return "";
     const current = rewards.find((item) => item.id === row.trigger.rewardId);
     if (!current) return "missing";
+    if (row.builtinLinked)
+      return (
+        current.title +
+        " · " +
+        (!current.userInputRequired
+          ? "Enable viewer text on Twitch"
+          : !current.enabled
+            ? "Hidden on Twitch"
+            : current.paused
+              ? "Paused on Twitch"
+              : "Linked · Manual review")
+      );
     if (!current.manageable) return "Reward unavailable";
     if (!current.enabled) return "Hidden on Twitch";
     if (current.paused) return "Paused on Twitch";
@@ -120,6 +132,12 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
   ) {
     const newBuiltinReward = this.createValue;
     if (busy) return;
+    if (row.builtinLinked && mode === "points") {
+      notice(
+        "Switch to Chat to unlink this reward first. Pause it on Twitch to prevent unused redemptions.",
+      );
+      return;
+    }
     const missing = rewardState(row) === "missing";
     const editing = selected?.id === row.id;
     if (editing && !row.trigger.rewardId) {
@@ -153,7 +171,7 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
           }),
         );
         const current = rewards.find((item) => item.id === row.trigger.rewardId);
-        if (current) {
+        if (current && !row.builtinLinked) {
           current.paused = mode === "chat";
           current.userInputRequired = true;
         }
@@ -231,3 +249,47 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
     };
   },
 });
+
+window.automationMessages = {
+  twitch_native_intake_required: "Choose native Twitch intake before linking a reward.",
+  twitch_reward_missing: "This reward is no longer available. Refresh the list.",
+  twitch_reward_text_required: "Enable viewer text for this reward on Twitch first.",
+  twitch_pause_previous_reward: "Pause the current reward before replacing it.",
+  twitch_reward_link_read_only: "Manage linked rewards on Twitch.",
+  twitch_counter_workflow_invalid:
+    "Use unique counter names and command endings. Check the prefix and summary command for a duplicate or invalid name.",
+  twitch_counter_workflow_review_required:
+    "The account or workflow changed. Review the workflow again before creating it.",
+  twitch_counter_workflow_conflict:
+    "An existing trigger uses different counters. Change the prefix, summary, or counter names and review again.",
+  twitch_automation_revision_conflict:
+    "The automation list changed. Reopen this automation before saving again.",
+  twitch_automation_trigger_exists:
+    "That reward or command already has an automation. Edit the existing one.",
+  twitch_intake_paused: "Resume this feature in Dashboard reward controls first.",
+  song_intake_paused_or_unavailable: "Resume the Song Request queue before enabling this reward.",
+  song_request_chat_access_required: "Grant Twitch chat read access on the Connection tab first.",
+  twitch_reward_already_bound: "The linked reward still exists. Refresh before editing it.",
+  twitch_builtin_preset_required: "Edit the feature from the Built-in features tab.",
+  twitch_automation_command_reserved:
+    "Choose a new command name. Built-in song and clip commands keep their shared moderation.",
+  twitch_reward_not_manageable:
+    "Twitch only lets this app edit rewards created with its own Twitch application.",
+  twitch_automation_response_unknown:
+    "The result is not confirmed. Refresh and check Twitch before repeating the operation.",
+  twitch_automation_store_unavailable:
+    "The saved automation file could not be read. No automations will run until it is recovered.",
+  control_deck_busy: "This automation is running. Stop it before changing its reward.",
+  twitch_connection_required: "Connect Twitch on the Connection page first.",
+  twitch_scope_missing: "Grant Channel Points access on the Twitch Connection page.",
+  twitch_reward_purpose_exists:
+    "This automation already has a reward on Twitch. Refresh and select that reward.",
+  twitch_reward_creation_in_progress:
+    "Twitch is still creating this reward. Wait, then refresh to check its result.",
+  twitch_automation_flow_empty: "Add at least one action before enabling this flow.",
+  twitch_action_cooldown: "Twitch's cooldown is still active for this action. It was not retried.",
+  twitch_action_unavailable:
+    "Grant this action's permission on Twitch Connection before running it.",
+  twitch_event_value_missing:
+    "This action needs information from its matching Twitch event. Automatic raider targets require an Incoming raid trigger.",
+};

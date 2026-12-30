@@ -334,8 +334,13 @@
     return url.href;
   };
   // The highlighted setup can differ from the player that still owns playback.
-  const selected = () =>
-    $("songPlayerProvider").value === "combined" ? savedPlayer : $("songPlayerProvider").value;
+  const selected = () => {
+    const choice = $("songPlayerProvider").value;
+    // Keep the live driver polling while a switch out of Combined awaits approval.
+    return choice === "combined" || (!providerReady && savedPlayer === "combined")
+      ? savedPlayer
+      : choice;
+  };
   window.grobyPlaybackProvider = selected;
   window.grobyPlayerActive = (provider) => providerReady && selected() === provider;
   const providerCall = call;
@@ -347,6 +352,15 @@
         ? { ...payload, provider: selected() }
         : payload,
     );
+  let combinedProfile;
+  const { usesService, configureCombinedSetup, renderCombinedQueue, combinedPlayback } =
+    window.installCombinedWorkspace({
+      selected,
+      setupPage,
+      intakePanel,
+      panel,
+      profile: () => combinedProfile,
+    });
   function showView(next) {
     if (next !== view) setNotice("");
     view = next;
@@ -365,7 +379,10 @@
       button.setAttribute("aria-selected", String(active));
       button.tabIndex = active ? 0 : -1;
     }
-    if (view === "moderation" || (view === "setup" && selected() === "youtube"))
+    if (
+      view === "moderation" ||
+      (view === "setup" && (selected() === "youtube" || usesService("youtube")))
+    )
       void refreshCatalog();
     if (providerReady && view === "player" && selected() === "youtube") ensureYoutubePlayer();
     void refreshTidal();
@@ -373,7 +390,7 @@
     void refreshState();
   }
   const soundcloud = installSoundCloudPlayer();
-  const combinedPlayer = window.installCombinedPlayer({ soundcloud, selected });
+  const combinedPlayer = window.installCombinedPlayer({ soundcloud, selected, showView });
   const volumeControls = installPlayerVolumeControls(soundcloud);
   window.grobySoundCloud = soundcloud;
   let soundcloudQueue = null;
@@ -403,7 +420,7 @@
       $("nowProvider").textContent = "TIDAL";
       return;
     }
-    if (state.managed?.combined) state = { ...state, primary: state.managed };
+    state = combinedPlayback(state);
     const currentProvider = state.primary?.candidate?.provider || state.primary?.provider;
     const visible =
       currentProvider && selected() !== "combined" && currentProvider !== selected()
@@ -414,55 +431,18 @@
     if (selected() === "soundcloud" && soundcloudQueue)
       soundcloud.render(soundcloudQueue, state, originalRenderQueue);
   };
-  renderQueue = function (state) {
-    volumeControls.track(state.trackVolume);
-    if (selected() === "combined") {
-      originalRenderQueue({
-        ...state,
-        queue: state.queue.map((item) => ({
-          ...item,
-          candidate: {
-            ...item.candidate,
-            title: item.candidate.title + " / " + item.candidate.provider,
-          },
-        })),
-      });
-      return;
-    }
-    if (selected() === "spotify") return spotify.renderQueue();
-    if (selected() === "soundcloud") {
+  const queueRenderers = {
+    combined: (state) => renderCombinedQueue(state, originalRenderQueue),
+    spotify: () => spotify.renderQueue(),
+    soundcloud: (state) => {
       soundcloudQueue = state;
-      return;
-    }
-    if (selected() === "youtube") {
-      const body = $("queue"),
-        rows = state.queue || [],
-        signature = JSON.stringify([
-          state.counts?.queued,
-          rows.map(({ id, query, requesterKey, requesterLabel, requesterRole, candidate }) => [
-            id,
-            query,
-            requesterKey,
-            requesterLabel,
-            requesterRole,
-            candidate?.title,
-            candidate?.provider,
-            candidate?.providerItemId,
-          ]),
-        ]);
-      if (body.dataset.youtubeSignature !== signature) {
-        const expanded = new Set(
-          [...body.querySelectorAll("[data-queue-moderation][open]")].map(
-            (details) => details.dataset.queueModeration,
-          ),
-        );
-        originalRenderQueue(state);
-        compactQueueModeration(body, rows, moderate, expanded);
-        body.dataset.youtubeSignature = signature;
-      }
-      return;
-    }
-    renderTidalQueue();
+    },
+    youtube: (state) => window.renderYoutubeQueue(state, originalRenderQueue, moderate),
+    tidal: () => renderTidalQueue(),
+  };
+  renderQueue = function (state) {
+    volumeControls.track(state.trackVolume, state.autoLevelTidal);
+    return queueRenderers[selected()](state);
   };
   let recentRequesters = new Map();
   const originalRenderRequesters = renderRequesters;
@@ -494,7 +474,8 @@
     });
   }
   async function refreshTidal() {
-    if (selected() !== "tidal" || view === "moderation") return;
+    const combinedSetupOpen = view === "setup" && usesService("tidal");
+    if ((!combinedSetupOpen && selected() !== "tidal") || view === "moderation") return;
     if (refreshingTidal) {
       tidalRefreshQueued = true;
       return;
@@ -529,6 +510,7 @@
       )
         $("tidalConnection").textContent = "Desktop companion update needed — open Setup";
       if (view === "setup") await refreshCatalogApi();
+      if (selected() !== "tidal") return;
       renderTidalQueue();
       if ($("notice").dataset.tidalRefreshError === "true") {
         setNotice("");
@@ -563,7 +545,7 @@
         true,
       );
     } finally {
-      volumeControls.nativeStatus(tidalState);
+      if (selected() === "tidal") volumeControls.nativeStatus(tidalState);
       $("tidalPlaybackStatus").textContent = $("tidalConnection").textContent;
       refreshingTidal = false;
       if (tidalRefreshQueued) {
@@ -693,13 +675,16 @@
       $("signInTidal").disabled = false;
     }
   }
-  async function refreshCompanionInstall() {
+  function companionAction(action) {
     const coreUrl = new URL(location.origin);
     coreUrl.hostname = "127.0.0.1";
-    companionInstall = await call("song.tidal.experimental.v1", "companion", {
-      action: "status",
+    return call("song.tidal.experimental.v1", "companion", {
+      action,
       coreUrl: coreUrl.origin,
     });
+  }
+  async function refreshCompanionInstall() {
+    companionInstall = await companionAction("status");
     companionCheckedAt = Date.now();
     const ready = tidalState?.connected && tidalState?.ready,
       needsUpdate =
@@ -748,13 +733,10 @@
     $("installTidalCompanion").disabled = true;
     $("updateTidalCompanion").disabled = true;
     $("uninstallTidalCompanion").disabled = true;
+    let failure;
     try {
-      const coreUrl = new URL(location.origin);
-      coreUrl.hostname = "127.0.0.1";
-      await call("song.tidal.experimental.v1", "companion", {
-        action,
-        ...(["install", "update"].includes(action) ? { coreUrl: coreUrl.origin } : {}),
-      });
+      const result = await companionAction(action);
+      if (result.ok === false) throw Error(result.error);
       setNotice(
         action === "uninstall"
           ? "Companion removed. TIDAL archive restored."
@@ -762,9 +744,12 @@
       );
     } catch (error) {
       setNotice(error.message, true);
-      $("tidalInstallStatus").textContent = error.message;
+      failure = error.message;
     } finally {
-      await refreshCompanionInstall();
+      await refreshCompanionInstall().catch((error) => {
+        failure ||= error.message;
+      });
+      if (failure) $("tidalInstallStatus").textContent = failure;
     }
   }
   async function submitForPlayer(event) {
@@ -799,10 +784,19 @@
       $("addSong").disabled = false;
     }
   }
+  function chooseServiceFilters() {
+    const youtubeFilters = selected() === "youtube" || usesService("youtube");
+    $("minimumSubscribers").closest("label").hidden = !youtubeFilters;
+    $("minimumViews").closest("label").hidden = !youtubeFilters;
+    $("allowNonMusic").parentElement.hidden = !youtubeFilters;
+  }
   function choosePlayer() {
     providerNotices.update(view);
     applyPlayerBranding(selected());
     updateYoutubeMode();
+    delete $("queue").dataset.combinedSignature;
+    $("pause").disabled = $("resume").disabled = false;
+    $("resume").textContent = "RESUME";
     delete $("queue").dataset.youtubeSignature;
     delete $("queue").dataset.signature;
     const tidal = selected() === "tidal";
@@ -818,8 +812,7 @@
     $("titleInput").closest("label").hidden = tidal;
     $("volumeFloor").closest("label").hidden = tidal;
     $("volumeCeiling").closest("label").hidden = tidal;
-    $("minimumSubscribers").closest("label").hidden = tidal;
-    $("minimumViews").closest("label").hidden = tidal;
+    chooseServiceFilters();
     $("youtubeRequestType").hidden = selected() !== "youtube";
     $("catalogStatus").hidden = tidal;
     $("songSearchFilters").hidden = false;
@@ -847,7 +840,11 @@
     $("clear").textContent = tidal ? "CLEAR WAITING REQUESTS" : "CLEAR QUEUE";
     if ($("tidalQueueTools")) $("tidalQueueTools").hidden = !tidal;
 
-    if (selected() === "youtube" || view === "moderation" || (view === "setup" && !tidal))
+    if (
+      selected() === "youtube" ||
+      view === "moderation" ||
+      (view === "setup" && !tidal && selected() !== "combined")
+    )
       void refreshCatalog();
     if (tidal) void refreshTidal();
     else if (selected() === "youtube" && view === "player") ensureYoutubePlayer();
@@ -857,6 +854,8 @@
     void volumeControls.select();
     spotify.select();
     combinedPlayer.select();
+    configureCombinedSetup();
+    if (selected() === "combined" && view === "setup") showView(view);
     void refreshState();
   }
   $("songPlayerProvider").onchange = async () => {
@@ -864,7 +863,14 @@
     if (picker.value === "combined") {
       return window.openCombinedPreview(
         (payload) => call("song.player.preferences.v1", "combined", payload),
-        async () => {
+        async (profile, editing) => {
+          combinedProfile = profile;
+          if (editing) {
+            chooseServiceFilters();
+            configureCombinedSetup();
+            showView("setup");
+            return;
+          }
           player?.pauseVideo?.();
           picker.value = savedPlayer = "combined";
           showView("player");
@@ -942,7 +948,8 @@
     loginTimer = null;
   });
   window.addEventListener("focus", () => {
-    if (selected() === "tidal") void refreshCatalogApi();
+    if (selected() === "tidal" || (view === "setup" && usesService("tidal")))
+      void refreshCatalogApi();
   });
 
   window.addEventListener("message", (event) => {
@@ -969,6 +976,7 @@
       if (!saved.ok)
         throw new Error("Could not restore your player selection. Choose a player to retry.");
       savedPlayer = saved.player;
+      combinedProfile = saved.profile;
       savedYoutubePlayback = saved.youtubePlayback || "embed";
       $("songPlayerProvider").value = saved.player;
       providerReady = true;

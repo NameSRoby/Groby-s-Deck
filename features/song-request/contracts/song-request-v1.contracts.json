@@ -170,6 +170,7 @@
                 "minimum": 1,
                 "maximum": 25
               },
+              "upcomingOnly": { "type": "boolean" },
               "moderationOnly": {
                 "type": "boolean"
               },
@@ -438,6 +439,7 @@
                 "type": "string",
                 "maxLength": 500
               },
+              "upcomingOnly": { "type": "boolean" },
               "operatorPlayback": {
                 "type": "boolean"
               }
@@ -471,6 +473,7 @@
               "catalogPolicy": {
                 "type": "object"
               },
+              "autoLevelTidal": { "type": "boolean" },
               "volumeFloorPercent": {
                 "type": "integer",
                 "minimum": 0,
@@ -2009,7 +2012,7 @@
             "required": ["action"],
             "properties": {
               "action": {
-                "enum": ["open", "preview", "save"]
+                "enum": ["open", "preview", "save", "apply"]
               },
               "main": {
                 "type": "string",
@@ -2128,6 +2131,7 @@
               "action": {
                 "enum": ["connect", "tick", "pause", "resume", "skip", "stop", "retry"]
               },
+              "entryId": { "type": "string", "minLength": 1, "maxLength": 160 },
               "driverId": {
                 "type": "string",
                 "minLength": 1,

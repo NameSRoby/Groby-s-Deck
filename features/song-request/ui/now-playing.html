@@ -240,6 +240,9 @@
           Automatic follows the player currently making music. Select a specific player to keep the
           overlay on that source. Desktop apps use Windows media information.
         </p>
+        <p id="combinedTracking" hidden>
+          Combined keeps tracking on Automatic. Switch to a single player to pin a source.
+        </p>
         <select id="source" class="srOnly" aria-label="Now playing source">
           <option value="auto">AUTOMATIC // FOLLOW PLAYING AUDIO</option>
           <option value="youtube">YOUTUBE // LOCAL PLAYER</option>
@@ -371,6 +374,11 @@
         };
       $("source").onchange = () => void control("select", { source: $("source").value });
       function renderObserver(value) {
+        const locked = Boolean(value.combinedTracking);
+        $("combinedTracking").hidden = !locked;
+        $("source").disabled = locked;
+        for (const card of document.querySelectorAll("[data-source]"))
+          card.disabled = locked && card.dataset.source !== "auto";
         $("source").value = value.playbackSource || "auto";
         syncSourceCards();
         const desktop = !["youtube", "soundcloud"].includes(value.playbackSource);
@@ -477,7 +485,6 @@
         } finally {
           for (const button of document.querySelectorAll("button")) button.disabled = false;
           await refresh();
-          $("source").disabled = false;
         }
       }
       $("start").onclick = () => void control("start");

@@ -40,8 +40,17 @@ module.exports = function playerPreferences(context, library) {
           youtubePlayback = "browser";
         loaded = true;
       }
-      if (method === "combined") return await combined(input, player);
-      if (method === "select") {
+      let applied;
+      if (method === "combined") {
+        const reply = await combined(input, player);
+        if (!reply.ok) return reply;
+        if (input.action === "open" && player === "combined") return { ...reply, profile };
+        if (input.action !== "apply") return reply;
+        if (player !== "combined") return { ok: false, code: "Combined is no longer selected." };
+        applied = reply.profile;
+        input = { player: "combined" };
+      }
+      if (method === "select" || applied) {
         if (
           input?.youtubePlayback !== undefined &&
           !["embed", "browser"].includes(input.youtubePlayback)
@@ -51,7 +60,7 @@ module.exports = function playerPreferences(context, library) {
           return { ok: false, code: "player_invalid" };
         const nextProfile =
           input.player === "combined"
-            ? (await combined({ action: "open" }, player)).profile
+            ? applied || (await combined({ action: "open" }, player)).profile
             : undefined;
         if (input.player === "combined" && !validProfile(nextProfile))
           return { ok: false, code: "combined_setup_required" };
@@ -71,6 +80,8 @@ module.exports = function playerPreferences(context, library) {
           { timeoutMs: 5000 },
         );
         if (saved?.ok === false) throw new Error("player_preferences_unavailable");
+        // The live profile is authoritative. Keep the next setup draft in sync as well.
+        if (applied) await combined({ ...applied, action: "save" }, player).catch(() => {});
         profile = nextProfile;
         player = input.player;
         youtubePlayback = nextYoutubePlayback;

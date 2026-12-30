@@ -608,3 +608,811 @@ dialog::backdrop {
     grid-template-columns: 44px minmax(0, 1fr) 110px;
   }
 }
+
+/* The first decision and the two connected stages of the editor. */
+#triggerChooser:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  margin-bottom: 14px;
+}
+.choiceHeading,
+.flowHeading,
+.flowHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  grid-column: 1/-1;
+}
+.choiceHeading strong {
+  font-size: 18px;
+}
+.triggerCard {
+  display: grid;
+  align-content: start;
+  text-align: left;
+  gap: 5px;
+  min-width: 0;
+  padding: 16px;
+  border-radius: 12px;
+  --tone: #8ed6ff;
+}
+.triggerCard[data-trigger="reward"] {
+  --tone: #ceb0ff;
+}
+.triggerCard[data-trigger="timer"] {
+  --tone: #ffce86;
+}
+.triggerCard[data-trigger="event"] {
+  --tone: #80e3c9;
+}
+.triggerCard svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  background: color-mix(in srgb, currentColor 11%, transparent);
+  color: var(--tone);
+  border-radius: 12px;
+  margin-bottom: 8px;
+}
+.triggerCard span {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.triggerCard:is(:hover, :focus-visible) {
+  border-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 8%, var(--surface));
+}
+
+#editor {
+  --start: #95caff;
+  --do: #80dfc6;
+  --branch: #d5b3ff;
+  container-type: inline-size;
+}
+#editor [hidden],
+#flow .folded > :not(.foldStep),
+#flow > h3,
+#flow .deckFlowTrigger,
+#flow [data-flow-editor] > .deckEditorHint,
+#flow > .deckEditorHint,
+#editorNotice:empty,
+#flow .deckStepNotice:empty,
+#flow .library:not([open]) {
+  display: none !important;
+}
+#editorTitle {
+  margin: 0;
+  font-size: 18px;
+}
+.flowHeader:has(h2:not([hidden])) {
+  margin-bottom: 14px;
+}
+#automationForm {
+  max-width: 1080px;
+  margin: auto;
+  min-width: 0;
+}
+.flowHeader {
+  max-width: 1080px;
+  margin-inline: auto;
+}
+#editor label {
+  min-width: 0;
+  font-size: 14px;
+}
+#editor :is(select, input:not([type="checkbox"], [type="color"])) {
+  min-height: 39px;
+  font-size: 14px;
+}
+#editor :is(button, summary),
+.choiceHeading button {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 6px 11px;
+  line-height: 1.4;
+}
+#editor :is(.foldStep, .foldAll),
+.choiceHeading button {
+  color: var(--muted);
+  background: transparent;
+  border-color: transparent;
+}
+#editor :is(.foldStep, .foldAll):hover,
+.choiceHeading button:hover {
+  color: var(--text);
+  background: var(--surface);
+}
+.whenBlock,
+.flowHeading,
+#flow > .deckStepList,
+#flow > .deckSequenceTools,
+#flow > .library {
+  position: relative;
+  margin-left: 42px;
+}
+#automationForm:not(.featureForm) .whenBlock {
+  padding: 14px 18px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--panel), var(--start) 4%);
+}
+.flowLabel {
+  color: var(--start);
+  font-size: 12px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  display: block;
+}
+.flowLabel:before {
+  content: "1";
+  position: absolute;
+  left: -42px;
+  top: 11px;
+  width: 29px;
+  height: 29px;
+  display: grid;
+  place-items: center;
+  letter-spacing: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 14%, var(--panel));
+  border: 1px solid currentColor;
+}
+.flowHeading {
+  min-height: 44px;
+  margin-top: 8px;
+}
+.flowHeading .flowLabel {
+  color: var(--do);
+}
+.flowHeading .flowLabel:before {
+  content: "2";
+  top: 7px;
+  left: -41px;
+}
+#automationForm:not(.featureForm) .whenBlock:before {
+  content: "";
+  position: absolute;
+  left: -27px;
+  top: 44px;
+  bottom: -14px;
+  border-left: 1px solid var(--line);
+}
+.whenBlock > .fields {
+  margin-top: 8px;
+  align-items: end;
+  gap: 10px 14px;
+}
+#editor .triggerSettings {
+  margin: 0;
+  padding: 5px 0 0;
+}
+#editor .triggerSettings > summary {
+  padding-left: 0;
+  color: var(--text);
+  font-weight: 600;
+}
+.triggerInfo {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  margin-left: 14px;
+  overflow-wrap: anywhere;
+}
+#editor .triggerSettings[open] > .fields {
+  padding: 6px 0 12px;
+  align-items: end;
+}
+#editor .automationTriggers {
+  padding: 6px 8px;
+}
+#editor .automationTriggers summary {
+  padding-left: 4px;
+}
+#editor .deckStep {
+  border-radius: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  margin: 0 0 16px;
+}
+#flow .deckStep:first-child:before {
+  display: none;
+}
+#flow .deckStep:before {
+  top: -17px;
+  height: 16px;
+  left: 22px;
+  border-color: var(--do);
+}
+#flow .deckStepHeading {
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 8px;
+  margin: 0 0 8px;
+}
+#flow .deckStepNumber {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  height: 24px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--do);
+  background: color-mix(in srgb, var(--do) 12%, transparent);
+}
+#flow .deckStep[data-step-kind="action"] > .deckFlowKind {
+  display: none;
+}
+#flow .deckStep[data-step-kind="action"] > .deckStepHeading {
+  margin-right: 88px;
+}
+#flow
+  .deckStep[data-step-kind="action"]:has(.commandCodeField)
+  > p.deckEditorHint:not(.unavailable) {
+  display: none;
+}
+#editor .deckStepControls {
+  justify-content: end;
+  margin-top: 6px;
+  padding-top: 6px;
+  gap: 3px;
+}
+#editor .deckStepControls button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+}
+#editor .deckStepControls button:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+#editor .deckStepControls button:last-child {
+  color: #ffa3b2;
+}
+#editor
+  .deckStepControls:has(button:nth-child(2):disabled)
+  button:nth-child(-n + 2):disabled:first-child:has(+ button:disabled),
+#editor .deckStepControls button:disabled:first-child + button:disabled {
+  display: none;
+}
+#flow .foldStep {
+  position: absolute;
+  right: 12px;
+  top: 15px;
+}
+#flow .folded {
+  padding: 6px;
+}
+#flow .folded > .foldStep {
+  position: static;
+  width: 100%;
+  display: block;
+  text-align: left;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--text);
+}
+#flow .deckStep > .deckFlowKind {
+  font-size: 12px;
+  padding: 6px 85px 6px 0;
+  letter-spacing: 0.06em;
+}
+#flow .deckStep[data-step-kind="if"] > .deckFlowKind {
+  color: var(--branch);
+}
+#flow .deckFlowBranch {
+  padding: 12px;
+  margin: 12px 0 2px;
+  background: color-mix(in srgb, var(--bg) 68%, var(--panel));
+  border-left: 3px solid var(--do);
+}
+#flow .deckFlowBranch[aria-label="Otherwise"] {
+  border-left-color: var(--branch);
+}
+#flow .deckFlowBranch > h3 {
+  font-size: 14px;
+  color: var(--do);
+  margin: 0 0 8px;
+}
+#flow .deckFlowBranch[aria-label="Otherwise"] > h3 {
+  color: var(--branch);
+}
+#flow .deckFlowCondition label {
+  justify-content: end;
+}
+#flow [data-flow-selected],
+#flow[data-flow-selected] {
+  outline: none;
+}
+#flow .deckStepParameters > .messageGuide,
+#flow .commandVariablePicker {
+  grid-column: 1/-1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#flow :is(.messageGuide, .commandVariablePicker) > summary {
+  color: var(--start);
+  padding-left: 2px;
+  min-height: 28px;
+}
+#flow .messageGuide > summary {
+  color: var(--muted);
+}
+#flow .commandCodeInput {
+  height: 78px;
+  min-height: 78px;
+}
+#flow .deckSequenceTools {
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+#flow .deckFlowSelectTarget {
+  margin: 0;
+  color: var(--do);
+  border-color: color-mix(in srgb, var(--do) 42%, var(--line));
+}
+#flow .otherSteps {
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+#flow .otherSteps summary {
+  color: var(--muted);
+}
+#flow .otherSteps[open] {
+  flex: 1 0 100%;
+}
+#flow .otherSteps button {
+  margin: 2px;
+}
+#flow .library {
+  padding: 12px 16px;
+  margin-top: 8px;
+}
+#flow .library > summary {
+  padding: 0 0 6px;
+  font-size: 14px;
+  min-height: 24px;
+}
+#flow .library #addAction {
+  background: var(--accent);
+  color: white;
+  min-height: 39px;
+}
+#automationSyntax {
+  font-size: 13px;
+  margin: 12px 0 4px 42px;
+}
+#automationSyntax a {
+  color: var(--start);
+}
+#automationForm > .toolbar {
+  margin: 14px 0 0;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#editor #save {
+  min-height: 40px;
+  padding-inline: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+}
+#editor #remove {
+  margin-left: auto;
+  background: transparent;
+  color: #ffa3b2;
+  border-color: transparent;
+}
+@media (max-width: 850px) {
+  #triggerChooser:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width:680px) {
+  #editor .fields,
+  #editor .deckStepParameters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #editor .whenBlock,
+  #editor .flowHeading,
+  #flow > .deckStepList,
+  #flow > .deckSequenceTools,
+  #flow > .library,
+  #automationSyntax {
+    margin-left: 0;
+  }
+  #editor .whenBlock:before {
+    display: none;
+  }
+  .flowLabel {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #editor .flowLabel:before {
+    position: static;
+    width: 23px;
+    height: 23px;
+  }
+  #editor .deckStep,
+  #editor .deckFlowBranch,
+  #automationForm:not(.featureForm) .whenBlock {
+    padding: 10px;
+  }
+  #flow .deckFlowBranch .deckStep {
+    padding: 7px;
+  }
+  #flow .deckFlowBranch {
+    padding: 8px;
+  }
+  #flow .deckFlowBranch .deckFlowBranch {
+    margin-inline: -6px;
+  }
+  #editor .deckStep[data-step-kind="action"] > .deckStepHeading {
+    margin-right: 0;
+  }
+  #flow .foldStep {
+    position: static;
+    display: block;
+    margin-left: auto;
+  }
+  #editor .deckSequenceTools > * {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .triggerInfo {
+    display: block;
+    margin: 4px 0;
+  }
+  #editor .automationActionPicker > * {
+    flex: 1 1 100%;
+  }
+  #editor #remove {
+    margin-left: 0;
+  }
+}
+@media (max-width: 520px) {
+  #triggerChooser:not([hidden]) {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    gap: 8px;
+  }
+  .triggerCard {
+    grid-template-columns: 40px 1fr;
+    gap: 0 12px;
+    padding: 12px;
+  }
+  .triggerCard svg {
+    grid-row: span 2;
+    margin: 0;
+  }
+}
+
+#flow > .firstActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 10px 42px;
+}
+#flow .quickAction {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--do) 42%, var(--line));
+  background: color-mix(in srgb, var(--do) 8%, var(--panel));
+  min-height: 44px;
+  font-weight: 600;
+}
+#flow .quickAction:hover {
+  background: color-mix(in srgb, var(--do) 16%, var(--panel));
+}
+#flow .quickAction:before {
+  content: "＋";
+  color: var(--do);
+  margin-right: 7px;
+}
+#flow .deckFlowCondition label {
+  width: 100%;
+  margin: 0;
+  max-width: none;
+  min-width: 0;
+  align-items: stretch;
+}
+#flow .deckFlowCondition select {
+  width: 100%;
+}
+#flow .deckFlowCondition {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+#flow .deckFlowKind {
+  overflow-wrap: anywhere;
+}
+#flow .deckStepParameters:has(> .commandCodeField) > .commandVariablePicker {
+  grid-column: 1/2;
+}
+#flow .deckStepParameters:has(> .commandCodeField) > .messageGuide {
+  grid-column: 2/3;
+  text-align: right;
+}
+#flow
+  .deckStepParameters:has(> .commandCodeField)
+  > :is(.commandVariablePicker, .messageGuide)[open] {
+  grid-column: 1/-1;
+  text-align: left;
+}
+#flow .deckStepParameters:has(> .commandVariablePicker[open]) > .messageGuide {
+  grid-column: 1/-1;
+  text-align: left;
+}
+#flow .deckStep[data-step-kind="action"]:has(.commandCodeField) > .deckStepHeading {
+  margin-bottom: 5px;
+}
+#flow .deckStepControls {
+  margin-top: 0;
+}
+#editor #remove:disabled {
+  display: none;
+}
+#flowArea > .flowHeading + #flow {
+  padding-top: 0;
+  margin-top: 0;
+}
+#flow > .deckStepList {
+  padding-top: 0;
+}
+#flow .deckStep[data-step-kind="if"] .deckFlowBranch {
+  min-width: 0;
+}
+@container (min-width:950px) {
+  #flow > .deckStepList > .deckStep[data-step-kind="if"]:not(.folded) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+  }
+  #flow > .deckStepList > .deckStep[data-step-kind="if"] > :not(.deckFlowBranch) {
+    grid-column: 1/-1;
+  }
+}
+@container (max-width:680px) {
+  #flow > .firstActions {
+    margin-left: 0;
+  }
+  #flow .deckStepParameters:has(> .commandCodeField) > .messageGuide {
+    grid-column: 1/-1;
+    text-align: left;
+  }
+  #flow .deckFlowCondition {
+    grid-template-columns: 1fr;
+  }
+  #flow .deckStep > .deckFlowKind {
+    padding-right: 0;
+  }
+}
+
+#flow .deckFlowCondition label.simplePredicate {
+  display: none;
+}
+#flow .deckFlowCondition .deckField {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+}
+#flow .deckFlowCondition .deckField > * {
+  margin: 0;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+}
+#flow .deckStep[data-step-kind="if"] > .deckFlowKind {
+  text-transform: none;
+  font-size: 15px;
+  letter-spacing: normal;
+}
+#flow .deckStep[data-step-kind="if"] > .deckFlowCondition:has(.simplePredicate) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@container (max-width:680px) {
+  #flow .deckStep[data-step-kind="if"] > .deckFlowCondition:has(.simplePredicate) {
+    grid-template-columns: 1fr;
+  }
+}
+
+#flow .messageShortcuts,
+#flow .chatExample {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0;
+}
+#flow .messageToken {
+  color: var(--start);
+  background: transparent;
+  border-color: var(--line);
+  font-size: 12px;
+}
+#flow .chatExample {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 14px;
+  background: var(--bg);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.chatExample strong {
+  color: var(--muted);
+  font-weight: 500;
+  grid-row: span 2;
+}
+.chatExample span:last-child {
+  color: var(--do);
+}
+#flow .library .firstActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 12px;
+}
+#flow .library .quickAction {
+  min-height: 34px;
+}
+#flow
+  .library[open]:not(.deckFlowBranch .library)
+  > .firstActions:is(#flow:has(> .firstActions:not([hidden])) *) {
+  display: none;
+}
+#flow .deckStep .deckField {
+  grid-template-columns: minmax(0, 1fr);
+}
+#flow .deckStepParameters > .commandCodeField {
+  grid-column: 1/-1;
+}
+#flow .deckFlowCondition label.simplePredicate {
+  display: none;
+}
+#flow .deckFlowCondition label {
+  justify-content: normal;
+}
+#flow .deckFlowBranch .deckStepParameters {
+  grid-template-columns: minmax(0, 1fr);
+}
+#flow .deckFlowBranch .deckStepParameters:has(> .commandCodeField) > .messageGuide {
+  grid-column: 1/-1;
+  text-align: left;
+}
+
+#triggerChooser .exampleLink {
+  grid-column: 1/-1;
+  justify-self: start;
+  background: transparent;
+  color: var(--text);
+  border: none;
+  min-height: 32px;
+  font-size: 13px;
+  padding: 4px;
+}
+#triggerChooser .exampleLink:hover {
+  text-decoration: underline;
+}
+#flow > .firstActions .quickAction {
+  flex: 1 1 190px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-content: start;
+  text-align: left;
+  gap: 4px 8px;
+  padding: 14px;
+}
+#flow > .firstActions .quickAction:before {
+  grid-row: span 2;
+  font-size: 20px;
+  line-height: 20px;
+}
+#flow > .firstActions .quickAction span {
+  color: var(--muted);
+  font-weight: 400;
+}
+#flow .library .firstActions[hidden],
+#actionHint:empty {
+  display: none;
+}
+#actionHint {
+  font-size: 13px;
+  margin: 6px 0;
+}
+#flow .library .automationActionPicker label:last-of-type {
+  flex-grow: 2;
+}
+#flow .deckStep .deckField > select {
+  min-width: 0;
+  width: 100%;
+}
+
+#flowArea {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+#flow .quickAction .availability {
+  color: #ffd69d;
+  font-weight: 500;
+  grid-column: 2;
+}
+#flow .library .firstActions .availability {
+  display: block;
+}
+#automationForm[data-trigger="reward"]:not(.featureForm) .rewardSettings {
+  padding: 0;
+  margin: 12px 0 0;
+  border: 0;
+}
+#automationForm[data-trigger="reward"]:not(.featureForm) .rewardSettings legend {
+  display: none;
+}
+#automationForm[data-trigger="reward"]:not(.featureForm) .rewardSettings .fields {
+  margin-top: 0;
+  gap: 8px 14px;
+}
+#rewardPrerequisite {
+  margin: 4px 0;
+  font-size: 13px;
+}
+#editor .rewardSettings textarea {
+  min-height: 54px;
+}
+
+#editor #discardDraft {
+  margin-inline-start: auto;
+  background: transparent;
+  color: var(--muted);
+}
+#editor #pauseDraftField input {
+  width: 18px;
+  min-height: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+#editor #pauseDraftField {
+  font-size: 13px;
+  gap: 6px;
+}
+#editor .whenBlock:has(#handlerField:not([hidden])) #handlerField {
+  grid-column: auto;
+}
+
+#builtinLink select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+}
+#builtinLink section {
+  padding: 14px;
+  border: 1px solid var(--border, #50607a);
+  border-radius: 10px;
+  line-height: 1.5;
+}
+#builtinLink section p:last-child {
+  margin-bottom: 0;
+}
+#linkDetails {
+  min-height: 2.6em;
+  overflow-wrap: anywhere;
+}
+.automationColumns.builtinColumns .builtinModes {
+  white-space: normal;
+  overflow: visible;
+}

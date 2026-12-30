@@ -174,8 +174,8 @@
     <main>
       <div class="toolbar">
         <button id="pause" type="button">PAUSE INTAKE</button
-        ><button id="resume" type="button">RESUME</button
-        ><button id="clear" class="danger" type="button">CLEAR QUEUE</button
+        ><button id="resume" type="button">RESUME INTAKE</button
+        ><button id="clear" class="danger" type="button">CLEAR PENDING</button
         ><span class="spacer"></span><span id="queueState" class="status">0 REQUESTS // FIFO</span>
       </div>
       <table>
@@ -256,14 +256,10 @@
         const rows = state.queue || [],
           page = state.page || {},
           total = state.counts?.queued || 0;
-        if (!rows.length && offset > 0) {
-          offset = Math.max(
-            0,
-            Math.min(offset - PAGE_SIZE, Math.floor((total - 1) / PAGE_SIZE) * PAGE_SIZE),
-          );
-          void refresh();
-          return;
-        }
+        offset = page.offset ?? offset;
+        $("pause").disabled = !!state.paused;
+        $("resume").disabled = !state.paused;
+        $("clear").disabled = !total;
         $("queueState").textContent =
           `${state.paused ? "PAUSED // " : ""}${total} REQUEST${total === 1 ? "" : "S"} // FIFO`;
         $("queueState").className = `status${state.paused ? " bad" : total ? " ok" : ""}`;
@@ -324,6 +320,7 @@
         try {
           const state = await call("song.queue.read.v1", "status", {
             offset: requestedOffset,
+            upcomingOnly: true,
             limit: PAGE_SIZE,
             playlistLimit: 1,
           });
@@ -357,7 +354,7 @@
       $("resume").onclick = () => moderate({ action: "resume" }, "Request intake resumed.");
       $("clear").onclick = () => {
         if (confirm("Clear every pending song request?"))
-          void moderate({ action: "clear" }, "Request queue cleared.");
+          void moderate({ action: "clear", upcomingOnly: true }, "Request queue cleared.");
       };
       function turnPage(nextOffset) {
         offset = nextOffset;

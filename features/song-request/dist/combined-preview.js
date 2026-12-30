@@ -40,6 +40,7 @@ module.exports = function combinedPreview(context, getLibrary) {
         ok: false,
         code: "This playlist is unavailable. Reopen Combined to refresh the library.",
       };
+    if (input.action === "apply") return { ok: true, profile };
     if (input.action === "save") {
       const result = await storage("set", { value: profile });
       return result?.ok ? { ok: true } : { ok: false, code: "Could not save this setup." };

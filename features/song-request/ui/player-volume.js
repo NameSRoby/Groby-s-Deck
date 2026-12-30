@@ -31,6 +31,28 @@ function installPlayerVolumeControls(soundcloud) {
   note.id = "volumeNotice";
   note.setAttribute("role", "status");
   group.append(note);
+  const automatic = document.createElement("label");
+  automatic.className = "autoTrackLevel";
+  automatic.innerHTML =
+    '<input id="autoLevelTidal" type="checkbox"><span>Auto-level TIDAL songs<small>Uses the Windows app meter for unsaved songs. Manual changes take priority. For a fixed output, also turn off volume normalization in TIDAL.</small></span>';
+  group.append(automatic);
+  const enabled = automatic.querySelector("input");
+  enabled.onchange = async () => {
+    const value = enabled.checked;
+    enabled.disabled = true;
+    try {
+      const reply = await call("song.queue.admin.v1", "configure", { autoLevelTidal: value });
+      if (!reply.ok) throw Error(reply.code);
+      note.textContent = value
+        ? "Auto-level on. The first song sets a reference."
+        : "Auto-level off.";
+    } catch (error) {
+      enabled.checked = !value;
+      note.textContent = error.message;
+    } finally {
+      enabled.disabled = false;
+    }
+  };
   const song = document.createElement("div");
   song.className = "trackLevel";
   song.hidden = true;
@@ -50,7 +72,9 @@ function installPlayerVolumeControls(soundcloud) {
       ? "Saving..."
       : track.error ||
         (track.saved == null
-          ? "Applies on the next play"
+          ? track.adjusted != null
+            ? "Auto-leveled to " + track.adjusted + "%"
+            : "No level saved"
           : "Saved for this song " + track.saved + "%");
   }
   async function storeLevel(action) {
@@ -196,7 +220,8 @@ function installPlayerVolumeControls(soundcloud) {
   window.grobyPlayerVolume = {
     sync(state) {
       if (volumePointer || volume.active() || Date.now() < volumeProtectUntil) return false;
-      slider.value = state?.control ?? 100;
+      if (!Number.isFinite(state?.control) || !Number.isFinite(state?.outputPercent)) return false;
+      slider.value = state.control;
       $("volumeOut").textContent = `${slider.value} // OUTPUT ${state?.outputPercent ?? 40}%`;
       const output = state?.outputPercent ?? 40;
       if (lastOutput !== output && selected() === "youtube" && player?.setVolume) {
@@ -210,6 +235,7 @@ function installPlayerVolumeControls(soundcloud) {
   async function select() {
     lastOutput = undefined;
     const current = ++generation;
+    automatic.hidden = !["tidal", "combined"].includes(selected());
     group.hidden = false;
     floor.parentElement.hidden = false;
     ceiling.parentElement.hidden = false;
@@ -235,7 +261,9 @@ function installPlayerVolumeControls(soundcloud) {
   }
   return {
     select,
-    track(state) {
+    track(state, auto) {
+      automatic.hidden = !["tidal", "combined"].includes(selected());
+      if (!enabled.disabled) enabled.checked = auto === true;
       if (!writing || state?.token !== track?.token) {
         track = state;
         describe();

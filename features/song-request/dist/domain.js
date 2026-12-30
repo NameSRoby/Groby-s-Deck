@@ -65,6 +65,8 @@ function createSongQueue(options = {}) {
   let recentRequesters = [];
   let restrictedRequesterLabels = {};
   let limits = { ...DEFAULTS };
+  let gainRev = 0,
+    autoLevelTidal = false;
   let volume = 100,
     baseVolume = null;
   let volumeFloorPercent = 0;
@@ -431,13 +433,28 @@ function createSongQueue(options = {}) {
     seenRequests = seenRequests.slice(-limits.maxRecent);
   }
 
+  function combinedCurrent() {
+    return managedPlayback?.combined &&
+      (managedPlayback.status !== "loading" || playbackStatus().primary?.status !== "playing")
+      ? managedPlayback
+      : null;
+  }
   function publicState(page = {}) {
     cleanExpiredTimeouts();
-    const visibleQueue = page.provider
-      ? queue.filter((row) => row.candidate.provider === page.provider)
-      : queue;
-    const offset = integer(page.offset, 0, Math.max(0, visibleQueue.length), 0);
+    const current = page.upcomingOnly && combinedCurrent();
+    const visibleQueue =
+      current || page.provider
+        ? queue.filter(
+            (row) =>
+              row.id !== current?.entryId &&
+              (!page.provider || row.candidate.provider === page.provider),
+          )
+        : queue;
     const limit = integer(page.limit, 1, 25, 25);
+    const last = Math.floor(Math.max(0, visibleQueue.length - 1) / limit) * limit;
+    const offset = page.upcomingOnly
+      ? Math.min(last, integer(page.offset, 0, Number.MAX_SAFE_INTEGER, 0))
+      : integer(page.offset, 0, visibleQueue.length, 0);
     const playlistOffset = integer(page.playlistOffset, 0, Math.max(0, playlist.length), 0);
     const playlistLimit = integer(page.playlistLimit, 1, 25, 10);
     return {
@@ -496,6 +513,7 @@ function createSongQueue(options = {}) {
           })),
         blockedSongs: songRestrictions.count(),
       },
+      autoLevelTidal,
       volume: volumeState(),
       counts: {
         queued: visibleQueue.length,
@@ -748,13 +766,16 @@ function createSongQueue(options = {}) {
           revision: playbackRevision,
         };
       case "clear": {
-        const removed = queue.length;
-        queue = [];
-        managedPlayback = null;
+        const before = queue.length;
+        managedPlayback = payload.upcomingOnly ? combinedCurrent() : null;
+        queue = queue.filter((row) => row.id === managedPlayback?.entryId);
+        const removed = before - queue.length;
         playbackRevision += 1;
         return response(true, "removed", { removed });
       }
       case "volume":
+        baseVolume = null;
+        gainRev++;
         volume = integer(payload.value, 0, 100, volume);
         return { ok: true, code: "volume", volume: volumeState() };
       case "playlist_play":
@@ -963,6 +984,7 @@ function createSongQueue(options = {}) {
         code: "volume_range_invalid",
         error: "volume_floor_above_ceiling",
       };
+    autoLevelTidal = payload.autoLevelTidal ?? autoLevelTidal;
     volumeFloorPercent = nextFloor;
     volumeCeilingPercent = nextCeiling;
     if (payload.limits && typeof payload.limits === "object") {
@@ -1010,6 +1032,7 @@ function createSongQueue(options = {}) {
           .filter((key) => restrictedRequesterLabels[key])
           .map((key) => [key, { ...restrictedRequesterLabels[key] }]),
       ),
+      autoLevelTidal,
       volume: baseVolume ?? volume,
       volumeFloorPercent,
       volumeCeilingPercent,
@@ -1108,6 +1131,9 @@ function createSongQueue(options = {}) {
       recent: recentRequesters,
       text,
     });
+    autoLevelTidal = snapshot.autoLevelTidal === true;
+    baseVolume = null;
+    gainRev++;
     volume = integer(snapshot.volume, 0, 100, 100);
     volumeFloorPercent = integer(snapshot.volumeFloorPercent, 0, 100, 0);
     volumeCeilingPercent = integer(snapshot.volumeCeilingPercent, 0, 100, 40);
@@ -1139,12 +1165,13 @@ function createSongQueue(options = {}) {
     return { ok: true, code: "released" };
   }
   return Object.freeze({
+    volumeRevision: () => gainRev,
     volumeOverride(level, original = volume) {
-      const previous = baseVolume;
+      const previous = volume;
       const baseline = baseVolume ?? original;
       volume = level ?? baseline;
       baseVolume = level === null ? null : baseline;
-      return previous !== null;
+      return previous !== volume;
     },
     requesterModerationKey: resolveRequesterModerationKey,
     ...require("./combined-lease")(() => managedPlayback, now),

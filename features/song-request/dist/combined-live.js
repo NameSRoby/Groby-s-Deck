@@ -99,6 +99,7 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
       queue.controlPlayback({ action: "resume" });
       return { ok: true, state: "ready" };
     }
+    const command = input.action;
     if (active && !queue.ownsPlayback(driver, active.leaseId)) {
       if (
         native(active.candidate.provider) &&
@@ -129,7 +130,9 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
       generation++;
       return { ok: true, state: "stopped" };
     }
-    const command = input.action;
+    // A terminal acknowledgement can beat a queued Skip. Never pull a new target for it.
+    if (command === "skip" && (!active || (input.entryId && input.entryId !== active.entryId)))
+      return { ok: true, state: "idle" };
     if (["pause", "resume"].includes(command)) queue.controlPlayback({ action: command });
     const playback = queue.playbackStatus();
     if (!active && !playback.control.paused) {
@@ -158,31 +161,53 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
     }
     const provider = active.candidate.provider;
     if (!queue.renewCombined(driver, active.leaseId)) throw Error("Playback ownership expired.");
-    if (command === "skip" && !active.sent) {
+    if (command === "skip") active.skipRequested = true;
+    if (active.skipRequested && !active.sent) {
       await report("skipped");
       return { ok: true, state: "skipped" };
     }
     if (native(provider) && !active.sent && playback.control.paused)
-      return { ok: true, state: "paused" };
+      return { ok: true, state: "paused", entryId: active.entryId };
     if (!(await transport.quiet(profile, provider)))
-      return { ok: true, state: "waiting", message: "Confirming the other player paused." };
+      return {
+        ok: true,
+        state: "waiting",
+        transitioning: true,
+        entryId: active.entryId,
+        message: "Confirming the other player paused.",
+      };
     if (native(provider)) {
-      const control =
-        command === "skip"
-          ? "skip"
-          : active.controlRevision !== playback.control.revision
-            ? playback.control.paused
-              ? "pause"
-              : "resume"
-            : "";
-      const result = await transport.step(active, control);
+      const control = active.skipRequested
+        ? "skip"
+        : active.controlRevision !== playback.control.revision
+          ? playback.control.paused
+            ? "pause"
+            : "resume"
+          : "";
+      // Only carry Skip across pause verification. Never repeat an uncertain native command.
+      let result;
+      try {
+        result = await transport.step(active, control);
+      } catch (error) {
+        if (!error.awaitingMedia) active.skipRequested = false;
+        throw error;
+      }
+      active.skipRequested = false;
       active.controlRevision = playback.control.revision;
       if (result.state !== "waiting") await report(result.state, result.position);
-      if (!active && provider !== profile.main && ["ended", "skipped"].includes(result.state))
-        secondary = provider;
+      if (!active && ["ended", "skipped"].includes(result.state)) {
+        const next = !stopping && queue.status({ limit: 1 }).queue[0]?.candidate.provider;
+        // A native Next can start the desktop playlist. Silence it immediately
+        // before handing off, then verify the pause on the next tick.
+        if (next && next !== provider) {
+          await transport.quiet({ enabled: [provider] }, next);
+        } else if (!next && provider !== profile.main) secondary = provider;
+      }
       return {
         ok: true,
         ...result,
+        entryId: active?.entryId,
+        transitioning: Boolean(active?.skipping),
         provider,
         ...(stopping
           ? { message: "Stopping after the current track. Skip to finish sooner." }
@@ -200,6 +225,38 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
   return {
     submit,
     busy: () => Boolean(active || pending || secondary),
+    update(input) {
+      // Serialize lineup edits with transport ticks, without releasing the active lease.
+      const operation = serial
+        .then(async () => {
+          const selected = await preferences("status", null);
+          if (selected.player !== "combined" || !Array.isArray(input.enabled))
+            return rejected("player_inactive");
+          if (stopping || pending || secondary)
+            return {
+              ok: false,
+              code: "Wait for the current request or handoff to finish, then apply again.",
+            };
+          for (const id of selected.profile.enabled) {
+            if (input.enabled.includes(id)) continue;
+            if (
+              active?.candidate.provider === id ||
+              queue.status({ provider: id, limit: 1 }).queue.length
+            )
+              return {
+                ok: false,
+                code: "Finish or remove requests for " + id + " before turning it off.",
+              };
+          }
+          const result = await preferences("combined", input);
+          if (result.ok && selected.profile.collectionId !== result.profile.collectionId)
+            cursor = 0;
+          return result;
+        })
+        .catch(() => ({ ok: false, code: "Could not update Combined." }));
+      serial = operation;
+      return operation;
+    },
     reset() {
       stopping = false;
       secondary = "";
@@ -211,7 +268,17 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
     run(input) {
       const operation = serial
         .then(() => tick(input))
-        .catch((error) => ({ ok: false, code: error.message || "Combined player unavailable." }));
+        .catch((error) =>
+          error.awaitingMedia
+            ? {
+                ok: true,
+                state: "waiting",
+                entryId: active?.entryId,
+                message: error.message,
+                transitioning: true,
+              }
+            : { ok: false, code: error.message || "Combined player unavailable." },
+        );
       serial = operation;
       return operation;
     },

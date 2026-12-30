@@ -927,3 +927,98 @@ main:has(#combinedPreview[open]) > :not(.playerProviderPicker),
 .playerProviderPicker:has(#combinedPreview[open]) #playerProviderHint {
   display: none !important;
 }
+
+/* Keep transport, track and volume anchored when an embed comes and goes. */
+body[data-player-provider="combined"] .playerSide {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#combinedLive:not([hidden]) {
+  display: contents;
+}
+#combinedLive [role="status"] {
+  order: -2;
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+#combinedLive .actions {
+  order: -3;
+  margin: 0 0 8px;
+}
+#combinedLive .actions button {
+  min-width: 68px;
+}
+#combinedLive .combinedFrame {
+  order: 10;
+  border-radius: 8px;
+  overflow: hidden;
+}
+#combinedLive .combinedFrame:not(:empty) {
+  margin-top: 12px;
+}
+#combinedLive iframe {
+  display: block;
+  width: 100%;
+  border: 0;
+}
+body[data-player-provider="combined"] .nowPlayingCard {
+  min-height: 158px;
+}
+body[data-player-provider="combined"] .queueSide table:has(#queue) {
+  table-layout: fixed;
+}
+body[data-player-provider="combined"] .queueSide table:has(#queue) th:first-child {
+  width: 36%;
+}
+body[data-player-provider="combined"] .queueSide table:has(#queue) th:last-child {
+  width: 150px;
+}
+body[data-player-provider="combined"] #queue td {
+  overflow-wrap: anywhere;
+}
+
+#combinedSetup header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#combinedSetup p {
+  color: var(--muted);
+  font-size: 13px;
+}
+#combinedSetup {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--edge);
+}
+body[data-player-provider="combined"]
+  #songSetupPage
+  > :is(#soundcloudSetup, #catalogSettings, #spotifySetup, #tidalPlayer) {
+  margin: 0 0 20px;
+}
+body[data-player-provider="combined"] #queue .empty {
+  text-align: center;
+}
+
+.volumeControl .autoTrackLevel:not([hidden]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  margin: 10px 0;
+}
+.volumeControl .autoTrackLevel input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.autoTrackLevel small {
+  display: block;
+  font-weight: 400;
+  margin-top: 3px;
+  line-height: 1.45;
+}

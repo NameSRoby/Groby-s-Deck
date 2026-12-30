@@ -38,11 +38,12 @@ function installSpotifyAccount({ setup, api, action, refresh, explain }) {
     current = state;
     const official = state.mode === "official";
     note.hidden =
-      !official &&
-      !state.handoffs?.some(
-        (row) =>
-          row.transport === "official" && ["appended", "unknown", "pending"].includes(row.phase),
-      );
+      window.grobyPlaybackProvider?.() !== "spotify" ||
+      (!official &&
+        !state.handoffs?.some(
+          (row) =>
+            row.transport === "official" && ["appended", "unknown", "pending"].includes(row.phase),
+        ));
     if (connectedBefore !== Boolean(state.account?.connected)) {
       connectedBefore = Boolean(state.account?.connected);
       account.open = connectedBefore;
@@ -85,9 +86,10 @@ function installSpotifyAccount({ setup, api, action, refresh, explain }) {
     const heading = $("spotifyPlayback").querySelector("h2");
     const text = [...heading.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
     if (text) text.textContent = "Spotify";
-    $("playerProviderHint").textContent = official
-      ? "Official Spotify API · requests queue on your selected device"
-      : "Search songs · queue in order in Spotify Desktop";
+    if (window.grobyPlaybackProvider?.() === "spotify")
+      $("playerProviderHint").textContent = official
+        ? "Official Spotify API · requests queue on your selected device"
+        : "Search songs · queue in order in Spotify Desktop";
     $("spotifyPlayback").querySelector(".actions").title = official
       ? "Controls the selected Spotify Connect device"
       : "Controls Spotify Desktop";

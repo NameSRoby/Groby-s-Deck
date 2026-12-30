@@ -4,7 +4,7 @@
 module.exports = async function restorePlayer({ preferences, queue, context }) {
   const selection = await preferences("status", null);
   if (!selection.ok) return selection;
-  const source = queue.playbackStatus().playbackSource;
+  const source = selection.player === "combined" ? "auto" : queue.playbackStatus().playbackSource;
   queue.configurePlaybackSource({ source, suspend: true });
   const control = (payload) =>
     context.callCapability("media.windows.now-playing.v1", "control", payload, { timeoutMs: 1000 });

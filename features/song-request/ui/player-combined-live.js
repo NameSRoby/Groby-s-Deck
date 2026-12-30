@@ -1,5 +1,5 @@
 /** One visible embedded player per lease. Native audio stays in its own application. */
-window.installCombinedPlayer = function ({ soundcloud, selected }) {
+window.installCombinedPlayer = function ({ soundcloud, selected, showView }) {
   const panel = document.createElement("section");
   panel.id = "combinedLive";
   panel.hidden = true;
@@ -13,7 +13,16 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
     current = null,
     timer,
     operations = Promise.resolve(),
-    paused = false;
+    paused = false,
+    changing = false,
+    target = null,
+    epoch = 0;
+  const labels = {
+    soundcloud: "SoundCloud",
+    youtube: "YouTube",
+    spotify: "Spotify",
+    tidal: "TIDAL",
+  };
   const active = () => selected() === "combined";
   function clear() {
     const old = current;
@@ -30,6 +39,9 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
   function buttons() {
     start.hidden = running;
     pause.hidden = skip.hidden = stop.hidden = !running;
+    skip.disabled = changing || !target;
+    skip.title = target ? "Skip this request" : "No active request to skip";
+    pause.disabled = changing;
     pause.textContent = paused ? "Resume" : "Pause";
   }
   function report(entry, state, position = 0) {
@@ -46,8 +58,11 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
           positionMs: Math.round(Math.max(0, Number(position) || 0)),
         });
         if (!result.ok) throw Error(result.code);
+        if (current === entry && state === "started") void refreshState();
         if (current === entry && ["failed", "ended", "skipped"].includes(state)) {
           clear();
+          target = null;
+          buttons();
           schedule(50);
         }
       })
@@ -149,17 +164,22 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
     clearTimeout(timer);
     if (running && active()) timer = setTimeout(() => void send("tick"), delay);
   }
-  async function execute(command) {
+  async function execute(command, version, entryId) {
+    if (command === "skip" && target !== entryId) return;
+    if (version !== epoch) return;
     if (!active() || (!running && command !== "connect")) return;
     clearTimeout(timer);
     if (command === "skip" || command === "stop") clear();
     const reply = await call("song.player.preferences.v1", "transport", {
       action: command,
       driverId: DRIVER,
+      ...(command === "skip" ? { entryId } : {}),
     });
-    if (!active()) return;
+    if (!active() || version !== epoch) return;
     if (!reply.ok) throw Error(reply.code);
     running = reply.state !== "stopped";
+    changing = Boolean(reply.transitioning);
+    target = reply.action?.entryId || reply.entryId || null;
     if (reply.state === "embed") {
       const changed = paused !== reply.paused;
       paused = reply.paused;
@@ -171,17 +191,23 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
         current.volume?.(reply.volume);
       }
       current?.heartbeat?.();
-      display(reply.action.candidate.provider + " · " + reply.action.candidate.title);
+      display((paused ? "Paused · " : "") + labels[reply.action.candidate.provider]);
+    } else if (changing && current && current.entryId === target) {
+      // Retain a live widget while the desktop observer catches up.
+      display(reply.message);
     } else {
       clear();
-      paused = reply.state === "paused" || command === "pause";
+      paused = reply.paused ?? (reply.state === "paused" || command === "pause");
       display(
-        reply.message ||
+        reply.message?.replace(/\b(tidal|spotify)\b/g, (name) => labels[name]) ||
           {
             stopped: "Stopped",
             ready: "Ready for requests",
             idle: "Waiting for requests",
             paused: "Paused",
+            started: labels[reply.provider],
+            progress: labels[reply.provider],
+            ended: "Track finished",
             skipped: "Skipped",
             failed: "Track unavailable",
           }[reply.state] ||
@@ -189,12 +215,22 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
       );
     }
     buttons();
-    schedule(reply.state === "ready" ? 50 : 1300);
+    const advance = ["ready", "skipped", "ended", "failed"].includes(reply.state);
+    schedule(advance ? 50 : changing ? 250 : 1300);
   }
   function send(command) {
+    const version = epoch,
+      entryId = target;
+    if (command === "skip") {
+      if (changing || !target) return operations;
+      changing = true;
+      buttons();
+      display("Skipping…");
+    }
     operations = operations
-      .then(() => execute(command))
+      .then(() => execute(command, version, entryId))
       .catch((error) => {
+        if (version !== epoch) return;
         running = false;
         clear();
         buttons();
@@ -206,8 +242,9 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
   stop.onclick = () => send("stop");
   skip.onclick = () => send("skip");
   pause.onclick = () => send(paused ? "resume" : "pause");
-  setup.onclick = () => $("songPlayerProvider").onchange();
+  setup.onclick = () => showView("setup");
   window.addEventListener("pagehide", () => {
+    epoch++;
     running = false;
     clearTimeout(timer);
     clear();
@@ -215,6 +252,9 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
   return {
     send,
     select() {
+      epoch++;
+      changing = false;
+      target = null;
       running = false;
       clearTimeout(timer);
       clear();
@@ -234,7 +274,9 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
     },
     async submit(event) {
       event?.preventDefault();
+      if ($("addSong").disabled) return;
       const query = $("videoInput").value.trim();
+      const version = epoch;
       if (!query || !running) return setRequestNotice("Start Combined and enter a song.", true);
       $("addSong").disabled = true;
       try {
@@ -245,14 +287,16 @@ window.installCombinedPlayer = function ({ soundcloud, selected }) {
           requesterName: "Local operator",
           requesterRole: "moderator",
         });
+        if (version !== epoch) return;
         if (!result.ok) throw Error(result.reason || result.code);
-        $("videoInput").value = "";
+        if ($("videoInput").value.trim() === query) $("videoInput").value = "";
         setRequestNotice(
-          "Added " + result.entry.candidate.title + " · " + result.entry.candidate.provider,
+          "Added " + result.entry.candidate.title + " · " + labels[result.entry.candidate.provider],
         );
         void refreshState();
+        schedule(50);
       } catch (error) {
-        setRequestNotice(error.message, true);
+        if (version === epoch) setRequestNotice(error.message, true);
       } finally {
         $("addSong").disabled = false;
       }

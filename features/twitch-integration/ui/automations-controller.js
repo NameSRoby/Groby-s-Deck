@@ -6,7 +6,7 @@
     pending = new Map(),
     categoryFilter = $("automationFilter"),
     listSearch = $("automationSearch");
-  const confirmation = createVisibleDialog($("confirm"));
+  const confirm = window.automationConfirmation($, createVisibleDialog($("confirm")), task);
   const connectLink = document.createElement("button");
   connectLink.type = "button";
   connectLink.className = "subtle";
@@ -61,6 +61,9 @@
       initial: 1800,
     }),
   };
+  const workspace = window.createAutomationWorkspace($, startDraft, addAction, () =>
+    actionIndex.map((entry) => entry.action),
+  );
   const rewardEditor = window.createAutomationRewardEditor($, durations.rewardCooldown);
   let sequence = 0,
     snapshot = { revision: 0, connected: false, rows: [], running: [], history: [] },
@@ -75,8 +78,7 @@
     busy = false,
     connected = false,
     catalogLoaded = false,
-    rewardResultUnknown = "",
-    confirmAction = null;
+    rewardResultUnknown = "";
   const notice = (text) => {
     $("notice").textContent = text;
     $("editorNotice").textContent = text;
@@ -107,6 +109,7 @@
     },
   });
   function closeEditor() {
+    workspace.dismiss();
     selected = null;
     $("editor").hidden = true;
   }
@@ -157,45 +160,7 @@
       );
     });
   }
-  const messages = {
-    twitch_counter_workflow_invalid:
-      "Use unique counter names and command endings. Check the prefix and summary command for a duplicate or invalid name.",
-    twitch_counter_workflow_review_required:
-      "The account or workflow changed. Review the workflow again before creating it.",
-    twitch_counter_workflow_conflict:
-      "An existing trigger uses different counters. Change the prefix, summary, or counter names and review again.",
-    twitch_automation_revision_conflict:
-      "The automation list changed. Reopen this automation before saving again.",
-    twitch_automation_trigger_exists:
-      "That reward or command already has an automation. Edit the existing one.",
-    twitch_intake_paused: "Resume this feature in Dashboard reward controls first.",
-    song_intake_paused_or_unavailable: "Resume the Song Request queue before enabling this reward.",
-    song_request_chat_access_required: "Grant Twitch chat read access on the Connection tab first.",
-    twitch_reward_already_bound: "The linked reward still exists. Refresh before editing it.",
-    twitch_builtin_preset_required: "Edit the feature from the Built-in features tab.",
-    twitch_automation_command_reserved:
-      "Choose a new command name. Built-in song and clip commands keep their shared moderation.",
-    twitch_reward_not_manageable:
-      "Twitch only lets this app edit rewards created with its own Twitch application.",
-    twitch_automation_response_unknown:
-      "The result is not confirmed. Refresh and check Twitch before repeating the operation.",
-    twitch_automation_store_unavailable:
-      "The saved automation file could not be read. No automations will run until it is recovered.",
-    control_deck_busy: "This automation is running. Stop it before changing its reward.",
-    twitch_connection_required: "Connect Twitch on the Connection page first.",
-    twitch_scope_missing: "Grant Channel Points access on the Twitch Connection page.",
-    twitch_reward_purpose_exists:
-      "This automation already has a reward on Twitch. Refresh and select that reward.",
-    twitch_reward_creation_in_progress:
-      "Twitch is still creating this reward. Wait, then refresh to check its result.",
-    twitch_automation_flow_empty: "Add at least one action before enabling this flow.",
-    twitch_action_cooldown:
-      "Twitch's cooldown is still active for this action. It was not retried.",
-    twitch_action_unavailable:
-      "Grant this action's permission on Twitch Connection before running it.",
-    twitch_event_value_missing:
-      "This action needs information from its matching Twitch event. Automatic raider targets require an Incoming raid trigger.",
-  };
+  const messages = window.automationMessages;
   async function task(fn) {
     if (busy) return;
     polling.invalidate();
@@ -221,6 +186,10 @@
   }
   const rewardState = (row) => rewardEditor.state(row, rewards, catalogLoaded);
   function updateControls() {
+    const creating = selected && !builtin() && !snapshot.rows.some((row) => row.id === selected.id);
+    $("discardDraft").hidden = !creating;
+    $("discardDraft").disabled = busy;
+    $("pauseDraftField").hidden = !creating || $("triggerType").value === "reward";
     rewardEditor.controls({
       selected,
       snapshot,
@@ -233,34 +202,51 @@
     height();
   }
   $("automationList").before($("editorParking"));
+  const linkReward = window.createBuiltinLinker({
+    call,
+    task,
+    notice,
+    apply(result, catalog) {
+      snapshot = result;
+      rewards = catalog;
+      catalogLoaded = true;
+      closeEditor();
+      render();
+    },
+  });
   const drawRows = window.createAutomationRows({
     host: $("automationList"),
     parking: $("editorParking"),
     rewardState,
     changeMode: (row, mode) =>
-      rewardEditor.changeMode(row, mode, {
-        busy,
-        selected,
-        snapshot,
-        rewardState,
-        switchTrigger,
-        render,
-        open,
-        task,
-        call,
-        rewards,
-        closeEditor,
-        notice,
-        setPending: (value) => (switchingMode = value),
-        setSnapshot: (value) => (snapshot = value),
-      }),
+      busy
+        ? undefined
+        : mode === "existing"
+          ? linkReward(row, snapshot)
+          : rewardEditor.changeMode(row, mode, {
+              busy,
+              selected,
+              snapshot,
+              rewardState,
+              switchTrigger,
+              render,
+              open,
+              task,
+              call,
+              rewards,
+              closeEditor,
+              notice,
+              setPending: (value) => (switchingMode = value),
+              setSnapshot: (value) => (snapshot = value),
+            }),
     edit: (row) => {
       if (busy) return;
       if (selected?.id === row.id) {
         selected = null;
         $("editor").hidden = true;
         render();
-      } else open(row);
+      } else if (row.builtinLinked) linkReward(row, snapshot);
+      else open(row);
     },
     toggle: (row) =>
       task(async () => {
@@ -306,16 +292,7 @@
   );
   function render() {
     const builtins = categoryFilter.value === "builtin" && Boolean(snapshot.builtinPolicies);
-    $("newAutomation").hidden = builtins;
-    const newLabel =
-      {
-        command: "+ New chat command",
-        automation: "+ New timer or event",
-        timer: "+ New timer",
-        event: "+ New event",
-        reward: "+ New reward",
-      }[categoryFilter.value] || "+ New automation";
-    if ($("newAutomation").textContent !== newLabel) $("newAutomation").textContent = newLabel;
+
     $("commandExamples").closest("details").hidden = builtins;
     $("counterWorkflow").style.display = builtins ? "none" : "";
     document
@@ -511,9 +488,7 @@
       userCooldownSeconds: preset.userCooldownSeconds,
       steps: structuredClone(preset.steps),
     });
-    notice(
-      "Example loaded as a disabled draft. Review its text and roles, save it, then activate it with the list switch.",
-    );
+    notice("Example loaded. Save paused to review it before activating it with the list switch.");
   }
   function fillReward(row) {
     rewardEditor.fill(row, {
@@ -529,8 +504,10 @@
   }
   function open(row, createPoints = false) {
     if (row.handler !== "flow") categoryFilter.value = "builtin";
+    workspace.reset();
     editRevision = snapshot.revision;
     selected = structuredClone(row);
+    $("pauseDraft").checked = row.enabled === false;
     $("editor").hidden = false;
     $("editorTitle").textContent = builtin()
       ? builtin().name
@@ -539,7 +516,7 @@
         : "New automation";
     $("name").value = row.name;
     $("triggerType").value = row.trigger.type;
-    $("command").value = row.trigger.command || "!studiochange";
+    $("command").value = row.trigger.command || "";
     $("commandOffline").checked = row.trigger.onlyLive !== true;
     triggerPills.aliases.set(row.trigger.aliases || []);
     triggerPills.keywords.set(row.trigger.keywords || []);
@@ -570,11 +547,7 @@
       $("rewardId").value = "";
     fillReward(rewards.find((reward) => reward.id === row.trigger.rewardId));
     $("search").value = "";
-    const library = $("editor").querySelector(".library");
-    library.open = !(row.steps || []).length;
-    library.querySelector("summary").textContent = library.open
-      ? "Choose an action"
-      : "Add another action";
+    $("actionGroup").value = "";
     $("flow").replaceChildren();
     builder = DeckFlow.buildActionSteps(
       $("flow"),
@@ -589,6 +562,7 @@
     );
     switchTrigger();
     render();
+    workspace.ready();
   }
   function switchTrigger() {
     const type = $("triggerType").value,
@@ -620,6 +594,7 @@
     const trigger = $("flow").querySelector(".deckFlowTrigger");
     renderLibrary();
     if (trigger) trigger.textContent = "WHEN · " + label;
+    workspace.trigger(type, feature);
     updateControls();
   }
   function switchTimerSchedule() {
@@ -634,7 +609,10 @@
       ? "Uses calendar dates in UTC and remembers the next date across restarts. If the app is closed or paused past a date, it runs once when available; missed dates never produce a burst."
       : "When the interval ends, wait for this many new viewer messages before running once. Pause keeps the remaining time; Restart resets the count and interval. A Core restart starts a fresh interval without replaying missed runs.";
   }
-  $("timerSchedule").onchange = switchTimerSchedule;
+  $("timerSchedule").onchange = () => {
+    switchTimerSchedule();
+    workspace.trigger("timer", false);
+  };
   function readTimerTrigger() {
     const base = {
       type: "timer",
@@ -665,8 +643,10 @@
       keywords = chat ? triggerPills.keywords.read() : [];
     return {
       id: selected.id,
-      name: $("name").value.trim(),
-      enabled: snapshot.rows.find((row) => row.id === selected.id)?.enabled ?? selected.enabled,
+      name: $("name").value.trim() || (chat ? $("command").value.trim() : ""),
+      enabled:
+        snapshot.rows.find((row) => row.id === selected.id)?.enabled ??
+        (reward || builtin() ? selected.enabled : !$("pauseDraft").checked),
       trigger: chat
         ? {
             type: "command",
@@ -686,70 +666,41 @@
       handler: builtin() ? selected.handler : !reward ? "flow" : $("handler").value,
       steps: $("handler").value === "flow" || !reward ? builder.read() : [],
       role: $("role").value,
-      cooldownSeconds: durations.cooldown.read(),
-      userCooldownSeconds: durations.userCooldown.read(),
+      cooldownSeconds:
+        chat || type === "event" ? durations.cooldown.read() : (selected.cooldownSeconds ?? 30),
+      userCooldownSeconds: chat
+        ? durations.userCooldown.read()
+        : (selected.userCooldownSeconds ?? 15),
     };
   }
-  function confirm(title, text, action) {
-    $("confirmTitle").textContent = title;
-    $("confirmText").textContent = text;
-    confirmAction = action;
-    void confirmation.open();
-  }
-  $("confirmCancel").onclick = () => {
-    $("confirm").close();
-    confirmAction = null;
-  };
-  $("confirmProceed").onclick = () => {
-    const action = confirmAction;
-    $("confirm").close();
-    confirmAction = null;
-    if (action) void task(action);
-  };
-  $("confirm").addEventListener("close", () => {
-    confirmAction = null;
-  });
   function draftId() {
     const bytes = new Uint8Array(12);
     crypto.getRandomValues(bytes);
     return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
   }
   const automationCategory = (type) => (["timer", "event"].includes(type) ? "automation" : type);
-  $("newAutomation").onclick = () => {
-    if (categoryFilter.value === "builtin") {
-      categoryFilter.value = "reward";
-      listSearch.value = "";
-    }
+  function startDraft(type) {
+    if (busy) return;
+    categoryFilter.value = automationCategory(type);
+    listSearch.value = "";
     open({
       id: draftId(),
       name: "",
       enabled: true,
-      trigger:
-        categoryFilter.value === "command"
-          ? { type: "command", command: "!newcommand" }
-          : categoryFilter.value === "reward"
-            ? { type: "reward", rewardId: "" }
-            : categoryFilter.value === "event"
-              ? { type: "event", event: "channel.subscribe" }
-              : {
-                  type: "timer",
-                  intervalMs: 1800000,
-                  repeatLimit: 0,
-                  onlyLive: true,
-                  minMessages: 0,
-                },
+      trigger: {
+        command: { type, command: "" },
+        reward: { type, rewardId: "" },
+        event: { type, event: "channel.subscribe" },
+        timer: { type, intervalMs: 1800000, repeatLimit: 0, onlyLive: true, minMessages: 0 },
+      }[type],
       handler: "flow",
       steps: [],
       role: "moderator",
       cooldownSeconds: 30,
     });
-    $("name").focus();
-    notice(
-      $("triggerType").value === "reward"
-        ? "Save will create or update its Twitch reward."
-        : "Choose an action and review your settings before saving.",
-    );
-  };
+    $(type === "command" ? "command" : "name").focus();
+    notice("");
+  }
   $("refresh").onclick = () => task(refresh);
   for (const [button, id] of [
     ["presetTimer", "chat-reminder"],
@@ -784,13 +735,14 @@
     if ($("triggerType").value === "reward" && !builtin()) $("name").value = $("rewardTitle").value;
     $("rewardTitle").dataset.automatic = String(!$("rewardTitle").value.trim());
   };
-  $("addAction").onclick = () => {
-    const action = catalog.find((row) => row.id === $("actionChoice").value);
+  $("addAction").onclick = () => addAction($("actionChoice").value);
+  function addAction(id, params = {}) {
+    const action = catalog.find((row) => row.id === id);
     if (!action || !builder) return;
     try {
       builder.append({
         actionId: action.id,
-        params: structuredClone(action.defaults || {}),
+        params: { ...structuredClone(action.defaults || {}), ...params },
         delayMs: 0,
       });
       const target = $("flow").querySelector("[data-flow-selected]") || $("flow");
@@ -799,11 +751,12 @@
         card?.querySelector("[data-deck-parameter]:not([disabled])") ||
         card?.querySelector("select")
       )?.focus();
-      notice("Action added. Choose Add actions here to target a branch.");
+      workspace.added();
+      notice("");
     } catch (error) {
       notice(error.message);
     }
-  };
+  }
   const saveAutomation = () => {
     if (!$("automationForm").reportValidity()) {
       notice("Check the highlighted fields before saving.");
@@ -924,6 +877,18 @@
       },
     );
   }
+  $("discardDraft").onclick = () =>
+    confirm(
+      "Discard this draft?",
+      "Unsaved steps and trigger settings will be lost.",
+      () => {
+        closeEditor();
+        render();
+        notice("Draft discarded.");
+        $("newAutomation").focus();
+      },
+      "Discard",
+    );
   $("remove").onclick = () => {
     if (selected) removeAutomation(selected);
   };

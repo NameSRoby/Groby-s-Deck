@@ -3,7 +3,14 @@
  * Developer context and change constraints:
  * docs/DEVELOPMENT.md#song-requests-providers-and-playback
  */
-module.exports = function playerRouting({ preferences, queue, tidal, changed, combined }) {
+module.exports = function playerRouting({
+  preferences,
+  queue,
+  tidal,
+  changed,
+  combined,
+  restoreSource,
+}) {
   return async (request) => {
     const relevant =
       request.capability === "song.player.preferences.v1" ||
@@ -29,6 +36,12 @@ module.exports = function playerRouting({ preferences, queue, tidal, changed, co
     if (request.capability === "song.player.preferences.v1" && request.method === "transport")
       return { value: await combined.run(payload) };
     if (
+      request.capability === "song.player.preferences.v1" &&
+      request.method === "combined" &&
+      payload.action === "apply"
+    )
+      return { value: await combined.update(payload) };
+    if (
       selected.player === "combined" &&
       request.capability === "song.queue.submit.v1" &&
       request.method === "submit"
@@ -48,7 +61,10 @@ module.exports = function playerRouting({ preferences, queue, tidal, changed, co
         };
       const result = await preferences("select", payload);
       if (result.ok && switching) combined.reset();
-      if (result.ok && result.player !== selected.player) {
+      if (result.ok && result.player === "combined") {
+        await restoreSource();
+        changed(result);
+      } else if (result.ok && result.player !== selected.player) {
         queue.configurePlaybackSource({
           source: queue.playbackStatus().playbackSource,
           suspend: true,

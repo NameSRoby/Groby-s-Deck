@@ -343,6 +343,8 @@ async function activate(nextContext) {
   });
   playerRouting = require("./player-routing")({
     combined,
+    restoreSource: () =>
+      require("./restore-player")({ preferences: playerPreferences, queue, context }),
     preferences: playerPreferences,
     queue,
     tidal: experimentalTidal,
@@ -564,9 +566,10 @@ async function handleOperation(request) {
       playbackSource: source,
       selectedProvider: source,
     });
+    const combinedTracking = (await playerPreferences("status", null)).player === "combined";
     if (action === "select") {
       const selected = queue.configurePlaybackSource({
-        source: request.payload?.source,
+        source: combinedTracking ? "auto" : request.payload?.source,
       });
       if (!selected.ok)
         return {
@@ -610,7 +613,7 @@ async function handleOperation(request) {
       publishPlayback(selected);
       return localSource(selected.playbackSource)
         ? localStatus(selected.playbackSource)
-        : { ...observer, playbackSource: selected.playbackSource };
+        : { ...observer, combinedTracking, playbackSource: selected.playbackSource };
     }
     if (
       localSource(queue.playbackStatus().playbackSource) &&
@@ -626,6 +629,7 @@ async function handleOperation(request) {
       );
       return {
         ...observer,
+        combinedTracking,
         playbackSource: queue.playbackStatus().playbackSource,
       };
     } catch {
@@ -633,6 +637,7 @@ async function handleOperation(request) {
         ok: false,
         supported: false,
         lifecycle: "unavailable",
+        combinedTracking,
         playbackSource: queue.playbackStatus().playbackSource,
         error: "windows_media_observer_unavailable",
       };

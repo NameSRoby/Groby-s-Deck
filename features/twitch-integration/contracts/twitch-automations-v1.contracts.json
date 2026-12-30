@@ -154,11 +154,12 @@
                 "maxLength": 24
               },
               "operation": {
-                "enum": ["create", "update", "delete", "chat", "points", "clear-missing"]
+                "enum": ["create", "update", "delete", "chat", "points", "clear-missing", "link"]
               },
               "fields": {
                 "type": "object"
               },
+              "rewardId": { "type": "string", "minLength": 1, "maxLength": 160 },
               "confirmRewardId": {
                 "type": "string",
                 "maxLength": 160

@@ -11,7 +11,8 @@ function createNative({ queue, context }) {
     );
   const media = (data) =>
     context.callCapability("media.windows.now-playing.v1", "control", data, { timeoutMs: 3000 });
-  const pausedByUs = new Map();
+  const pausedByUs = new Map(),
+    awaitingMedia = new Map();
   async function inspect(id) {
     const state = await host(id, "status", null);
     if (!state?.connected || !state.ready)
@@ -21,8 +22,17 @@ function createNative({ queue, context }) {
       .observed.find((o) => o.provider === id && o.available && Date.now() - o.observedAt < 15000);
     let paused = state.current?.paused;
     if (typeof paused !== "boolean" && observed) paused = observed.status !== "playing";
-    if (typeof paused !== "boolean" && state.current?.uid)
-      throw Error("Enable " + id + " in Now Playing Sources to verify playback.");
+    if (typeof paused !== "boolean" && state.current?.uid) {
+      // The desktop queue can connect before Windows publishes its first media session.
+      if (!awaitingMedia.has(id)) awaitingMedia.set(id, Date.now());
+      if (Date.now() - awaitingMedia.get(id) < 10000)
+        throw Object.assign(Error("Waiting for " + id + " playback information…"), {
+          awaitingMedia: true,
+        });
+      awaitingMedia.delete(id);
+      throw Error("Check that " + id + " is open and Automatic tracking is running.");
+    }
+    awaitingMedia.delete(id);
     return {
       state,
       paused: paused !== false,
@@ -58,11 +68,13 @@ function createNative({ queue, context }) {
   }
   async function restore(id) {
     const saved = pausedByUs.get(id);
-    if (!saved) return;
+    if (!saved) return false;
     const snapshot = await inspect(id);
-    if (snapshot.paused && snapshot.uid === saved.uid && snapshot.device === saved.device)
-      await control(id, "resume");
+    const resume =
+      snapshot.paused && snapshot.uid === saved.uid && snapshot.device === saved.device;
+    if (resume) await control(id, "resume");
     pausedByUs.delete(id);
+    return resume;
   }
   async function step(entry, command) {
     const id = entry.candidate.provider;
@@ -73,22 +85,32 @@ function createNative({ queue, context }) {
     const receipt = state.handoffs?.find((row) => row.entryId === entry.nativeId);
     const current =
       state.current?.entryId === entry.nativeId || Boolean(uid && receipt?.uid === uid);
+    if (entry.skipping) {
+      if (!current && (receipt?.phase === "finished" || receipt?.phase === "removed"))
+        return { state: "skipped" };
+      if (Date.now() - entry.skipping > 10000)
+        throw Error("Skip was not confirmed. Check the native player before continuing.");
+      return { state: "waiting", message: "Waiting for the player to confirm skip." };
+    }
     if (receipt) entry.sent = true;
     if (current) {
       entry.sent = true;
-      if (entry.skipping)
-        return { state: "waiting", message: "Waiting for the player to confirm skip." };
       if (command === "skip") {
-        entry.skipping = true;
+        entry.skipping = Date.now();
         await control(id, "skip", uid);
         return { state: "waiting", message: "Waiting for the player to confirm skip." };
-      } else if ((command === "pause" && !paused) || (command === "resume" && paused))
+      } else if ((command === "pause" && !paused) || (command === "resume" && paused)) {
         await control(id, command);
+        return {
+          state: "waiting",
+          message: command === "pause" ? "Pausing playback…" : "Resuming playback…",
+        };
+      }
       if (!paused) entry.started = true;
       return { state: paused ? "paused" : entry.announced ? "progress" : "started", position };
     }
     if (receipt?.phase === "finished" || receipt?.phase === "removed")
-      return { state: entry.skipping ? "skipped" : entry.started ? "ended" : "failed" };
+      return { state: entry.started ? "ended" : "failed" };
     if (receipt?.phase === "unknown" || receipt?.reviewOnly)
       throw Error("Check the native queue before continuing.");
     if (receipt?.phase === "failed") return { state: "failed" };
@@ -117,15 +139,32 @@ function createNative({ queue, context }) {
     }
     if (!receipt && entry.sent && Date.now() - entry.created > 20000)
       throw Error("Check the native queue. Delivery is unconfirmed.");
-    if (paused && pausedByUs.has(id)) await restore(id);
-    else if (paused && command === "resume") await control(id, "resume");
+    if (command === "pause" && !paused) {
+      await control(id, "pause");
+      return { state: "waiting", paused: true, message: "Pausing " + id + "…" };
+    }
+    if (paused && (command === "resume" || pausedByUs.has(id))) {
+      const restored = await restore(id);
+      if (!restored && command === "resume") await control(id, "resume");
+      if (restored || command === "resume")
+        return { state: "waiting", message: "Resuming " + id + "…" };
+    }
     return {
       state: "waiting",
+      paused,
       message: paused
         ? "Resume " + id + " to play the queued request."
         : "Waiting for the requested track in " + id + ".",
     };
   }
-  return { quiet, restore, step, reset: () => pausedByUs.clear() };
+  return {
+    quiet,
+    restore,
+    step,
+    reset() {
+      pausedByUs.clear();
+      awaitingMedia.clear();
+    },
+  };
 }
 module.exports = { native, createNative };

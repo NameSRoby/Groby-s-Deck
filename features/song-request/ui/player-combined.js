@@ -1,5 +1,6 @@
 /** Opening this dialog must never change the selected live provider. */
 window.openCombinedPreview = async function (request, activate, restore) {
+  const editing = window.grobyPlaybackProvider?.() === "combined";
   const existing = document.getElementById("combinedPreview");
   if (existing) {
     existing.querySelector("header button").focus();
@@ -24,6 +25,10 @@ window.openCombinedPreview = async function (request, activate, restore) {
   dialog.querySelector("header button").onclick = () => dialog.close();
   dialog.onclose = () => {
     dialog.remove();
+    if (editing) {
+      document.querySelector("#combinedSetup button")?.focus();
+      return;
+    }
     if ($("songPlayerProvider").value !== "combined") return;
     restore();
     document.querySelector('[data-choice-value="combined"]')?.focus();
@@ -31,7 +36,7 @@ window.openCombinedPreview = async function (request, activate, restore) {
   dialog.onkeydown = (event) => {
     if (event.key === "Escape") {
       event.preventDefault();
-      dialog.close();
+      if (!dialog.querySelector("header button").disabled) dialog.close();
     }
   };
   dialog.show();
@@ -86,6 +91,11 @@ window.openCombinedPreview = async function (request, activate, restore) {
       save = form.querySelector("footer button:nth-child(2)"),
       start = form.querySelector("footer button:last-child"),
       preview = form.querySelector("footer button:first-child");
+    if (editing) {
+      dialog.querySelector("h2").textContent = "Edit Combined services";
+      start.textContent = "Apply changes";
+      save.hidden = true;
+    }
     let busy = false;
     function refresh() {
       for (const select of roles.values()) select.parentElement.dataset.role = select.value;
@@ -126,15 +136,20 @@ window.openCombinedPreview = async function (request, activate, restore) {
       }
       if (action === "preview") payload.requests = requests;
       busy = true;
+      dialog.querySelector("header button").disabled = true;
       for (const control of form.elements) control.disabled = true;
       list.replaceChildren();
       try {
-        const reply = await request(action === "start" ? { ...payload, action: "save" } : payload);
+        const reply = await request(
+          action === "start" ? { ...payload, action: editing ? "apply" : "save" } : payload,
+        );
         if (!reply.ok) throw Error(reply.code);
         if (action === "start" && dialog.open) {
-          const chosen = await call("song.player.preferences.v1", "select", { player: "combined" });
+          const chosen = editing
+            ? reply
+            : await call("song.player.preferences.v1", "select", { player: "combined" });
           if (!chosen.ok) throw Error(chosen.code);
-          await activate();
+          await activate(chosen.profile, editing);
           dialog.close();
           return;
         }
@@ -170,6 +185,7 @@ window.openCombinedPreview = async function (request, activate, restore) {
         status.textContent = error.message || "Unable to preview.";
       } finally {
         busy = false;
+        dialog.querySelector("header button").disabled = false;
         for (const control of form.elements) control.disabled = false;
       }
     }
@@ -184,4 +200,114 @@ window.openCombinedPreview = async function (request, activate, restore) {
   } catch (error) {
     status.textContent = error.message || "Unable to load Combined.";
   }
+};
+
+/** Use a single playback snapshot for the current card and the upcoming queue. */
+window.installCombinedWorkspace = function ({ selected, setupPage, intakePanel, panel, profile }) {
+  const names = {
+    youtube: "YouTube",
+    tidal: "TIDAL",
+    spotify: "Spotify",
+    soundcloud: "SoundCloud",
+  };
+
+  const combinedSetup = document.createElement("section");
+  combinedSetup.id = "combinedSetup";
+  combinedSetup.hidden = true;
+  combinedSetup.innerHTML =
+    '<header><h2>Combined setup</h2><button type="button">Edit services</button></header><p>Now Playing follows the active service automatically.</p>';
+  combinedSetup.querySelector("button").onclick = () => $("songPlayerProvider").onchange();
+  setupPage.prepend(combinedSetup);
+  const usesService = (id) => selected() === "combined" && profile()?.enabled.includes(id);
+  const size = 10;
+  let offset = 0;
+  window.combinedQueuePage = () => ({ limit: size, offset, upcomingOnly: true });
+  const pages = document.createElement("nav");
+  pages.className = "actions";
+  pages.setAttribute("aria-label", "Upcoming requests");
+  pages.hidden = true;
+  pages.innerHTML =
+    '<button type="button">Previous</button><span role="status"></span><button type="button">Next</button>';
+  $("queue").closest("table").after(pages);
+  const [previous, range, next] = pages.children;
+  function move(delta) {
+    offset = Math.max(0, offset + delta);
+    previous.disabled = next.disabled = true;
+    void refreshState();
+  }
+  previous.onclick = () => move(-size);
+  next.onclick = () => move(size);
+  function configureCombinedSetup() {
+    const combined = selected() === "combined";
+    combinedSetup.hidden = !combined;
+    $("monitorTidal").hidden = combined;
+    if (!combined) {
+      pages.hidden = true;
+      offset = 0;
+      $("clear").disabled = false;
+      return;
+    }
+    $("clear").textContent = "CLEAR UPCOMING";
+    const sections = {
+      tidal: panel,
+      spotify: $("spotifySetup"),
+      soundcloud: $("soundcloudSetup"),
+      youtube: $("catalogSettings"),
+    };
+    const { main, enabled } = profile();
+    combinedSetup.querySelector("p").textContent =
+      names[main] +
+      " is the main player. Other requests can use " +
+      enabled
+        .filter((id) => id !== main)
+        .map((id) => names[id])
+        .join(", ") +
+      ". Now Playing follows automatically.";
+    for (const [id, section] of Object.entries(sections)) section.hidden = !enabled.includes(id);
+    // Reuse the live setup forms, including their connection state and unsaved inputs.
+    for (const id of [main, ...enabled.filter((service) => service !== main)]) {
+      setupPage.insertBefore(sections[id], intakePanel);
+    }
+  }
+
+  function displayedRequest(state) {
+    const current = state?.managed;
+    // A native receipt can precede playback. Show the observed song until the request takes over.
+    if (!current?.combined || (current.status === "loading" && state.primary?.status === "playing"))
+      return null;
+    return current;
+  }
+  function combinedPlayback(state) {
+    const current = displayedRequest(state);
+    return current ? { ...state, primary: current } : state;
+  }
+  function renderCombinedQueue(state, originalRenderQueue) {
+    const upcoming = state.queue;
+    const queued = state.counts.queued;
+    const start = state.page.offset;
+    if (start !== Math.min(offset, Math.max(0, Math.ceil(queued / size) - 1) * size)) return;
+    offset = start;
+    pages.hidden = queued <= size;
+    previous.disabled = !offset;
+    next.disabled = !state.page.hasMore;
+    range.textContent = offset + 1 + "–" + (offset + upcoming.length) + " of " + queued;
+    $("clear").disabled = !queued;
+
+    $("pause").disabled = state.paused;
+    $("resume").disabled = !state.paused;
+    $("resume").textContent = "RESUME INTAKE";
+    const signature = JSON.stringify([queued, offset, upcoming]);
+    if ($("queue").dataset.combinedSignature === signature) return;
+    $("queue").dataset.combinedSignature = signature;
+    originalRenderQueue({
+      ...state,
+      positionOffset: offset,
+      queue: upcoming.map((item) => ({
+        ...item,
+        providerLabel: names[item.candidate.provider] || item.candidate.provider,
+      })),
+    });
+    if (!queued) $("queue").querySelector(".empty").textContent = "No upcoming requests";
+  }
+  return { usesService, configureCombinedSetup, renderCombinedQueue, combinedPlayback };
 };
