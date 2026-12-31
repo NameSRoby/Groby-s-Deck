@@ -238,7 +238,7 @@
           : state.twitchAvailable
             ? state.songRequestChatEnabled
               ? "Chat requests use !sr or !songrequest. Pausing viewer intake also pauses these commands."
-              : "Channel Points uses your song reward. Until a reward is linked, !sr and !songrequest remain available."
+              : "Set up your song reward in Twitch Integration → Rewards & automations → Built-in features → Song Request. Until a reward is linked, !sr and !songrequest remain available."
             : "Enable Twitch Integration to accept viewer requests. You can still use the player.";
     } catch (error) {
       intakeNotice.textContent = error.message;

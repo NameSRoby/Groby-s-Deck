@@ -67,7 +67,7 @@ window.createAutomationRewardEditor = ($, cooldown) => ({
         : chatFeature
           ? "Chat command " +
             feature.command +
-            ". Select Channel Points above to use a reward instead."
+            ". Choose Channel Points to manage a reward here or Existing reward to link one you manage on Twitch."
           : feature
             ? !builtinRewardFields()
               ? "Refresh to verify this reward and Twitch permissions."
