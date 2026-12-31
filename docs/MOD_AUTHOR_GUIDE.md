@@ -1,6 +1,6 @@
 # Creating Groby’s Deck mods
 
-This guide covers the mod API shipped with Groby’s Deck 0.7.6. Start with the
+This guide covers the mod API shipped with Groby’s Deck. Start with the
 [runnable starter](../packages/mod-sdk/starter), then use the
 [complete mod API reference](MOD_API_REFERENCE.md) and
 [application API map](API_REFERENCE.md). The mod protocol is version 1; it is
@@ -33,7 +33,7 @@ mod folder or a ZIP directly into **`mods/`**, open **Mods**, and confirm **Acti
 No installer switch, special launch command, npm install or Core source edit is
 needed. Declared buttons appear in the Dashboard action library and declared UI
 panels appear in Mods. The former `mod/` folder is still watched for compatibility;
-new installations create only `mods/`. Version 0.7.6 predates this change.
+new installations create only `mods/`.
 Explicit Enable and Disable choices are remembered locally. On startup, only
 previously enabled mods are retried through the normal integrity, permission
 and runtime checks; discovering or approving a new mod does not enable it.

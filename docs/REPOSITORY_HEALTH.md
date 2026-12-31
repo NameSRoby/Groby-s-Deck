@@ -1,5 +1,11 @@
 # Repository health and security review
 
+## 0.8.5
+
+This release follows 0.8.49. Song Request 0.45.68 and Twitch Integration 0.12.83
+clarify reward setup. Documentation tests check local links, tutorial images and
+selected control labels in both the working tree and the published source.
+
 ## 0.8.49
 
 Windows packages include Song Request 0.45.67 and Twitch Integration 0.12.82.

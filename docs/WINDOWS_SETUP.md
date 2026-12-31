@@ -25,7 +25,9 @@ Setup and portable archives include Microsoft’s full Evergreen Standalone Inst
 
 ## Source ZIP
 
-Run **Start-Grobys-Deck.cmd**. Source setup verifies and downloads the matching release runtime, builds the desktop host, checks WebView2, and launches the app. Tests are optional and use synthetic fixtures. No private development runtime or sign-in data is part of the source ZIP.
+Extract the complete source ZIP to a writable folder and run **Start-Grobys-Deck.cmd**. For offline setup, follow the [pinned archive instructions](USER_GUIDE.md#source-and-tests). Source setup verifies and downloads the matching release runtime, builds the desktop host, checks WebView2, and launches the app. Tests are optional and use synthetic fixtures. No private development runtime or sign-in data is part of the source ZIP.
+
+For your first session, follow [Setup and public presets](SETUP_AND_PRESETS.md). If a previous installation already completed setup, use the cogwheel → **Review setup**.
 
 ## Runtime updates
 

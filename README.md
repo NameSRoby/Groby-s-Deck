@@ -13,10 +13,10 @@ _Screenshots use demo data. Your deck uses your own scenes, devices and accounts
 ## Get started
 
 1. **Install on Windows 10 or 11 x64.** Run the [setup installer](https://github.com/NameSRoby/Groby-s-Deck/releases/latest). Song Request and Twitch Integration are optional and selected by default. You can manage them later under **More → Updates & packages**.
-2. **Pick a goal.** On first launch, choose what you want to do. The guide highlights each tab and control along the way. To come back, open the settings cog and choose **Review setup**.
+2. **Pick a goal.** On the welcome screen choose **Continue**, select your goals and choose **Start setup**. The guide highlights each tab and control along the way. To come back, open the settings cog and choose **Review setup**.
 3. **Make your first button.** Open **Dashboard → Button deck → Add button**. Pick a [public preset](docs/SETUP_AND_PRESETS.md) or an action, choose a name and save. Saving a button won’t run it.
 
-To use your phone or tablet, click the **network icon** on the PC and scan the QR code. Only enable sharing on a trusted private network. Connected devices get full control of the deck.
+On the PC, open the **network icon → Local network access** and enable **Allow full controls on my private network**. Choose **Save network access**, then **Show link & QR code**. Scan from a device on the same trusted network. Anyone with the address on that network gets full control.
 
 ## What do you want to do?
 
@@ -40,7 +40,7 @@ Choose **Take song requests** in the setup guide, or follow these steps.
 
 1. In **Twitch Integration → Connection**, select the permissions you need and sign in with your broadcaster account.
 2. In **Song Request → Player → Setup**, [connect your player](docs/USER_GUIDE.md#optional-features).
-3. Open **Twitch Integration → Rewards & automations → Built-in features**. Find **Song Request** and choose **Chat** for `!sr` or **Channel Points** for a reward that requires text input. Save the reward before testing it.
+3. Open **Twitch Integration → Rewards & automations → Built-in features → Song Request**. Choose **Chat** for `!sr`, **Channel Points** to manage a reward, or **Existing reward** to link a text-required reward you manage on Twitch. [Check how refunds and intake work](docs/SETUP_AND_PRESETS.md#built-in-viewer-controls) before testing.
 
 [<img src="assets/screenshots/song-request.png" alt="Song Request player with playback, queue and moderation controls" width="920">](assets/screenshots/song-request.png)
 

@@ -1,9 +1,11 @@
-GROBY’S DECK 0.8
+GROBY’S DECK
 Your stream. Your controls. Your deck.
 
 Open Groby's Deck.exe to start. Closing the window keeps it in the tray; choose Exit from the app menu to stop it.
 
-Choose Setup guide > Choose goals. For song requests, select Take song requests. The guide walks you through connecting Twitch, choosing a player and testing a request. Skip anything you do not need. To come back later, open Theme settings > Review setup.
+For portable use, extract the entire folder before starting. On the welcome screen choose Continue, select your goals and choose Start setup. To return later or start from an existing installation, open the cogwheel and choose Review setup.
+
+For viewer requests choose Take song requests. Connect your broadcaster account, set up a player, choose how viewers request songs and test playback. Reward tests spend real points.
 
 Twitch Integration and Song Request are selected by default. No developer tools are needed.
 

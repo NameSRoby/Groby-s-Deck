@@ -18,7 +18,7 @@ fixtures; the specific cause on that user's PC remains unconfirmed.
 | TIDAL startup and reconnect  | Reading a missing renderer could prevent the original app entry from starting. A retained old Core port was not repaired.                              | Disable optional hooks on setup failure and continue original startup. Repair a changed local port or missing old pairing path while maintaining the ownership journal. An existing binding to a different Core folder requires explicit Update.                                                                              |
 | Windows Setup                | Music capture was selected by default on Windows 10, but its first-run check requires a newer Windows build. This could block setup of the entire app. | Gate the optional capture task at build 20348. Core's minimum remains Windows 10 build 19041; deselected capture follows the existing disabled-feature path.                                                                                                                                                                  |
 
-TIDAL's updated payload is version 0.1.10 so Setup offers Update for older payloads.
+For the bundled TIDAL version, check the [companion manifest](../integrations/tidal-desktop/dist/package.json). Update older installations from Player → TIDAL → Setup with TIDAL fully closed.
 Spotify's sidecar layout advances to version 4; old sidecars remain removable but
 cannot be launched as verified companions.
 

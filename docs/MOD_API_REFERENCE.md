@@ -1,6 +1,6 @@
 # Mod API reference
 
-Public API v1, as shipped with Core 0.7.6a. Read the
+Public mod API v1. Read the
 [author guide](MOD_AUTHOR_GUIDE.md) for a complete workflow. The executable
 validators, [manifest schema](../packages/mod-sdk/schemas/mod-manifest-v1.schema.json)
 and [broker schema](../packages/mod-sdk/schemas/broker-envelope-v1.schema.json)

@@ -1,4 +1,5 @@
 [
+  "documentation-health.test.js",
   "source-runtime.test.js",
   "start-core-server.test.js",
   "platform-portability.test.js",

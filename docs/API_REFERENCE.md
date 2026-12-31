@@ -1,6 +1,6 @@
 # Application API map
 
-Use this map to choose the supported integration surface in Core 0.7.6.
+Use this map to choose the supported integration surface in Core.
 [Mod authors](MOD_AUTHOR_GUIDE.md) should use the
 [mod API](MOD_API_REFERENCE.md); HTTP access is not automatically granted to a mod.
 All examples below refer to the Core PC's localhost instance, normally port 5050.
@@ -128,10 +128,7 @@ Other applications retain Windows ownership.
 
 `song.request-mode-toggle` takes `{}` and reads the actual Twitch monitor setting.
 It switches native intake between `songRequestChatEnabled: true` (!sr / !songrequest)
-and false (managed Channel Points reward), preserving queue pause and command
-permissions. Chat access and a managed reward are checked before their respective
-mode is selected. It pauses paid song intake before enabling chat; unrelated rewards
-are unchanged. Availability and current mode are exposed in the action catalog.
+and false (Channel Points). Requires native Twitch and checks chat access when selecting chat. It pauses a managed song reward before enabling commands. Without a binding, chat fallback can remain available in points mode. The action preserves queue pause, permissions and unrelated rewards. Configure reward bindings separately under Built-in features. The catalog reports the selected mode.
 Keys target the host desktop, including from a phone; they do not confirm an
 external application's state. Groby’s Deck does not manage Discord's lifecycle.
 

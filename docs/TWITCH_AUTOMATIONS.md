@@ -58,13 +58,15 @@ The **Built-in features** tab has switches for Change lights, Teach color, Song
 Request, and Add to playlist. Open a feature to edit its name, chat access, or
 Channel Points reward. The switch pauses the feature's chat and reward intake.
 **Delete reward on Twitch** is a separate confirmed action. An enabled feature
-returns to chat intake when its reward is removed.
+returns to chat intake when its reward is removed. Choosing **Chat** pauses and retains a managed reward or unlinks an external one.
 
 For a custom reward that already exists, choose **Existing reward** on the feature row. Check the name, points cost and prompt, then choose **Link reward**. All four built-ins need viewer text. A reward can trigger one feature at a time. If you are replacing an active app-managed reward, pause it first.
 
+**Existing reward** is specific to these four built-ins. For a custom Channel Points automation, create a reward or choose one the app can manage.
+
 Linked rewards run the feature when new events arrive. Manage their settings and resolve requests in Twitch’s reward queue. Disable **Skip Reward Requests Queue** on Twitch if you need to issue manual refunds. Pause the reward on Twitch before disabling the feature or changing to Chat. Changing a feature locally cannot prevent viewers from spending points on an externally managed reward.
 
-Reward details include title, cost, prompt, viewer text input, colour, visibility,
+For app-managed rewards, settings include title, cost, prompt, viewer text input, colour, visibility,
 pause, per-stream/per-viewer limits and a global cooldown. Twitch permits editing
 and deletion only for rewards created by the same Twitch application. Deleting
 a reward may fulfil its outstanding redemptions on Twitch. [Twitch Channel Points API](https://dev.twitch.tv/docs/api/reference/channel-points/)

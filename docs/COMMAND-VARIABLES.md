@@ -4,7 +4,7 @@ Write ordinary reply text and insert `${...}` functions. Use the same functions 
 
 Messages sent by Groby's Deck are excluded from command and exact-phrase triggers, including replies, timed messages and announcements. Commands you type yourself still work, including from the broadcaster account.
 
-Command editors color your source as you type: functions are gold, variables blue, `if` / `else` / `end` purple, numbers peach, quoted text green and operators pink. The same colors appear when creating automations and editing deck actions. Use **Colors off** beside an editor for plain text. Coloring helps you read the command; Preview checks its result. It never runs a command or changes saved values.
+Command editors color your source as you type: functions are gold, variables blue, `if` / `else` / `end` purple, numbers peach, quoted text green and operators pink. The same colors appear when creating automations and editing deck actions. Select **Colors on** to switch to plain text. Select **Colors off** to bring highlighting back. Coloring helps you read the command; Preview checks its result. It never runs a command or changes saved values.
 
 ## Three kinds of values
 

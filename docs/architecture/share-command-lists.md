@@ -1,6 +1,6 @@
 # Shareable command lists
 
-Twitch > Command list opens an operator-only generator on its own full-width tab. It reads the current saved chat-command snapshot. Nothing is selected automatically. Search and Active/All/Selected/Built-in filters keep large catalogs manageable. Select shown acts on the current filter; Clear selection clears the entire selection.
+Twitch Integration → Command list opens an operator-only generator on its own full-width tab. It reads the current saved chat-command snapshot. Nothing is selected automatically. Search and Active/All/Selected/Built-in filters keep large catalogs manageable. Select shown acts on the current filter; Clear selection clears the entire selection.
 
 Descriptions, usage examples, manual entries, destination options, and the generated text are independent of runnable automations. Bot reply examples are opt-in and use read-only previews of selected chat-message actions with sample names; review the editable examples before sharing. Other action parameters and recipe code are not exported. This avoids publishing internal recipe code or accidentally embedded private text. User changes remain in memory while this page is open, including switching away and returning to the tab. Copy the finished text to retain it across page reloads. New manual entries document commands handled elsewhere; they do not create runnable commands.
 
@@ -8,7 +8,7 @@ The list includes custom saved commands and community built-ins only when Core a
 
 ## Destinations
 
-Discord uses bulleted bold command names. Standard output targets 2,000 characters, with an explicit 4,000-character Nitro option. Headings, Markdown escapes, neutralized mentions, separators and line endings count toward each part. Whole entries remain together where possible; oversized entries continue in another independently formatted part. Splitting never drops selected entries. No webhooks, posting, external accounts, or online services are involved.
+Discord offers Command boxes and Markdown list layouts. Use [the sharing guide](../COMMAND-LIST-HOSTING.md) to prepare and copy each part. Standard output targets 2,000 characters, with an explicit 4,000-character Nitro option. Headings, Markdown escapes, neutralized mentions, separators and line endings count toward each part. Whole entries remain together where possible; oversized entries continue in another independently formatted part. Splitting never drops selected entries. No webhooks, posting, external accounts, or online services are involved.
 
 Twitch uses supported bold/list Markdown and hard line breaks. Its adjustable panel split target is a presentation preference, not an assertion of an official panel text cap. The 300-character profile bio is distinct from About panel descriptions. Copy each generated part into a separate panel description. Both destinations allow raw Markdown editing and provide an approximate safe preview; preview never executes HTML or inserts external media. Copy is disabled for manually edited parts that exceed their chosen limit; regeneration resplits the selected source entries.
 

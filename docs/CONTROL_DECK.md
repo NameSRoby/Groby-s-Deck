@@ -22,12 +22,9 @@ current automation or light-session owner, including changes from another device
 Explicit start/stop and enable/disable actions remain available for macros that
 need a fixed outcome.
 
-**Request mode** switches between your managed Song Request Channel Points reward
-and chat commands **!sr / !songrequest**. Its label and LED show the saved Twitch
-mode. Chat mode requires chat access; Channel Points requires a managed Song Request
-reward. Switching to chat pauses that reward before enabling commands. Returning
-to Channel Points keeps a paused request queue paused. This changes neither your
-command permissions nor other rewards. Existing decks can add it from **+ > Request mode**.
+**Request mode** switches the saved Song Request method between chat (`!sr` / `!songrequest`) and Channel Points. Connect Twitch and grant chat read access to switch to chat. This pauses a managed song reward. With Channel Points selected and no linked reward, chat fallback remains available. Changing modes preserves queue pauses and command permissions.
+
+To create or link a reward, use [Built-in features](SETUP_AND_PRESETS.md#built-in-viewer-controls). Pause external rewards on Twitch before switching. The button cannot manage them.
 
 Buttons are saved configuration backed by the action library. Starter buttons can
 be edited or removed; they do not contain a particular user's account, network
@@ -50,12 +47,11 @@ buttons into order with a floating preview and live insertion position, tap them
 last layout change. Add pages with **+ Page**, and choose a folder behavior to
 open another page. Editing a button never executes its action.
 
-Start with **Run an action**, a toggle, a page link or a sequence. Sliders, soundboard
-clips and Twitch chat shortcuts appear when their actions are in the library.
+Use **Run an action** for the library, **Create a toggle** for alternating presses or **Open a page** for navigation. **Adjust a value**, **Play a sound** and **Send a chat message** appear when supported by the action library. For a toggle, add an action under each press and customize both states in **Appearance**.
 **Build a sequence** starts empty. **If / otherwise** starts with a check you choose.
 Choose **Run an action** to search and filter the library. Existing buttons open directly in the editor. Choose **Add action** in a specific press or branch to open its picker. **Back** or Escape returns to the flow without adding a step. Click the button icon beside its name to edit its appearance.
 
-When dragging, the preview shows the final position. Drop on a neighboring tile to swap places, or press Escape to cancel. A cancelled drag does not change Undo history.
+In **Edit**, drag by the handle. Moving forward inserts after the target, moving back inserts before it. The preview shows the final order. Drop on **Add button** to move to the end or press Escape to cancel. A cancelled drag does not change Undo history.
 
 The button editor separates **Actions** from **Appearance**. Actions contains the
 library, button behaviour, keyboard trigger, press/hold flows and sequence
@@ -163,9 +159,7 @@ Review pasted scripts carefully because saved buttons can type into other apps.
 
 ## If / Then flows and temporary changes
 
-Selecting another library action adds it to the flow. **Add actions here** selects
-the branch that receives library choices. First press, second press and hold can
-each have their own flow.
+Choose **Add action** where the next action belongs, including inside either branch. First press, second press and hold each have their own flow. Use **More steps** for additional flow controls.
 
 - **Add condition** reads an action's current available, active, muted, numeric or
   status value, then runs **Then** or **Otherwise**. Unknown state stops the flow.
@@ -281,10 +275,9 @@ in the chosen direction. Exact percentage entry still accepts individual values.
 The enabled companion bridge reconnects after
 Core restarts without requiring the Player page to be open. Other app faders use
 their Windows mixer owner.
-For responsive TIDAL faders, update its bundled companion to **0.1.8** in Player
-Setup. Its authenticated local connection waits for commands and wakes immediately,
-instead of adding the previous two-second polling delay. Close TIDAL for the
-companion update, then reopen it; ordinary playback remains owned by TIDAL.
+
+The **Player volume** control is separate. With a connected TIDAL companion it shows the requested slider position within the configured output range. TIDAL normalization can change the Windows session level independently.
+For TIDAL faders, fully quit TIDAL, including its tray icon, and update the companion in **Song Request → Player → TIDAL → Setup**. Reopen TIDAL and check the connection. For changes between songs, check [saved volume and optional auto-leveling](USER_GUIDE.md#save-song-volume).
 
 Rewards support three arrangements: an individual managed-reward toggle, one
 toggle for all managed rewards, or a **Reward controls** button that opens a
@@ -305,8 +298,8 @@ brightness; it applies the setting only when that new button is pressed.
 
 ## Keyboard buttons
 
-Choose **+ ? Keyboard key** or add a **Keyboard shortcut** action to any macro.
-Pick a rare key from **F13?F24**, optionally combined with Ctrl+Shift, or enter
+Choose **Quick actions → Keyboard key** or add a **Keyboard shortcut** action to any macro.
+Pick a rare key from **F13–F24**, optionally combined with Ctrl+Shift, or enter
 another valid key combination. Input runs on the Groby’s Deck PC, including from LAN.
 The optional delayed Send button lets you focus another app before sending a key.
 It cancels if the editor is closed. Saving a button never sends input.

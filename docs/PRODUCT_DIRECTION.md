@@ -7,7 +7,7 @@ This document retains an earlier planning baseline, including the JavaFX
 proposal; it is not the current feature inventory or a commitment to that UI
 toolkit. C# with Avalonia is the preferred direction discussed for a future
 desktop UI, but no Avalonia or JavaFX application is shipped here. The current
-Windows tray launcher uses C# WinForms and opens the browser dashboard.
+Windows tray launcher hosts the dashboard in WebView2 inside a C# WinForms window.
 Use [README.md](../README.md) and [DEVELOPMENT.md](DEVELOPMENT.md) for current
 behavior and setup. The proposed delivery steps below are historical context.
 

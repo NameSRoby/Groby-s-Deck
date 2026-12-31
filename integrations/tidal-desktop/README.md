@@ -83,7 +83,7 @@ npm.cmd run tidal:companion -- uninstall
 
 The manager discovers the latest `%LOCALAPPDATA%/TIDAL/app-*/resources` directory.
 Use `--resources "PATH TO resources"` for a custom installation and
-`--pairing-file "PATH SHOWN BY RAVELINK"` for a custom runtime directory. An
+`--pairing-file "PATH SHOWN BY GROBY'S DECK"` for a custom runtime directory. An
 alternate loopback port can be supplied with `--core-url http://127.0.0.1:PORT`.
 After TIDAL updates, the new version needs installation again. Old version
 directories are not silently modified. The UI discovers the latest version;
@@ -145,7 +145,7 @@ TIDAL. No client secret is accepted. Live sign-in and catalog access remain an
 acceptance gate; the current API specification has ambiguous internal-scope
 annotations on search. Groby’s Deck reports access denial without a secret fallback.
 
-Upgrade to companion 0.1.5 by quitting TIDAL completely (including its tray icon),
+Update the bundled companion by quitting TIDAL completely (including its tray icon),
 then choosing Update companion in Setup and reopening TIDAL. This preserves
 uninstall ownership checks, original files and unpacked-resource recovery. The
 updated adapter accepts the current device-state object, rejects remote playback,
@@ -160,7 +160,7 @@ Failures reported before dispatch are recorded as not sent and can be retried
 without an uncertain-delivery review. No uncertain write is automatically replayed.
 
 Licenses and credits: [NOTICE.md](NOTICE.md),
-[TidaLuna Ms-PL](LICENSE.TidaLuna), [Groby’s Deck Apache-2.0](LICENSE.Groby’s Deck).
+[TidaLuna Ms-PL](LICENSE.TidaLuna), [Groby’s Deck Apache-2.0](LICENSE.GrobysDeck).
 
 Companion 0.1.5 reports upcoming manual-request UIDs/count and the current native UID to Core. Core and the adapter both enforce ten upcoming requests while preserving the playlist. Remaining requests stay in Groby’s Deck; native queue changes wake the FIFO delivery worker without a UI timer. The count excludes history, the playing item and underlying playlist entries. Queue reports contain no account credentials or media bytes.
 

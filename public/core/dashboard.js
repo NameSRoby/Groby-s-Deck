@@ -196,14 +196,14 @@ function renderRewards() {
     note(
       "RewardsNotice",
       state?.twitchActive
-        ? "Connect Twitch and allow reward management in Twitch settings."
+        ? "Open Twitch Integration → Connection to connect your account and review Channel Points access."
         : "Enable Twitch Integration to manage Channel Points.",
     );
     $("RewardsNotice").dataset.origin = "snapshot";
   } else if (!rows.length) {
     note(
       "RewardsNotice",
-      "Create a managed reward in Twitch settings. Rewards created outside Core are left alone.",
+      "Open Twitch Integration → Rewards & automations → Built-in features to set up a reward.",
     );
     $("RewardsNotice").dataset.origin = "snapshot";
   } else if ($("RewardsNotice").dataset.origin === "snapshot") {

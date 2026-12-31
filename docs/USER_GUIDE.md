@@ -3,6 +3,11 @@
 Start with the [installation and feature overview](../README.md). This guide covers
 detailed controls, provider limitations, upgrades and source setup.
 
+- [First launch and viewer requests](SETUP_AND_PRESETS.md)
+- [Build a button or sequence](CONTROL_DECK.md)
+- [Create an automation](TWITCH_AUTOMATIONS.md) or [start from a recipe](TWITCH-AUTOMATION-PRESETS.md)
+- [Command syntax](COMMAND-VARIABLES.md), [community commands](COMMUNITY-COMMANDS.md) and [sharing](COMMAND-LIST-HOSTING.md)
+- [Design an OBS overlay](OVERLAY-DESIGNER.md)
 - [Dashboard](#dashboard)
 - [Desktop and local network access](#desktop-and-local-network-access)
 - [Govee LAN compatibility](#govee-lan-compatibility)
@@ -10,6 +15,7 @@ detailed controls, provider limitations, upgrades and source setup.
 - [Music controls, colors and Auto-Rave](#music-to-light)
 - [Capture and older-version upgrades](#music-to-light-basics)
 - [Players, packages and overlays](#optional-features)
+- [Combined playback](#combined-playback) and [volume troubleshooting](#save-song-volume)
 - [Playlists and transfers](#playlists-and-transfers)
 - [Updates, privacy and uninstall](#updates-privacy-and-uninstall)
 - [Source and offline setup](#source-and-tests)
@@ -17,15 +23,13 @@ detailed controls, provider limitations, upgrades and source setup.
 
 ## Desktop and local network access
 
-Launch Groby’s Deck to open the desktop workspace. The same UI stays available
-at http://127.0.0.1:5050/ in your usual browser. Use **Groby’s Deck > Open in browser**
-to open it there. The window supports Reload, Back/Forward and F11 full screen.
+Launch Groby’s Deck to open the desktop workspace. Use **Groby’s Deck → Open in browser** for the current local address. The window supports Reload, Back/Forward and F11 full screen.
 Closing the window keeps Core in the tray; **Groby’s Deck > Exit** stops it.
 
 Reopen the guided setup from the cogwheel under **Review setup**. Choose **Build a button deck** to try a starter, or **Run Twitch automations** to build a command. **Steps** lets you revisit a task. For a toggle, choose an action for each press before saving. For a command, choose a trigger, try **Reply in chat** and check **Access** before enabling it.
 
 Select the **network icon** in the header to enable **Allow full controls on my private
-network**. Save, then open one of the listed addresses on another device on the
+network**. Choose **Save network access**, then **Show link & QR code**. Open one of the listed addresses on another device on the
 same Wi-Fi or Ethernet network. Everyone on that private network who has the
 address can use the controls. Changes reach the same Core instance and fixtures;
 this does not replace localhost or the desktop app. On the Core PC, **Set up Windows
@@ -48,11 +52,7 @@ under `optional-components/prerequisites`. The browser view remains available.
 ## Dashboard
 
 The Dashboard brings managed Channel Points, request intake, music lighting,
-saved light profiles and installed-package shortcuts into one workspace. Reward
-controls apply only to rewards created and managed by Core. Resuming rewards
-keeps song rewards closed while their request intake is paused or unavailable.
-The Overview's all-rewards button changes between pause and resume using the
-current managed-reward state.
+saved light profiles and installed-package shortcuts into one workspace. **Pause built-in requests** also pauses built-in viewer commands, even with no rewards. Resuming leaves the Song Request queue's own pause in place. Pause externally managed rewards on Twitch to prevent spending.
 
 Choose **Edit dashboard** from the settings cog or the dashboard toolbar. The
 searchable catalog groups sections and individual actions by purpose, with each
@@ -295,7 +295,7 @@ Lights workspaces support keyboard navigation with Left/Right, Home and End. Mus
 - **Active fullscreen / borderless app** selects its source once when capture starts. Alt+Tab and minimization keep capture pinned to that app; use Stop and Start to select another app. An app that mutes its own background audio will still produce silence.
 - Existing song requests, playlist transfers, chat commands and OBS overlays remain available through optional packages.
 
-**Updating from 0.7.1d or earlier:** use the 0.7.6 installer, or stop Core and extract the complete portable archive into your installation folder. Earlier built-in updaters do not copy the new Music-to-Light components. Keep your local data, restart Core and refresh the dashboard. Check **Packages** for Song Request and Twitch Integration updates. The capture helper, Node runtime and production dependencies are bundled; end users do not need Rust or Node installed.
+**Updating from 0.7.1d or earlier:** use the latest installer, or stop Core and extract the complete portable archive into your installation folder. Earlier built-in updaters do not copy the new Music-to-Light components. Keep your local data, restart Core and refresh the dashboard. Check **Packages** for Song Request and Twitch Integration updates. The capture helper, Node runtime and production dependencies are bundled; end users do not need Rust or Node installed.
 
 Music-to-Light process capture requires a supported Windows build (build 20348 or later; Windows 11 recommended). Protected content may be unavailable. Application capture includes its process tree; browser capture does not promise isolation of one tab. TIDAL capture and Hue/WiZ output have had limited hardware validation; automated coverage uses synthetic signals and fixtures. Compatible Govee LAN fixtures participate in Music-to-Light, Rave, chat effects and profiles using whole-light controls. Model and firmware determine white-temperature support and response speed. Stop restores reported power, brightness and RGB/white state; Govee app animations, DreamView and segments are not reported or recreated by the LAN API. Govee integration coverage uses simulated UDP fixtures; physical model compatibility is not certified by these tests.
 
@@ -303,11 +303,11 @@ Earlier changes are recorded in the [release history](https://github.com/NameSRo
 
 ## Lighting
 
-- **Fixtures:** discover and pair Philips Hue and WiZ lights. Compatible Govee LAN models must offer LAN Control in their app. The fixture setup panel explains model-dependent features and restoration limits.
-- **Lights:** direct colors, brightness, tunable white, reusable profiles, natural-language color commands and independently routed synchronized effects.
+- **Fixtures → Pair & assign lights:** discover and pair Philips Hue and WiZ lights. Compatible Govee LAN models must offer LAN Control in their app. The fixture setup panel explains model-dependent features and restoration limits.
+- **LED Control:** direct colors, brightness, tunable white, reusable profiles, natural-language color commands and independently routed synchronized effects.
 - **Light Commands:** copy viewer instructions generated from current routes.
 - **Viewer Controls:** configure Channel Points routing, teaching feedback and dynamic commands together.
-- **Animation Studio** includes the room editor, strip calibration and animation preview.
+- **Animation Studio** includes the room editor, strip calibration and animation preview. Open **Tutorial** for the illustrated two-color sequence, then try layers, keyframes and strip groups. Use **Play preview** to check timing before **Play on lights**.
 - **Widget:** generate an optional StreamElements widget for OAuth-free event intake.
 
 ### Light profiles and viewer controls
@@ -340,8 +340,8 @@ fixture and enter its height above the floor, drag the blue height handle in
 positions used by spatial effects and lighting diagnostics.
 
 Use **Library > Two-color fade** for an editable sequence across the room. To
-start from scratch, choose **Blank**, then paint the step with **All lights**
-selected or choose a fixture or numbered strip segment. **Add step** carries
+start from scratch, choose **New animation**, then paint the step with **All lights**
+selected or choose a fixture or numbered strip segment. **Add color clip** carries
 the current colors forward and gives the new look a short fade. Select a step
 to edit its duration, fade and motion, or use **Play preview** to check the
 sequence on screen. For WiZ RGBIC strips, **Detect** reads the
@@ -405,8 +405,7 @@ Twitch Integration and Song Request are installed by default. Install, update, r
 
 **Twitch Integration** provides OAuth, EventSub, chat, managed Channel Points rewards, completion/refunds and optional chat responses. It works independently of Song Request.
 
-In **Twitch Connection**, choose **Channel Points**, **Read chat commands**,
-**Send chat replies**, **Moderator and VIP roles**, and **Create stream clips**.
+In **Twitch Integration → Connection**, select only the permission groups your features need. For requests, check **Channel Points** for rewards or **Read chat commands** for chat. Add **Send chat replies** for responses and **Moderator and VIP roles** for role checks.
 Choose none for identity-only login. **Save choices** stores the next authorization
 selection; **Start device login** or **Update Twitch access** opens the normal
 Twitch device flow for those choices. Enter its code, authorize on Twitch, then
@@ -417,13 +416,13 @@ choose **I authorized - check**.
 feature does not revoke an existing grant. Reading chat enables commands; sending
 replies is separate. Clip chat commands need reading chat, and posting their links
 also needs sending replies. These scopes follow the [Twitch permission reference](https://dev.twitch.tv/docs/authentication/scopes/).
-Update the Twitch Integration package to **0.12.6** for this chooser.
+See [Built-in viewer controls](SETUP_AND_PRESETS.md#built-in-viewer-controls) for the differences between creating a reward and linking one. For custom commands, try a [preset](TWITCH-AUTOMATION-PRESETS.md), check [community commands](COMMUNITY-COMMANDS.md) and [share a command list](COMMAND-LIST-HOSTING.md).
 
 **Song Request** provides song-name parsing, FIFO requests, local playlists, quick song/requester bans and timeouts, artwork, playback details and customizable OBS overlays. Library Play, Shuffle and Pick Random start the correct player with one click. Player selection persists.
 
 Frequent choices such as player, transfer grouping and overlay layout appear as visible option buttons. Saved lighting profiles use selectable cards; overlay profiles use a searchable list. Countries, timeout durations and detailed match candidates keep compact dropdowns.
 
-Open **Song Request > Overlay Designer** and choose a **Preset** as a starting
+Open **Song Request > Overlay Designer** and choose a preset under **Browse presets** as a starting
 point. Click artwork, a background shape, text, or a progress bar on the canvas
 or in **Layers**. Its settings open directly under its row, and the previous
 row collapses. Use **Add layer** to add another widget or shape.
@@ -453,7 +452,7 @@ latest saved design. The canvas shows whether you have unsaved edits. Choose
 - **TIDAL:** sign in with your own account for catalog lookup and reviewed account-playlist transfers. The bundled desktop companion delivers requests in FIFO order, preserving your playlist. Ten upcoming requests enter native TIDAL at a time; additional requests wait locally. Close TIDAL before updating the companion. Account tokens remain encrypted locally; no developer client secret is bundled.
 - **SoundCloud:** public song-name search, links and playlist import require no developer credentials. Playback uses the visible official widget. Public search can break with site changes; availability, ads and preview limits remain controlled by SoundCloud. Direct SoundCloud account-library writes are unavailable.
 - **YouTube:** lookup and official embeds. Uploader, age, region, account and content restrictions can prevent playback. Repeated failures and rapid skips can overload playback and may stop or crash the server. A prominent warning appears on the YouTube Player page. Stop playback if songs keep skipping. Media is not downloaded or restreamed to bypass restrictions.
-- **Spotify:** Free accounts use the local desktop companion for requests and queue control. Optional Premium OAuth adds official search and playback controls; both connections cooperate on the same device. Prepare the companion, fully quit Spotify, then choose **Open Spotify with Groby’s Deck**. Ten upcoming requests enter Spotify; extras wait in RaveLink. Unconfirmed deliveries are held for review. Spotify client updates may require preparing the companion again.
+- **Spotify:** Free accounts use the local desktop companion for requests and queue control. Optional Premium OAuth adds official search and playback controls; both connections cooperate on the same device. Prepare the companion, fully quit Spotify, then choose **Open Spotify with Groby’s Deck**. Ten upcoming requests enter Spotify; extras wait in Groby’s Deck. Unconfirmed deliveries are held for review. Spotify client updates may require preparing the companion again.
 
 **Now Playing Sources** follows local YouTube/SoundCloud playback or Spotify, Apple Music and TIDAL Windows media sessions. Apple Music remains observation-only; Spotify also has a desktop companion for requests.
 
@@ -461,13 +460,13 @@ latest saved design. The canvas shows whether you have unsaved edits. Choose
 
 **Mods:** drop a mod folder or ZIP directly into `mods`, then confirm **Activate** in **Updates & packages > Mods**. Discovery is built into normal startup. Buttons appear in the deck action library, and HTML/CSS/JavaScript panels appear in that Mods subdivision. Review the requested access before activating third-party code. The old `mod` folder remains recognized for existing installations.
 
-**TTS, Alerts / TTS and Lighting Automation have been removed in 0.7.0.** No speech runtime or voice asset is shipped.
+
 
 ### Use a Channel Points reward you already have
 
 Open **Twitch Integration → Rewards & automations → Built-in features**. On Change lights, Teach color, Song Request or Add to playlist, select **Existing reward**. Pick a custom reward from your connected channel and choose **Link reward**. Each feature needs viewer text. If a reward is unavailable, check its text setting on Twitch and whether another feature already uses it, then choose **Refresh**.
 
-Groby’s Deck reads new redemptions for linked rewards. Manage the reward and review requests on Twitch. Switching to Chat, pausing intake or disabling a feature leaves the linked reward visible on Twitch. Pause it there before stopping intake. To have the app handle automatic refunds and completion, use **Channel Points** to create an app-managed reward.
+Groby’s Deck reads new redemptions for linked rewards. Manage the reward and review requests on Twitch. Selecting Chat on the built-in row unlinks an external reward. Pausing intake, disabling the feature or unlinking it leaves that reward available on Twitch. Pause it there before stopping intake. To have the app handle automatic refunds and completion, use **Channel Points** to create an app-managed reward.
 
 ### Stream workflows and run tools
 
@@ -528,17 +527,19 @@ A saved level applies once per play. If you move the slider, that change takes p
 
 **Auto-level TIDAL songs** is optional and starts off. It appears in TIDAL and Combined playback. With the desktop companion connected, the first eligible song establishes a reference from the Windows TIDAL app meter. On later unsaved songs the player can make one small adjustment within your output range. It skips silence, ambiguous meters and tracks you adjust yourself. It estimates levels from peaks, so songs can still differ in perceived loudness.
 
+**If the level changes unexpectedly**, check for a saved level on that track and use **Forget** if needed. Turn off **Auto-level TIDAL songs** and compare the Player slider, output range and Windows app mixer separately. If the controls stay steady but the sound changes, check TIDAL’s own normalization setting.
+
 ## Combined playback
 
-Open **Song Request > Player > Combined**. Choose a main provider for plain searches and at least one other provider. Open the selected desktop players and connect their companions first. For TIDAL, enable the player in Now Playing Sources so the app can verify pauses.
+Open **Song Request > Player > Combined**. Choose a main provider for plain searches and at least one other provider. Open the selected desktop players and connect their companions first. Combined uses Automatic tracking. Keep the desktop companion connected so the player can verify handoffs.
 
 With Spotify as main, a song title searches Spotify. Use `sc artist title` or `soundcloud artist title` to search SoundCloud. A supported track link chooses its own enabled provider. Conflicting prefixes and links are rejected. **Preview order** checks routing without playing anything. **Save setup** saves your choices. **Start Combined** activates them. Keep that Player open and use Start again after reopening.
 
-To change services later, open **Combined > Setup > Edit services**, choose the main and additional services, then select **Apply changes**. Setup shows the connection and search settings for your selected services. Combined sets Now Playing tracking to **Automatic**.
+To change services later, open **Combined > Setup > Edit services**, choose the main and additional services, then select **Apply changes**. Setup shows the connection and search settings for your selected services. Finish or remove requests for a service before disabling it. Return to a single player to pin a Now Playing source.
 
 **Up next** lists pending requests in groups of ten. Use **Previous** and **Next** to browse the queue. **Pause intake** blocks new viewer requests while playback continues. **Clear upcoming** keeps the current Combined request. The separate **Request Queue** uses **Clear pending** for the same action. Clearing the Deck queue cannot recall songs already sent to a desktop player.
 
-Requests keep their arrival order even when searches finish out of order. Desktop requests join the native queue, so existing tracks may play first. Resume a paused desktop player to let it advance. Playback confirmation triggers reward fulfillment. **Stop** ends an embedded track or waits for the current desktop request to finish. Use Skip to advance sooner. Finish or clear remaining requests before changing modes.
+Requests keep their arrival order even when searches finish out of order. Desktop requests join the native queue, so existing tracks may play first. Resume a paused desktop player to let it advance. Playback confirmation triggers fulfillment for app-managed rewards. Settle linked rewards manually on Twitch. **Stop** ends an embedded track or waits for the current desktop request to finish. Use Skip to advance sooner. Finish or clear remaining requests before changing modes.
 
 Choose resume to return to the main desktop player only when Groby's Deck paused it and the original track and device still match. For mixed background playback choose a saved local playlist. Entries reference the original provider and track ID. Disabled providers are skipped and queued requests take priority at track boundaries.
 
@@ -556,7 +557,7 @@ Capacity defaults to 5,000 tracks and can increase to 10,000. Original order and
 
 ## Updates, privacy and uninstall
 
-Save open edits and select **Dashboard > Core updates > Update now** in the Windows app. It checks GitHub, downloads the stable release and restarts only after verification. **Check for updates** lets you check without installing. Updates verify checksums, preserve local data and retain a rollback snapshot. Failed startup health checks can restore the previous version; Updates also offers manual rollback.
+Save open edits and select **Dashboard > Core updates > Update now** in the Windows app. It checks GitHub, downloads the stable release and verifies it. Choose **Restart to install** when ready. **Check for updates** lets you check without installing. Updates verify checksums, preserve local data and retain a rollback snapshot. Failed startup health checks can restore the previous version; Updates also offers manual rollback.
 
 Core binds to loopback by default. Credentials, grants, playlists, exports, tab choices and logs are created locally and excluded from publication. Supported secrets are protected for the current Windows user. Network connections occur for services you use, including GitHub downloads and update checks, Twitch, Spotify, TIDAL, YouTube and SoundCloud.
 
@@ -569,7 +570,7 @@ or YouTube Music track link to queue its video ID. Provider account,
 region, advertising and embedding restrictions still apply. Repeated playback
 errors pause automatic queue pulls; requests without confirmed playback remain
 available for review instead of being silently advanced. Resume after resolving
-the player error. If levels change between tracks even with **Auto-level TIDAL songs** off, check TIDAL’s own volume normalization. Both settings can affect the final output independently.
+the player error.
 
 App-managed song rewards complete only after confirmed playback. Linked rewards require review on Twitch.
 
@@ -584,15 +585,12 @@ against the included manifest, checks production dependencies against the source
 lockfile, and builds the tray launcher using Windows' included .NET Framework
 compiler. It runs this checkout's source, including local edits. Later launches
 reuse the local runtime. No administrator access or separate Node/Rust install
-is needed. Setup copies only Node, production dependencies and the compiled audio
-capture helper from the official release ZIP; application code runs from this
-source folder. The exact archive and checksum are recorded in
+is needed. Setup restores the bundled runtime, production dependencies, capture helper, WebView2 prerequisite and offline feature packages. Your application source stays in this checkout. The exact archive and checksum are recorded in
 [`scripts/source-runtime.json`](../scripts/source-runtime.json). The source and
 runtime archive versions can differ; setup verifies their production dependencies
 against the source lockfile.
 
-Internet is needed for the initial runtime download and installing optional
-packages. For offline source setup, download that exact standard ZIP on a
+The first runtime download needs internet. For offline source setup, download that exact standard ZIP on a
 connected PC, copy it to the new PC, then run the following command from the
 source folder (adjust the download path):
 
@@ -601,8 +599,7 @@ Start-Grobys-Deck.cmd -ReleaseArchive "path-to-the-downloaded-zip"
 ```
 
 The self-contained ZIP is a separate ready-to-run download; it is not the archive
-accepted by this source setup command. Optional package installation and online
-services still require internet access.
+accepted by this source setup command. Online services and fetching newer packages need internet access.
 
 Pair Hue bridges, discover lights and connect accounts on the new PC. Machine
 settings and credentials are deliberately excluded from downloads. Optional
@@ -625,7 +622,7 @@ In **Built-in features → Add to playlist**, create a Channel Points reward or 
 
 Spotify and TIDAL also sync the saved list to the connected music account. TIDAL needs playlist read/write access. For Spotify, prepare the updated companion, fully quit Spotify, and open it with Groby’s Deck again; native playlist writes have automated coverage, with limited live validation. No Spotify Premium account or new OAuth app is required for the companion route. The Library shows pending, synced and uncertain-write states, with account links and explicit retry controls. Local copies remain available while the provider is offline.
 
-For StreamElements widget mode, create the reward in Twitch and paste its ID into **Widget > Add to playlist reward ID**, then regenerate the widget. Widget mode forwards requests only; reward fulfillment/refunds remain manual. YouTube and SoundCloud keep their community playlists in RaveLink.
+For StreamElements widget mode, create the reward in Twitch and paste its ID into **Widget > Add to playlist reward ID**, then regenerate the widget. Widget mode forwards requests only; reward fulfillment/refunds remain manual. YouTube and SoundCloud keep their community playlists in Groby’s Deck.
 
 Spotify Premium setup requires a developer app whose owner has Premium and whose development allowlist includes the user. It uses OAuth PKCE without a client secret. Official-only queue entries cannot be removed individually; the desktop companion supplies that control for its own entries. Live Premium and native community-playlist validation remains limited.
 
@@ -651,7 +648,7 @@ The **Hide or block current track** public preset follows the selected player. S
 
 ## Soundboard
 
-In a button's **Actions** tab, choose **Play sound file**, browse for an MP3 or WAV file, and tick the **Outputs** you want. One button can play the same file through several outputs. Volume and repeat behavior are tucked under **Playback options**. Adding or saving a button never plays the file. The same native action works in shared automations, waits and conditions.
+In a button's **Actions** tab, choose **Play a sound** or find **Play sound file** in the library, browse for an MP3 or WAV file, and tick the **Outputs** you want. One button can play the same file through several outputs. Volume and repeat behavior are tucked under **Playback options**. Adding or saving a button never plays the file. The same native action works in shared automations, waits and conditions.
 
 Playback happens on the PC hosting Groby's Deck, including when pressed from a phone. Select a virtual audio cable output to feed OBS when one is installed. **Windows default output** follows the current default when playback starts. Default and a named output resolving to the same physical device play only once. Every selected output is prepared before playback starts: a disconnected output fails the action, with no fallback to another device.
 

@@ -2,9 +2,9 @@
 
 ## Startup Profiles
 
-The normal desktop profile includes only reviewed bundled adapters. Enable the
-optional Community mod platform in Setup for the watched inbox and third-party
-management UI. A source checkout can start that explicit profile with:
+Normal desktop startup watches the local `mods/` inbox. Review each package under
+**Updates & packages → Mods** and confirm **Activate** to run it. A source
+checkout can also start the mod profile explicitly with
 
 ```bat
 npm.cmd run start:mods
@@ -22,7 +22,7 @@ The host defaults to `127.0.0.1`, four active mod processes, a root `mods/` inbo
 
 1. Place a locally obtained `.zip` or unpacked package folder directly under `mods/`.
 2. Review publisher, version, license, exact fingerprint, permissions, resource requests, and approval changes in the Mods tab.
-3. Confirm approval and execution; Groby’s Deck copies the verified package to private runtime storage before starting it.
+3. Confirm **Activate**; Groby’s Deck copies the verified package to private runtime storage before starting it.
 4. Approved runtime consent and your enabled switch survive app restarts for the exact reviewed package. Disabling stops it but retains its review; changing package content requires another review.
 5. Disable before update, rollback, or uninstall.
 6. Uninstall retains mod data by default. Data deletion must be a separate explicit choice through the API.

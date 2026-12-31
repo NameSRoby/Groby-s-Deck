@@ -25,8 +25,7 @@ const steps = {
   method: [
     "Choose a request method",
     "requests",
-    "In Built-in features, enable Song Request. Choose Chat for !sr, or Channel Points to create or reuse a reward. Save any new reward. Viewer text is required.",
-    "Method set",
+    "Enable Song Request. Choose Chat for !sr, Channel Points to create or reuse a managed reward, or Existing reward to link one that requires viewer text. Review linked redemptions and issue refunds on Twitch.",
   ],
   moderation: [
     "Set song permissions",
@@ -163,9 +162,7 @@ export function describeStep(step, state) {
         info.help;
   }
   if (step.id === "method") {
-    info.confirm = null;
-    info.help =
-      "Enable Song Request. Choose Chat for !sr, Channel Points to create a reward, or Existing reward to link one that requires viewer text. Review linked redemptions and issue refunds on Twitch.";
+    info.help = step.help;
     if (state.intakePaused)
       info.help += " Requests are paused. Resume them in Dashboard reward controls before testing.";
     if (state.requestMode === "points" && !state.points)

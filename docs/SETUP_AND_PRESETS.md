@@ -1,17 +1,19 @@
 # Setup and public presets
 
-On first launch after installation, choose **Continue** and select your goals. Follow the highlighted controls. Use **Back** and **Next** at the bottom, or **Show full page** to explore. **Change goals** updates the plan without installing anything. After setup, try a suggested walkthrough such as transferring playlists or designing a now-playing overlay.
+On first launch after installation, choose **Continue** and select your goals, then choose **Start setup**. Follow the highlighted controls. Use **Back** and **Next** at the bottom, or **Show full page** to explore. **Change goals** updates the plan without installing anything. After setup, try a suggested walkthrough such as transferring playlists or designing a now-playing overlay.
 
-For viewer requests, choose **Take song requests**. Connect Twitch with the broadcaster account, choose a player, then open **Choose a request method**. In the Song Request row, select **Chat** for `!sr` or **Channel Points** for a text-required reward. Save a new reward before testing it. If a package is missing, the guide takes you to Packages first. Open **Steps** and select **Method set** when ready. Try a request and select **Song played** only after you hear it. If a song never arrives, check queue and dashboard pauses, viewer permissions and the selected player.
+For **Take song requests**, install or enable any missing packages when prompted. Review Twitch permissions and sign in as the broadcaster. Choose a player and finish setup. Under **Choose a request method**, enable Song Request and pick one of the methods below. Save a new reward or finish linking an existing one. Review moderation permissions and choose **Reviewed**.
 
-The guide checks saved fixtures, connections, player configuration, buttons and overlay widgets. **Skip** and **Restore** affect guidance only. Closing requires confirmation. Use **Theme settings → Review setup** to reopen your saved plan.
+Test with an artist and title in chat or in a real redemption (this spends points). Check **Request Queue** and choose **Song played** only after you hear it. If nothing arrives, check the feature switch, Dashboard pause, queue intake and Twitch permissions. If a request arrives but stays silent, check the selected player and its output.
+
+Use **Steps** to revisit a task. **Skip step** and **Restore step** affect guidance only. **Reopen step** retries navigation. To leave, confirm **Skip setup**. Reopen your plan from the cogwheel under **Review setup**.
 
 ## First use
 
 - **Song Request → Player → Setup:** choose a player and complete its connection. Choose how viewers request songs here. A desktop companion must be prepared before opening the music app through Groby's Deck.
 - **Twitch Integration → Connection:** connect your channel and select the permissions needed by the features you use.
 - **Twitch Integration → Rewards & automations:** public presets are available before login. Choose a preset to edit a draft; review permissions, save and enable it when ready. Channel Points rewards are optional.
-- **Lights → Pair & assign:** pair or add fixtures first, then assign them and try controls. Add your own devices and explicitly apply a public lighting profile. Public profiles contain colors and brightness, with no device addresses or assignments.
+- **Lights → Fixtures → Pair & assign lights:** pair or add fixtures first, then assign them and try controls. Add your own devices and explicitly apply a public lighting profile. Public profiles contain colors and brightness, with no device addresses or assignments.
 - **Dashboard → Button deck:** Add a button offers public action presets. Deck settings includes public appearance profiles. Choosing a draft or style does not execute a button.
 
 ## Built-in viewer controls
@@ -23,11 +25,17 @@ The guide checks saved fixtures, connections, player configuration, buttons and 
 | Song Request    | `!sr artist song` (`!songrequest`)                        |
 | Add to playlist | `!addtoplaylist artist song` (`!playlistadd`, `!addsong`) |
 
-Find these controls in **Twitch Integration → Rewards & automations → Built-in features**. Choose **Chat** or **Channel Points** on each row. Chat pauses the linked reward and keeps its ID and settings. Channel Points reuses the reward or opens a feature-specific preset if you need to create one. Each built-in requires viewer text. Selecting a method leaves the dashboard pause and song queue controls in effect.
+Open **Twitch Integration → Rewards & automations → Built-in features** and expand the row. All four features need viewer text.
 
-**Song Request → Setup → Request method** selects where viewers send requests. With **Chat commands** selected, `!sr` can run even if the Channel Points rule is disabled. The switch under **Built-in features** pauses the whole feature, including chat intake. The request-mode deck button changes the saved request method. Selecting Channel Points without a linked reward keeps chat fallback available until you link a reward.
+- **Chat** uses the commands above. Switching back pauses and retains an app-managed reward. It unlinks an externally managed reward.
+- **Channel Points** lets you create and save a reward or reuse one managed by the app.
+- **Existing reward** lists your channel's custom rewards. Choose an unassigned reward that requires text, check its cost and prompt, then choose **Link reward**. Pause any active managed reward before replacing it. Manage the linked reward and handle fulfillment and refunds on Twitch. Pause it on Twitch before disabling or unlinking it to prevent viewers spending points.
 
-**Pause rewards & chat intake** pauses viewer commands and managed redemptions, including on channels with no Channel Points rewards. Per-reward pause controls pause the corresponding built-in chat intake too. Switching request mode never clears this pause. Song Request's own queue pause, moderation and command access rules still apply. Resuming rewards cannot reopen a paused or unverified song queue.
+Custom automations use their own reward editor. [See the automation guide](TWITCH_AUTOMATIONS.md).
+
+**Song Request → Player → Setup → Request method** selects where viewers send requests. Choose **Save request method** to apply the change. With **Chat commands** selected, `!sr` can run even if the Channel Points rule is disabled. The switch under **Built-in features** pauses the whole feature, including chat intake. The request-mode deck button changes the saved request method. Selecting Channel Points without a linked reward keeps chat fallback available until you link a reward.
+
+**Pause built-in requests** pauses built-in viewer commands and managed redemptions, including on channels with no Channel Points rewards. Per-reward pause controls pause the corresponding built-in chat intake too. Switching request mode never clears this pause. Song Request's own queue pause, moderation and command access rules still apply. Resuming rewards cannot reopen a paused or unverified song queue.
 
 Set **Twitch Integration → Watchtime & points → Track watchtime for** to **Off** and save to pause tracking and silence the built-in `!watchtime` and `!points` commands. In **Quotes**, clear **Enable quote commands in Twitch chat** to silence the built-in quote commands. You can still review and edit saved quotes in the app. Both settings are remembered for each connected Twitch channel.
 
@@ -37,10 +45,6 @@ Shipped catalogs include chat and event recipes, button action drafts, seven lig
 
 If a package fails to start, Packages and the retained workspace show a classified startup code and a copyable report. The report contains package name/version and lifecycle, without raw private paths or account settings. Saved settings that cannot be read are preserved for recovery rather than replaced with defaults.
 
-## Design evidence
+## Next steps
 
-The changes use contextual next actions and useful empty states, following [Nielsen Norman Group's empty-state guidance](https://www.nngroup.com/articles/empty-state-interface-design/). Public catalogs therefore remain visible before account setup. The approach uses consistent destinations and shallow navigation as described in [Microsoft's navigation guidance](https://learn.microsoft.com/en-us/windows/apps/design/basics/navigation-basics); it avoids a mandatory setup wizard.
-
-Selected request method, chat fallback, reward state and intake pause remain distinct so the interface can communicate current behavior, following [visibility of system status](https://www.nngroup.com/articles/visibility-system-status/). [Streamer.bot's command model](https://docs.streamer.bot/guide/core/commands) also distinguishes command enablement, aliases, access and cooldowns. [Its Twitch integration guidance](https://docs.streamer.bot/guide/platforms/twitch) distinguishes rewards and their pause state. Status text updates without moving keyboard focus, consistent with [WCAG status-message guidance](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html).
-
-Regression coverage exercises an empty runtime with both shipped packages, disconnected Twitch, public preset drafts, direct setup links, independent mode/pause policies and delayed settings reads. The reported remote PC's exact startup error was unavailable; the reproduced slow-storage startup failure is fixed, but it does not establish the cause of that particular PC's failure.
+Try a [starter recipe](TWITCH-AUTOMATION-PRESETS.md), [build a button](CONTROL_DECK.md) or [design an overlay](OVERLAY-DESIGNER.md).

@@ -550,10 +550,7 @@ The Windows host handles user-scoped encryption, desktop input, audio, private
 network setup, music clients and updates. Native commands use fixed arguments
 and private pipes. The updater runs from a copy of the host in runtime/updates
 and verifies the rollback inventory before switching files. Rebuild the host
-with npm run build:host after changing its C# sources. The source launcher uses the Windows .NET Framework compiler. Run
-`npm run package:release` for the portable build or `npm run package:installer` for
-the installer. Both use the pinned, signed Windows runtime. Choose a fresh
-output folder with `npm run package:release -- -OutputDirectory dist/check`.
+with `npm run build:host` after changing its C# sources. The source launcher uses the Windows .NET Framework compiler. Release maintainers with packaging scripts can run `npm run package:release` or `npm run package:installer`. These scripts are excluded from the public source checkout. Run `npm run` to list the commands available in your checkout.
 
 Rollback uses the snapshot folder name under the current installation, even if
 the installation has moved. The 0.8.41 updater omitted the inventory digest.
@@ -581,6 +578,8 @@ Use Node 26 LTS for the maintained checks. Install development dependencies with
 Chromium and Firefox (`npx playwright install chromium firefox`) and should use
 temporary state. Start with [CONTRIBUTING.md](../CONTRIBUTING.md) for local setup
 and pull request guidance.
+
+Run `node --test test/documentation-health.test.js` after changing guides, labels or illustrations. It checks local links, heading anchors and selected tutorial steps in the current tree. Check both the working tree and the sanitized publication. See [setup navigation](SETUP_GUIDE.md) for how the guide resolves live controls.
 
 1. Edit authored modules and add a behavioral regression test for a changed rule.
 2. Run `npm run format` and `npm run lint`.
