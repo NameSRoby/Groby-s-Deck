@@ -1,5 +1,11 @@
 import { SOUNDBOARD_ERRORS } from "./soundboard-errors.js";
 const errors = {
+  control_deck_condition_unavailable:
+    "No state was reported. Check the connection or try a simulated match.",
+  control_deck_condition_timeout: "The wait expired. Add an On timeout branch to handle this case.",
+  control_deck_flow_budget:
+    "This sequence is too long to finish. Reduce repeats or split the flow.",
+  control_deck_trigger_empty: "Add an action for this gesture first.",
   ...SOUNDBOARD_ERRORS,
   obs_collection_missing:
     "This scene collection is unavailable. Refresh OBS controls and choose an existing collection.",

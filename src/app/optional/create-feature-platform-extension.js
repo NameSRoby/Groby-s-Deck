@@ -66,6 +66,7 @@ function createFeaturePlatformExtension(options = {}) {
             ]),
           ],
           onEvent: (...args) => {
+            automations.localEvents.observeStream(automationOwner(), args[0], args[1]);
             twitchFlowActions?.shoutouts.receive(...args);
             context.streamOverlays?.receive(...args);
             return automations.event(...args);
@@ -79,8 +80,12 @@ function createFeaturePlatformExtension(options = {}) {
             return result.handled ? result : legacyRedemption(event, managed);
           },
           onChatModeration: (...args) => context.streamOverlays?.receive(...args),
-          onChatPresentation: (event, metadata) =>
-            context.streamOverlays?.receive("channel.chat.message", event, metadata),
+          onChatPresentation: (event, metadata) => {
+            context.streamOverlays?.receive("channel.chat.message", event, metadata);
+            void automations.localEvents
+              .observeChat(automationOwner(), event, metadata)
+              .catch(() => {});
+          },
           onChat: (event, monitorConfig) =>
             createTwitchChatCommandRouter.dispatch(event, monitorConfig, {
               provider: twitchProvider(),
@@ -478,6 +483,7 @@ function createFeaturePlatformExtension(options = {}) {
       }
     });
     const shutdown = platformShutdown(
+      () => unsubscribeSongEvents?.(),
       () => unsubscribeIntake?.(),
       () => unsubscribeLifecycle?.(),
       () => twitchFlowActions.shutdown(),
@@ -498,6 +504,15 @@ function createFeaturePlatformExtension(options = {}) {
         }
       },
     );
+    function automationOwner() {
+      const status = twitchOAuth?.status();
+      return status?.connected ? status.userId : "";
+    }
+    const songEvents = require("../../domains/twitch/song-automation-events")({
+      getOwner: automationOwner,
+      emit: automations.localEvents.emit,
+    });
+    const unsubscribeSongEvents = registry.subscribe("song-request", songEvents.observe);
     const unsubscribeIntake = registry.subscribeLifecycle(() => {
       if (shutdown.started()) return;
       void intake.configure({}).catch(() => {});
@@ -546,6 +561,7 @@ function createFeaturePlatformExtension(options = {}) {
       if (shutdown.started()) return;
       const songLifecycle = snapshot?.features?.find((row) => row.id === "song-request")?.lifecycle;
       if (!["active", "enabling"].includes(songLifecycle)) mediaObserver.stop().catch(() => {});
+      if (!["active", "enabling"].includes(songLifecycle)) songEvents.reset();
       if (songLifecycle === "active" && !songWasActive) mediaObserver.replay();
       songWasActive = songLifecycle === "active";
       const twitchActive = snapshot?.features?.some(
@@ -598,6 +614,10 @@ function createFeaturePlatformExtension(options = {}) {
       overlayRecords: (widgets) => automations.overlayRecords(widgets),
       overlayCounters: () => automations.counterCatalog(),
       overlayTimers: () => automations.overlayTimers(),
+      observeAutomationScene: (scene) =>
+        automations.localEvents.observeScene(automationOwner(), scene),
+      observeAutomationGame: automations.localEvents.emit,
+      observeAutomationGoal: automations.localEvents.observeMilestone,
       twitchClips,
       twitchFlowActions,
       dashboardRewards,

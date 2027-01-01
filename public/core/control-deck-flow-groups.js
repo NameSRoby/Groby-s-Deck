@@ -14,25 +14,47 @@ function choice(label, rows, value) {
   field.append(el("span", "", label), select);
   return { field, select };
 }
-export function conditionEditor(host, initial, catalog) {
+const defaultRule = () => ({ actionId: "", field: "available", operator: "equals", value: true });
+function button(text, click) {
+  const control = el("button", "", text);
+  control.type = "button";
+  control.onclick = click;
+  return control;
+}
+function supportsTrigger(action, trigger) {
+  if (!action?.eventTriggers) return true;
+  const event = trigger?.type === "event" ? trigger.event : trigger?.type;
+  return action.eventTriggers.some((id) =>
+    id.endsWith("*") ? event?.startsWith(id.slice(0, -1)) : id === event,
+  );
+}
+export function conditionEditor(host, initial, catalog, trigger) {
   const source = choice("If this action", [], initial.actionId);
-  const groups = new Map();
-  for (const action of catalog) {
-    if (action.id === "deck.wait") continue;
-    const name = action.group || "Actions";
-    if (!groups.has(name)) {
-      const group = el("optgroup");
-      group.label = name;
-      source.select.append(group);
-      groups.set(name, group);
+  function sources(selected) {
+    source.select.replaceChildren();
+    const groups = new Map();
+    for (const action of catalog) {
+      if (
+        action.id === "deck.wait" ||
+        (action.id !== selected && trigger && !supportsTrigger(action, trigger()))
+      )
+        continue;
+      const name = action.group || "Actions";
+      if (!groups.has(name)) {
+        const group = el("optgroup");
+        group.label = name;
+        source.select.append(group);
+        groups.set(name, group);
+      }
+      groups.get(name).append(new Option(action.label, action.id));
     }
-    groups.get(name).append(new Option(action.label, action.id));
+    if (!catalog.some((a) => a.id === selected))
+      source.select.add(
+        new Option(selected ? "Missing action" : "Choose what to check…", selected),
+      );
+    source.select.value = selected;
   }
-  if (!catalog.some((a) => a.id === initial.actionId))
-    source.select.add(
-      new Option(initial.actionId ? "Missing action" : "Choose what to check…", initial.actionId),
-    );
-  source.select.value = initial.actionId;
+  sources(initial.actionId);
   const field = choice(
       "Check",
       [
@@ -88,7 +110,7 @@ export function conditionEditor(host, initial, catalog) {
   }
   field.select.onchange = sync;
   const help = el("p", "deckEditorHint");
-  function supported(explicit = false) {
+  function supported(explicit = false, previous = initial.value) {
     const action = catalog.find((a) => a.id === source.select.value),
       state = action?.state,
       fields = action?.conditionFields || [];
@@ -110,23 +132,33 @@ export function conditionEditor(host, initial, catalog) {
     };
     const statuses = action?.conditionStatuses || [];
     statusChoice.select.replaceChildren(...statuses.map(([id, label]) => new Option(label, id)));
-    if (!explicit && initial.field === "status" && statuses.length) {
-      if (!statuses.some(([id]) => id === initial.value))
-        statusChoice.select.add(new Option(String(initial.value), String(initial.value)));
-      statusChoice.select.value = String(initial.value);
+    if (!explicit && field.select.value === "status" && statuses.length) {
+      if (!statuses.some(([id]) => id === previous))
+        statusChoice.select.add(new Option(String(previous), String(previous)));
+      statusChoice.select.value = String(previous);
     }
     for (const option of field.select.options) option.disabled = !has[option.value];
     if (explicit && fields.length === 1) field.select.value = fields[0];
     else if (explicit && !has[field.select.value]) field.select.value = "available";
     help.textContent = !source.select.value
       ? "Choose an action or device. Its available checks will appear here."
-      : action?.conditionHint ||
-        (Object.values(has).filter(Boolean).length === 1
-          ? "This action currently reports availability only."
-          : "Checks use the current state reported by this action.");
+      : trigger && !supportsTrigger(action, trigger())
+        ? "This check needs a different trigger. Choose a compatible check to use it here."
+        : action?.conditionHint ||
+          (Object.values(has).filter(Boolean).length === 1
+            ? "This action currently reports availability only."
+            : "Checks use the current state reported by this action.");
     sync();
   }
   source.select.onchange = () => supported(true);
+  if (trigger) {
+    host.dataset.deckConditionSource = "true";
+    host.addEventListener("deck-trigger-change", () => {
+      const previous = statusChoice.select.value;
+      sources(source.select.value);
+      supported(false, previous);
+    });
+  }
   supported();
   sync();
   host.append(
@@ -158,12 +190,74 @@ export function conditionEditor(host, initial, catalog) {
     };
   };
 }
+function conditionTree(host, initial, catalog, trigger, depth = 0) {
+  let rule = initial;
+  let read;
+  function draw() {
+    host.replaceChildren();
+    const type = choice(
+      "Match",
+      [
+        ["single", "One condition"],
+        ["all", "All conditions"],
+        ["any", "Any condition"],
+      ].slice(0, depth >= 6 ? 1 : 3),
+      rule.match || "single",
+    );
+    host.append(type.field);
+    type.select.onchange = () => {
+      const current = read(false);
+      const match = type.select.value;
+      if (match === "single") {
+        let first = current;
+        while (first.conditions) first = first.conditions[0];
+        rule = first;
+      } else rule = { match, conditions: current.conditions || [current] };
+      draw();
+    };
+    if (!rule.match) {
+      const fields = el("div", "deckConditionFields");
+      fields.style.display = "contents";
+      host.append(fields);
+      read = conditionEditor(fields, rule, catalog, trigger);
+      return;
+    }
+    const group = rule;
+    const readers = group.conditions.map((child, index) => {
+      const region = el("fieldset", "deckFlowBranch");
+      const fields = el("div", "deckFlowCondition");
+      region.append(el("legend", "", "Condition " + (index + 1)), fields);
+      const remove = button("Remove condition", () => {
+        rule = read(false);
+        rule.conditions.splice(index, 1);
+        draw();
+      });
+      remove.disabled = group.conditions.length < 2;
+      region.append(remove);
+      host.append(region);
+      return conditionTree(fields, child, catalog, trigger, depth + 1);
+    });
+    const add = button("+ Add condition", () => {
+      rule = read(false);
+      rule.conditions.push(defaultRule());
+      draw();
+    });
+    add.disabled = group.conditions.length >= 8;
+    host.append(add);
+    read = (validate) => ({
+      match: group.match,
+      conditions: readers.map((get) => get(validate)),
+    });
+  }
+  draw();
+  return (validate) => read(validate);
+}
 export function buildFlowGroup(
   card,
   node,
-  { catalog, sendKey, build, depth, shared, parallel, trigger },
+  { catalog, sendKey, build, depth, shared, parallel, trigger, durationField },
 ) {
-  const branch = (label, steps, inParallel = parallel, together = false) => {
+  const branch = (label, steps, inParallel = parallel, together = false, extra = {}) => {
     const region = el("section", "deckFlowBranch");
     region.setAttribute("aria-label", label);
     card.append(region);
@@ -173,20 +267,21 @@ export function buildFlowGroup(
       inParallel,
       parallel: together,
       trigger,
+      ...extra,
     });
     return editor;
   };
   if (node.type === "if") {
     const fields = el("div", "deckFlowCondition");
     card.append(fields);
-    const condition = conditionEditor(fields, node.condition, catalog),
+    const condition = conditionTree(fields, node.condition, catalog, trigger),
       yes = branch("Then", node.then),
       no = branch("Otherwise", node.else);
     card.append(
       el(
         "p",
         "deckEditorHint",
-        "If the state is unknown or disconnected, the flow stops before either branch.",
+        "If an unavailable state leaves the result undecided, the flow stops.",
       ),
     );
     return (validate) => {
@@ -196,6 +291,29 @@ export function buildFlowGroup(
         throw Error("Add an action to Then or Otherwise.");
       return { type: "if", condition: condition(validate), then, else: otherwise };
     };
+  }
+  if (node.type === "wait-until") {
+    const fields = el("div", "deckFlowCondition");
+    const timeout = durationField(node.timeoutMs, "Timeout");
+    const mode = choice(
+      "Continue when",
+      [
+        ["current", "The condition is true, including now"],
+        ["next", "The condition changes from false to true"],
+      ],
+      node.mode || "current",
+    );
+    card.append(fields, mode.field, timeout.field);
+    const condition = conditionTree(fields, node.condition, catalog, trigger);
+    const otherwise = branch("On timeout", node.otherwise);
+    card.append(el("p", "deckEditorHint", "The flow stops on timeout if this branch is empty."));
+    return (validate) => ({
+      type: "wait-until",
+      condition: condition(validate),
+      mode: mode.select.value,
+      timeoutMs: timeout.read(validate),
+      otherwise: otherwise.read(validate),
+    });
   }
   if (node.type === "parallel") {
     card.append(
@@ -220,11 +338,31 @@ export function buildFlowGroup(
         "Each press runs one choice. Use an In order group for a choice with several actions.",
       ),
     );
-    const editor = branch("Choices", node.steps);
+    const mode = choice(
+      "Choice method",
+      [
+        ["uniform", "Equal chances"],
+        ["weighted", "Weighted chances"],
+        ["shuffle", "Shuffle without repeats"],
+      ],
+      node.mode || "uniform",
+    );
+    card.append(mode.field);
+    const editor = branch("Choices", node.steps, parallel, false, {
+      weights: node.weights || node.steps.map(() => 1),
+      showWeights: () => mode.select.value === "weighted",
+    });
+    mode.select.onchange = editor.refreshWeights;
     return (validate) => {
       const steps = editor.read(validate);
       if (validate && steps.length < 2) throw Error("Add at least two choices to Pick one.");
-      return { type: "random", steps };
+      const choiceMode = mode.select.value;
+      return {
+        type: "random",
+        steps,
+        ...(choiceMode !== "uniform" ? { mode: choiceMode } : {}),
+        ...(choiceMode === "weighted" ? { weights: editor.readWeights(validate) } : {}),
+      };
     };
   }
   if (node.type === "sequence") {

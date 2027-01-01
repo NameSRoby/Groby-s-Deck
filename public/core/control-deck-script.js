@@ -11,23 +11,41 @@ export function writeSteps(steps, indent = "") {
       if (step.type === "if") {
         const c = step.condition;
         return [
-          indent +
-            "if " +
-            c.actionId +
-            " " +
-            c.field +
-            " " +
-            c.operator +
-            " " +
-            JSON.stringify(c.value),
+          c.match
+            ? indent + "if " + JSON.stringify(c)
+            : indent +
+              "if " +
+              c.actionId +
+              " " +
+              c.field +
+              " " +
+              c.operator +
+              " " +
+              JSON.stringify(c.value),
           nested(step.then),
           ...(step.else.length ? [indent + "else", nested(step.else)] : []),
           indent + "end",
         ];
       }
+      if (step.type === "wait-until")
+        return [
+          indent +
+            "wait-until " +
+            step.timeoutMs +
+            "ms " +
+            (step.mode || "current") +
+            " " +
+            JSON.stringify(step.condition),
+          ...(step.otherwise.length ? [indent + "timeout", nested(step.otherwise)] : []),
+          indent + "end",
+        ];
       if (step.steps)
         return [
-          indent + step.type + (step.type === "repeat" ? " " + step.count : ""),
+          indent +
+            step.type +
+            (step.type === "repeat" ? " " + step.count : "") +
+            (step.mode === "weighted" ? " weighted " + JSON.stringify(step.weights) : "") +
+            (step.mode === "shuffle" ? " shuffle" : ""),
           nested(step.steps),
           indent + "end",
         ];
@@ -69,6 +87,34 @@ export function parseSteps(source, catalog) {
     if (!Number.isInteger(ms) || ms < 1 || ms > 86400000) fail("Use a duration from 1ms to 1440m.");
     return ms;
   };
+  function checkCondition(rule, depth = 0) {
+    if (!rule || typeof rule !== "object" || Array.isArray(rule)) fail("Check the condition.");
+    if (rule.match !== undefined) {
+      if (
+        depth >= 6 ||
+        Object.keys(rule).some((key) => !["match", "conditions"].includes(key)) ||
+        !["all", "any"].includes(rule.match) ||
+        !Array.isArray(rule.conditions) ||
+        rule.conditions.length < 1 ||
+        rule.conditions.length > 8
+      )
+        fail("Use all or any with one to eight conditions and at most six nested groups.");
+      rule.conditions.forEach((child) => checkCondition(child, depth + 1));
+      return;
+    }
+    const { actionId, field, operator, value } = rule;
+    if (!actions.has(actionId)) fail("Choose a known condition source.");
+    const kind = field === "value" ? "number" : field === "status" ? "string" : "boolean";
+    if (
+      Object.keys(rule).some((key) => !["actionId", "field", "operator", "value"].includes(key)) ||
+      !["available", "active", "muted", "value", "status"].includes(field) ||
+      !["equals", "not-equals", "less", "greater"].includes(operator) ||
+      typeof value !== kind ||
+      (kind !== "number" && ["less", "greater"].includes(operator)) ||
+      value.length > 160
+    )
+      fail("Check the comparison and its value.");
+  }
   if (source.length > 120000) throw Error("Keep the script under 120,000 characters.");
   const root = [],
     stack = [{ list: root }];
@@ -81,9 +127,19 @@ export function parseSteps(source, catalog) {
     if (text === "end") {
       if (stack.length === 1) fail("No open block to end.");
       const node = frame.node;
-      if (node.type === "if" ? !node.then.length && !node.else.length : !list.length)
+      if (
+        node.type !== "wait-until" &&
+        (node.type === "if" ? !node.then.length && !node.else.length : !list.length)
+      )
         fail("Add a step to this block.");
       if (node.type === "random" && list.length < 2) fail("Add at least two choices.");
+      if (
+        node.mode === "weighted" &&
+        (!Array.isArray(node.weights) ||
+          node.weights.length !== list.length ||
+          !node.weights.every((n) => Number.isInteger(n) && n >= 1 && n <= 1000000))
+      )
+        fail("Give each choice one whole-number weight from 1 to 1,000,000.");
       stack.pop();
       continue;
     }
@@ -92,6 +148,12 @@ export function parseSteps(source, catalog) {
       frame.list = frame.node.else;
       continue;
     }
+    if (text === "timeout") {
+      if (frame.node?.type !== "wait-until" || frame.list) fail("Unexpected timeout branch.");
+      frame.list = frame.node.otherwise;
+      continue;
+    }
+    if (!list) fail("Use timeout before adding fallback steps.");
     if (frame.node?.type === "parallel" && list.length >= 8) fail("Together allows eight steps.");
     const parallel = stack.some((row) => row.node?.type === "parallel");
     if (["remember", "restore"].includes(text)) {
@@ -100,24 +162,39 @@ export function parseSteps(source, catalog) {
       continue;
     }
     const group = /^(sequence|parallel|random|repeat)(?:\s+(\d+))?$/.exec(text);
+    const random = /^random\s+(shuffle|weighted)(?:\s+(.+))?$/.exec(text);
+    const wait = /^wait-until\s+(\S+)\s+(current|next)\s+(.+)$/.exec(text);
+    const allOrAny = /^if\s+(\{.+\})$/.exec(text);
     const condition =
       /^if\s+(\S+)\s+(active|available|muted|value|status)\s+(equals|not-equals|less|greater)\s+(.+)$/.exec(
         text,
       );
-    if (group || condition) {
+    if (group || condition || allOrAny || wait || random) {
       if (stack.length > 6) fail("Use at most six nested blocks.");
       let node;
-      if (condition) {
+      if (wait) {
+        const [, duration, mode, raw] = wait;
+        const rule = json(raw);
+        checkCondition(rule);
+        node = {
+          type: "wait-until",
+          condition: rule,
+          timeoutMs: time(duration),
+          mode,
+          otherwise: [],
+        };
+      } else if (random) {
+        const [, mode, weights] = random;
+        if (mode === "weighted" ? !weights : weights) fail("Only weighted choices take weights.");
+        node = { type: "random", mode, steps: [], ...(weights ? { weights: json(weights) } : {}) };
+      } else if (allOrAny) {
+        const rule = json(allOrAny[1]);
+        checkCondition(rule);
+        node = { type: "if", condition: rule, then: [], else: [] };
+      } else if (condition) {
         const [, actionId, field, operator, rawValue] = condition;
-        if (!actions.has(actionId)) fail("Choose a known condition source.");
         const value = json(rawValue);
-        const kind = field === "value" ? "number" : field === "status" ? "string" : "boolean";
-        if (
-          typeof value !== kind ||
-          (kind !== "number" && ["less", "greater"].includes(operator)) ||
-          value.length > 160
-        )
-          fail("Check the comparison and its value.");
+        checkCondition({ actionId, field, operator, value });
         node = { type: "if", condition: { actionId, field, operator, value }, then: [], else: [] };
       } else {
         const [, type, n] = group;

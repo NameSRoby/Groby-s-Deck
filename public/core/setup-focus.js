@@ -51,6 +51,12 @@ export function setupFocus(guide) {
           return seen.has("deckSaveButton") || seen.has("deckDeleteButton")
             ? undefined
             : ["#deckQuickAdd", "Add a button"];
+        if (find(".deckLab"))
+          return find(".deckLabResult:not(:empty)") || !find(".deckLabControls .primary:enabled")
+            ? ["#deckEditorTab0", "Return to Actions to review the flow"]
+            : [".deckLabControls .primary", "Preview this gesture without running it"];
+        if (find(".deckRecipePanel"))
+          return ["#deckEditorTab0", "Import a draft here or return to Actions"];
         if (find("#deckAppearancePanel"))
           return ["#deckEditorTab0", "Return to Actions to review the flow"];
         if (find("#deckActionSearch")) {
@@ -107,7 +113,7 @@ export function setupFocus(guide) {
           "#deckSaveButton",
           type === "folder"
             ? "Check the page to open before saving"
-            : "Save your button without running it",
+            : "Try the Test tab or save your button without running it",
         ];
       }
       if (key === "overlays") {

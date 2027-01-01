@@ -24,6 +24,8 @@ module.exports = function streamOverlays({
   getRecords = () => ({}),
   getCounters = () => [],
   getTimers = () => [],
+  onGameEvent = () => {},
+  onGoalChange = () => {},
   liveSplit,
   getSoundboard = async () => ({ playing: [] }),
   now = Date.now,
@@ -33,6 +35,7 @@ module.exports = function streamOverlays({
     goals = require("./overlay-goals")({
       runtimeDir,
       now,
+      onMilestone: onGoalChange,
       changed: () => {
         after = twitchAfter = 0;
         refreshSubscriptions();
@@ -44,6 +47,7 @@ module.exports = function streamOverlays({
       runtimeDir,
       documents: store.gameDocuments,
       now,
+      emit: onGameEvent,
     }),
     gameChat = require("./overlay-game-chat")({
       runtimeDir,

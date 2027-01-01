@@ -3,6 +3,7 @@ const { createHash } = require("node:crypto");
 const { compile } = require("./command-variables");
 const { overlaps } = require("./command-triggers");
 const { fault } = require("../control-deck/control-deck-config");
+const { children } = require("../control-deck/deck-flow-config");
 const keyPattern = /^[a-z0-9][a-z0-9 _-]{0,63}$/;
 const presets = {
   record: {
@@ -60,8 +61,7 @@ function references(rows, limit = 80) {
     while (pending.length) {
       const step = pending.pop();
       if (step.type) {
-        const children = step.type === "if" ? [...step.then, ...step.else] : step.steps || [];
-        pending.push(...[...children].reverse());
+        pending.push(...[...children(step)].reverse());
         continue;
       }
       if (

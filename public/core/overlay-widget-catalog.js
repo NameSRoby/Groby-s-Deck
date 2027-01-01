@@ -1,6 +1,16 @@
 /** Widget picker shared by mouse and keyboard. */
 globalThis.setupOverlayCatalog = (a, addWidget) => {
   const $ = a.$;
+  const keywords = {
+    text: "title headline caption subtitle channel name lower third",
+    countdown: "brb break timer starting soon be right back",
+    image: "logo photo picture graphic",
+    shape: "panel background rectangle camera frame",
+    "now-playing": "song music track artist album artwork",
+    goal: "progress bar target tracker",
+    alerts: "notification pop up",
+    clock: "time timezone",
+  };
   function drawCatalog(preservePosition = false) {
     const host = $("widgetCatalog"),
       query = $("widgetSearch").value.trim().toLowerCase();
@@ -52,7 +62,9 @@ globalThis.setupOverlayCatalog = (a, addWidget) => {
     const choices = catalog
       .filter(
         (row) =>
-          words.every((word) => (row.name + " " + row.group).toLowerCase().includes(word)) &&
+          words.every((word) =>
+            [row.name, row.group, keywords[row.type]].join(" ").toLowerCase().includes(word),
+          ) &&
           (!selectedGroup || row.group === selectedGroup),
       )
       .sort(
@@ -92,6 +104,17 @@ globalThis.setupOverlayCatalog = (a, addWidget) => {
           ? "No matching widgets."
           : "No widgets available.";
       host.append(empty);
+      if (a.catalogReady && (query || selectedGroup)) {
+        const clear = document.createElement("button");
+        clear.textContent = "Show all widgets";
+        clear.onclick = () => {
+          $("widgetSearch").value = "";
+          $("widgetGroup").value = "";
+          drawCatalog();
+          $("widgetSearch").focus();
+        };
+        host.append(clear);
+      }
     }
     $("catalogHelp").textContent =
       "You can design with sample data. Setup hints show what each live widget needs.";

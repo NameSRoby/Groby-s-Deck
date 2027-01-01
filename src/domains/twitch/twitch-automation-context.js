@@ -1,12 +1,15 @@
 /** Only allowlisted values can enter Twitch text fields, never desktop/OBS parameters. */
 const login = (value) =>
   typeof value === "string" && /^[a-z0-9_]{1,25}$/i.test(value) ? value : "";
-const number = (value) => (Number.isSafeInteger(value) && value >= 0 ? String(value) : "0");
+const { fields } = require("./twitch-event-fields");
+const { count } = require("./twitch-event-snapshots");
+const number = (value) => count(value)?.toString();
 function fromEvent(type, event = {}) {
   event ||= {};
   const user = login(event.user_login || event.chatter_user_login),
     raider = login(event.from_broadcaster_user_login);
   return {
+    ...require("./twitch-event-values")(type, event),
     user,
     raider,
     raiderId: /^\d{1,80}$/.test(event.from_broadcaster_user_id || "")
@@ -15,7 +18,7 @@ function fromEvent(type, event = {}) {
     viewers: number(event.viewers),
     bits: number(event.bits),
     months: number(event.cumulative_months),
-    gifts: number(event.total),
+    gifts: type === "channel.subscription.gift" ? number(event.total) : undefined,
     event: type,
     sender: user,
     channel: login(event.broadcaster_user_login),
@@ -31,7 +34,12 @@ function fromEvent(type, event = {}) {
   };
 }
 function text(template, context) {
-  return template.replace(/\{(user|raider|viewers|bits|months|gifts|event)\}/g, (_, key) => {
+  return template.replace(/\{([a-z][a-z0-9._]*)\}/g, (original, key) => {
+    if (
+      !["user", "raider", "event"].includes(key) &&
+      !(Object.hasOwn(fields, key) && fields[key].template)
+    )
+      return original;
     const value = context?.[key];
     if (value === undefined || value === "")
       throw Object.assign(Error("twitch_event_value_missing"), {

@@ -16,7 +16,8 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
   let kind,
     busy = false,
     timer,
-    reading = false;
+    reading = false,
+    revision = 0;
   function node(tag, text, className) {
     const el = document.createElement(tag);
     if (text !== undefined) el.textContent = text;
@@ -29,20 +30,37 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
     el.onclick = action;
     return el;
   }
-  async function work(action) {
+  async function work(action, rewardUpdate = false) {
     if (busy) return;
     busy = true;
+    revision++;
     clearTimeout(timer);
-    dialog.querySelectorAll("button,input,select").forEach((el) => (el.disabled = true));
+    const enabled = dialog.querySelectorAll("button:enabled,input:enabled,select:enabled");
+    enabled.forEach((el) => (el.disabled = true));
+    let updated;
     try {
-      await action();
-      await refresh();
+      if (rewardUpdate) {
+        notice.textContent = "Applying…";
+        updated = await action();
+        void Promise.resolve()
+          .then(refresh)
+          .catch(() => {});
+      } else {
+        await action();
+        await refresh();
+      }
     } catch (error) {
       notice.textContent = explain(error);
     } finally {
       busy = false;
-      dialog.querySelectorAll("button,input,select").forEach((el) => (el.disabled = false));
-      if (kind === "rewards" && dialog.open) await read();
+      enabled.forEach((el) => (el.disabled = false));
+      if (kind === "rewards" && dialog.open) {
+        if (updated) {
+          rewards(updated);
+          clearTimeout(timer);
+          timer = setTimeout(() => void read(), 2000);
+        } else await read();
+      }
     }
   }
   async function add(title, actionId, params, symbol, kind = "macro", appearance = {}) {
@@ -66,17 +84,17 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       paused,
       ...(rewardId ? { rewardId } : {}),
     });
-    notice.textContent = result.partial
-      ? result.results.some((r) => r.held)
-        ? "Song rewards remain paused while request intake is closed. Other results are shown below."
-        : "Some rewards could not update. Check their current state below."
-      : paused
-        ? "Rewards paused."
-        : "Rewards resumed.";
+    if (!result.partial) notice.textContent = paused ? "Rewards paused." : "Rewards resumed.";
+    else if (result.results.some((r) => !r.ok && !r.held))
+      notice.textContent = "Some rewards could not update. Check their current state below.";
+    else if (result.results.some((r) => r.error === "twitch_intake_paused"))
+      notice.textContent = "Resume all rewards before resuming individual rewards.";
+    else notice.textContent = "Song rewards remain paused while request intake is closed.";
+    return result.state;
   }
   function rewards(state) {
     content.replaceChildren();
-    if (!state.available) {
+    if (!state.available && !state.chatControlsAvailable) {
       content.append(
         node(
           "p",
@@ -88,7 +106,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
     }
     const rows = state.rewards || [],
       manageable = rows.filter((row) => row.manageable);
-    if (!rows.length) {
+    if (!rows.length && !state.chatControlsAvailable) {
       content.append(
         node(
           "p",
@@ -103,15 +121,20 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       (manageable.length > 0 && manageable.every((row) => row.paused === true));
     const all = button(
       paused ? "Resume all rewards" : "Pause all rewards",
-      () => void work(() => updateReward("all", !paused)),
+      () => void work(() => updateReward("all", !paused), true),
     );
     all.id = "deckRewardsToggleAll";
-    all.disabled = !manageable.length || manageable.some((row) => typeof row.paused !== "boolean");
+    all.setAttribute("aria-pressed", String(paused));
+    all.disabled =
+      !state.chatControlsAvailable &&
+      (!manageable.length || manageable.some((row) => typeof row.paused !== "boolean"));
     content.append(
       all,
       node(
         "p",
-        "Pause or resume the selected request method for each feature. Song rewards follow queue availability.",
+        state.available
+          ? "Pause or resume the selected request method for each feature. Song rewards follow queue availability."
+          : "Built-in chat controls are available. Check Twitch permissions for Channel Points rewards.",
         "deckEditorHint",
       ),
     );
@@ -127,7 +150,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       );
       const toggle = button(
         row.paused ? "Resume" : "Pause",
-        () => void work(() => updateReward(row.purpose, !row.paused, row.id)),
+        () => void work(() => updateReward(row.purpose, !row.paused, row.id), true),
       );
       toggle.setAttribute("aria-label", (row.paused ? "Resume " : "Pause ") + row.title);
       toggle.disabled = !row.manageable || typeof row.paused !== "boolean";
@@ -242,14 +265,17 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
     clearTimeout(timer);
     if (reading || busy || !dialog.open) return;
     reading = true;
+    const version = revision;
+    const requestedKind = kind;
     try {
       const state = await request(kind === "rewards" ? "/api/dashboard/rewards" : "/fixtures");
-      if (dialog.open) kind === "rewards" ? rewards(state) : lights(state);
+      if (dialog.open && revision === version) kind === "rewards" ? rewards(state) : lights(state);
     } catch (error) {
-      notice.textContent = explain(error);
+      if (dialog.open && revision === version) notice.textContent = explain(error);
     } finally {
       reading = false;
-      if (dialog.open && kind === "rewards") timer = setTimeout(() => void read(), 2000);
+      if (dialog.open && requestedKind !== kind) void read();
+      else if (dialog.open && kind === "rewards") timer = setTimeout(() => void read(), 2000);
     }
   }
   dialog.querySelector("#deckControlPanelClose").onclick = () => dialog.close();
@@ -275,6 +301,7 @@ export function createDeckPanels({ request, save, getConfig, getPageId, refresh,
       }
       if (type === "windows") return windows.open(options);
       if (!["rewards", "lights"].includes(type)) return;
+      revision++;
       kind = type;
       notice.textContent = "";
       content.replaceChildren();

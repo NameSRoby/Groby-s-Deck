@@ -2,7 +2,7 @@
 const path = require("node:path"),
   crypto = require("node:crypto");
 const { validate, defaults, fault } = require("./control-deck-config");
-const { validateValue } = require("../../shared/contracts/bounded-json-schema");
+const describeSteps = require("./deck-flow-describe");
 const { waitAction } = require("./deck-sequence");
 const {
   readValidatedJson,
@@ -184,16 +184,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
   }
   function describe(steps, slider = false) {
     const descriptors = new Map(catalog().actions.map((a) => [a.id, a]));
-    return steps
-      .filter((step) => !step.type)
-      .map((step) => {
-        const item = descriptors.get(step.actionId);
-        if (!item?.available && !(slider && item?.control?.canStage))
-          throw fault("control_deck_action_unavailable");
-        if (!validateValue(item.parameters || {}, step.params))
-          throw fault("control_deck_parameters_invalid");
-        return item;
-      });
+    return describeSteps(steps, descriptors, slider);
   }
   const runFlow = require("./deck-flow-runner")({
     actions,
@@ -215,6 +206,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
         ? error.code
         : "control_deck_action_failed";
     } finally {
+      run.finishTrace?.(code);
       const old = states.get(button.id) || { toggled: false };
       states.set(button.id, {
         toggled:
@@ -229,7 +221,39 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     }
     return { ok: successful, code };
   }
+  const history = [];
+  function record(buttonId, trigger, code, trace, startedAt, failedAction) {
+    history.unshift({
+      buttonId,
+      trigger,
+      code,
+      trace,
+      failedAction,
+      at: now(),
+      duration: Math.max(0, now() - startedAt),
+    });
+    if (history.length > 48) history.pop();
+  }
   function execute(buttonId, trigger = "press", value) {
+    try {
+      return press(buttonId, trigger, value);
+    } catch (error) {
+      if (
+        ["press", "hold"].includes(trigger) &&
+        config.pages.some((p) => p.buttons.some((b) => b.id === buttonId))
+      )
+        record(
+          buttonId,
+          trigger,
+          error.code || "control_deck_action_failed",
+          [],
+          now(),
+          error.failedAction,
+        );
+      throw error;
+    }
+  }
+  function press(buttonId, trigger = "press", value) {
     if (closed) throw fault("control_deck_closed");
     if (!["press", "hold"].includes(trigger)) throw fault("control_deck_trigger_invalid");
     const button = config.pages.flatMap((p) => p.buttons).find((b) => b.id === buttonId);
@@ -249,6 +273,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
           : button.steps,
     );
     if (button.kind === "slider") {
+      if (trigger !== "press" || !steps.length) throw fault("control_deck_slider_invalid");
       const action = actions.catalog().find((a) => a.id === steps[0].actionId),
         control = action?.control;
       if (
@@ -275,7 +300,29 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     if (!steps.length) throw fault("control_deck_trigger_empty");
     const slider = button.kind === "slider";
     const descriptors = describe(steps, slider);
+    const trace = [];
     const run = {
+      ...(!completion
+        ? {
+            trace(entry) {
+              if (trace.length === 32) trace.shift();
+              trace.push(entry);
+            },
+            finishTrace(code) {
+              record(
+                button.id,
+                trigger === "press" &&
+                  states.get(button.id)?.toggled &&
+                  button.alternateSteps.length
+                  ? "second"
+                  : trigger,
+                code,
+                trace,
+                run.startedAt,
+              );
+            },
+          }
+        : {}),
       slider,
       runId: crypto.randomBytes(12).toString("hex"),
       buttonId,
@@ -333,6 +380,25 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
   }
   return Object.freeze({
     snapshot,
+    reviewDraft(input) {
+      const draft = validate({
+        version: 1,
+        mode: "deck",
+        columns: config.columns,
+        pages: config.pages.map(({ id, name }, index) => ({
+          id,
+          name,
+          buttons: index ? [] : [{ ...input, id: "draft", activationKey: "" }],
+        })),
+      }).pages[0].buttons[0];
+      return draft;
+    },
+    rehearse(input) {
+      return require("./deck-rehearsal")(input, catalog().actions);
+    },
+    history(id) {
+      return structuredClone(history.filter((row) => row.buttonId === id).slice(0, 6));
+    },
     pageChoices: () => config.pages.map(({ id, name }) => ({ id, name })),
     save,
     recover(input) {
@@ -356,6 +422,7 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
       audioPageAdded = value.audioPageAdded === true;
       storageInvalid = false;
       recovered = false;
+      history.length = 0;
       states.clear();
       live.changed();
       return { ...snapshot(), reset };

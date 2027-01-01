@@ -18,12 +18,12 @@ const tours = {
       [
         "overlay-style",
         "songOverlay",
-        "Already have a layout? Choose Next to keep it. For a new track card, save your work first, then choose Browse presets and Compact countdown.",
+        "Already have a layout? Choose Next to keep it. For a new track card, save your work first, then choose Browse presets → With time → Compact countdown.",
       ],
       [
         "overlay-preview",
         "songOverlay",
-        "Preview the design. Keep the title readable and the progress bar clear. Exit Preview and save when ready.",
+        "Use Test track to try a long title and check progress. Preview the design, exit Preview and save when ready.",
       ],
       [
         "overlay-obs",
@@ -39,7 +39,7 @@ const tours = {
       [
         "command",
         "presets",
-        "Choose Create automation → Chat command. Try !rules and Reply in chat. Check Access before saving and enabling it.",
+        "Choose Create automation → Chat command. Try !rules and Reply in chat. Check Access, then use Test flow → Run simulation before enabling it.",
       ],
     ],
   ],
@@ -50,7 +50,7 @@ const tours = {
       [
         "deck",
         "deck",
-        "Choose Add button and a starting point. Search for an action or build a sequence. Review and save without running it.",
+        "Choose Add button and a starting point. Choose actions for each gesture. Open Test → Run simulation before saving. Recipes lets you import a shared button as a draft.",
       ],
     ],
   ],
@@ -61,7 +61,7 @@ const tours = {
       [
         "overlays",
         "overlays",
-        "Add a widget, position it and save. Use OBS setup to copy the source URL.",
+        "On an empty canvas, try Break screen or choose Browse widgets. Use + Add widget to extend an existing layout. Preview, return to editing and save. Open OBS setup to copy the source URL.",
       ],
     ],
   ],

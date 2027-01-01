@@ -2,8 +2,10 @@
 
 Open **Twitch Integration → Rewards & automations → Public presets & starter recipes**.
 Choose a recipe and select **Use preset as a draft**. Check the trigger, access,
-cooldowns and actions. Save the draft, then enable it from its list when ready.
+cooldowns and actions. Choose **Test flow**, select a sample scenario when offered and choose **Run simulation**. Inspect the proposed steps and messages. Save paused, then enable it from its list when ready.
 Opening a recipe does not send anything to chat or simulate an event.
+
+To reuse another creator’s automation, choose **Import recipe**, review the local action mappings and open the paused draft. [Learn how to test, share and reuse flows](TWITCH_AUTOMATIONS.md#reuse-and-share). Use **Button deck → Add button → Recipes** for a button recipe.
 
 ## Native raid shoutouts
 
@@ -36,12 +38,12 @@ trigger, including when nested inside a Together, condition or repeat block.
 
 ## Included recipes
 
-| Group | Presets |
-| --- | --- |
-| Raids | Native shoutout; native shoutout + welcome; welcome message; optional external-bot `!so` |
-| Audience events | New subscriber, resubscription, gift-sub, Bits and follower thank-yous |
-| Timers | Chat reminder, hydration/stretch reminder, community rules reminder |
-| Chat commands | Lurk thank-you, uptime, and existing editable dice, counters, shoutout text and arena examples |
+| Group           | Presets                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| Raids           | Native shoutout; native shoutout + welcome; welcome message; optional external-bot `!so`       |
+| Audience events | New subscriber, resubscription, gift-sub, Bits and follower thank-yous                         |
+| Timers          | Chat reminder, hydration/stretch reminder, community rules reminder                            |
+| Chat commands   | Lurk thank-you, uptime, and existing editable dice, counters, shoutout text and arena examples |
 
 Gift and cheer templates avoid requiring a sender name, so anonymous gifts and
 cheers can still be thanked. Timers default to counting while live; chat/rules
@@ -51,7 +53,6 @@ messages, access roles and action sequences remain editable.
 These presets use existing Core actions and the public variable syntax. They
 never create prebuilt Channel Points rewards or enable themselves. Existing
 commands are not overwritten; conflicting command names are rejected on save.
-
 
 The queue also listens for native shoutouts sent by moderators. Twitch supplies
 `cooldown_ends_at` and `target_cooldown_ends_at` in its

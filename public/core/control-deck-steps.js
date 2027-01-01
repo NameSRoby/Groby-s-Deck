@@ -1,6 +1,7 @@
 import { parameterForm } from "./control-deck-parameters.js";
 import { presentAction } from "./control-deck-action-presentation.js";
 import { buildFlowGroup } from "./control-deck-flow-groups.js";
+import { choiceWeights } from "./control-deck-choice-weights.js";
 const clone = (value) => structuredClone(value);
 const WAIT = "deck.wait";
 const el = (tag, css, text) => {
@@ -68,6 +69,8 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
     list = el("div", "deckStepList"),
     notice = el("p", "deckStepNotice"),
     tools = el("div", "deckSequenceTools");
+  const weights = options.weights && choiceWeights(list, options);
+  weights?.seed(steps, options.weights);
   notice.setAttribute("role", "status");
   host.append(
     heading,
@@ -99,6 +102,7 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
   function capture() {
     try {
       steps = read(false);
+      weights?.capture(steps);
       notice.textContent = "";
       return true;
     } catch (error) {
@@ -140,7 +144,11 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       [
         "Duplicate step",
         "Duplicate",
-        () => steps.splice(index + 1, 0, clone(steps[index])),
+        () => {
+          const copy = clone(steps[index]);
+          weights?.transfer(steps[index], copy);
+          steps.splice(index + 1, 0, copy);
+        },
         options.parallel && steps.length >= 8,
       ],
       ["Remove action", "Remove", () => steps.splice(index, 1), false],
@@ -170,6 +178,12 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
   const api = {
     host,
     read,
+    readWeights: weights?.read,
+    refreshWeights: weights?.refresh,
+    refreshConditions() {
+      for (const field of host.querySelectorAll("[data-deck-condition-source]"))
+        field.dispatchEvent(new Event("deck-trigger-change"));
+    },
     add(step) {
       if (options.parallel && steps.length >= 8)
         throw Error("A Together block can start up to eight steps.");
@@ -233,13 +247,15 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
             "deckFlowKind",
             step.type === "if"
               ? "IF · Then / Otherwise"
-              : step.type === "parallel"
-                ? "DO TOGETHER"
-                : step.type === "sequence"
-                  ? "DO IN ORDER"
-                  : step.type === "random"
-                    ? "PICK ONE AT RANDOM"
-                    : "REPEAT",
+              : step.type === "wait-until"
+                ? "WAIT UNTIL"
+                : step.type === "parallel"
+                  ? "DO TOGETHER"
+                  : step.type === "sequence"
+                    ? "DO IN ORDER"
+                    : step.type === "random"
+                      ? "PICK ONE AT RANDOM"
+                      : "REPEAT",
           ),
         );
         readers.push(
@@ -251,6 +267,7 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
             shared,
             parallel: options.parallel || options.inParallel,
             trigger: options.trigger,
+            durationField,
           }),
         );
         card.append(controlsFor(index));
@@ -367,15 +384,19 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
           notice.textContent = error.message;
           return;
         }
+        weights?.capture(steps);
         const action = catalog.find((a) => a.id === choice.value);
-        steps[index] = {
+        const replacement = {
           actionId: choice.value,
           params: clone(action?.defaults || {}),
           delayMs: delay?.read(false) || 0,
         };
+        weights?.transfer(steps[index], replacement);
+        steps[index] = replacement;
         draw();
       };
     });
+    weights?.draw(steps);
     for (const control of tools.querySelectorAll("button"))
       control.disabled =
         (options.parallel && steps.length >= 8) ||
@@ -405,31 +426,44 @@ export function buildActionSteps(host, title, initial, catalog, sendKey, options
       }),
     ),
   );
+  const initialCondition = () => ({
+    actionId: options.trigger
+      ? catalog.find((a) => a.id !== WAIT && !a.eventTriggers)?.id || ""
+      : "",
+    field: "available",
+    operator: "equals",
+    value: true,
+  });
   for (const [label, kind, create] of [
     [
       "+ Add condition",
       "if",
       () => ({
         type: "if",
-        condition: {
-          actionId: options.trigger
-            ? (catalog.find((a) => a.id !== WAIT) || {}).id || "missing"
-            : "",
-          field: "available",
-          operator: "equals",
-          value: true,
-        },
+        condition: initialCondition(),
         then: [],
         else: [],
       }),
     ],
+    [
+      "+ Wait until",
+      "wait-until",
+      () => ({
+        type: "wait-until",
+        condition: initialCondition(),
+        mode: "current",
+        timeoutMs: 30000,
+        otherwise: [],
+      }),
+    ],
     ["+ Do together", "parallel", () => ({ type: "parallel", steps: [] })],
     ["+ Do in order", "sequence", () => ({ type: "sequence", steps: [] })],
-    ...(!options.trigger ? [["+ Pick one", "random", () => ({ type: "random", steps: [] })]] : []),
+    ["+ Pick one", "random", () => ({ type: "random", steps: [] })],
     ["+ Repeat block", "repeat", () => ({ type: "repeat", count: 2, steps: [] })],
   ]) {
     const control = button(label, () => change(() => steps.push(create())));
     control.dataset.flowGroup = "true";
+    control.dataset.flowKind = kind;
     if (kind === "parallel") control.dataset.flowParallel = "true";
     tools.append(control);
   }

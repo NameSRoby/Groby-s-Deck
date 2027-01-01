@@ -27,6 +27,8 @@ for (const page of ["overlay-editor.html", "obs-overlay.html"]) {
             [
               "script",
               [
+                "designer-navigation.js",
+                "designer-track-test.js",
                 "designer-controls.js",
                 "designer-canvas.js",
                 "designer-editing.js",

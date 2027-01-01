@@ -40,7 +40,8 @@ module.exports = ({
   });
   const commandLive = require("./command-live-policy")({ getProvider, now });
   const cooldowns = new Map(),
-    history = [],
+    history = require("./automation-history")(now),
+    record = history.record,
     runs = new Map();
   const eventBacklog = require("./event-flow-backlog")({
     isBusy: (id) => runs.has(id),
@@ -56,7 +57,10 @@ module.exports = ({
   } catch (error) {
     playerMigrationError = error.message;
   }
-  const counterOwner = require("./command-counters")(file.replace(/\.json$/, ".counters.json"));
+  const counterOwner = require("./command-counters")(
+    file.replace(/\.json$/, ".counters.json"),
+    (owner, change) => localEvents.observeMilestone(owner, change),
+  );
   let counterCatalogCache;
   function counterCatalog() {
     let owner;
@@ -89,53 +93,14 @@ module.exports = ({
     counterCatalogCache = { owner, revision: data.revision, at: now(), rows: result };
     return result;
   }
-  let templateChain = Promise.resolve();
-  function templateContext(context, owner, preview = false) {
-    const status = getProvider().status();
-    context = {
-      ...context,
-      channel: context?.channel || status.login || "sample_channel",
-      target: context?.argv?.[0]?.replace(/^@/, "") || context?.raider || context?.user,
-    };
-    const lookup = preview
-      ? async () => ({
-          game: "Sample category",
-          title: "Sample stream title",
-          live: true,
-          viewers: 25,
-          startedAt: now() - 3600000,
-        })
-      : (name) =>
-          getProvider()
-            .templateChannel({ login: name })
-            .then((row) => (row.ok ? row : null));
-    return {
-      ...context,
-      render: (source, signal) => {
-        const operation = async () => {
-          if (signal?.aborted || account() !== owner) throw fault("control_deck_cancelled");
-          const counter = counterOwner(owner, preview, true);
-          const goals = getGoals()?.transaction(owner, preview);
-          if (playerMigrationError) throw Error(playerMigrationError);
-          const text = await require("./command-template").render(source, {
-            context,
-            lookup,
-            counter,
-            goals,
-            preview,
-            now,
-          });
-          if (signal?.aborted || account() !== owner) throw fault("control_deck_cancelled");
-          counter.commit();
-          goals?.commit();
-          return text;
-        };
-        const promise = templateChain.then(operation);
-        templateChain = promise.catch(() => {});
-        return promise;
-      },
-    };
-  }
+  const templateContext = require("./automation-templates")({
+    getProvider,
+    account: () => account(),
+    counterOwner,
+    getGoals,
+    now,
+    playerMigrationError,
+  });
   try {
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 2000000) throw Error();
@@ -186,17 +151,38 @@ module.exports = ({
     getProvider,
     launch,
     receipt,
+    record,
     now,
     advanceCalendar: (row, nextAt) =>
       serial(() => {
-        if (closed || !data.rows.includes(row) || !row.trigger.calendarMonths) return;
+        if (
+          closed ||
+          !data.rows.includes(row) ||
+          (!row.trigger.calendarMonths && !row.trigger.weekdays)
+        )
+          return;
         row.trigger = { ...row.trigger, nextAt };
         data.revision++;
         persist();
       }),
   });
+  const localEvents = require("./local-automation-events").createLocalAutomationEvents({
+    milestoneFile: file.replace(/\.json$/, ".milestones.json"),
+    getOwner: account,
+    getRows: () => rows(account()),
+    getStream: () => getProvider().dashboardStream(),
+    dispatch: (owner, type, event) =>
+      owner === account() && triggers.event(type, event, { message_id: crypto.randomUUID() }),
+    now,
+  });
+  const groups = require("./automation-groups");
   const controlActions = require("./twitch-automation-controls");
-  const controls = controlActions({ getRows: rows, account, control, runQuietly });
+  const modes = require("./automation-modes")({
+    account,
+    getRows: rows,
+    launch: (row, signal, holdStreamMode) => runQuietly(row.id, {}, signal, true, holdStreamMode),
+  });
+  const controls = controlActions({ getRows: rows, account, control, runQuietly, modes });
   function persist() {
     try {
       fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -302,7 +288,9 @@ module.exports = ({
       timers: triggers
         .snapshot()
         .filter((timer) => data.rows.some((row) => row.id === timer.id && row.accountId === owner)),
-      history: history.filter((row) => row.accountId === owner).map(({ accountId, ...row }) => row),
+      streamMode: modes.snapshot(owner),
+      history: history.list(owner),
+      queued: eventBacklog.snapshot(owner),
       running: [...runs.values()]
         .filter((row) => row.accountId === owner)
         .map(({ accountId, ...row }) => row),
@@ -374,6 +362,10 @@ module.exports = ({
         current = rows(owner, true),
         existing = current.find((other) => other.id === row.id);
       builtins.prepareEdit(existing, row, current);
+      if (JSON.stringify(row.steps).includes(groups.prefix))
+        groups.expand(row.steps, [row, ...current.filter((r) => r.id !== row.id)], {
+          allowPaused: true,
+        });
       if (data.rows.some((other) => other.id === row.id && other.accountId !== owner))
         throw fault("twitch_automation_account_changed");
       if (runs.has(row.id)) throw fault("control_deck_busy");
@@ -451,23 +443,17 @@ module.exports = ({
     liveRewards,
     status,
   });
-  function record(row, result) {
-    history.unshift({
-      id: row.id,
-      name: row.name,
-      accountId: row.accountId,
-      at: now(),
-      ok: result.ok === true,
-      code: result.code || result.error || "completed",
-    });
-    history.splice(40);
-  }
-  function receipt(owner, id) {
+  function receipt(owner, id, release = false) {
     const hash = crypto
       .createHash("sha256")
       .update(owner + ":" + id)
       .digest("hex");
     data.receipts = data.receipts.filter((row) => now() - row.at < 7 * 86400000);
+    if (release) {
+      data.receipts = data.receipts.filter((row) => row.hash !== hash);
+      persist();
+      return true;
+    }
     if (data.receipts.some((row) => row.hash === hash)) return false;
     if (data.receipts.length >= 8192) throw fault("twitch_automation_receipts_full");
     data.receipts.push({ hash, at: now() });
@@ -477,10 +463,16 @@ module.exports = ({
   function launch(row, event, context) {
     return eventBacklog.start(row, context, () => launchNow(row, event, context));
   }
-  function runQuietly(id, params, signal) {
+  function runQuietly(id, params, signal, group = false, holdStreamMode) {
     const owner = account();
     const row = !closed && data.rows.find((entry) => entry.id === id && entry.accountId === owner);
-    if (!row || row.handler !== "flow" || !row.steps.length)
+    if (
+      !row ||
+      row.handler !== "flow" ||
+      !row.steps.length ||
+      (row.trigger.streamMode && !holdStreamMode) ||
+      (group && (row.trigger.type !== "group" || !row.enabled))
+    )
       return { ok: false, error: "twitch_automation_missing" };
     if (signal?.aborted) return { ok: false, error: "control_deck_cancelled" };
     if (runs.has(id)) return { ok: false, error: "control_deck_busy" };
@@ -494,7 +486,8 @@ module.exports = ({
       null,
       {
         ...context,
-        role: "broadcaster",
+        holdStreamMode,
+        role: group ? "viewer" : "broadcaster",
         command: row.trigger.command || "",
         argv: String(params?.arguments || "")
           .trim()
@@ -502,22 +495,30 @@ module.exports = ({
           .filter(Boolean)
           .slice(0, 20),
       },
-      { quiet: true, signal },
+      { quiet: !group, signal, groupParams: group ? params : undefined },
     );
     return started.accepted ? started.completion : started.result;
   }
-  function launchNow(row, event, context, { quiet = false, signal } = {}) {
+  function launchNow(row, event, context, { quiet = false, signal, groupParams } = {}) {
     context = templateContext(
       context ||
         require("./twitch-automation-context").fromEvent(event ? "reward" : "manual", event),
       row.accountId,
     );
     context.isCurrent = () => !closed && (quiet || row.enabled) && data.rows.includes(row);
+    const trace = history.attach(context);
     let run;
     try {
+      const plan =
+        groupParams || JSON.stringify(row.steps).includes(groups.prefix)
+          ? groups.expand(row.steps, rows(row.accountId), {
+              root: groupParams ? row : null,
+              params: groupParams,
+            })
+          : row.steps;
       run = deck.runAutomation(
         row.id,
-        quiet ? controlActions.quietSteps(row.steps) : row.steps,
+        quiet ? controlActions.quietSteps(plan) : plan,
         () => {
           if (account() !== row.accountId) throw fault("twitch_automation_account_changed");
         },
@@ -526,7 +527,7 @@ module.exports = ({
       );
     } catch (error) {
       const result = { ok: false, code: error.code || "twitch_automation_failed" };
-      record(row, result);
+      record(row, result, trace);
       return { accepted: false, result };
     }
     runs.set(row.id, { id: row.id, accountId: row.accountId, runId: run.runId, name: row.name });
@@ -536,7 +537,7 @@ module.exports = ({
     const completion = run.completion
       .then(async (result) => {
         runs.delete(row.id);
-        record(row, result);
+        record(row, result, trace);
         await require("./command-feedback").notify(result, context, row.accountId, getProvider);
         if (event && result.ok && getProvider().status().userId === row.accountId)
           await getProvider().settle({
@@ -550,7 +551,7 @@ module.exports = ({
       .catch(() => {
         runs.delete(row.id);
         const result = { ok: false, code: "twitch_automation_outcome_unknown" };
-        record(row, result);
+        record(row, result, trace);
         return result;
       })
       .finally(() => {
@@ -652,7 +653,7 @@ module.exports = ({
       row = matched?.row;
     if (!row) return community.chat(event);
     community.observeChat(event);
-    if (!row.enabled) return { handled: true, accepted: false, code: "twitch_automation_disabled" };
+    if (!row.enabled) return history.reject(row, "twitch_automation_disabled");
     if (!receipt(owner, event.message_id))
       return { handled: true, accepted: false, code: "duplicate" };
     const role =
@@ -667,14 +668,14 @@ module.exports = ({
               : "viewer";
     const roles = { viewer: 0, subscriber: 1, vip: 2, moderator: 3, broadcaster: 4 };
     if (roles[role] < roles[row.role])
-      return { handled: true, accepted: false, code: "twitch_automation_role_required" };
+      return history.reject(row, "twitch_automation_role_required");
     if ((cooldowns.get(row.id) || 0) > now())
-      return { handled: true, accepted: false, code: "twitch_automation_cooldown" };
+      return history.reject(row, "twitch_automation_cooldown", cooldowns.get(row.id) - now());
     const userKey = row.id + ":" + event.chatter_user_id;
     if ((cooldowns.get(userKey) || 0) > now())
-      return { handled: true, accepted: false, code: "twitch_automation_user_cooldown" };
+      return history.reject(row, "twitch_automation_user_cooldown", cooldowns.get(userKey) - now());
     if (row.trigger.onlyLive && !(await commandLive(owner)))
-      return { handled: true, accepted: false, code: "twitch_automation_live_required" };
+      return history.reject(row, "twitch_automation_live_required");
     const result = launch(row, null, {
       ...require("./twitch-automation-context").fromEvent("command", event),
       argv: matched.argv,
@@ -689,6 +690,10 @@ module.exports = ({
     return { handled: true, accepted: result.accepted };
   }
   function control(input) {
+    if (["activate-mode", "clear-mode"].includes(input.operation))
+      return modes
+        .request(input.operation === "activate-mode" ? input.id : null, {})
+        .then((result) => (result.ok ? status() : result));
     return serial(() => {
       const owner = account(),
         row =
@@ -706,6 +711,10 @@ module.exports = ({
       }
       row.trigger = trigger;
       builtins.toggled(row, input.operation);
+      if (!row.enabled) {
+        eventBacklog.cancel(owner, row.id);
+        if (modes.snapshot(owner)?.id === row.id) modes.reset();
+      }
       if (
         input.operation === "restart" ||
         (row.enabled &&
@@ -812,6 +821,7 @@ module.exports = ({
       }
       return result;
     },
+    localEvents,
     communityPreview: (input) => ({ ok: true, ...communityImport(input) }),
     communityImport: (input) => ({ ok: true, ...communityImport(input, true) }),
     communityQuotes: (input) => community.store.manageQuotes(account(), input),
@@ -837,20 +847,30 @@ module.exports = ({
       templates: require("./command-variable-guide"),
       ok: true,
       ...deck.catalog(),
-      events:
-        require("../../capabilities/feature-platform/providers/twitch-automation-events").EVENTS.map(
-          ([type, label, scope]) => ({
-            type,
-            label,
-            available: !scope || getProvider().status().scopes.includes(scope),
-          }),
-        ),
+      events: [
+        ...require("../../capabilities/feature-platform/providers/twitch-automation-events").EVENTS,
+        ...require("./local-automation-events").LOCAL_AUTOMATION_EVENTS,
+      ].map(([type, label, scope]) => ({
+        type,
+        label,
+        available: !scope || getProvider().status().scopes.includes(scope),
+      })),
     }),
     control,
     renderMessage(source, signal) {
       return templateContext({ event: "button" }, account()).render(source, signal);
     },
     preview(input) {
+      if (input.simulation) {
+        const owner = account();
+        return require("./automation-rehearsal")(input.simulation, {
+          rows: rows(owner),
+          now,
+          counter: counterOwner(owner, true, true),
+          goals: getGoals()?.transaction(owner, true),
+          renderContext: (ctx, sample) => templateContext(ctx, owner, true, sample),
+        });
+      }
       const owner = account(),
         context = templateContext(
           {
@@ -896,7 +916,13 @@ module.exports = ({
         .filter((row) => row.accountId === owner && row.enabled)
         .flatMap((row) =>
           row.trigger.type === "event"
-            ? [row.trigger.event]
+            ? row.trigger.event.startsWith("local.")
+              ? row.trigger.event === "local.chat.first-observed"
+                ? ["channel.chat.message", "stream.online", "stream.offline"]
+                : row.trigger.reset === "stream"
+                  ? ["stream.online", "stream.offline"]
+                  : []
+              : [row.trigger.event]
             : (row.trigger.type === "timer" && row.trigger.onlyLive) ||
                 liveRewards.requiresLive(row)
               ? ["stream.online", "stream.offline"]
@@ -909,7 +935,9 @@ module.exports = ({
       void liveRewards.sync(true).catch(() => {});
       community.setActive(!closed && value);
       triggers.setActive(!closed && value);
+      localEvents.setActive(!closed && value);
       if (!value) {
+        modes.reset();
         eventBacklog.clear();
         for (const run of runs.values()) deck.cancel(run.runId);
       }
@@ -923,9 +951,11 @@ module.exports = ({
       return { ok: true, ...deck.cancel(run.runId) };
     },
     shutdown() {
+      modes.reset();
       liveRewards.setActive(false);
       eventBacklog.clear();
       community.shutdown();
+      localEvents.setActive(false);
       triggers.close();
       closed = true;
       for (const run of runs.values()) deck.cancel(run.runId);

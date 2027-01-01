@@ -1,7 +1,12 @@
 /** Shared OBS owner. Event updates are cheap; screenshots are explicit and bounded. */
 const fault = (code) => Object.assign(Error(code), { code });
 const limitText = (value) => (typeof value === "string" && value.length <= 256 ? value : "");
-module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
+module.exports = function createObs({
+  runtimeDir,
+  codec,
+  WebSocketImpl,
+  onProgramScene = () => {},
+} = {}) {
   const settings = require("./obs-settings")(runtimeDir, codec),
     targets = require("./obs-targets")(runtimeDir);
   const listeners = new Set(),
@@ -36,6 +41,12 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     cache.collection === null
       ? Promise.reject(fault("obs_scene_context_changed"))
       : client.request(type, data);
+  const program = require("./obs-program-transitions")({
+    cache,
+    request,
+    onProgramScene,
+    hydrating: () => hydrating,
+  });
   const hasRequest = (type) => methods.has(type);
   function invalidateSceneReads() {
     sceneGeneration++;
@@ -55,6 +66,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
     };
   }
   function clear() {
+    program.clear();
     cache.collections = [];
     cache.scenes = [];
     cache.inputs = [];
@@ -99,6 +111,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
         };
     }
     if (type === "CurrentSceneCollectionChanging" || type === "CurrentSceneCollectionChanged") {
+      program.clear();
       cache.collection = type === "CurrentSceneCollectionChanging" ? null : d.sceneCollectionName;
       cache.scenes = [];
       cache.inputs = [];
@@ -114,10 +127,11 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
       VirtualcamStateChanged: "virtualCamera",
       ReplayBufferStateChanged: "replayActive",
     };
-    if (type === "CurrentProgramSceneChanged") cache.program = d.sceneName;
-    else if (type === "CurrentPreviewSceneChanged") cache.preview = d.sceneName;
-    else if (type === "StudioModeStateChanged") cache.studio = d.studioModeEnabled;
-    else if (output[type]) cache[output[type]] = d.outputActive;
+    if (program.receive(type, d)) {
+      notify();
+      return;
+    }
+    if (output[type]) cache[output[type]] = d.outputActive;
     else if (type === "InputMuteStateChanged" && cache.audio.has(d.inputName))
       cache.audio.get(d.inputName).muted = d.inputMuted;
     else if (type === "InputVolumeChanged" && cache.audio.has(d.inputName))
@@ -240,13 +254,15 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
   }
   async function refreshWork() {
     const check = sceneContext();
+    const requestedProgram = program.revision();
     const scene = await request("GetSceneList");
     check();
     cache.scenes = (scene.scenes || [])
       .slice(0, 256)
       .map((r) => ({ sceneName: limitText(r.sceneName) }))
       .filter((r) => r.sceneName);
-    cache.program = limitText(scene.currentProgramSceneName);
+    if (program.revision() === requestedProgram)
+      cache.program = limitText(scene.currentProgramSceneName);
     cache.preview = limitText(scene.currentPreviewSceneName);
     const jobs = [
       [
@@ -383,7 +399,7 @@ module.exports = function createObs({ runtimeDir, codec, WebSocketImpl } = {}) {
   }
   const actions = require("./obs-actions")({
     targets,
-    request,
+    request: program.request,
     sceneItems,
     filterList,
     audio,

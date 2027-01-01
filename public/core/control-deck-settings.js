@@ -120,11 +120,7 @@ export function createDeckSettings({
             color: $("StyleColor").value,
             backlight: Number($("StyleBacklight").value),
           };
-    if (brightnessChanged)
-      Object.assign(appearance, {
-        backlight: Number($("StyleBacklight").value),
-        profileBacklight: "custom",
-      });
+    if (brightnessChanged) appearance.backlight = Number($("StyleBacklight").value);
     if (["static", "cycle"].includes($("StyleEffect").value))
       Object.assign(appearance, {
         cycleColors: motion.cycling()

@@ -157,15 +157,29 @@ globalThis.OverlayExtraControls = (a, { host, num, select, check, field }) => {
     const finish = () => {
       b("Reset game", "reset");
       host.append(controls);
-      note("Sample tests the draft. Live controls the saved overlay.");
     };
     if (
       w.type === "challenge-board" &&
       (w.showEncounterTotals || w.customConditions.some(({ id }) => id === "caught"))
     )
       check("Show encounter totals", "showEncounterTotals");
-    if (OverlayGameRules.boardTypes.includes(w.type)) board.content(w, run, finish);
-    else finish();
+    const target = document.createElement("p");
+    target.className = "gameTarget";
+    for (const text of [
+      "Live controls affect the saved game. Choose Test game for a local rehearsal.",
+      "Local test only. Game controls affect the sample.",
+    ]) {
+      const label = document.createElement("span");
+      label.textContent = text;
+      target.append(label);
+    }
+    if (OverlayGameRules.boardTypes.includes(w.type)) {
+      host.append(target);
+      board.content(w, run, finish);
+    } else {
+      host.append(target);
+      finish();
+    }
   }
   return {
     content(w) {

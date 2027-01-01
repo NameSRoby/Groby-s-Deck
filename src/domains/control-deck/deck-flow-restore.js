@@ -25,9 +25,10 @@ module.exports = function restoration(actions, fault) {
     return {
       remember: () => scopes.push(new Map()),
       restore,
-      async capture(id, params, signal) {
+      async capture(id, params, signal, requireVerified = false) {
         const scope = scopes.at(-1),
           target = actions.restorationTarget?.(id, params);
+        if (requireVerified && !target?.verifyCurrent) throw fault("automation_mode_steps_invalid");
         if (!target) return;
         const leaseKey = target.leaseKey || target.key,
           lease = leases.get(leaseKey);

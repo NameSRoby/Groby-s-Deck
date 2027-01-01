@@ -4,7 +4,11 @@ import { explainDeckError as explain, renderDeckHeading } from "./control-deck-e
  * Editing and page navigation never trigger an action. Poll only the visible deck.
  */
 import { createDeckReorder, createButtonMover } from "./control-deck-reorder.js";
-import { profileLightingFor, paintProfileLighting } from "./control-deck-profile-light.js";
+import {
+  profileLightingFor,
+  profileLightingEnabled,
+  paintProfileLighting,
+} from "./control-deck-profile-light.js";
 import { createDeckFeed } from "./control-deck-feed.js";
 import { createDeckWidgets } from "./control-deck-widgets.js";
 import { applyDeckLayout, createDeckLayout } from "./control-deck-layout.js";
@@ -453,7 +457,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
     paintProfileLighting(
       tile,
       profileLightingFor(button.steps, catalog),
-      button.appearance.profileBacklight !== "custom" && !button.toggleStates,
+      profileLightingEnabled(button),
     );
     if (indicator.color) tile.style.setProperty("--deck-led-color", indicator.color);
     else tile.style.removeProperty("--deck-led-color");
@@ -764,10 +768,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
         grip.onkeydown = (event) => {
           if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
           event.preventDefault();
-          const at = page.buttons.findIndex((b) => b.id === button.id),
-            forward = ["ArrowRight", "ArrowDown"].includes(event.key);
-          if ((!forward && at === 0) || (forward && at === page.buttons.length - 1)) return;
-          moveButton(button.id, page.buttons[at + (forward ? 2 : -1)]?.id || "", true);
+          moveButton(button.id, ["ArrowRight", "ArrowDown"].includes(event.key) ? 1 : -1);
         };
         wrapper.append(tile, remove, grip);
         return wrapper;

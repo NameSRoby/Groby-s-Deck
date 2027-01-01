@@ -219,6 +219,20 @@ module.exports = function registerControlDeck(
     route((req) => service.recover(req.body)),
   );
   app.post(
+    "/api/control-deck/review-draft",
+    edit,
+    route((req) => service.reviewDraft(req.body)),
+  );
+  app.post(
+    "/api/control-deck/rehearse",
+    edit,
+    route((req) => service.rehearse(req.body)),
+  );
+  app.get(
+    "/api/control-deck/buttons/:id/history",
+    route((req) => service.history(req.params.id)),
+  );
+  app.post(
     "/api/control-deck/buttons/:id/execute",
     execute,
     route((req) => {

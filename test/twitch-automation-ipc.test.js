@@ -29,16 +29,19 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
         ok: true,
         actions: oversized ? [...actions, ...actions, ...actions, ...actions, ...actions] : actions,
       }),
-      "twitch.host.v1/automation-preview": async (input) => ({
-        ok: true,
-        text: await require("../src/domains/twitch/command-template").render(input.template, {
-          context: { sender: "hero", argv: ["rival"] },
-          counter: require("../src/domains/twitch/command-counters")(
-            path.join(root, "preview-counters.json"),
-          )("owner", true, true),
-          random: () => 0.99,
-        }),
-      }),
+      "twitch.host.v1/automation-preview": async (input) =>
+        input.simulation
+          ? { ok: true, text: "", lines: [input.simulation.steps[0].params.message] }
+          : {
+              ok: true,
+              text: await require("../src/domains/twitch/command-template").render(input.template, {
+                context: { sender: "hero", argv: ["rival"] },
+                counter: require("../src/domains/twitch/command-counters")(
+                  path.join(root, "preview-counters.json"),
+                )("owner", true, true),
+                random: () => 0.99,
+              }),
+            },
       "twitch.host.v1/list-rewards": (input) => ({ ok: true, force: input.force }),
       "twitch.host.v1/automation-reward": (input) => ({ ok: true, operation: input.operation }),
       "twitch.host.v1/automation-control": (input) => ({ ok: true, operation: input.operation }),
@@ -93,6 +96,19 @@ test("the supervised Twitch worker carries a large shared action catalog and enf
   );
   assert.equal(workflow.ok, true, JSON.stringify(workflow.error));
   assert.equal(workflow.value.counters[0].key, "attempts");
+  const simulated = await registry.request(
+    "twitch-integration",
+    "twitch.automations.v1",
+    "preview",
+    {
+      template: "",
+      simulation: {
+        trigger: { type: "event", event: "channel.poll.end" },
+        steps: [{ actionId: "twitch.action.chat", params: { message: "Winner ${poll.winner}" } }],
+      },
+    },
+  );
+  assert.equal(simulated.value?.lines?.[0], "Winner ${poll.winner}", JSON.stringify(simulated));
   const variablePreview = await registry.request(
     "twitch-integration",
     "twitch.automations.v1",

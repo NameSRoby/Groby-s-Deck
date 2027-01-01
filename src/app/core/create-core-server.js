@@ -182,6 +182,8 @@ module.exports = function createCoreServer(options = {}) {
     require("../../domains/control-deck/obs.service")({
       runtimeDir,
       ...options.obsControlOptions,
+      onProgramScene: (scene) =>
+        (extension?.observeAutomationScene || extension?.features?.observeAutomationScene)?.(scene),
     });
   lifecycle.register({
     owner: "core",
@@ -369,6 +371,10 @@ module.exports = function createCoreServer(options = {}) {
     getCounters: () =>
       (extension?.overlayCounters || extension?.features?.overlayCounters)?.() || [],
     getTimers: () => (extension?.overlayTimers || extension?.features?.overlayTimers)?.() || [],
+    onGameEvent: (...args) =>
+      (extension?.observeAutomationGame || extension?.features?.observeAutomationGame)?.(...args),
+    onGoalChange: (...args) =>
+      (extension?.observeAutomationGoal || extension?.features?.observeAutomationGoal)?.(...args),
     getSoundboard: async () => {
       if (!desktopActions.soundboard.library.list().length) return [];
       await desktopActions.soundboard.refresh();

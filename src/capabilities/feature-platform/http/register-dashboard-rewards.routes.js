@@ -11,38 +11,9 @@ module.exports = function registerDashboardRewards(
     changes = [];
   const active = (id) =>
     registry.list().features.some((row) => row.id === id && row.lifecycle === "active");
-  async function snapshot(force = false) {
-    if (!active("twitch-integration"))
-      return { ok: true, available: false, reason: "twitch_integration_inactive", rewards: [] };
-    const provider = getProvider(),
-      status = provider.status();
-    if (!status.connected)
-      return { ok: true, available: false, reason: "twitch_disconnected", rewards: [] };
-    const features = getBuiltinRows();
-    const builtins = features.filter((row) => purposes.has(row.handler) && row.trigger?.rewardId);
-    const admission = intakePause
-      ? {
-          chatControlsAvailable: true,
-          intakePaused: intakePause.paused(status.userId, "all"),
-          managedSongReward:
-            status.managedRewards.some((row) => row.purpose === "song_request") ||
-            builtins.some((row) => row.handler === "song_request"),
-        }
-      : {};
-    const catalog = await provider.listRewards({ force });
-    if (!catalog.ok)
-      return {
-        ok: true,
-        available: false,
-        reason:
-          catalog.error === "twitch_scope_missing"
-            ? "twitch_scope_missing"
-            : "reward_status_unavailable",
-        rewards: [],
-        ...admission,
-      };
-    const known = new Map(
-      // A replacement link leaves the old Twitch reward intact. Never resume it from Dashboard.
+  function managedBindings(status, features) {
+    // Replacing a built-in link leaves the old Twitch reward intact.
+    return new Map(
       status.managedRewards
         .filter(
           (managed) =>
@@ -54,6 +25,40 @@ module.exports = function registerDashboardRewards(
         )
         .map((row) => [row.rewardId, { purpose: row.purpose, managementPurpose: row.purpose }]),
     );
+  }
+  async function snapshot(force = false) {
+    if (!active("twitch-integration"))
+      return { ok: true, available: false, reason: "twitch_integration_inactive", rewards: [] };
+    const provider = getProvider(),
+      status = provider.status();
+    if (!status.connected)
+      return { ok: true, available: false, reason: "twitch_disconnected", rewards: [] };
+    const catalog = await provider.listRewards({ force });
+    if (provider.status().userId !== status.userId)
+      return { ok: true, available: false, reason: "dashboard_reward_owner_changed", rewards: [] };
+    const features = getBuiltinRows();
+    const builtins = features.filter((row) => purposes.has(row.handler) && row.trigger?.rewardId);
+    const admission = intakePause
+      ? {
+          chatControlsAvailable: true,
+          intakePaused: intakePause.paused(status.userId, "all"),
+          managedSongReward:
+            status.managedRewards.some((row) => row.purpose === "song_request") ||
+            builtins.some((row) => row.handler === "song_request"),
+        }
+      : {};
+    if (!catalog.ok)
+      return {
+        ok: true,
+        available: false,
+        reason:
+          catalog.error === "twitch_scope_missing"
+            ? "twitch_scope_missing"
+            : "reward_status_unavailable",
+        rewards: [],
+        ...admission,
+      };
+    const known = managedBindings(status, features);
     for (const row of builtins) {
       const binding = known.get(row.trigger.rewardId);
       if (binding) binding.purpose = row.handler;
@@ -96,7 +101,7 @@ module.exports = function registerDashboardRewards(
       next(error);
     }
   });
-  async function update(body, toggle = false, controlsAdmission = true) {
+  async function update(body, toggle = false, controlsAdmission = true, signal) {
     if (
       !body ||
       Object.keys(body).some((key) => !["purpose", "paused", "rewardId"].includes(key)) ||
@@ -112,7 +117,12 @@ module.exports = function registerDashboardRewards(
     changes.push(Date.now());
     busy = true;
     try {
+      const provider = getProvider();
+      const ownerStatus = provider.status();
+      const ownerId = ownerStatus.userId;
       const before = await snapshot(true);
+      if (signal?.aborted) throw fault("control_deck_cancelled");
+      if (provider.status().userId !== ownerId) throw fault("dashboard_reward_owner_changed");
       if (!before.available && !before.chatControlsAvailable) throw fault(before.reason);
       const selected = before.rewards.filter(
         (row) =>
@@ -120,18 +130,19 @@ module.exports = function registerDashboardRewards(
           (body.purpose === "all" || row.purpose === body.purpose) &&
           (!body.rewardId || row.id === body.rewardId),
       );
-      if (!selected.length && (!intakePause || body.rewardId))
+      if (!selected.length && (!intakePause || !controlsAdmission || body.rewardId))
         throw fault("managed_rewards_unavailable");
-      if (toggle && selected.some((row) => typeof row.paused !== "boolean"))
+      const togglesAdmission = toggle && intakePause && body.purpose === "all" && !body.rewardId;
+      if (toggle && !togglesAdmission && selected.some((row) => typeof row.paused !== "boolean"))
         throw fault("managed_rewards_state_unknown");
       const paused = toggle
-        ? intakePause && body.purpose === "all" && !body.rewardId
+        ? togglesAdmission
           ? !before.intakePaused
           : selected.some((row) => row.paused === false)
         : body.paused;
       if (intakePause && controlsAdmission) {
         const purpose = body.rewardId ? selected[0].purpose : body.purpose;
-        intakePause.set(getProvider().status().userId, purpose, paused);
+        intakePause.set(ownerId, purpose, paused);
       }
       // Intake admission owns song rewards. Never reopen a paused or unavailable queue.
       let songOpen = false;
@@ -153,51 +164,62 @@ module.exports = function registerDashboardRewards(
           /* Unverified intake remains closed. */
         }
       }
-      const results = [];
-      for (const row of selected) {
-        if (!paused && intakePause?.paused(getProvider().status().userId, row.purpose)) {
-          results.push({
-            id: row.id,
-            purpose: row.purpose,
-            ok: false,
-            held: true,
-            error: "twitch_intake_paused",
-          });
-          continue;
-        }
-        if (!paused && builtinPolicy?.(row.purpose).mode === "chat") {
-          results.push({ id: row.id, purpose: row.purpose, ok: true, held: true });
-          continue;
-        }
-        if (!paused && !songOpen && ["song_request", "add_to_playlist"].includes(row.purpose)) {
-          results.push({
-            id: row.id,
-            purpose: row.purpose,
-            ok: false,
-            held: true,
-            error: "song_intake_paused_or_unavailable",
-          });
-          continue;
-        }
-        try {
-          const result = await getProvider().setManagedRewardPaused({
-            purpose: row.managementPurpose || row.purpose,
-            rewardId: row.id,
-            paused,
-          });
-          results.push({
-            id: row.id,
-            purpose: row.purpose,
-            ok: result?.ok === true,
-            ...(result?.ok ? {} : { error: "reward_update_failed" }),
-          });
-        } catch {
-          results.push({
-            id: row.id,
-            purpose: row.purpose,
-            ok: false,
-            error: "reward_update_failed",
-          });
+      const results = await Promise.all(
+        selected.map(async (row) => {
+          if (provider.status().userId !== ownerId)
+            return {
+              id: row.id,
+              purpose: row.purpose,
+              ok: false,
+              error: "dashboard_reward_owner_changed",
+            };
+          if (!paused && intakePause?.paused(ownerId, row.purpose)) {
+            return {
+              id: row.id,
+              purpose: row.purpose,
+              ok: false,
+              held: true,
+              error: "twitch_intake_paused",
+            };
+          }
+          if (!paused && builtinPolicy?.(row.purpose).mode === "chat") {
+            return { id: row.id, purpose: row.purpose, ok: true, held: true };
+          }
+          if (!paused && !songOpen && ["song_request", "add_to_playlist"].includes(row.purpose)) {
+            return {
+              id: row.id,
+              purpose: row.purpose,
+              ok: false,
+              held: true,
+              error: "song_intake_paused_or_unavailable",
+            };
+          }
+          try {
+            const result = await provider.setManagedRewardPaused({
+              purpose: row.managementPurpose || row.purpose,
+              rewardId: row.id,
+              paused,
+            });
+            return {
+              id: row.id,
+              purpose: row.purpose,
+              ok: result?.ok === true,
+              ...(result?.ok ? {} : { error: "reward_update_failed" }),
+            };
+          } catch {
+            return {
+              id: row.id,
+              purpose: row.purpose,
+              ok: false,
+              error: "reward_update_failed",
+            };
+          }
+        }),
+      );
+      if (!before.available) {
+        for (const [id, row] of managedBindings(ownerStatus, getBuiltinRows())) {
+          if (purposes.has(row.purpose) && (body.purpose === "all" || row.purpose === body.purpose))
+            results.push({ id, purpose: row.purpose, ok: false, error: before.reason });
         }
       }
       return {
@@ -206,8 +228,6 @@ module.exports = function registerDashboardRewards(
         partial: results.some((row) => !row.ok),
         state: await snapshot(true),
       };
-    } catch (error) {
-      throw error;
     } finally {
       busy = false;
     }
@@ -225,11 +245,11 @@ module.exports = function registerDashboardRewards(
     snapshot,
     update,
     updateChannelPoints: (body) => update(body, false, false),
-    toggle: (purpose = "all") => update({ purpose, paused: false }, true),
-    toggleReward: async (rewardId) => {
+    toggle: (purpose = "all", signal) => update({ purpose, paused: false }, true, true, signal),
+    toggleReward: async (rewardId, signal) => {
       if (typeof rewardId !== "string" || !/^[A-Za-z0-9_-]{1,160}$/.test(rewardId))
         throw fault("dashboard_reward_request_invalid", 400);
-      return update({ purpose: "all", paused: false, rewardId }, true);
+      return update({ purpose: "all", paused: false, rewardId }, true, true, signal);
     },
   });
 };

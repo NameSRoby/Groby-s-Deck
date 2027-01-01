@@ -1900,3 +1900,94 @@ test("built-in existing rewards show limits, route viewer text and unlink withou
   assert.equal(row().trigger.rewardId, "");
   assert.deepEqual(writes, []);
 });
+
+test("test flow runs the visible draft and leaves the saved list untouched", async (t) => {
+  const { panel: p, automations, calls } = await setup(t, false, false, "command");
+  await p.locator("#newAutomation").click();
+  await p.locator("#triggerChooser [data-trigger=command]").click();
+  await p.locator("#command").fill("!echo");
+  await p.locator("#role").selectOption("viewer");
+  await p.locator("#flow>.firstActions [data-starter=echo]").click();
+  await p.locator("#testFlow").click();
+  await p.getByLabel("Command arguments", { exact: true }).fill("Hello crew");
+  await p.getByRole("button", { name: "Run simulation" }).click();
+  await p.locator(".labTrace").filter({ hasText: "Would send · Hello crew" }).waitFor();
+  assert.equal(automations.status().revision, 0);
+  assert.deepEqual(calls, []);
+  await p.getByRole("button", { name: "Close test" }).click();
+  await p.locator("#triggerType").selectOption("event");
+  await p.locator("#eventType").selectOption("channel.poll.end");
+  await p.locator("#pollMode").selectOption("lifecycle");
+  await p.locator("#name").fill("Announce poll");
+  await p.locator("[data-deck-parameter=message]").fill("Result ${poll.result}");
+  await p.locator("#testFlow").click();
+  await p.getByLabel("Scenario", { exact: true }).selectOption("tie");
+  await p.getByRole("button", { name: "Run simulation" }).click();
+  await p.locator(".labTrace").filter({ hasText: "Would send · Result tie" }).waitFor();
+  await p.locator("#save").click();
+  await p.locator("#editorNotice").filter({ hasText: "Automation saved." }).waitFor();
+  assert.equal(
+    automations.status().rows.find((row) => row.name === "Announce poll").trigger.pollMode,
+    "lifecycle",
+  );
+});
+test("weekly timer and reusable steps reopen with their original settings", async (t) => {
+  const { panel: p, automations } = await setup(t, false, false, "automation");
+  for (const group of [false, true]) {
+    await p.locator("#newAutomation").click();
+    if (group) await p.getByText("Create reusable steps", { exact: true }).click();
+    else await p.locator("#triggerChooser [data-trigger=timer]").click();
+    await p.locator("#name").fill(group ? "Team reply" : "Friday stream");
+    if (group) await p.getByPlaceholder("team, prize").fill("team");
+    else {
+      await p.locator("#timerSchedule").selectOption("weekly");
+      await p.locator(".weeklyPlan input[type=time]").fill("18:35");
+    }
+    await p.locator("#flow>.firstActions [data-starter=chat]").click();
+    await p.locator("[data-deck-parameter=message]").fill(group ? "Go [[team]]" : "Hello Friday");
+    await p.locator("#save").click();
+    await p.locator("#editorNotice").filter({ hasText: "Automation saved." }).waitFor();
+  }
+  const rows = automations.status().rows;
+  assert.equal(rows.find((r) => r.trigger.type === "timer").trigger.localTime, "18:35");
+  assert.deepEqual(rows.find((r) => r.trigger.type === "group").trigger.inputs, ["team"]);
+});
+
+test("poll starter, mobile rehearsal and importing a paused portable recipe require no live writes", async (t) => {
+  const f = await setup(t, false, false, "command"),
+    p = f.panel;
+  await p.locator("#newAutomation").click();
+  await p.locator("#triggerChooser [data-trigger=event]").click();
+  await p.locator("#eventType").selectOption("channel.poll.end");
+  await p.locator("#name").fill("Vote result");
+  await p.getByText("Announce the result", { exact: true }).click();
+  await p.locator("#testFlow").click();
+  await f.page.setViewportSize({ width: 390, height: 820 });
+  await p.getByRole("button", { name: "Run simulation" }).click();
+  await p.locator(".labTrace").filter({ hasText: "Would send · Winner · Snow" }).waitFor();
+  assert.ok(await p.locator("#editor").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await p.getByRole("button", { name: "Export recipe" }).click();
+  const recipe = await p.getByLabel("Automation recipe JSON").inputValue();
+  await p
+    .locator("#automationRecipePanel")
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
+  await p.locator("#newAutomation").click();
+  await p.getByText("Import recipe", { exact: true }).click();
+  await p.getByLabel("Automation recipe JSON").fill(recipe);
+  await p.getByRole("button", { name: "Review recipe" }).click();
+  await p.getByRole("button", { name: "Open paused draft" }).click();
+  assert.ok(await p.locator("#pauseDraft").isChecked());
+  assert.equal(await p.locator("#eventType").inputValue(), "channel.poll.end");
+  assert.equal(f.automations.status().revision, 0);
+  assert.equal(f.calls.length, 0);
+});
+test("mode creation avoids unrelated actions and retains the reusable group option", async (t) => {
+  const { panel: p } = await setup(t, false, false, "command");
+  await p.locator("#newAutomation").click();
+  await p.getByText("Create stream mode", { exact: true }).click();
+  assert.equal(await p.locator("#asStreamMode").isChecked(), true);
+  assert.equal(await p.locator("#flow .firstActions [data-starter=chat]").count(), 0);
+  await p.locator("#asStreamMode").uncheck();
+  await p.locator("#flow>.firstActions [data-starter=chat]").waitFor();
+});

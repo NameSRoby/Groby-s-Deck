@@ -54,6 +54,7 @@
     events: [
       {
         id: "sample-chat-1",
+        layoutExample: true,
         sequence: 2,
         name: "DemoChatter",
         color: "#c9a8ff",
@@ -159,7 +160,10 @@
       if (w.type === "alerts")
         rows = rows.filter((row) => now - row.at < w.lifetime * 1000).slice(-1);
       else if (w.type === "chat" && w.chatMode !== "scroll")
-        rows = rows.filter((row) => now - row.at < w.lifetime * 1000);
+        // Keep only the built-in layout example visible while styling. Test messages still expire.
+        rows = rows.filter(
+          (row) => (data.sample && row.layoutExample) || now - row.at < w.lifetime * 1000,
+        );
       rows.slice(-w.maxItems).forEach((row) => {
         const text =
           w.type === "alerts"
@@ -444,6 +448,8 @@
     });
   }
   function emptyMessage(w, data) {
+    if (w.type === "chat" && data.sample)
+      return "Sample chat is empty. Test a message or switch Data to Live for Twitch chat.";
     const source = w.type === "chat" ? "chat" : w.type === "credits" ? w.creditsSource : "";
     if (["chat", "subscribers", "followers"].includes(source) && data.previewAccess) {
       if (!data.connected) return w.name + " - connect Twitch for live data.";

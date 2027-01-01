@@ -1,4 +1,5 @@
 /** Bounded data templates. Inserted viewer text is never parsed as another function. */
+const { fields: eventFields } = require("./twitch-event-fields");
 const fail = (message) => {
   throw Object.assign(Error(message), { code: "twitch_template_invalid" });
 };
@@ -171,7 +172,7 @@ async function render(
       fail,
     );
     const expr = rawExpression,
-      match = /^([a-z][a-z0-9.]*)(?:\[([\s\S]*)\])?$/i.exec(expr);
+      match = /^([a-z][a-z0-9._]*)(?:\[([\s\S]*)\])?$/i.exec(expr);
     if (/^\d{1,2}$/.test(expr)) {
       const index = Number(expr);
       if (index < 1 || index > 20) fail("Arguments are numbered 1 to 20.");
@@ -241,7 +242,7 @@ async function render(
     const values = { ...context, sender: context.sender || context.user, user: target };
     if (
       arg === undefined &&
-      [
+      ([
         "sender",
         "user",
         "channel",
@@ -253,7 +254,8 @@ async function render(
         "months",
         "gifts",
         "event",
-      ].includes(name)
+      ].includes(name) ||
+        (Object.hasOwn(eventFields, name) && eventFields[name].template))
     ) {
       const value = values[name];
       if (value === undefined || value === "") fail("This trigger has no " + name + " value.");

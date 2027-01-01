@@ -1,5 +1,5 @@
 /** Live editing uses expiring interests; sample events stay in this browser only. */
-/* global OverlayRenderer, OverlayGameRules, OverlayModel, createOverlayChatFeed */
+/* global setupOverlayExamples, setupOverlayGamePreview, OverlayRenderer, OverlayGameRules, OverlayModel, createOverlayChatFeed */
 globalThis.setupOverlayLivePreview = (a) => {
   let live = {},
     sample = OverlayRenderer.samples(),
@@ -12,10 +12,13 @@ globalThis.setupOverlayLivePreview = (a) => {
   const $ = a.$;
   const chat = createOverlayChatFeed(() => a.renderContent());
   const sampleMode = () => $("previewSource").value === "sample";
+  const examples = setupOverlayExamples(a);
+  const rehearsal = setupOverlayGamePreview(a, sampleMode, () => games);
   const visible = () => pageActive && studioVisible && !document.hidden;
   const currentInterests = () =>
     JSON.stringify(a.doc.widgets.filter(OverlayModel.usesLiveData).map(OverlayModel.interest));
   function interestChanged() {
+    rehearsal.sync();
     const interests = currentInterests();
     const existing = session;
     syncSession(interests);
@@ -131,10 +134,31 @@ globalThis.setupOverlayLivePreview = (a) => {
   }
   const donation = "channel.charity_campaign.donate";
   function syncSampleCurrency() {
-    $("sampleCurrency").closest("label").hidden = $("sampleEvent").value !== donation;
+    const type = $("sampleEvent").value;
+    const chatEvent = type === "channel.chat.message";
+    const amount = {
+      "channel.cheer": "Bits",
+      "channel.raid": "Raid viewers",
+      "channel.subscription.gift": "Gift subscriptions",
+      "channel.subscription.message": "Months subscribed",
+      [donation]: "Donation amount",
+    }[type];
+    $("sampleCurrency").closest("label").hidden = type !== donation;
+    $("sampleAmount").closest("label").hidden = !amount;
+    $("sampleAmountLabel").textContent = amount || "Amount";
+    $("sampleAmount").step = type === donation ? "any" : "1";
+    $("sampleTier").closest("label").hidden = !type.startsWith("channel.subscr");
+    for (const id of ["sampleMessage", "sampleBot"]) $(id).closest("label").hidden = !chatEvent;
   }
   $("sampleEvent").onchange = syncSampleCurrency;
   function open(w) {
+    if (["goal", "countdown", "slideshow", "rotating-text"].includes(w?.type))
+      return examples.start(w);
+    if (w && OverlayGameRules.types.includes(w.type)) return rehearsal.start(w);
+    if (w && ["text", "shape", "image", "video", "custom", "clock", "schedule"].includes(w.type)) {
+      $("preview").click();
+      return;
+    }
     if (w?.type === "chat") $("sampleEvent").value = "channel.chat.message";
     else if (w?.events?.length) $("sampleEvent").value = w.events[0];
     if (w && !["chat", "alerts", "activity"].includes(w.type)) {
@@ -148,18 +172,33 @@ globalThis.setupOverlayLivePreview = (a) => {
     syncSampleCurrency();
     $("testDialog").showModal();
   }
-  $("testWidgets").onclick = () => open(a.selected()[0]);
+  $("testWidgets").onclick = () => open(a.selected().length === 1 ? a.selected()[0] : null);
+  for (const button of document.querySelectorAll("[data-return-live]"))
+    button.onclick = () => {
+      $("previewSource").value = "live";
+      $("previewSource").dispatchEvent(new Event("change"));
+      $(a.previewing ? "endPreview" : "previewSource").focus();
+    };
   $("previewSource").onchange = () => {
+    examples.stop();
+    rehearsal.stop(false);
+    for (const button of document.querySelectorAll("[data-return-live]"))
+      button.hidden = !sampleMode();
+    live = {};
     sample = OverlayRenderer.samples();
     events = [];
     games = {};
-    $("feedStatus").textContent = sampleMode() ? "Sample data only" : "Connecting live feed...";
+    $("feedStatus").textContent = sampleMode()
+      ? "Sample only · Live data paused"
+      : "Connecting live feed...";
     sync();
   };
   $("emulate").onclick = () => {
     const type = $("sampleEvent").value,
       amount = Math.max(0, Number($("sampleAmount").value) || 0),
       now = Date.now();
+    syncSampleCurrency();
+    if (!$("sampleAmount").closest("label").hidden && !$("sampleAmount").reportValidity()) return;
     if (type === donation && !$("sampleCurrency").reportValidity()) return;
     const messages = {
       "channel.chat.message": $("sampleMessage").value || "Hello from the sample chat!",
@@ -178,11 +217,9 @@ globalThis.setupOverlayLivePreview = (a) => {
       sample: true,
       name: $("sampleName").value.trim() || "DemoViewer",
       login: ($("sampleName").value.trim() || "DemoViewer").toLowerCase(),
-      isAppMessage: $("sampleBot").checked,
+      isAppMessage: type === "channel.chat.message" && $("sampleBot").checked,
       color: "#c9a8ff",
-      amount: ["channel.follow", "channel.subscribe", "channel.chat.message"].includes(type)
-        ? 0
-        : amount,
+      amount: $("sampleAmount").closest("label").hidden ? 0 : amount,
       tier:
         type === "channel.subscribe" || type.startsWith("channel.subscription.")
           ? $("sampleTier").value
@@ -298,5 +335,5 @@ globalThis.setupOverlayLivePreview = (a) => {
     a.notice("Live widget updated.");
   }
   a.gameControl = control;
-  return { data, open, control, interestChanged };
+  return { view: examples.view, data, open, control, interestChanged };
 };

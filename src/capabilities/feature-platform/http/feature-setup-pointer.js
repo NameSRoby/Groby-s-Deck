@@ -63,6 +63,8 @@ module.exports = function guideStep(step, find, seen) {
   if (step === "overlay-preview") {
     if (find('#clean-preview[aria-pressed="true"]'))
       return ["#clean-preview", "Return to editing after previewing"];
+    if (!seen.has("clean-preview") && !seen.has("open-track-test") && find("#open-track-test"))
+      return ["#open-track-test", "Try sample track details or choose Preview"];
     if (!seen.has("clean-preview")) return ["#clean-preview", "Preview your overlay"];
     if (!seen.has("save")) return ["#save", "Save when ready"];
   }

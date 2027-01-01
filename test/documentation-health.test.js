@@ -70,12 +70,40 @@ test("guided setup, built-in rewards and deck tutorials match the available cont
     [
       "docs/CONTROL_DECK.md",
       "public/core/control-deck-guide.js",
-      ["Run an action", "Create a toggle", "Build a sequence", "If / otherwise"],
+      [
+        "Run an action",
+        "Create a toggle",
+        "Build a sequence",
+        "If / otherwise",
+        "Press and hold",
+        "Pick one",
+        "Wait for a state",
+      ],
     ],
     [
       "docs/COMMAND-LIST-HOSTING.md",
       "features/twitch-integration/ui/command-list.html",
       ["Select shown", "Update output", "Twitch About panel"],
+    ],
+    [
+      "docs/CONTROL_DECK.md",
+      "public/core/control-deck-lab.js",
+      ["Run simulation", "First press", "Second press"],
+    ],
+    [
+      "docs/CONTROL_DECK.md",
+      "public/core/control-deck-recipe.js",
+      ["Export current draft", "Open as new draft", "Back to previous draft"],
+    ],
+    [
+      "docs/TWITCH_AUTOMATIONS.md",
+      "features/twitch-integration/ui/automation-lab.js",
+      ["Test flow", "Run simulation"],
+    ],
+    [
+      "docs/USER_GUIDE.md",
+      "features/song-request/ui/overlay-editor.html",
+      ["Test track", "Reset test track"],
     ],
     ["README.md", "public/core/index.html", ["Save network access", "Show link & QR code"]],
     [

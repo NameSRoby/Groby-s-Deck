@@ -1,117 +1,52 @@
 /** Contextual controls: content, appearance and placement are separate views. */
 /* exported setupOverlayInspector */
-/* global OverlayWidgetControls, OverlayFonts, OverlayGoalSources, OverlayTextStyle, OverlayGameRules, setupOverlayAlertControls */
+/* global setupOverlayField, OverlayWidgetControls, OverlayFonts, OverlayGoalSources, OverlayTextStyle, OverlayGameRules, setupOverlayAlertControls */
 globalThis.setupOverlayInspector = function (a) {
   const $ = a.$,
     host = $("widgetFields");
   const sections = new Map();
-  for (const [key, name] of [
-    ["content", "Content"],
-    ["tile-colors", "Tile colors"],
-    ["style", "Style & text"],
-    ["position", "Position, size & alignment"],
-    ["animation", "Animation"],
+
+  const rail = document.createElement("div");
+  rail.className = "inspectorSwitch";
+  rail.setAttribute("role", "group");
+  rail.setAttribute("aria-label", "Widget settings");
+  host.before(rail);
+  for (const [key, name, description] of [
+    ["content", "Content", "What this layer displays"],
+    ["style", "Style", "Text, colors and frame"],
+    ["position", "Position", "Position, size and alignment"],
+    ["animation", "Animation", "Entrance and motion"],
+    ["tile-colors", "Tile colors", "Tile colors and symbols"],
   ]) {
-    const section = document.createElement("details"),
-      summary = document.createElement("summary");
-    section.className = "widgetSection";
-    summary.dataset.inspector = key;
-    summary.textContent = name;
-    summary.onclick = (event) => {
-      event.preventDefault();
-      if (section.open) {
-        section.open = false;
-        return;
+    const button = document.createElement("button");
+    button.dataset.inspector = key;
+    button.textContent = name;
+    button.title = description;
+    button.setAttribute("aria-controls", "widgetFields");
+    button.onclick = () => {
+      if (tab !== key) {
+        tab = key;
+        draw();
       }
-      tab = key;
-      draw();
-      summary.scrollIntoView({ block: "start" });
+      // Only scroll the sidebar. The canvas should stay put.
+      const pane = $("layersPanel");
+      const top =
+        pane.getBoundingClientRect().top + pane.querySelector(".panelHeading").offsetHeight;
+
+      if (
+        host.getBoundingClientRect().top > pane.getBoundingClientRect().bottom - 175 ||
+        rail.getBoundingClientRect().top <= top + 2
+      )
+        pane.scrollTop =
+          host.getBoundingClientRect().top - top + pane.scrollTop - rail.offsetHeight;
     };
-    section.append(summary);
-    $("widgetSettings").append(section);
-    sections.set(key, section);
+    rail.append(button);
+    sections.set(key, button);
   }
   let drawing = false;
   let tab = "content",
     codeTab = "html";
-  function field(name, key, type = "text", options = {}) {
-    const row = document.createElement("label"),
-      input = document.createElement(
-        type === "select" ? "select" : type === "textarea" ? "textarea" : "input",
-      );
-    row.textContent = name;
-    input.setAttribute("aria-label", name);
-    if (type === "select")
-      for (const [value, title] of options.choices) input.append(new Option(title, value));
-    else if (type !== "textarea") input.type = type;
-    if (type === "number" || key === "counterName") input.required = true;
-    if (key === "counterName") input.maxLength = 80;
-    if (options.maxLength) input.maxLength = options.maxLength;
-    if (options.min !== undefined) input.min = options.min;
-    if (options.max !== undefined) input.max = options.max;
-    if (options.code) {
-      input.className = "codeField";
-      input.spellcheck = false;
-    }
-    input.dataset.field = key;
-    const w = a.selected()[0],
-      targetIds = a.selected().map((row) => row.id);
-    if (type === "checkbox") {
-      row.className = "check";
-      input.checked = w[key];
-    } else input.value = w[key];
-    input.onchange = () => {
-      if (key === "timezone") {
-        try {
-          new Intl.DateTimeFormat("en", { timeZone: input.value });
-        } catch {
-          input.setCustomValidity("Enter a timezone such as Europe/Lisbon or America/New_York.");
-        }
-      }
-      if (["votePrefix", "joinCommand"].includes(key) && !/^![a-z0-9_]{1,23}$/i.test(input.value))
-        input.setCustomValidity(
-          "Use ! followed by letters, numbers or underscores, without spaces.",
-        );
-      if (key === "statField" && !/^[a-z][a-z0-9_]{0,23}$/i.test(input.value))
-        input.setCustomValidity(
-          "Use a stat name starting with a letter, with letters, numbers or underscores (up to 24 characters).",
-        );
-      if (key === "player" && input.value && !/^@?[a-z0-9_]{1,25}$/i.test(input.value))
-        input.setCustomValidity("Enter a Twitch username, with or without @.");
-      if (!input.reportValidity()) return;
-      if (key === "fields")
-        try {
-          const parsed = JSON.parse(input.value);
-          if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw Error();
-        } catch {
-          input.setCustomValidity('Use a JSON object, such as {"name":"Hello"}.');
-          input.reportValidity();
-          return;
-        }
-      input.setCustomValidity("");
-      const nextValue =
-        type === "checkbox"
-          ? input.checked
-          : type === "number" || type === "range"
-            ? Number(input.value)
-            : input.value;
-      const targets = a.doc.widgets.filter((row) => targetIds.includes(row.id));
-      if (!targets.some((row) => row[key] !== nextValue)) return;
-      a.change(() => {
-        for (const target of targets)
-          target[key] =
-            type === "checkbox"
-              ? input.checked
-              : type === "number" || type === "range"
-                ? Number(input.value)
-                : input.value;
-      }, ["font", "goalSource", "goalTracking", "goalTargetCounter", "goalBar", "statSource", "creditsSource", "chatMode", "textEffect", "accentStyle"].includes(key));
-    };
-    input.oninput = () => input.setCustomValidity("");
-    row.append(input);
-    host.append(row);
-    return input;
-  }
+  const field = setupOverlayField(a, host);
   const check = (name, key) => field(name, key, "checkbox");
   const num = (name, key, min, max) => field(name, key, "number", { min, max });
   const select = (name, key, choices) => field(name, key, "select", { choices });
@@ -322,8 +257,7 @@ globalThis.setupOverlayInspector = function (a) {
       field("Optional label", "label");
     if (w.type === "alerts") num("Alert duration (seconds)", "lifetime", 1, 300);
     if (w.type === "alerts") setupOverlayAlertControls(a, host, w);
-    if (["queue", "activity", "chat"].includes(w.type))
-      num("Maximum visible items", "maxItems", 1, 20);
+    if (["queue", "activity"].includes(w.type)) num("Maximum visible items", "maxItems", 1, 20);
     if (["alerts", "activity"].includes(w.type)) {
       const title = document.createElement("h3");
       title.textContent = "Events to display";
@@ -383,6 +317,12 @@ globalThis.setupOverlayInspector = function (a) {
       host.append(note);
     }
     widgetTools.preview(w);
+    if (w.type === "shape") {
+      const edit = document.createElement("button");
+      edit.textContent = "Edit fill, corners and border";
+      edit.onclick = () => sections.get("style").click();
+      host.prepend(edit);
+    }
   }
   function draw() {
     if (drawing) return;
@@ -400,8 +340,7 @@ globalThis.setupOverlayInspector = function (a) {
     sections.get("tile-colors").hidden = !board;
     if (tab === "tile-colors" && !board) tab = "style";
     host.replaceChildren();
-    for (const [key, section] of sections) section.open = key === tab;
-    sections.get(tab).append(host);
+
     $("selectedName").textContent = w
       ? rows.length > 1
         ? rows.length + " layers selected"
@@ -412,8 +351,7 @@ globalThis.setupOverlayInspector = function (a) {
         ? "Style and position changes apply to the selection."
         : ""
       : "Select a layer on the canvas or in the list.";
-    for (const button of document.querySelectorAll("[data-inspector]"))
-      button.setAttribute("aria-selected", String(button.dataset.inspector === tab));
+    for (const [key, button] of sections) button.setAttribute("aria-pressed", String(key === tab));
     if (!w) return;
     const edit = { content, "tile-colors": widgetTools.tileColors }[tab];
     if (edit) {
@@ -621,7 +559,15 @@ globalThis.setupOverlayInspector = function (a) {
         num("Frame border opacity (%)", "frameOpacity", 0, 100).parentElement,
         num("Layer opacity (%)", "opacity", 0, 100).parentElement,
       );
-      host.append(frame);
+      if (
+        rows.every((row) => ["shape", "image", "video", "custom", "slideshow"].includes(row.type))
+      ) {
+        host.append(frame);
+        return;
+      }
+      const typography = document.createElement("h3");
+      typography.textContent = "Typography";
+      host.append(typography);
       field("Text color", "color", "color");
       num("Font size", "fontSize", 8, 240);
       select("Font", "font", [
@@ -647,51 +593,10 @@ globalThis.setupOverlayInspector = function (a) {
         ["glow", "Soft glow"],
       ]);
       OverlayTextStyle.controls(a, w, { num, select, field });
+      if (["chat", "alerts", "activity", "queue"].includes(w.type)) widgetTools.cards();
+      host.append(frame);
     }
-    if (tab === "position") {
-      if (rows.length === 1) field("Layer name", "name");
-      num("X", "x", 0, a.doc.width);
-      num("Y", "y", 0, a.doc.height);
-      num("Width", "width", 20, a.doc.width);
-      num("Height", "height", 20, a.doc.height);
-      num("Rotation (degrees)", "rotation", -360, 360);
-      check("Keep aspect ratio when resizing", "lockRatio");
-      check("Lock layer", "locked");
-      const tools = document.createElement("div");
-      tools.className = "alignTools";
-      for (const [key, name] of [
-        ["left", "Align left"],
-        ["center", "Center horizontally"],
-        ["right", "Align right"],
-        ["top", "Align top"],
-        ["middle", "Center vertically"],
-        ["bottom", "Align bottom"],
-      ]) {
-        const button = document.createElement("button");
-        button.textContent = name;
-        button.onclick = () =>
-          a.change(() => {
-            for (const target of a.selected()) {
-              if (["left", "center", "right"].includes(key))
-                target.x =
-                  key === "left"
-                    ? 0
-                    : key === "right"
-                      ? a.doc.width - target.width
-                      : (a.doc.width - target.width) / 2;
-              else
-                target.y =
-                  key === "top"
-                    ? 0
-                    : key === "bottom"
-                      ? a.doc.height - target.height
-                      : (a.doc.height - target.height) / 2;
-            }
-          });
-        tools.append(button);
-      }
-      host.append(tools);
-    }
+    if (tab === "position") globalThis.renderOverlayPosition(a, host, field);
   }
   return {
     draw,

@@ -3,12 +3,14 @@ const {
   EVENTS,
 } = require("../../capabilities/feature-platform/providers/twitch-automation-events");
 const { fromEvent } = require("./twitch-automation-context");
+const { matches: matchesEvent, outcomeKey } = require("./twitch-event-trigger-config");
 module.exports = ({
   rows,
   account,
   getProvider,
   launch,
   receipt,
+  record = () => {},
   advanceCalendar = async () => {},
   now = Date.now,
 }) => {
@@ -82,9 +84,10 @@ module.exports = ({
     if (!value || value.signature !== signature) {
       value = {
         signature,
-        remaining: row.trigger.calendarMonths
-          ? Math.max(0, row.trigger.nextAt - now())
-          : row.trigger.intervalMs,
+        remaining:
+          row.trigger.weekdays || row.trigger.calendarMonths
+            ? Math.max(0, row.trigger.nextAt - now())
+            : row.trigger.intervalMs,
         messages: 0,
         count: 0,
         last: null,
@@ -132,6 +135,12 @@ module.exports = ({
           item.phase = "completed";
           continue;
         }
+        if (trigger.weekdays && now() - trigger.nextAt >= 60000) {
+          await advanceCalendar(row, require("./weekly-schedule")(trigger, now()));
+          if (!active || current() !== nextOwner) return;
+          item.messages = 0;
+          continue;
+        }
         if (trigger.onlyLive && (liveProbe || live !== true)) {
           item.last = null;
           item.phase = live === false && !liveProbe ? "waiting_live" : "live_unknown";
@@ -139,9 +148,10 @@ module.exports = ({
         }
         const elapsed = item.last === null ? 0 : Math.max(0, now() - item.last);
         item.last = now();
-        item.remaining = trigger.calendarMonths
-          ? Math.max(0, trigger.nextAt - now())
-          : Math.max(0, item.remaining - elapsed);
+        item.remaining =
+          trigger.weekdays || trigger.calendarMonths
+            ? Math.max(0, trigger.nextAt - now())
+            : Math.max(0, item.remaining - elapsed);
         item.phase = "counting";
         if (item.remaining > 0) continue;
         if (item.messages < trigger.minMessages) {
@@ -150,22 +160,25 @@ module.exports = ({
         }
         const started = launch(row, null, fromEvent("timer"));
         if (started.accepted) {
-          if (trigger.calendarMonths) {
-            const nextAt = require("./calendar-schedule").future(
-              trigger.nextAt,
-              trigger.calendarMonths,
-              now(),
-              trigger.calendarDay,
-            );
+          if (trigger.weekdays || trigger.calendarMonths) {
+            const nextAt = trigger.weekdays
+              ? require("./weekly-schedule")(trigger, now())
+              : require("./calendar-schedule").future(
+                  trigger.nextAt,
+                  trigger.calendarMonths,
+                  now(),
+                  trigger.calendarDay,
+                );
             await advanceCalendar(row, nextAt);
             if (!active || current() !== nextOwner) return;
             eligible = new Set(rows());
           }
           item.count++;
           item.messages = 0;
-          item.remaining = trigger.calendarMonths
-            ? Math.max(0, row.trigger.nextAt - now())
-            : trigger.intervalMs;
+          item.remaining =
+            trigger.weekdays || trigger.calendarMonths
+              ? Math.max(0, row.trigger.nextAt - now())
+              : trigger.intervalMs;
           item.phase = "counting";
         } else item.phase = "waiting_runner";
       }
@@ -195,10 +208,15 @@ module.exports = ({
     void tick().catch(() => {});
   }
   async function event(type, event, metadata) {
-    if (!active || !EVENTS.some((row) => row[0] === type)) return;
+    if (!active || !event) return;
+    const local = require("./local-automation-events").LOCAL_AUTOMATION_EVENTS.some(
+      ([id]) => id === type,
+    );
+    if (!local && !EVENTS.some(([id]) => id === type)) return;
     const id = current(),
       target = type === "channel.raid" ? event.to_broadcaster_user_id : event.broadcaster_user_id;
-    if (!id || target !== id || !metadata?.message_id) return;
+    const delivery = metadata?.message_id;
+    if (!id || target !== id || (!local && !delivery)) return;
     const updatesLive = type === "stream.online" || type === "stream.offline";
     if (updatesLive && !remember(`stream:${id}:${String(metadata.message_id).slice(0, 160)}`))
       return;
@@ -208,18 +226,42 @@ module.exports = ({
         row.enabled &&
         row.trigger.type === "event" &&
         row.trigger.event === type &&
-        (eventAfter.get(row.id) || 0) <= now(),
+        (!local || matchesEvent(row, type, event)),
     );
-    if (matches.length && !receipt(id, "event:" + metadata.message_id)) return;
+    if (matches.length && delivery) {
+      const recentOnly = local || type.endsWith(".progress");
+      if (
+        recentOnly
+          ? !remember(JSON.stringify(["delivery", id, delivery]))
+          : !receipt(id, "event:" + delivery)
+      )
+        return;
+    }
     if (updatesLive) {
       selectOwner(id);
       liveEpoch++;
       live = type === "stream.online";
       liveAfter = now() + 30000;
     }
+    const context = matches.length ? fromEvent(type, event) : null;
     for (const row of matches) {
-      if (launch(row, null, fromEvent(type, event)).accepted)
-        eventAfter.set(row.id, now() + row.cooldownSeconds * 1000);
+      const retryAfter = (eventAfter.get(row.id) || 0) - now();
+      if (retryAfter > 0) {
+        record(row, { code: "cooldown", retryMs: retryAfter });
+        continue;
+      }
+      const resultKey = outcomeKey(row, type, event);
+      if (resultKey && !receipt(id, resultKey)) {
+        record(row, { code: "duplicate_outcome" });
+        continue;
+      }
+      let accepted = false;
+      try {
+        accepted = launch(row, null, context).accepted;
+      } finally {
+        if (resultKey && !accepted) receipt(id, resultKey, true);
+      }
+      if (accepted) eventAfter.set(row.id, now() + row.cooldownSeconds * 1000);
     }
     await tick();
   }

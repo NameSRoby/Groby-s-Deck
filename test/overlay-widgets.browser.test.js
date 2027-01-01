@@ -636,7 +636,7 @@ test("board designer saves images, custom marks, announcements and freeform geom
   await page.getByLabel("Announcement text", { exact: true }).press("Tab");
   await page.getByLabel("Announcement placement").selectOption("overlay");
   await add("Challenge board");
-  await page.locator('[data-inspector="content"]').click();
+  assert.equal(await page.locator('[data-inspector="content"][aria-pressed="true"]').count(), 1);
   await page
     .getByRole("group", { name: "Tile layout", exact: true })
     .getByRole("radio", { name: "Freeform" })

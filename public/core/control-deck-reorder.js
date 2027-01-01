@@ -194,31 +194,46 @@ export function createDeckReorder({ host, enabled, moveButton, note, suppressCli
 }
 
 export function createButtonMover({ state, profileView, save, note, host, explain }) {
-  return function moveButton(buttonId, targetId, keyboard = false) {
-    const { pageId, snapshot } = state();
-    const config = structuredClone(snapshot.config),
-      page = config.pages.find((p) => p.id === pageId),
-      from = page?.buttons.findIndex((b) => b.id === buttonId);
-    if (!page) return;
-    const shown = profileView(config.pages, page.id).buttons;
-    if (!shown.some((b) => b.id === buttonId && page.buttons.includes(b))) return;
-    if (targetId && !page.buttons.some((b) => b.id === targetId)) targetId = "";
-    if (from < 0 || buttonId === targetId) return;
-    const [button] = page.buttons.splice(from, 1),
-      at = page.buttons.findIndex((b) => b.id === targetId);
-    if ((at < 0 ? page.buttons.length : at) === from) {
-      note("Position unchanged.");
-      return;
-    }
-    page.buttons.splice(at < 0 ? page.buttons.length : at, 0, button);
-    void save(config)
-      .then(() => {
-        note("Button moved. Undo is available.");
-        if (keyboard)
-          Array.from(host.querySelectorAll(".deckDragHandle"))
-            .find((el) => el.dataset.buttonId === buttonId)
-            ?.focus();
-      })
-      .catch((e) => note(explain(e), true));
+  let moveQueue = Promise.resolve();
+  return function moveButton(buttonId, destination) {
+    const keyboard = typeof destination === "number";
+    const move = () => {
+      const { pageId, snapshot } = state();
+      const config = structuredClone(snapshot.config),
+        page = config.pages.find((p) => p.id === pageId),
+        from = page?.buttons.findIndex((b) => b.id === buttonId);
+      if (!page) return;
+      const shown = profileView(config.pages, page.id).buttons;
+      if (!shown.some((b) => b.id === buttonId && page.buttons.includes(b))) return;
+      let targetId = destination;
+      if (keyboard) {
+        const index = shown.findIndex((b) => b.id === buttonId);
+        if (!shown[index + destination]) return;
+        targetId = shown[index + (destination > 0 ? 2 : -1)]?.id || "";
+      }
+      if (targetId && !page.buttons.some((b) => b.id === targetId)) return;
+      if (from < 0 || buttonId === targetId) return;
+      const [button] = page.buttons.splice(from, 1),
+        at = page.buttons.findIndex((b) => b.id === targetId);
+      if ((at < 0 ? page.buttons.length : at) === from) {
+        note("Position unchanged.");
+        return;
+      }
+      page.buttons.splice(at < 0 ? page.buttons.length : at, 0, button);
+      return save(config)
+        .then(() => {
+          note("Button moved. Undo is available.");
+          if (keyboard)
+            Array.from(host.querySelectorAll(".deckDragHandle"))
+              .find((el) => el.dataset.buttonId === buttonId)
+              ?.focus();
+        })
+        .catch((e) => note(explain(e), true));
+    };
+    // Keyboard repeats can arrive while a save is in flight. Build each next
+    // move from the state committed by the previous save so no key press is lost.
+    const pending = moveQueue.then(move, move);
+    moveQueue = pending.catch(() => {});
+    return pending;
   };
 }

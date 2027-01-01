@@ -122,5 +122,15 @@
   "mod-platform.sdk.test.js",
   "mod-platform.manifest-v1.test.js",
   "mod-platform.process-permissions.test.js",
-  "mod-platform.package-integrity.test.js"
+  "mod-platform.package-integrity.test.js",
+  "automation-workflows.test.js",
+  "control-deck.advanced-flow.test.js",
+  "control-deck-recipe.test.js",
+  "control-deck.reorder.test.js",
+  "control-deck.programming.browser.test.js",
+  "twitch-event-results.test.js",
+  "twitch-local-automation-events.test.js",
+  "twitch-stream-modes.test.js",
+  "twitch-automation-recipes.test.js",
+  "lighting-profile.ui.browser.test.js"
 ]

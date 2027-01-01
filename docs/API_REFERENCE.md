@@ -60,22 +60,25 @@ They are not the versioned external-client compatibility contract. Most replies
 are `{ok:true,value:...}`; errors are `{ok:false,error:<code>}`. Handle conflicts
 and rate limiting; do not assume every action exists on every PC.
 
-| Method/path                                  | Purpose/input                                                                                                               |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/control-deck`                      | Current revision, pages/layout/widgets, running work and feedback.                                                          |
-| `GET /api/control-deck/catalog`              | Available action IDs, schemas, defaults, slider/navigation metadata and current states.                                     |
-| `PUT /api/control-deck`                      | `{revision,value}`; save a complete validated configuration. A stale revision returns conflict. Saving does not execute it. |
-| `GET /api/control-deck/state`                | Current shared live snapshot.                                                                                               |
-| `GET /api/control-deck/events`               | SSE live snapshots; share one connection per visible client, close it when hidden/unneeded.                                 |
-| `POST /api/control-deck/buttons/:id/execute` | `{trigger:"press"}` or `"hold"`; sliders may supply a validated `value`. Executes only the saved action.                    |
-| `POST /api/control-deck/cancel`              | `{runId?}`; cancel queued/request-owned macro work. Cannot undo completed effects.                                          |
-| `POST /api/control-deck/media`               | Raw PNG/JPEG/GIF, at most 2 MiB; stores validated private media and returns its ID/URL.                                     |
-| `POST /api/control-deck/screen-media`        | Private screen backdrop: raw PNG/JPEG/GIF up to 8 MiB, or MP4/WebM up to 16 MiB. Returns a content-addressed ID.             |
-| `GET /api/control-deck/media/:id`            | Read immutable private raster/video media by its digest ID. No filesystem path input.                                      |
-| `GET /api/control-deck/integrations`         | Current connection/permission availability.                                                                                 |
-| `GET /api/control-deck/timestamps`           | Up to 1,000 local stream timestamps.                                                                                        |
-| `POST /api/control-deck/timestamps`          | Create a local timestamp using confirmed stream timing.                                                                     |
-| `DELETE /api/control-deck/timestamps/:id`    | Remove one local timestamp.                                                                                                 |
+| Method/path                                  | Purpose/input                                                                                                                                             |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/control-deck`                      | Current revision, pages/layout/widgets, running work and feedback.                                                                                        |
+| `GET /api/control-deck/catalog`              | Available action IDs, schemas, defaults, slider/navigation metadata and current states.                                                                   |
+| `PUT /api/control-deck`                      | `{revision,value}`; save a complete validated configuration. A stale revision returns conflict. Saving does not execute it.                               |
+| `GET /api/control-deck/state`                | Current shared live snapshot.                                                                                                                             |
+| `GET /api/control-deck/events`               | SSE live snapshots; share one connection per visible client, close it when hidden/unneeded.                                                               |
+| `POST /api/control-deck/buttons/:id/execute` | `{trigger:"press"}` or `"hold"`; sliders may supply a validated `value`. Executes only the saved action.                                                  |
+| `POST /api/control-deck/rehearse`            | Simulate draft steps with scenario, seed, repeats and slider flag. Returns bounded trace, estimated duration and outcome without invoking device actions. |
+| `POST /api/control-deck/review-draft`        | Check an imported button against the local page list and normalize its fields without saving it.                                                          |
+| `GET /api/control-deck/buttons/:id/history`  | Read up to six recent attempts for this button from the session history, including gesture, outcome and step trace.                                       |
+| `POST /api/control-deck/cancel`              | `{runId?}`; cancel queued/request-owned macro work. Cannot undo completed effects.                                                                        |
+| `POST /api/control-deck/media`               | Raw PNG/JPEG/GIF, at most 2 MiB; stores validated private media and returns its ID/URL.                                                                   |
+| `POST /api/control-deck/screen-media`        | Private screen backdrop: raw PNG/JPEG/GIF up to 8 MiB, or MP4/WebM up to 16 MiB. Returns a content-addressed ID.                                          |
+| `GET /api/control-deck/media/:id`            | Read immutable private raster/video media by its digest ID. No filesystem path input.                                                                     |
+| `GET /api/control-deck/integrations`         | Current connection/permission availability.                                                                                                               |
+| `GET /api/control-deck/timestamps`           | Up to 1,000 local stream timestamps.                                                                                                                      |
+| `POST /api/control-deck/timestamps`          | Create a local timestamp using confirmed stream timing.                                                                                                   |
+| `DELETE /api/control-deck/timestamps/:id`    | Remove one local timestamp.                                                                                                                               |
 
 Discover IDs and parameter schemas from the live catalog rather than embedding
 machine-specific IDs in a mod or client. Contributed actions use
@@ -89,28 +92,30 @@ contains exact limits; the [deck guide](CONTROL_DECK.md) explains the UI workflo
 Saved light profiles contribute `lighting.profile:<profile-id>` actions. Discover
 them from the catalog; calling them applies the saved profile through its existing
 owner. `profileLighting` supplies one `{color,level}` preview per included fixture,
-with no device identifiers. A button's `appearance.profileBacklight` is `"auto"`
+with no device identifiers. Public presets resolve the current stream fixtures
+at catalog time, using the same routing as applying the profile.
+A button's `appearance.profileBacklight` is `"auto"`
 by default; `"custom"` uses its normal static/cycling color instead. White LED
 preview colors approximate the saved temperature; physical output uses the
 fixture's dedicated temperature command. State feedback overrides decorative colors.
 
 ### Native Windows operations
 
-| Method/path or action                   | Behavior                                                                                      |
-| --------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `GET /api/control-deck/windows/audio`   | Discover current output/input devices and per-app sessions.                                   |
-| `POST /api/control-deck/windows/audio`  | Validated mixer command through the Core Audio owner; read the live target keys first.        |
-| `POST /api/control-deck/windows/hotkey` | `{shortcut:"F13"}` or another supported key/modifier combination. Sends input on the Core PC. |
-| `POST /api/control-deck/windows/media`  | `{key:"playPause"}`; also accepts `next`, `previous` or `stop`.                                |
-| `native.hotkey`                         | F1–F24, letters/digits, supported named keys and Ctrl/Shift/Alt/Win combinations.             |
-| `native.text`                           | Type bounded literal text; no shell evaluation.                                               |
-| `native.open`                           | Explicit HTTP(S) URL or existing absolute Windows path; no command-line shell string.         |
-| `native.media`                          | Validated media-key action, including mute/volume keys.                                       |
+| Method/path or action                           | Behavior                                                                                          |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /api/control-deck/windows/audio`           | Discover current output/input devices and per-app sessions.                                       |
+| `POST /api/control-deck/windows/audio`          | Validated mixer command through the Core Audio owner; read the live target keys first.            |
+| `POST /api/control-deck/windows/hotkey`         | `{shortcut:"F13"}` or another supported key/modifier combination. Sends input on the Core PC.     |
+| `POST /api/control-deck/windows/media`          | `{key:"playPause"}`; also accepts `next`, `previous` or `stop`.                                   |
+| `native.hotkey`                                 | F1–F24, letters/digits, supported named keys and Ctrl/Shift/Alt/Win combinations.                 |
+| `native.text`                                   | Type bounded literal text; no shell evaluation.                                                   |
+| `native.open`                                   | Explicit HTTP(S) URL or existing absolute Windows path; no command-line shell string.             |
+| `native.media`                                  | Validated media-key action, including mute/volume keys.                                           |
 | `native.player.next` / `native.player.previous` | Targeted selected-native-player commands with empty parameters; separate from request moderation. |
-| `native.player.playPause`               | Targeted native play/pause using current playback state; no global-key fallback.               |
-| `native.audio.volume:<key>`             | Slider with `{level:0..100}`.                                                                 |
-| `native.audio.mute:<key>`               | Toggle confirmed Windows mixer mute.                                                          |
-| `native.audio.controls:<key>`           | Open the controls popup for the discovered target.                                            |
+| `native.player.playPause`                       | Targeted native play/pause using current playback state; no global-key fallback.                  |
+| `native.audio.volume:<key>`                     | Slider with `{level:0..100}`.                                                                     |
+| `native.audio.mute:<key>`                       | Toggle confirmed Windows mixer mute.                                                              |
+| `native.audio.controls:<key>`                   | Open the controls popup for the discovered target.                                                |
 
 System/microphone targets follow the current default devices. App controls follow
 application identity across process restarts; do not persist a PID as identity.
@@ -179,7 +184,7 @@ preferences such as `chatEnabled` and `chatAccess`, plus a partial
 `titleModeration` policy. Defaults:
 
 ```json
-{"enabled":true,"mode":"mask","useDefaultList":true,"blockedWords":[],"allowedWords":[]}
+{ "enabled": true, "mode": "mask", "useDefaultList": true, "blockedWords": [], "allowedWords": [] }
 ```
 
 `mode` is `mask` (fixed `****` replacement) or `reject`. Lists contain at most

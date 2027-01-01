@@ -20,6 +20,11 @@ const busy = new Set();
 const noticeRevision = new Map();
 const live = () =>
   state && !["idle", "closed", "inactive", "failed", "stopped"].includes(state.music.state);
+const rewardsPaused = () => {
+  if (typeof rewards?.intakePaused === "boolean") return rewards.intakePaused;
+  const manageable = (rewards?.rewards || []).filter((row) => row.manageable);
+  return manageable.length > 0 && manageable.every((row) => row.paused === true);
+};
 const errorText = (error) =>
   ({
     song_intake_paused_or_unavailable: "Song rewards remain paused. Resume song intake first.",
@@ -98,8 +103,10 @@ function controls() {
   });
   const manageable = (rewards?.rewards || []).filter((row) => row.manageable);
   $("PauseRewards").disabled ||=
-    (!rewards?.chatControlsAvailable && (!rewards?.available || !manageable.length)) ||
-    manageable.some((row) => typeof row.paused !== "boolean");
+    !rewards?.chatControlsAvailable &&
+    (!rewards?.available ||
+      !manageable.length ||
+      manageable.some((row) => typeof row.paused !== "boolean"));
   $("Intake").disabled ||= !state?.song;
   $("Skip").disabled ||= !state?.song?.canSkip;
   $("MusicStart").disabled ||= !state?.music.ready || live();
@@ -138,17 +145,14 @@ async function action(group, notice, fn, message) {
     if (noticeRevision.get(notice) === revision) note(notice, errorText(error.message), true);
   } finally {
     busy.delete(group);
-    await refresh();
     controls();
+    void refresh();
   }
 }
 function renderRewards() {
   const rows = rewards?.rewards || [],
     paused = rows.filter((r) => r.paused).length;
-  const manageable = rows.filter((row) => row.manageable);
-  const allPaused = rewards?.chatControlsAvailable
-    ? rewards.intakePaused
-    : manageable.length > 0 && manageable.every((row) => row.paused === true);
+  const allPaused = rewardsPaused();
   $("PauseRewards").textContent = allPaused
     ? "Resume built-in requests"
     : "Pause built-in requests";
@@ -186,7 +190,7 @@ function renderRewards() {
       return card;
     }),
   );
-  if (rewards?.chatControlsAvailable && !rows.length) {
+  if (rewards?.chatControlsAvailable && rewards.available && !rows.length) {
     note(
       "RewardsNotice",
       "Controls built-in chat requests too. Channel Points rewards are optional.",
@@ -221,9 +225,11 @@ async function updateRewards(purpose, paused, rewardId) {
     rewards = result.state;
     renderRewards();
     if (result.partial) {
-      const held = result.results.some((r) => r.held),
-        failed = result.results.some((r) => !r.ok && !r.held);
-      return `${held ? "Song rewards remain paused until song intake resumes. " : ""}${failed ? "Some rewards could not update. Check their current state and retry." : "Other selected rewards updated."}`;
+      if (result.results.some((r) => !r.ok && !r.held))
+        return "Some rewards could not update. Check their current state and retry.";
+      if (result.results.some((r) => r.error === "twitch_intake_paused"))
+        return "Built-in requests are paused. Resume them before resuming individual rewards.";
+      return "Song rewards remain paused until song intake resumes.";
     }
     return paused ? "Selected built-in requests paused." : "Selected built-in requests resumed.";
   });
@@ -358,11 +364,7 @@ async function refresh() {
     if (!closed && visible && !document.hidden) timer = setTimeout(refresh, pending ? 0 : 5000);
   }
 }
-$("PauseRewards").onclick = () =>
-  updateRewards(
-    "all",
-    !(rewards?.rewards || []).filter((row) => row.manageable).every((row) => row.paused === true),
-  );
+$("PauseRewards").onclick = () => updateRewards("all", !rewardsPaused());
 $("Intake").onclick = () =>
   action(
     "song",

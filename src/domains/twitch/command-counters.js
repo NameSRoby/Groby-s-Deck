@@ -1,5 +1,5 @@
 /** Account-scoped, copy-on-write recipes. Previews touch only their bounded draft. */
-module.exports = (file) => {
+module.exports = (file, onMilestone = () => {}) => {
   const store = require("./command-counter-store")(file);
   return (owner, preview = false, staged = false) => {
     let version = store.version(owner),
@@ -7,7 +7,8 @@ module.exports = (file) => {
     const writes = new Map(),
       resets = new Map(),
       boards = new Map(),
-      reads = new Map();
+      reads = new Map(),
+      explicit = new Set();
     const playerField = (name) =>
       /^player [a-z0-9_]{1,25} ([a-z][a-z0-9_]{0,23})$/i.exec(name)?.[1];
     function read(name) {
@@ -22,12 +23,23 @@ module.exports = (file) => {
     }
     function commit() {
       if (!changed || preview) return;
+      const progress = [...writes]
+        .filter(([key]) => !playerField(key))
+        .map(([key, current]) => ({
+          source: "counter",
+          key,
+          previous: store.get(owner, key) ?? 0,
+          current,
+          reset: explicit.has(key) && current === 0,
+        }));
       version = store.commit(owner, version, writes, resets, boards);
       writes.clear();
       resets.clear();
       boards.clear();
       reads.clear();
+      explicit.clear();
       changed = false;
+      for (const change of progress) onMilestone(owner, change);
     }
     function mark() {
       changed = true;
@@ -40,6 +52,7 @@ module.exports = (file) => {
       if (!Number.isSafeInteger(next) || Math.abs(next) > 1e9 || writes.size >= 4096)
         throw Error("Counter limit reached.");
       writes.set(name, next);
+      if (mode === "set" && next === 0) explicit.add(name);
       mark();
       return next;
     };

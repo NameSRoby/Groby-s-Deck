@@ -12,7 +12,7 @@ Command access levels are everyone, subscribers/founders, VIPs, moderators and b
 
 Older imported templates are converted when loaded or saved, preserving names, totals, roles, cooldowns, aliases and enabled states. A private local backup precedes storage migration.
 
-Open **Twitch Integration → Rewards & automations → Create automation**. Choose **Chat command**, **Channel Points**, **Twitch event** or **Timer**. You can also explore editable examples. The **When** section defines what starts the automation. **Then** shows suggestions for that trigger and leaves the flow empty until you add a step.
+Open **Twitch Integration → Rewards & automations → Create automation**. Choose **Chat command**, **Channel Points**, **Twitch event** or **Timer** to start with a trigger. You can also create reusable steps, create a stream mode, import a recipe or explore editable examples. The **When** section defines what starts the automation. **Then** shows suggestions for that trigger and leaves the flow empty until you add a step.
 
 ### Try a chat command
 
@@ -47,12 +47,12 @@ a replacement login for changed choices, save choices to cancel the older login,
 or choose **Cancel pending login**. These operations preserve existing granted
 access until a new authorization is successfully validated.
 
-| Trigger        | Options                                                                                                                         |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Channel Points | Bind an app-manageable reward or save and create a new reward in one step.                                                      |
-| Chat command   | Choose a command, minimum role and cooldown. Built-in song and clip commands keep their existing handlers.                      |
-| Timer          | Repeat every interval, a fixed number of times or indefinitely; optionally count only live time and require chat activity.      |
-| Twitch event   | Follow, subscribe, resub message, gift subscriptions, Bits, incoming raid, stream online/offline, ad break, Hype Train or poll. |
+| Trigger        | Options                                                                                                                                                        |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Channel Points | Bind an app-manageable reward or save and create a new reward in one step.                                                                                     |
+| Chat command   | Choose a command, minimum role and cooldown. Built-in song and clip commands keep their existing handlers.                                                     |
+| Timer          | Repeat every interval, a fixed number of times or indefinitely; optionally count only live time and require chat activity.                                     |
+| Twitch event   | Follow, subscribe/resub/gift, Bits, incoming raid, stream online/offline, ad break, Hype Train, polls, predictions, Creator Goals and charity campaign events. |
 
 The **Built-in features** tab has switches for Change lights, Teach color, Song
 Request, and Add to playlist. Open a feature to edit its name, chat access, or
@@ -71,7 +71,35 @@ pause, per-stream/per-viewer limits and a global cooldown. Twitch permits editin
 and deletion only for rewards created by the same Twitch application. Deleting
 a reward may fulfil its outstanding redemptions on Twitch. [Twitch Channel Points API](https://dev.twitch.tv/docs/api/reference/channel-points/)
 
+## Try a poll announcement
+
+1. In **Create automation**, choose **Twitch event** and select the end of a poll. Choose **Announce the result**. Edit the winning message and the alternative for a tie or missing winner. Use the event fields in the message picker so each run uses the actual result.
+2. Keep **Once per poll** for one announcement. Twitch can send a second notification when the same poll is archived. Choose **Every update, including archive** only when you want those updates too.
+3. Choose **Test flow**, pick a **Scenario** and select **Run simulation**. Compare a win with a tie. Check which branch runs and read the draft message before saving. Changing triggers can change which fields are available.
+4. Save paused if you want to review the flow later. After a live run, expand the run details to investigate a skipped command, cooldown or failed action. Recent history is temporary and limited to the current account. Review the redacted summary before sharing it.
+
+The simulator uses sample data, a simulated clock and temporary state. Poll and prediction scenarios include typical winner, alternate winner, tie, no votes, and ended early/canceled; goal end can simulate a missed goal. The choices use Snow and Desert. It does not send chat, settle rewards or operate devices. An unverified action still needs a check on the real device. Simulated timings for concurrent steps are estimates.
+
+## Choose when to run
+
+- Welcome someone on their **first observed chat message this stream**. Messages sent before the app was listening may be missed.
+- React to entering or leaving an OBS program scene. Previewing a scene does not trigger a program change.
+- Use Song Request playback, failure and queue events for request announcements. A request entering the queue does not mean playback has started.
+- Use a saved overlay game's result for a wheel, vote, matching game or board. Designer tests do not trigger live flows.
+- For a counter or goal milestone, set the threshold and reset rule. A jump from 49 to 52 crosses 50 once. Going from 52 to 53 does not cross it again.
+- Where available, queue overlapping runs to keep their order, keep the latest pending update for progress displays or skip repeats while busy. Channel Points redemptions retain their own handling.
+
+## Reuse and share
+
+Choose **Create reusable steps** for a sequence you need in several flows. For example, name an input `team`, write `Go [[team]]!` in a chat step and supply the team name when adding the sequence to a flow. These inputs are literal text. A group cannot call itself, even through another group.
+
+Choose **Create stream mode** to hold supported OBS settings until you restore them. Start with a fixed source visibility, filter, mute, volume or preview scene change. Save the mode, open **Stream modes** and activate it when ready. Check the restored state when you finish. Modes are also available to deck buttons and OBS scene flows. Viewer commands cannot activate them directly.
+
+Use **Export recipe** to share a flow. Review authored text for private information before sharing. On the other machine choose **Import recipe**, paste the JSON and choose **Review recipe**. Match local resources, then choose **Open paused draft**. Test it and check permissions before enabling it.
+
 ## Timers that wait for chat
+
+For a weekly routine, choose the weekdays and time on the computer running Core. Check the next run before saving. If you require new chat messages, the threshold must be met by the end of that minute. Missed weekly runs are skipped. The following countdown rules apply to interval timers.
 
 For a reminder every 30 minutes, choose **Timer**, set **Repeat every** to 30 and
 add **Send a chat message**. A repeat count of 0 means infinite. **Only count time
@@ -96,9 +124,8 @@ groups on **Connection**; select the relevant group and reconnect to grant it.
 Only the event types used by enabled automations are subscribed. [Twitch EventSub reference](https://dev.twitch.tv/docs/eventsub/reference/channel)
 
 Chat and announcement text support `{user}`, `{raider}`, `{viewers}`, `{bits}`,
-`{months}`, `{gifts}` and `{event}`. Values come from the triggering Twitch event.
-In If blocks, **Twitch event values** supplies numeric raid viewers, Bits,
-subscription months and gift counts. Event values are never substituted into
+`{months}`, `{gifts}` and `{event}`, plus trigger-specific fields from the Insert variable picker. Values come from the triggering Twitch event.
+Trigger-specific text fields include poll title/status/votes/result/winner/tie, prediction title/status/result/winner/points/users, Hype Train level/points/progress/goal, Creator Goal description/type/current/target/achieved, charity name/amount/currency, and reward title/cost/status/answer. Fields appear only for matching triggers; missing event values stop the text action. In If blocks, **Twitch event values** exposes typed fields and status choices. Event values are never substituted into
 desktop input, executable targets or OBS parameters.
 
 Choose **Send a native shoutout**, **Send a bot shoutout**, or put both in a

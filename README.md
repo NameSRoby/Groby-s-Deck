@@ -14,7 +14,7 @@ _Screenshots use demo data. Your deck uses your own scenes, devices and accounts
 
 1. **Install on Windows 10 or 11 x64.** Run the [setup installer](https://github.com/NameSRoby/Groby-s-Deck/releases/latest). Song Request and Twitch Integration are optional and selected by default. You can manage them later under **More → Updates & packages**.
 2. **Pick a goal.** On the welcome screen choose **Continue**, select your goals and choose **Start setup**. The guide highlights each tab and control along the way. To come back, open the settings cog and choose **Review setup**.
-3. **Make your first button.** Open **Dashboard → Button deck → Add button**. Pick a [public preset](docs/SETUP_AND_PRESETS.md) or an action, choose a name and save. Saving a button won’t run it.
+3. **Make your first button.** Open **Dashboard → Button deck → Add button**. Pick a [public preset](docs/SETUP_AND_PRESETS.md) or an action. Name it, try **Test → Run simulation** and save. [Try separate tap and hold actions](docs/CONTROL_DECK.md#try-a-tap-and-a-long-press) or [import a button recipe](docs/CONTROL_DECK.md#move-a-button-to-another-deck).
 
 On the PC, open the **network icon → Local network access** and enable **Allow full controls on my private network**. Choose **Save network access**, then **Show link & QR code**. Scan from a device on the same trusted network. Anyone with the address on that network gets full control.
 
@@ -24,7 +24,7 @@ On the PC, open the **network icon → Local network access** and enable **Allow
 | --- | --- | --- |
 | [Run a scene change](docs/CONTROL_DECK.md#obs-buttons) | **Button deck → OBS connection** | Connect OBS, choose a scene or source and add a light profile to the same button. |
 | [Mix audio](docs/CONTROL_DECK.md#audio-mixer-and-slider-docks) | **Button deck → Audio mixer** | Keep app volumes within reach. Use [soundboard buttons](docs/USER_GUIDE.md#soundboard) to play a clip through one or more outputs. |
-| [Set up chat](docs/TWITCH_AUTOMATIONS.md) | **Twitch Integration → Rewards & automations** | Create a command, schedule a message or trigger an action with Channel Points. Add [variables and counters](docs/COMMAND-VARIABLES.md) for dynamic replies. |
+| [Set up chat](docs/TWITCH_AUTOMATIONS.md) | **Twitch Integration → Rewards & automations** | [Simulate a poll announcement](docs/TWITCH_AUTOMATIONS.md#try-a-poll-announcement), create a command, schedule a message or trigger an action with Channel Points. Add [variables and counters](docs/COMMAND-VARIABLES.md) for dynamic replies. |
 | [Control lighting](docs/USER_GUIDE.md#lighting) | **Lights → Fixtures** | Connect supported Hue, WiZ or Govee lights. Save looks as profiles and choose what viewers can change in **Viewer Controls**. |
 | [Sync lights to music](docs/USER_GUIDE.md#music-to-light) | **Lights → Music-to-Light → Audio & lights** | Pick an audio source, choose the lights that react and tune the effect. |
 | [Design an OBS overlay](docs/OVERLAY-DESIGNER.md) | **Overlay Designer** | Arrange chat, goals and text, preview with sample data and copy the Browser Source URL into OBS. Use **Song Request → Overlay Designer** for a dedicated now-playing card. |

@@ -1,5 +1,9 @@
 # Repository health and security review
 
+## 0.8.51
+
+This release follows 0.8.5 and pairs Core with Song Request 0.45.69 and Twitch Integration 0.12.84. Regression coverage includes isolated button and automation simulations, recipe remapping, duplicate poll notifications, fixture colors, keyboard moves and overlay test isolation.
+
 ## 0.8.5
 
 This release follows 0.8.49. Song Request 0.45.68 and Twitch Integration 0.12.83

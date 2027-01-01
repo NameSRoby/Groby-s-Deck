@@ -77,6 +77,7 @@
       rows,
       columns,
       won: wins.length > 0,
+      wins,
       cells: Array.from({ length: count }, (_, index) => ({
         text: index === center ? "FREE" : w.items[index] || "Square " + (index + 1),
         image: w.boardImages[index] || "",

@@ -259,6 +259,23 @@ test("managed reward creation admits one writer per purpose and releases failed 
   await provider.setManagedRewardPaused({ purpose: "lights", paused: true });
   assert.equal((await provider.listRewards()).rewards[0].paused, true);
   assert.equal(reads, 2, "a successful pause invalidates the catalog immediately");
+  const originalList = api.listRewards;
+  const staleRead = Promise.withResolvers();
+  const readStarted = Promise.withResolvers();
+  api.listRewards = async () => {
+    api.listRewards = originalList;
+    const snapshot = await originalList();
+    readStarted.resolve();
+    await staleRead.promise;
+    return snapshot;
+  };
+  const pending = provider.listRewards({ force: true });
+  await readStarted.promise;
+  await provider.setManagedRewardPaused({ purpose: "lights", paused: false });
+  assert.equal((await provider.listRewards({ force: true })).rewards[0].paused, false);
+  staleRead.resolve();
+  assert.equal((await pending).rewards[0].paused, false);
+  assert.equal((await provider.listRewards()).rewards[0].paused, false);
 });
 
 test("OAuth provider starts with the shipped public application Client ID", async () => {

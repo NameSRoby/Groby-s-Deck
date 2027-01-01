@@ -18,6 +18,7 @@ const commands = {
   openentries: { usage: "!openentries", types: ["wheel"], operation: "collect" },
   closeentries: { usage: "!closeentries", types: ["wheel"], operation: "close-entries" },
   openvotes: { usage: "!openvotes", types: ["chat-vote"], operation: "start" },
+  challenge: { usage: "!challenge", types: ["chat-vote"], operation: "start" },
   closevotes: { usage: "!closevotes", types: ["chat-vote"], operation: "close" },
   cast_vote: { usage: "Vote (game’s chat command)", types: ["chat-vote"], public: true },
   join_wheel: { usage: "Join (wheel’s chat command)", types: ["wheel"], public: true },
@@ -176,7 +177,13 @@ module.exports = ({ runtimeDir, documents, games, changed, now = Date.now }) => 
     const requiresSquare = ["complete", "uncomplete", "flip"].includes(id);
     const cell = requiresSquare ? square(board, input, id === "flip") : undefined;
     if (!requiresSquare && input) throw Error("Use " + command.usage + " without arguments.");
-    const result = games.control(doc.id, widget.id, command.operation, { cell }, owner);
+    const result = games.control(
+      doc.id,
+      widget.id,
+      command.operation,
+      { cell, ...(id === "challenge" ? { challengeSeconds: 30 } : {}) },
+      owner,
+    );
     if (id === "flip") return "Flipped tile " + cell + ".";
     if (!requiresSquare)
       return (
@@ -187,6 +194,8 @@ module.exports = ({ runtimeDir, documents, games, changed, now = Date.now }) => 
           openentries: "entries open",
           closeentries: "entries closed",
           openvotes: "voting open",
+          challenge:
+            "challenge open for 30 seconds. Vote with " + usage(commands.cast_vote, widget),
           closevotes: "voting closed",
         }[id] +
         "."

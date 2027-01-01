@@ -231,7 +231,7 @@ module.exports = ({
       return owner.readCounterCondition(counter.key);
     },
     handles: (id) => id.startsWith("twitch.action."),
-    async execute(id, params, signal) {
+    async execute(id, params, signal, context) {
       if (signal?.aborted)
         throw Object.assign(Error("control_deck_cancelled"), { code: "control_deck_cancelled" });
       if (id === clipActionId) {
@@ -240,7 +240,7 @@ module.exports = ({
       }
       if (getAutomations()?.actions.handles(id)) {
         if (!isActive()) return { ok: false, error: "twitch_action_unavailable" };
-        return getAutomations().actions.execute(id, params, signal);
+        return getAutomations().actions.execute(id, params, signal, context);
       }
       if (id === "twitch.action.adjust-counter") {
         const automations = getAutomations();

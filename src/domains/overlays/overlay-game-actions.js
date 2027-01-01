@@ -73,6 +73,18 @@ exports.catalog = (documents) => {
                   },
                 }
               : {}),
+            ...(operation === "start"
+              ? {
+                  challengeSeconds: {
+                    type: "integer",
+                    title: "Viewer challenge deadline (seconds)",
+                    description:
+                      "Optional. Allows one active vote per channel while the challenge is open.",
+                    minimum: 1,
+                    maximum: 300,
+                  },
+                }
+              : {}),
             ...(operation === "condition"
               ? {
                   condition: {
@@ -105,6 +117,7 @@ exports.execute = (id, input, documents, control) => {
     widgetId,
     operation,
     cell: input.cell,
+    ...(operation === "start" ? { challengeSeconds: input.challengeSeconds } : {}),
     ...(operation === "condition" ? { condition: input.condition } : {}),
   });
 };

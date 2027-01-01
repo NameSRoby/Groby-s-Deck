@@ -1012,6 +1012,19 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
 }
+.deckAppearanceFields > .deckCheck:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.deckAppearanceFields > .deckCheck input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+}
 .deckToggleStateGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4497,4 +4510,89 @@ html[data-deck-hidden="true"] .deckButton[data-cycling="true"] {
   .deckButtonEditor .deckActionLibrary .deckPickerHead {
     top: -12px;
   }
+}
+
+.deckLab,
+.deckRecipePanel {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.deckLabControls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-block: 18px;
+}
+.deckLabControls .deckField {
+  min-width: 0;
+  flex: 1 1 190px;
+}
+.deckLabResult:not(:empty),
+.deckLabHistory details,
+.deckRecipePanel details {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 14px;
+  margin-block: 10px;
+}
+.deckLabHistory summary,
+.deckRecipePanel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.deckLabHistory details[open] summary {
+  margin-bottom: 12px;
+}
+.deckLab li {
+  margin-block: 6px;
+}
+.deckRecipePanel :is(input, textarea, select) {
+  max-width: 100%;
+  min-width: 0;
+}
+.deckRecipePanel textarea {
+  width: 100%;
+  min-height: 120px;
+}
+@media (max-width: 600px) {
+  .deckButtonEditor .deckEditorTabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .deckButtonEditor .deckEditorTabs button {
+    padding: 6px 0;
+    font-size: 12px;
+    min-width: 0;
+  }
+}
+
+.deckTopics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deckButtonEditor .deckTopics button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 20px;
+}
+.deckRecipePanel :is(label, section) {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  min-width: 0;
+}
+.deckRecipePanel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+}
+.deckRecipePanel input[type="file"] {
+  display: block;
+  margin-block: 16px;
 }

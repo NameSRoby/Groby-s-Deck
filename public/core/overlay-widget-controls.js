@@ -1,5 +1,5 @@
 /** Presets set public fields; content, cards and motion remain independently editable. */
-/* global OverlayModel, OverlayExtraControls */
+/* global OverlayGameRules, OverlayModel, OverlayExtraControls */
 globalThis.OverlayWidgetControls = function (a, tools) {
   const { host, num, select, check, field } = tools;
   const extra = OverlayExtraControls(a, tools);
@@ -23,29 +23,33 @@ globalThis.OverlayWidgetControls = function (a, tools) {
     sync();
   }
   function preview(w) {
-    if (
-      ![
-        "shape",
-        "text",
-        "image",
-        "video",
-        "custom",
-        "clock",
-        "countdown",
-        "goal",
-        "slideshow",
-        "rotating-text",
-      ].includes(w.type)
-    ) {
+    if (!["shape", "text", "image", "video", "custom", "clock"].includes(w.type)) {
       const test = document.createElement("button");
-      test.textContent = w.type === "chat" ? "Preview a chat message" : "Test this widget";
+      test.textContent =
+        {
+          goal: "Test goal progress",
+          countdown: "Test countdown ending",
+          slideshow: "Review slides",
+          "rotating-text": "Review messages",
+        }[w.type] ||
+        (w.type === "chat"
+          ? "Preview a chat message"
+          : OverlayGameRules.types.includes(w.type)
+            ? "Test game locally"
+            : ["alerts", "activity"].includes(w.type)
+              ? "Test an event"
+              : w.type === "schedule"
+                ? "Preview schedule"
+                : "Show sample data");
+      test.className = "widgetTest";
       test.onclick = () => a.testWidget(w);
-      host.append(test);
+      host.prepend(test);
     }
   }
   function content(w) {
     extra.content(w);
     if (w.type === "chat") {
+      num("Maximum visible items", "maxItems", 1, 20);
       const removal = select("Message removal", "chatMode", [
         ["expire", "Disappear after a set time"],
         ["scroll", "Keep until pushed out by newer messages"],
@@ -82,11 +86,13 @@ globalThis.OverlayWidgetControls = function (a, tools) {
       ]) {
         appearance.append(check(label, field).parentElement);
       }
-      host.append(appearance);
+      const filters = document.createElement("h3");
+      filters.textContent = "Message filters";
+      host.append(filters);
       check("Hide app-sent bot messages", "hideBotMessages");
       check("Hide chat commands", "hideCommands");
-      check("Show message timestamps", "showTimestamps");
-      select("Username layout", "chatLayout", [
+      appearance.append(check("Show message timestamps", "showTimestamps").parentElement);
+      const layout = select("Username layout", "chatLayout", [
         ["inline", "Username beside message"],
         ["stacked", "Username above message"],
       ]);
@@ -118,7 +124,8 @@ globalThis.OverlayWidgetControls = function (a, tools) {
       const help = document.createElement("small");
       help.textContent =
         "App-sent replies are identified automatically. Add other bot accounts here. Messages you type manually as the broadcaster stay visible.";
-      host.append(help);
+      host.append(help, appearance);
+      appearance.after(layout.parentElement);
     }
     if (!["slideshow", "rotating-text", "credits"].includes(w.type)) return;
     const label = document.createElement("label"),
@@ -241,6 +248,22 @@ globalThis.OverlayWidgetControls = function (a, tools) {
       host.append(note);
     }
   }
+  function cards() {
+    const group = document.createElement("fieldset");
+    group.className = "widgetFrame";
+    const title = document.createElement("legend");
+    title.textContent = "Message cards";
+    group.append(title);
+    const index = host.children.length;
+    field("Card color", "itemBackground", "color");
+    num("Card opacity (%)", "itemOpacity", 0, 100);
+    num("Card corners", "itemRadius", 0, 100);
+    num("Card padding", "itemPadding", 0, 60);
+    num("Space between cards", "itemGap", 0, 60);
+
+    group.append(...[...host.children].slice(index));
+    host.append(group);
+  }
   function style(w) {
     const label = document.createElement("label"),
       picker = document.createElement("select");
@@ -327,11 +350,6 @@ globalThis.OverlayWidgetControls = function (a, tools) {
         ["text", "Text only"],
       ]);
       check("Fade outgoing messages", "exitAnimation");
-      field("Card color", "itemBackground", "color");
-      num("Card opacity (%)", "itemOpacity", 0, 100);
-      num("Card corners", "itemRadius", 0, 100);
-      num("Card padding", "itemPadding", 0, 60);
-      num("Space between cards", "itemGap", 0, 60);
     }
     if (w.type === "chat") {
       const shortcut = document.createElement("button");
@@ -340,12 +358,17 @@ globalThis.OverlayWidgetControls = function (a, tools) {
       host.append(shortcut);
     }
     if (!["chat", "activity", "queue", "alerts", "credits"].includes(w.type)) {
-      select("Continuous movement", "ambient", [
+      const movement = select("Continuous movement", "ambient", [
         ["none", "None"],
         ["float", "Gentle float"],
         ["breathe", "Soft opacity pulse"],
       ]);
-      num("Movement cycle (seconds)", "ambientSeconds", 2, 60);
+      const cycle = num("Movement cycle (seconds)", "ambientSeconds", 2, 60);
+      const syncCycle = () => {
+        cycle.parentElement.hidden = movement.value === "none";
+      };
+      movement.addEventListener("change", syncCycle);
+      syncCycle();
     }
     const replay = document.createElement("button");
     replay.textContent = "Replay animation";
@@ -369,6 +392,7 @@ globalThis.OverlayWidgetControls = function (a, tools) {
     preview,
     style,
     mediaFit,
+    cards,
     boardStyle: extra.boardStyle,
     tileColors: extra.tileColors,
   };

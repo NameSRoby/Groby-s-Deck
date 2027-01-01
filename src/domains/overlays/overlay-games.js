@@ -1,12 +1,20 @@
 /** Saved overlay games share one owner across OBS, editors, buttons and chat. */
 const path = require("node:path");
-const { randomInt } = require("node:crypto");
+const { randomInt, randomUUID } = require("node:crypto");
 const { readValidatedJson, writeJsonFile } = require("../../shared/fs/json-file-store");
 const rules = require("../../../public/core/overlay-game-rules");
 const { boardLimit } = require("../../../public/core/overlay-model");
 const { types: TYPES, signature, initial } = rules;
-module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt }) => {
+module.exports = ({
+  runtimeDir,
+  documents,
+  now = Date.now,
+  random = randomInt,
+  emit = () => {},
+}) => {
+  const completed = require("./overlay-game-automation-events")({ emit });
   const file = path.join(runtimeDir, "system", "overlay-games.json");
+  const roundTimers = new Map();
   let states = {},
     timer,
     dirty = false;
@@ -94,6 +102,52 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       timer.unref?.();
     }
   }
+  function scheduleRound(doc, widget, at, run) {
+    const id = key(doc, widget);
+    clearTimeout(roundTimers.get(id));
+    const timer = setTimeout(
+      () => {
+        roundTimers.delete(id);
+        if (!blocked) run();
+      },
+      Math.max(0, at - now()),
+    );
+    timer.unref?.();
+    roundTimers.set(id, timer);
+  }
+  function closeAtDeadline(doc, widget, round) {
+    const id = key(doc, widget);
+    scheduleRound(doc, widget, round.endsAt, () => {
+      const current = states[id];
+      if (!current?.open || current.roundId !== round.roundId || current.owner !== round.owner)
+        return;
+      try {
+        control(doc.id, widget.id, "close", {}, round.owner);
+      } catch {}
+    });
+  }
+  function challengeDuration(doc, widget, owner, seconds, at) {
+    if (seconds !== undefined && (!Number.isInteger(seconds) || seconds < 1 || seconds > 300))
+      throw Error("Choose a challenge deadline from 1 to 300 seconds.");
+    const active = documents().some((document) =>
+      document.widgets.some((entry) => {
+        if (entry.type !== "chat-vote") return false;
+        const current = states[key(document, entry)];
+        return (
+          current?.signature === signature(entry) &&
+          current.open &&
+          current.owner === owner &&
+          (current.endsAt > at ||
+            (document.id === doc.id &&
+              entry.id === widget.id &&
+              roundTimers.has(key(doc, widget)))) &&
+          (current.challenge === true || seconds !== undefined)
+        );
+      }),
+    );
+    if (active) throw Error("Close the active chat vote before starting another round.");
+    return seconds;
+  }
   function control(docId, widgetId, operation, input = {}, owner = "") {
     if (blocked) throw Error("Overlay game storage needs recovery before changes can be saved.");
     const doc = documents().find((d) => d.id === docId),
@@ -104,9 +158,24 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       throw Error("This game changed in another window. Try again.");
     const before =
       ["start", "collect"].includes(operation) && s.owner && s.owner !== owner ? initial(w) : s;
-    const next = rules.control(before, w, operation, input, now(), random);
+    const at = now();
+    const voteStart = w.type === "chat-vote" && operation === "start";
+    const seconds = voteStart
+      ? challengeDuration(doc, w, owner, input.challengeSeconds, at)
+      : undefined;
+    const next = rules.control(before, w, operation, input, at, random);
     if (next === s) return { ok: true, unchanged: true };
     if (["start", "collect"].includes(operation)) next.owner = owner;
+    if (voteStart) {
+      next.challenge = seconds !== undefined;
+      if (next.challenge) next.endsAt = at + seconds * 1000;
+    }
+    const newRound =
+      ["start", "reset", "spin"].includes(operation) ||
+      (operation === "collect" && !before.collecting);
+    next.roundId = newRound || !before.roundId ? randomUUID() : before.roundId;
+    if (w.type === "chat-vote" && operation === "close" && (!before.open || before.owner !== owner))
+      return { ok: true, unchanged: true };
     next.version = s.version + 1;
     const proposed = { ...states, [key(doc, w)]: next };
     const wasDirty = dirty;
@@ -118,6 +187,22 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       if (dirty) changed();
       throw error;
     }
+    const id = key(doc, w);
+    if (voteStart) {
+      closeAtDeadline(doc, w, next);
+    } else if (w.type === "wheel" && operation === "spin") {
+      scheduleRound(doc, w, next.spunAt + next.spinSeconds * 1000, () => {
+        const current = states[id];
+        if (current?.spunAt === next.spunAt && current.roundId === next.roundId)
+          completed(doc, w, before, next, operation, owner);
+      });
+    } else {
+      if (operation === "reset" || operation === "close") {
+        clearTimeout(roundTimers.get(id));
+        roundTimers.delete(id);
+      }
+      completed(doc, w, before, next, operation, owner);
+    }
     return { ok: true };
   }
   function receive(event, metadata, owner, allowsParticipation = () => true) {
@@ -125,6 +210,7 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       blocked ||
       metadata?.isAppMessage ||
       event.broadcaster_user_id !== owner ||
+      (event.source_broadcaster_user_id && event.source_broadcaster_user_id !== owner) ||
       !/^\d{1,80}$/.test(event.chatter_user_id || "")
     )
       return;
@@ -158,6 +244,7 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
           .trim()
           .split(/\s+/);
         if (words.length !== 2 || words[0].toLowerCase() !== w.votePrefix.toLowerCase()) continue;
+        if (s.challenge && !/^[1-9]\d?$/.test(words[1])) continue;
         const choice = Number(words[1]) - 1,
           voter = event.chatter_user_id;
         if (
@@ -212,6 +299,8 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
     const keep = new Set(documents().flatMap((doc) => doc.widgets.map((w) => key(doc, w))));
     for (const id of Object.keys(states))
       if (!keep.has(id)) {
+        clearTimeout(roundTimers.get(id));
+        roundTimers.delete(id);
         totalVoters -= states[id].voterCount || 0;
         delete states[id];
         dirty = true;
@@ -224,6 +313,18 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       }
     }
   }
+  for (const doc of documents())
+    for (const widget of doc.widgets) {
+      const round = states[key(doc, widget)];
+      if (
+        widget.type === "chat-vote" &&
+        round?.owner &&
+        round.open &&
+        round.endsAt > now() &&
+        round.signature === signature(widget)
+      )
+        closeAtDeadline(doc, widget, round);
+    }
   return {
     control,
     board(doc, widget) {
@@ -238,6 +339,10 @@ module.exports = ({ runtimeDir, documents, now = Date.now, random = randomInt })
       blocked
         ? "Overlay game storage is unavailable. Check runtime storage before changing games."
         : "",
-    close: () => flush(),
+    close() {
+      for (const timer of roundTimers.values()) clearTimeout(timer);
+      roundTimers.clear();
+      flush();
+    },
   };
 };

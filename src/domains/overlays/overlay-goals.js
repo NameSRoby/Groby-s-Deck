@@ -3,12 +3,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const catalog = require("../../../public/core/overlay-goal-sources");
 const { createHash } = require("node:crypto");
-module.exports = ({ runtimeDir, now = Date.now, changed = () => {} }) => {
+module.exports = ({ runtimeDir, now = Date.now, changed = () => {}, onMilestone = () => {} }) => {
   const file = path.join(runtimeDir, "overlays", "goals.json");
   let state = { version: 1, owners: {} },
     pendingWrite = null,
     blocked = false,
     storageError = "";
+  const pendingMilestones = [];
   try {
     const stat = fs.lstatSync(file);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4 * 1024 * 1024)
@@ -72,6 +73,8 @@ module.exports = ({ runtimeDir, now = Date.now, changed = () => {} }) => {
     fs.writeFileSync(file + ".tmp", JSON.stringify(state));
     fs.renameSync(file + ".tmp", file);
     storageError = "";
+    const updates = pendingMilestones.splice(0);
+    for (const update of updates) onMilestone(update.owner, update.change);
     if (notify) changed();
   }
   function schedule() {
@@ -157,6 +160,17 @@ module.exports = ({ runtimeDir, now = Date.now, changed = () => {} }) => {
           throw Error("Goal account storage is full.");
         const current = ownerRows(owner);
         for (const name of touched) {
+          if (reset.has(name) && current[name])
+            pendingMilestones.push({
+              owner,
+              change: {
+                source: "goal",
+                key: name,
+                previous: current[name].current,
+                current: 0,
+                reset: true,
+              },
+            });
           if (
             !reset.has(name) &&
             original[name]?.tracking === draft[name].tracking &&
@@ -210,11 +224,17 @@ module.exports = ({ runtimeDir, now = Date.now, changed = () => {} }) => {
       }
       value = Number(value);
       if (!Number.isFinite(value) || value < 0) continue;
+      const previous = row.current;
       row.current = Math.min(
         1e9,
         Math.round((source.mode === "total" ? row.current + value : value) * 1e6) / 1e6,
       );
       if (!metadata.snapshot) row.updatedAt = now();
+      if (!metadata.snapshot && previous !== row.current)
+        pendingMilestones.push({
+          owner,
+          change: { source: "goal", key: row.name, previous, current: row.current },
+        });
       dirty = true;
     }
     if (dirty) {

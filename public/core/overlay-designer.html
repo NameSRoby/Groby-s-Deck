@@ -49,6 +49,11 @@
         ><button id="preview">Preview</button
         ><button id="save" class="primary">Save overlay</button>
       </div>
+      <div id="previewBanner" hidden>
+        <button id="endPreview">Back to editing</button
+        ><button id="clearSamples">Clear sample events</button
+        ><button data-return-live hidden>Sample · Switch to Live</button>
+      </div>
     </header>
     <div class="workspace">
       <aside id="layersPanel" class="layersPanel">
@@ -61,7 +66,21 @@
           ><input id="layerSearch" type="search" placeholder="Find layers..."
         /></label>
         <div id="layers"></div>
-        <p id="emptyLayers">Add a widget to begin.</p>
+        <div id="emptyLayers">
+          <p>Stack widgets here. The top layer appears in front.</p>
+          <button id="showStarters">Choose a layout</button>
+        </div>
+        <div id="noLayerMatches" hidden>
+          No matching layers. <button id="resetLayerSearch">Clear search</button>
+        </div>
+        <details id="arrangeLayers">
+          <summary>Arrange layers</summary>
+          <div class="layerActions">
+            <button id="duplicate">Duplicate</button><button id="remove">Remove</button
+            ><button id="group">Group</button><button id="ungroup">Ungroup</button
+            ><button id="front">Bring forward</button><button id="back">Send backward</button>
+          </div>
+        </details>
         <details id="widgetInspector" class="inspectorPanel">
           <summary>Selected widget settings</summary>
           <div id="widgetSettings" hidden>
@@ -73,11 +92,6 @@
             <div id="widgetFields"></div>
           </div>
         </details>
-        <div class="layerActions">
-          <button id="duplicate">Duplicate</button><button id="remove">Remove</button
-          ><button id="group">Group</button><button id="ungroup">Ungroup</button
-          ><button id="front">Bring forward</button><button id="back">Send backward</button>
-        </div>
       </aside>
       <div
         id="sidebarResize"
@@ -120,9 +134,38 @@
               <option value="sample">Sample</option>
             </select></label
           >
+          <button data-return-live hidden>Switch to Live</button>
           <button id="testWidgets">Test widgets</button>
         </div>
+        <section id="widgetExample" aria-label="Local widget test" hidden></section>
+        <section id="gamePreview" aria-label="Local game test" hidden></section>
         <div id="stageWrap">
+          <section id="sceneStarters" hidden aria-labelledby="starterTitle">
+            <header>
+              <h2 id="starterTitle">Start your overlay</h2>
+              <button id="blankScene">Keep blank</button>
+            </header>
+            <p>Choose an editable layout or add a single widget.</p>
+            <div class="sceneCards">
+              <button data-start="break">
+                <span class="sceneArt breakArt" aria-hidden="true"
+                  ><b>BE RIGHT BACK</b><i>05:00</i></span
+                ><strong>Break screen</strong><small>Title &amp; countdown</small>
+              </button>
+              <button data-start="name">
+                <span class="sceneArt nameArt" aria-hidden="true"><b>Your channel</b></span
+                ><strong>Lower third</strong><small>Name &amp; subtitle</small>
+              </button>
+              <button data-start="goal">
+                <span class="sceneArt goalArt" aria-hidden="true"><b>Stream goal</b></span
+                ><strong>Goal tracker</strong><small>Editable progress bar</small>
+              </button>
+            </div>
+            <footer>
+              <button id="startBrowse" class="primary">Browse widgets</button
+              ><button id="startSize">Change canvas size</button>
+            </footer>
+          </section>
           <div id="stageFrame">
             <div
               id="canvas"
@@ -187,15 +230,6 @@
         <button data-close="canvasDialog">Close</button>
       </header>
       <div id="canvasSettings">
-        <h2>Canvas settings</h2>
-        <label
-          >Overlay animations<select id="overlayMotion" aria-label="Overlay animations">
-            <option value="full">Animate for broadcast</option>
-            <option value="system">Follow this device's motion preference</option>
-            <option value="reduced">Reduce motion</option>
-          </select></label
-        >
-        <p>This setting is saved with the overlay and applies to the designer and OBS output.</p>
         <label
           >Overlay name<input id="documentName" value="Untitled overlay" maxlength="80" /></label
         ><label>Size preset<select id="sizePreset"></select></label>
@@ -212,14 +246,28 @@
             >Height<input id="canvasHeight" type="number" min="64" max="8192" value="1080" required
           /></label>
         </div>
-        <button id="applySize">Apply size</button
-        ><label class="check"
+        <label class="check"
           ><input id="scaleContents" type="checkbox" />Scale layers with canvas</label
-        >
+        ><button id="applySize">Apply size</button>
         <p>
           Canvas dimensions are the OBS browser-source dimensions. Zoom only changes this preview.
         </p>
-        <label class="check"
+        <label
+          >Overlay animations<select id="overlayMotion" aria-label="Overlay animations">
+            <option value="full">Animate for broadcast</option>
+            <option value="system">Follow this device's motion preference</option>
+            <option value="reduced">Reduce motion</option>
+          </select></label
+        >
+        <p>This setting is saved with the overlay and applies to the designer and OBS output.</p>
+        <label
+          >Preview background (editor only)<select id="previewBackdrop">
+            <option value="">Transparency grid</option>
+            <option value="#111827">Dark</option>
+            <option value="#f3f4f6">Light</option>
+            <option value="#148552">Green</option>
+          </select></label
+        ><label class="check"
           ><input id="safeMargins" type="checkbox" />Show safe margins (editor only)</label
         >
       </div>
@@ -270,10 +318,6 @@
         <button id="confirmNo">Cancel</button>
       </div>
     </dialog>
-    <div id="previewBanner" hidden>
-      <button id="endPreview">Back to editing</button
-      ><button id="clearSamples">Clear sample events</button>
-    </div>
     <dialog id="testDialog">
       <header>
         <h2>Test widgets</h2>
@@ -293,13 +337,8 @@
       >
       <label>Chatter name<input id="sampleName" value="DemoViewer" maxlength="25" /></label>
       <label
-        >Amount / viewers / months<input
-          id="sampleAmount"
-          type="number"
-          min="0"
-          max="1000000000"
-          step="any"
-          value="100"
+        ><span id="sampleAmountLabel">Amount</span
+        ><input id="sampleAmount" type="number" min="0" max="1000000000" step="any" value="100"
       /></label>
       <label hidden
         >Donation currency (ISO code)<input
@@ -350,14 +389,19 @@ Hello from the sample chat!</textarea>
     <script src="/overlay-renderer.js"></script>
     <script src="/overlay-widget-controls.js"></script>
     <script src="/overlay-alert-controls.js"></script>
+    <script src="/overlay-field.js"></script>
+    <script src="/overlay-position.js"></script>
     <script src="/overlay-inspector.js"></script>
     <script src="/overlay-edit-commands.js"></script>
     <script src="/overlay-viewport.js"></script>
     <script src="/overlay-guides.js"></script>
     <script src="/overlay-interactions.js"></script>
+    <script src="/overlay-game-preview.js"></script>
+    <script src="/overlay-examples.js"></script>
     <script src="/overlay-live-preview.js"></script>
     <script src="/overlay-game-chat-settings.js"></script>
     <script src="/overlay-widget-catalog.js"></script>
+    <script src="/overlay-layers.js"></script>
     <script src="/overlay-designer.js"></script>
   </body>
 </html>

@@ -465,9 +465,12 @@ function createTwitchApiClient(options = {}) {
       "Client-Id": clientId,
     };
     const query = new URLSearchParams({ broadcaster_id: broadcasterId });
-    const visible = await request(`${TWITCH_HELIX}/channel_points/custom_rewards?${query}`, {
-      headers,
-    });
+    const manageableQuery = new URLSearchParams(query);
+    manageableQuery.set("only_manageable_rewards", "true");
+    const [visible, manageableResult] = await Promise.all([
+      request(`${TWITCH_HELIX}/channel_points/custom_rewards?${query}`, { headers }),
+      request(`${TWITCH_HELIX}/channel_points/custom_rewards?${manageableQuery}`, { headers }),
+    ]);
     if (!visible.ok)
       return {
         ok: false,
@@ -478,14 +481,6 @@ function createTwitchApiClient(options = {}) {
         status: visible.status,
         retryable: visible.status === 429 || visible.status >= 500,
       };
-    const manageableQuery = new URLSearchParams({
-      broadcaster_id: broadcasterId,
-      only_manageable_rewards: "true",
-    });
-    const manageableResult = await request(
-      `${TWITCH_HELIX}/channel_points/custom_rewards?${manageableQuery}`,
-      { headers },
-    );
     if (!manageableResult.ok)
       return {
         ok: false,

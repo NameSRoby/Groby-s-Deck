@@ -914,3 +914,150 @@ test("canvas options stay in the top toolbar and widget sections stay on the lef
   await page.waitForTimeout(50);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 });
+
+test("starter layouts are optional, editable live and undo as a unit", async (t) => {
+  const { page } = await setup(t);
+  await page.locator("#blankScene").click();
+  await page.locator("#showStarters").click();
+  await page.locator('[data-start="break"]').click();
+  assert.equal(await page.locator(".layerRow").count(), 2);
+  const title = page.locator('[data-field="text"]');
+  await title.fill("");
+  await title.pressSequentially("Back in five");
+  assert.match(await page.locator("#canvas").textContent(), /Back in five/);
+  await page.locator("#preview").click();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#previewBanner").isVisible(), false);
+  assert.equal(await page.locator(".layerRow.selected").count(), 1);
+  await page.locator("#undo").click();
+  assert.match(await page.locator("#canvas").textContent(), /BE RIGHT BACK/);
+  await page.locator("#undo").click();
+  await page.locator("#sceneStarters").waitFor();
+  await page.locator("#startBrowse").click();
+  await page.locator("#widgetSearch").fill("brb");
+  await page.locator('[data-widget-type="countdown"]').waitFor();
+  await page.locator("#widgetSearch").fill("no-such-widget");
+  await page.getByRole("button", { name: "Show all widgets" }).click();
+  assert.equal(await page.locator("#widgetSearch").inputValue(), "");
+});
+
+test("arranging a selection respects locks and keeps multi-layer drags together", async (t) => {
+  const { page, add } = await setup(t);
+  await page.locator('[data-start="name"]').click();
+  await add("Text");
+  const names = page.locator(".layerName");
+  const before = await names.allTextContents();
+  await names.nth(1).click({ modifiers: ["Shift"] });
+  await page.locator("#arrangeLayers summary").click();
+  await page.locator(".layerRow.selected [data-control=locked]").first().click();
+  assert.ok(await page.locator("#back").isDisabled());
+  await page.locator(".layerRow.selected [data-control=locked]").first().click();
+  await names.first().dragTo(names.last(), { targetPosition: { x: 10, y: 22 } });
+  assert.deepEqual(await names.allTextContents(), [before[2], before[0], before[1]]);
+  await page.locator("#undo").click();
+  assert.deepEqual(await names.allTextContents(), before);
+  await page.locator("#back").click();
+  assert.deepEqual(await names.allTextContents(), [before[2], before[0], before[1]]);
+});
+
+test("sample chat stays visible for styling, clears on demand and returns to live Twitch chat", async (t) => {
+  const { page, add, service } = await setup(t, {
+    status: () => ({ connected: true, userId: "123", scopes: ["user:read:chat"] }),
+    refreshSubscriptions() {},
+  });
+  await add("Twitch chat");
+  const lifetime = page.getByLabel("Message lifetime (seconds)");
+  await lifetime.fill("1");
+  await lifetime.dispatchEvent("change");
+  await page.locator("#previewSource").selectOption("sample");
+  const canvas = page.locator("#canvas");
+  const demo = canvas.getByText("DemoChatter: Hello! Love this song.", { exact: true });
+  await demo.waitFor();
+  await page.locator("#testWidgets").click();
+  await page.locator("#sampleMessage").fill("A timed preview");
+  await page.locator("#emulate").click();
+  const timed = canvas.getByText("DemoViewer: A timed preview", { exact: true });
+  await timed.waitFor();
+  await timed.waitFor({ state: "hidden" });
+  assert.ok(await demo.isVisible());
+  await page.locator("#preview").click();
+  await page.locator("#clearSamples").click();
+  await demo.waitFor({ state: "hidden" });
+  await page.locator("#endPreview").click();
+  assert.match(
+    await canvas.locator("[data-empty]").getAttribute("data-empty"),
+    /switch Data to Live/,
+  );
+  await page.locator(".canvasToolbar [data-return-live]").click();
+  await page.locator("#feedStatus").filter({ hasText: "Live Twitch feed" }).waitFor();
+  service.receive("channel.chat.message", {
+    message_id: "back-live",
+    chatter_user_name: "Broadcaster",
+    message: { text: "Hello again" },
+  });
+  await canvas.getByText("Broadcaster: Hello again", { exact: true }).waitFor();
+  assert.equal(await demo.count(), 0);
+  assert.equal(await page.locator("#previewSource").inputValue(), "live");
+});
+
+test("test games on the canvas without writing to a live board", async (t) => {
+  const { page, add, service } = await setup(t);
+  const writes = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/game-control")) writes.push(r.url());
+  });
+  const panel = page.locator("#gamePreview");
+  for (const name of [
+    "Bingo board",
+    "Challenge board",
+    "Tile Match",
+    "Chat voting",
+    "Wheel of names",
+  ]) {
+    await add(name);
+    await page.locator("#testWidgets").click();
+    await panel.waitFor();
+    assert.equal(await page.locator("#previewSource").inputValue(), "sample");
+    const layer = page.locator("#canvas .overlayLayer.selected");
+    if (name === "Chat voting") {
+      await panel.getByText("Add test vote").click();
+      await layer.getByText("1 votes", { exact: true }).waitFor();
+    } else if (name === "Wheel of names") {
+      await panel.getByText("Spin", { exact: true }).click();
+      await layer.getByText("Spinning...").waitFor();
+    } else {
+      const cell = layer.locator(".bingoCell").first();
+      await cell.click();
+      if (name === "Tile Match") assert.doesNotMatch(await cell.getAttribute("class"), /covered/);
+      else assert.match(await cell.getAttribute("class"), /marked/);
+      await panel.getByText("Reset test").click();
+      assert.doesNotMatch(await cell.getAttribute("class"), /marked/);
+    }
+    await panel.getByText("Finish test").click();
+    assert.equal(await page.locator("#previewSource").inputValue(), "live");
+    assert.equal(await panel.isVisible(), false);
+  }
+  assert.deepEqual(writes, []);
+  assert.equal(service.store.snapshot().documents.length, 0);
+});
+
+test("preview goal milestones and timer expiry without changing the saved values", async (t) => {
+  const { page, add, service } = await setup(t);
+  const panel = page.locator("#widgetExample"),
+    layer = page.locator("#canvas .overlayLayer.selected");
+  for (const name of ["Goal", "Countdown", "Rotating text", "Media slideshow"]) {
+    await add(name);
+    const before = await layer.textContent();
+    await page.locator("#testWidgets").click();
+    await panel.waitFor();
+    if (name === "Goal") {
+      await panel.getByText("125%").click();
+      assert.match(await layer.textContent(), /125/);
+    } else if (name === "Countdown") await panel.getByText("Time’s up").click();
+    else await panel.getByText("Next").click();
+    await panel.getByText("Finish test").click();
+    if (name === "Goal") assert.equal(await layer.textContent(), before);
+    assert.equal(await page.locator("#previewSource").inputValue(), "live");
+  }
+  assert.equal(service.store.snapshot().documents.length, 0);
+});

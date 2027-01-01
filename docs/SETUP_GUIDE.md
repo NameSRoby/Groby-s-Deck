@@ -26,6 +26,12 @@ Review Twitch access before opening device login. For song requests, show Channe
 
 Keep navigation at the bottom. Show full page releases focus until the next step or Refocus step. Prompts follow actual controls, with a choice of targets when several are valid. The sandbox sends only a bounded vertical position to help the dashboard scroll the current control above the guide. Never forward field values or login codes.
 
+## Check a draft before going live
+
+- In **Build a button deck**, open **Test** and simulate each configured gesture. An empty gesture needs an action. Return to **Actions** to fix it. Loading a button under **Recipes** opens a new draft with a way back to the previous one.
+- In **Run Twitch automations**, use **Test flow** on the draft. Check **Run simulation** with a matching scenario and a fallback. Only enable the saved flow when ready for real events. A real Channel Points redemption spends points.
+- In **Show an overlay**, use **Test widgets** for sample events. Game boards have their own test controls. End the test before saving. In the separate Song Request designer, use **Test track** to check titles, timing and queue size.
+
 ## After setup
 
 Offer up to three related walkthroughs based on completed goals and available packages. Opening one leaves saved setup history intact. Transfer prompts follow the existing wizard and leave reading, matching and writing to the user. The now-playing tutorial uses the current overlay, so the first prompt reminds users to save previous work before choosing a preset. Twilight is the default for new profiles. Select all is an explicit choice for full Twitch access. The guide never checks permissions on the user's behalf.

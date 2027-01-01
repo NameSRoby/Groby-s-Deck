@@ -10,6 +10,8 @@ module.exports = (trigger, handler) => {
       "repeatLimit",
       "onlyLive",
       "minMessages",
+      "weekdays",
+      "localTime",
       "calendarMonths",
       "nextAt",
       "calendarDay",
@@ -30,6 +32,29 @@ module.exports = (trigger, handler) => {
     onlyLive: trigger.onlyLive,
     minMessages: trigger.minMessages,
   };
+  if (trigger.weekdays !== undefined || trigger.localTime !== undefined) {
+    const { weekdays, localTime, nextAt } = trigger;
+    if (
+      !Array.isArray(weekdays) ||
+      weekdays.length < 1 ||
+      weekdays.length > 7 ||
+      !weekdays.every((d) => Number.isInteger(d) && d >= 0 && d <= 6) ||
+      typeof localTime !== "string" ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(localTime) ||
+      trigger.calendarMonths !== undefined ||
+      trigger.calendarDay !== undefined ||
+      trigger.intervalMs !== undefined ||
+      (nextAt !== undefined &&
+        (!Number.isSafeInteger(nextAt) || nextAt < 0 || nextAt > 8640000000000000))
+    )
+      invalid();
+    return {
+      ...base,
+      weekdays: [...new Set(weekdays)],
+      localTime,
+      nextAt: nextAt || require("./weekly-schedule")(trigger, Date.now()),
+    };
+  }
   if (trigger.calendarMonths === undefined) {
     if (
       !Number.isInteger(trigger.intervalMs) ||

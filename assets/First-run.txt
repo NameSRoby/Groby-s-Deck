@@ -7,6 +7,8 @@ For portable use, extract the entire folder before starting. On the welcome scre
 
 For viewer requests choose Take song requests. Connect your broadcaster account, set up a player, choose how viewers request songs and test playback. Reward tests spend real points.
 
+To try a button, choose Build a button deck. In the editor, open Test and choose Run simulation. For Twitch commands, choose Run Twitch automations and use Test flow before enabling the command. Neither simulation changes devices or sends chat.
+
 Twitch Integration and Song Request are selected by default. No developer tools are needed.
 
 Setup reuses Microsoft WebView2 Evergreen when installed. Otherwise it runs Microsoft’s bundled offline installer. Portable users can run scripts\install-webview2.exe.

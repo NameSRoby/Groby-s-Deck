@@ -260,6 +260,11 @@ globalThis.setupOverlayInteractions = function (a) {
     });
   document.addEventListener("keydown", (event) => {
     const command = event.ctrlKey || event.metaKey;
+    if (event.key === "Escape" && a.previewing && !document.querySelector("dialog[open]")) {
+      event.preventDefault();
+      a.$("endPreview").click();
+      return;
+    }
     if (event.key === "Escape" && (gesture || marquee)) {
       event.preventDefault();
       end(true);

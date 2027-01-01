@@ -7,8 +7,10 @@ browser use the same controls and current state.
 Saved **Light profiles** appear automatically in the action library. Their default
 bulb buttons show one backlight LED per included fixture, using the profile's
 saved colors, white temperature, brightness and power. This appearance follows
-profile edits. Customize the backlight normally to override it, or enable
-**Use profile colors for the backlight** to restore automatic lighting.
+profile edits. Public presets like **Sunset** use all configured stream lights
+on this installation. Changing backlight brightness alone keeps those colors.
+To restore automatic colors after a manual override, open **Appearance** and
+select **Use fixture / profile colors for the backlight**.
 
 New decks start with a **Quick Access** page containing playback, player volume,
 request intake, quick song and requester bans, lighting, rewards,
@@ -48,18 +50,34 @@ last layout change. Add pages with **+ Page**, and choose a folder behavior to
 open another page. Editing a button never executes its action.
 
 Use **Run an action** for the library, **Create a toggle** for alternating presses or **Open a page** for navigation. **Adjust a value**, **Play a sound** and **Send a chat message** appear when supported by the action library. For a toggle, add an action under each press and customize both states in **Appearance**.
-**Build a sequence** starts empty. **If / otherwise** starts with a check you choose.
+Choose a task such as **Lighting**, **Playback**, **OBS scenes**, **Stream modes** or **Reusable steps** to narrow the library to connected features. **All** clears the task filter. **Build a sequence** starts empty. **If / otherwise**, **Pick one** and **Wait for a state** open the corresponding flow block for you to configure.
 Choose **Run an action** to search and filter the library. Existing buttons open directly in the editor. Choose **Add action** in a specific press or branch to open its picker. **Back** or Escape returns to the flow without adding a step. Click the button icon beside its name to edit its appearance.
 
 In **Edit**, drag by the handle. Moving forward inserts after the target, moving back inserts before it. The preview shows the final order. Drop on **Add button** to move to the end or press Escape to cancel. A cancelled drag does not change Undo history.
 
-The button editor separates **Actions** from **Appearance**. Actions contains the
+The button editor has four tabs. **Actions** contains the
 library, button behaviour, keyboard trigger, press/hold flows and sequence
 controls. Appearance contains icons, colours, backlight, backgrounds, toggle
 faces and slider style/orientation, with a live preview. Slider movement and snap
-increments stay in Actions. Name and page position are shared above both tabs.
+increments stay in Actions. Name and page position are shared above the tabs.
 Switching tabs preserves your draft. Save and Close remain visible while the
 content scrolls, including on phones. Arrow keys, Home and End navigate the tabs.
+
+### Try a tap and a long press
+
+1. Choose **Press and hold**. Under **Button pressed**, choose **Add action** and pick the usual action. For example, choose a lighting profile for the desk.
+2. Under **Button held**, choose a different action, such as a second lighting profile.
+3. Open **Test**, select **Press** and choose **Run simulation**. Repeat for **Hold**. Check the planned action names before saving. For a toggle, compare **First press** with **Second press** instead.
+
+Test runs use the draft and never send input, operate devices, change the live toggle state or post to chat. For sliders, supply a sample value. For folders, preview the destination. Reported device states stay fixed throughout a test. Choose **Match all** or **Match none** to explore branches and timeouts. **Try another draw** varies a random choice. Wait totals are estimates and may include simultaneous waits. A successful simulation cannot verify a hardware response, nested automation or live permission.
+
+For a saved button, the **Test** tab also shows up to six recent runs from the last 48 deck attempts in this Core session. Expand an entry to see the gesture, outcome and up to 32 recent steps. Editing the draft does not change those entries.
+
+### Move a button to another deck
+
+Open **Recipes** and choose **Export current draft**. Review the JSON before sharing it, especially typed text, messages and URLs. Keep private information out of shared recipes. Local artwork and keyboard bindings are excluded.
+
+On the destination deck, choose **Add button → Recipes**, select the file and match linked actions, resources or folder destinations. Review any missing settings and choose **Open as new draft**. Reconnect local files in **Actions** and check **Test** before saving. **Back to previous draft** returns to the editor you had open before import. Importing alone does not save or run the button.
 
 The Edit toolbar offers **Display** and **Buttons per row** directly. Row changes
 apply to the current phone, tablet or desktop size. **Auto fit** keeps icon and
@@ -163,6 +181,9 @@ Choose **Add action** where the next action belongs, including inside either bra
 
 - **Add condition** reads an action's current available, active, muted, numeric or
   status value, then runs **Then** or **Otherwise**. Unknown state stops the flow.
+- Use **Match** to require all conditions or accept any of them. Nest conditions to combine the two rules.
+- **Wait until** can continue immediately if the state already matches, or wait for the next change. Set a time limit and add an **On timeout** branch if the device might never reach the expected state.
+- **Pick one** can favor certain choices with weights or shuffle to avoid immediate repeats.
 - **Do together** starts up to eight actions at the same time. **Do in order**
   keeps a sub-sequence ordered inside a Together block.
 - **Repeat block** repeats just that part of the flow.

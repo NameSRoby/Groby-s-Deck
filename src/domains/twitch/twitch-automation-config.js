@@ -16,6 +16,7 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
       "cooldownSeconds",
       "userCooldownSeconds",
       "role",
+      "busyMode",
       "builtinPaused",
       "builtinChat",
       "builtinLinked",
@@ -41,7 +42,17 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
       "aliases",
       "keywords",
       "event",
+      "pollMode",
+      "localKey",
+      "localSource",
+      "threshold",
+      "reset",
+      "excludedAccounts",
+      "inputs",
+      "streamMode",
       "intervalMs",
+      "weekdays",
+      "localTime",
       "calendarMonths",
       "nextAt",
       "calendarDay",
@@ -49,7 +60,7 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
       "onlyLive",
       "minMessages",
     ]) ||
-    !["reward", "command", "timer", "event"].includes(trigger.type)
+    !["reward", "command", "timer", "event", "group"].includes(trigger.type)
   )
     throw fault("twitch_automation_trigger_invalid");
   let clean;
@@ -75,18 +86,34 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
       throw fault("twitch_automation_command_reserved");
     clean = require("./command-triggers").normalize(trigger);
   } else if (trigger.type === "event") {
+    if (input.handler !== "flow") throw fault("twitch_automation_trigger_invalid");
+    clean = require("./twitch-event-trigger-config").normalize(trigger);
+  } else if (trigger.type === "group") {
+    const inputs = trigger.inputs ?? [];
     if (
-      !closed(trigger, ["type", "event"]) ||
-      !require("../../capabilities/feature-platform/providers/twitch-automation-events").EVENTS.some(
-        (row) => row[0] === trigger.event,
-      ) ||
-      input.handler !== "flow"
+      !closed(trigger, ["type", "inputs", "streamMode"]) ||
+      input.handler !== "flow" ||
+      (trigger.streamMode !== undefined && typeof trigger.streamMode !== "boolean") ||
+      !Array.isArray(inputs) ||
+      inputs.length > 5 ||
+      new Set(inputs).size !== inputs.length ||
+      !inputs.every((name) => typeof name === "string" && /^[a-z][a-z0-9_]{0,20}$/.test(name)) ||
+      (trigger.streamMode && inputs.length)
     )
       throw fault("twitch_automation_trigger_invalid");
-    clean = { type: "event", event: trigger.event };
+    clean = {
+      type: "group",
+      inputs: [...inputs],
+      ...(trigger.streamMode ? { streamMode: true } : {}),
+    };
   } else {
     clean = require("./twitch-timer-config")(trigger, input.handler);
   }
+  if (
+    input.busyMode !== undefined &&
+    (trigger.type !== "event" || !["queue", "latest", "skip"].includes(input.busyMode))
+  )
+    throw fault("twitch_automation_invalid");
   const cooldownSeconds = input.cooldownSeconds ?? 30,
     role = input.role ?? "moderator";
   if (
@@ -108,12 +135,14 @@ function normalize(input, accountId, { canonicalize = true } = {}) {
   );
   if (input.handler === "flow" && input.enabled && !flow.length)
     throw fault("twitch_automation_flow_empty");
+  if (clean.streamMode) require("./automation-modes").modeSteps(flow, true);
   return {
     id: input.id,
     accountId,
     name: input.name.trim(),
     enabled: input.enabled,
     trigger: clean,
+    ...(input.busyMode ? { busyMode: input.busyMode } : {}),
     handler: input.handler,
     steps: flow,
     cooldownSeconds,

@@ -38,6 +38,7 @@ test("strict semantic release versions compare without prerelease ambiguity", ()
     "0.8.48",
     "0.8.49",
     "0.8.5",
+    "0.8.51",
     "0.9.0",
   ];
   for (const [i, version] of history.entries()) {

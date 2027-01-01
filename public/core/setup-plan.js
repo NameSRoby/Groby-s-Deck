@@ -4,7 +4,7 @@ export const goals = [
     "Take song requests",
     "Connect Twitch and a player, then accept chat or Channel Points requests",
   ],
-  ["commands", "Run Twitch automations", "Set up chat commands or Channel Points rewards"],
+  ["commands", "Run Twitch automations", "Try a command, reward, event or timer with sample data"],
   ["twitch", "Connect Twitch", "Link your channel without setting up music"],
   ["music", "Play music", "Choose a player without connecting Twitch"],
   ["lights", "Control lights", "Add a fixture and check its connection"],
@@ -42,7 +42,7 @@ const steps = {
   command: [
     "Try an automation",
     "presets",
-    "Choose Create automation and a trigger. For a chat command, try !rules and Reply in chat. Write the reply and review Access. Save paused if you want to check it first. Enable it before testing.",
+    "Choose Create automation → Chat command. Try !rules and Reply in chat. Write a reply, check Access, then choose Test flow → Run simulation. Nothing is posted. Save paused to review it later. Enable it only when ready for live chat.",
     "Test passed",
   ],
   lights: [
@@ -53,12 +53,12 @@ const steps = {
   deck: [
     "Button deck",
     "deck",
-    "Select Add button. Pick a starting point or preset, then choose actions. A toggle needs both presses. Check the name and save. Saving never runs the button.",
+    "Select Add button. Pick a task or preset and name the button. For a toggle, add actions to both presses. Open Test → Run simulation to check each gesture. Save when ready. Saving never runs the button.",
   ],
   overlays: [
     "Overlays",
     "overlays",
-    "Choose Add widget, place it on the canvas and save the overlay. Open OBS setup to copy its browser source URL into OBS.",
+    "Start with a layout or choose Add widget. Position it, try Test widgets and finish testing before saving. Open OBS setup and copy the browser source URL into OBS.",
   ],
 };
 

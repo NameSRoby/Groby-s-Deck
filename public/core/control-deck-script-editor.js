@@ -87,7 +87,7 @@ export function editScript({ catalog, editor, target, apply }) {
         "else",
         "  wait 1s",
         "end",
-        "Use end to close random, parallel, sequence, repeat and if blocks.",
+        "Use end to close blocks. A wait-until block can have a timeout branch.",
         "Use remember and restore for supported OBS values. Lines starting with # are notes and are omitted when converted.",
       ].join("\n"),
     ),
@@ -115,26 +115,36 @@ export function editScript({ catalog, editor, target, apply }) {
           if (++count > 256) throw Error("Keep the script to 256 steps or fewer.");
           const label =
             row.type === "if"
-              ? "Check " +
-                (lookup.get(row.condition.actionId) || row.condition.actionId) +
-                " · " +
-                row.condition.field +
-                " " +
-                row.condition.operator +
-                " " +
-                row.condition.value
-              : row.type === "repeat"
-                ? "Repeat × " + row.count
-                : row.type === "random"
-                  ? "Pick one"
-                  : row.type ||
-                    (row.actionId === "deck.wait"
-                      ? "Wait " + row.params.durationMs + " ms"
-                      : lookup.get(row.actionId));
+              ? row.condition.match
+                ? row.condition.match === "all"
+                  ? "Match all conditions"
+                  : "Match any condition"
+                : "Check " +
+                  (lookup.get(row.condition.actionId) || row.condition.actionId) +
+                  " · " +
+                  row.condition.field +
+                  " " +
+                  row.condition.operator +
+                  " " +
+                  row.condition.value
+              : row.type === "wait-until"
+                ? "Wait until · timeout " + row.timeoutMs + " ms"
+                : row.type === "repeat"
+                  ? "Repeat × " + row.count
+                  : row.type === "random"
+                    ? "Pick one"
+                    : row.type ||
+                      (row.actionId === "deck.wait"
+                        ? "Wait " + row.params.durationMs + " ms"
+                        : lookup.get(row.actionId));
           const li = node("li", "", label);
           li.style.paddingInlineStart = depth * 12 + "px";
           preview.append(li);
           if (row.steps) summarize(row.steps, depth + 1);
+          if (row.otherwise?.length) {
+            preview.append(node("li", "", "On timeout"));
+            summarize(row.otherwise, depth + 1);
+          }
           if (row.then) {
             summarize(row.then, depth + 1);
             if (row.else.length) {

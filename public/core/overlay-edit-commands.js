@@ -94,28 +94,47 @@ globalThis.setupOverlayCommands = function (a) {
       ),
     );
   }
+  // Keep the relative order of a selection and skip edits that would only consume Undo.
+  function commitOrder(next, moving) {
+    if (moving.some((row) => row.locked))
+      return a.notice("Unlock the selected layers before reordering.");
+    if (next.every((row, i) => row === a.doc.widgets[i])) return;
+    a.change(() => {
+      a.doc.widgets = next;
+    });
+  }
+  function step(delta) {
+    const next = [...a.doc.widgets];
+    const indexes = next.map((_, i) => i);
+    if (delta > 0) indexes.reverse();
+    for (const i of indexes) {
+      const j = i + delta;
+      if (!a.selection.has(next[i].id) || !next[j] || a.selection.has(next[j].id)) continue;
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    commitOrder(next, a.selected());
+  }
+  a.$("front").onclick = () => step(1);
+  a.$("back").onclick = () => step(-1);
   function reorder(front) {
     const selected = a.doc.widgets.filter((row) => a.selection.has(row.id)),
       rest = a.doc.widgets.filter((row) => !a.selection.has(row.id));
-    if (selected.length)
-      a.change(() => (a.doc.widgets = front ? [...rest, ...selected] : [...selected, ...rest]));
+    commitOrder(front ? [...rest, ...selected] : [...selected, ...rest], selected);
   }
   function move(id, targetId, after) {
     const row = a.doc.widgets.find((entry) => entry.id === id);
     if (!row) return;
-    const moving = a.doc.widgets.filter((entry) =>
-      row.group ? entry.group === row.group : entry.id === id,
+    const moving = a.doc.widgets.filter(
+      (entry) =>
+        (a.selection.has(id) && a.selection.has(entry.id)) ||
+        (row.group ? entry.group === row.group : entry.id === id),
     );
-    if (moving.some((entry) => entry.locked))
-      return a.notice("Unlock this layer or group before reordering it.");
     if (moving.some((entry) => entry.id === targetId)) return;
-    a.change(() => {
-      const rest = a.doc.widgets.filter((entry) => !moving.includes(entry)),
-        index = rest.findIndex((entry) => entry.id === targetId);
-      if (index < 0) return;
-      rest.splice(index + (after ? 1 : 0), 0, ...moving);
-      a.doc.widgets = rest;
-    });
+    const rest = a.doc.widgets.filter((entry) => !moving.includes(entry)),
+      index = rest.findIndex((entry) => entry.id === targetId);
+    if (index < 0) return;
+    rest.splice(index + (after ? 1 : 0), 0, ...moving);
+    commitOrder(rest, moving);
   }
   function rename(id) {
     if (id) {
@@ -159,7 +178,11 @@ globalThis.setupOverlayCommands = function (a) {
     }
     for (const id of ["copySelection", "cutSelection", "lockSelection", "showSelection"])
       a.$(id).disabled = !rows.length;
-    for (const id of ["bringToFront", "sendToBack"]) a.$(id).disabled = !rows.length;
+    for (const id of ["bringToFront", "sendToBack", "front", "back"]) {
+      a.$(id).disabled = !rows.length || rows.length !== editable;
+      a.$(id).title = rows.length !== editable ? "Unlock the selected layers to reorder them" : "";
+    }
+    a.$("ungroup").disabled = !rows.some((row) => row.group);
     a.$("cutSelection").disabled = !editable;
     a.$("pasteSelection").disabled = !clipboard.length;
     a.$("selectionSummary").textContent = rows.length

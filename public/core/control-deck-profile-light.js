@@ -8,6 +8,9 @@ export function profileLightingFor(steps, catalog) {
     step.actionId === "lighting.profile" ? "lighting.profile:" + step.params?.id : step.actionId;
   return findDeckAction(catalog, id)?.profileLighting || null;
 }
+export function profileLightingEnabled(button) {
+  return button?.appearance?.profileBacklight !== "custom";
+}
 export function paintProfileLighting(tile, lights, enabled = true) {
   const source = tile.querySelector(".deckLedSource");
   if (!source) return;

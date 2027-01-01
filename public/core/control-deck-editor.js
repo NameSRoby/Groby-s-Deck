@@ -1,4 +1,6 @@
-import { guideButton, libraryChoices } from "./control-deck-guide.js";
+import { buttonLab } from "./control-deck-lab.js";
+import { recipePanel } from "./control-deck-recipe.js";
+import { guideButton, libraryChoices, presetPicker } from "./control-deck-guide.js";
 import { focusActionResults } from "./control-deck-action-presentation.js";
 import { addActionShortcuts, editScript } from "./control-deck-script-editor.js";
 import { deckNode as node } from "./control-deck-dom.js";
@@ -159,7 +161,7 @@ export function createDeckEditor({
     show();
     name.focus();
   }
-  function button(current, pageId, initialPreset) {
+  function button(current, pageId, initialPreset, imported) {
     const sendKey = (shortcut) => request("/api/control-deck/windows/hotkey", "POST", { shortcut });
     const config = clone(getConfig()),
       catalog = getCatalog().filter(
@@ -170,25 +172,27 @@ export function createDeckEditor({
           !["Different OBS collection", "Target missing in OBS"].includes(action.state?.text),
       ),
       parent = config.pages.find((p) => p.id === pageId);
-    const draft = current
-      ? clone(current)
-      : {
-          id: id(),
-          title: "New button",
-          kind: "macro",
-          steps: [],
-          alternateSteps: [],
-          holdSteps: [],
-          appearance: {
-            symbol: "◆",
-            textMode: "auto",
-            imageId: "",
-            color: "#e43662",
-            cycleColors: [],
-            textColor: "#ffffff",
-            cycleMs: 6000,
-          },
-        };
+    const draft = imported
+      ? { ...imported, id: id(), activationKey: "" }
+      : current
+        ? clone(current)
+        : {
+            id: id(),
+            title: "New button",
+            kind: "macro",
+            steps: [],
+            alternateSteps: [],
+            holdSteps: [],
+            appearance: {
+              symbol: "◆",
+              textMode: "auto",
+              imageId: "",
+              color: "#e43662",
+              cycleColors: [],
+              textColor: "#ffffff",
+              cycleMs: 6000,
+            },
+          };
     const status = base(
       current ? "Edit button" : "Add a button",
       current
@@ -242,6 +246,10 @@ export function createDeckEditor({
       filter.type = "button";
       filter.setAttribute("aria-pressed", String(label === category));
       filter.onclick = () => {
+        if (search.deckTopic) {
+          search.deckTopic = null;
+          library.querySelector(".deckDestination").textContent = "Choose an action";
+        }
         category = label;
         for (const item of shortcuts.children)
           item.setAttribute("aria-pressed", String(item === filter));
@@ -530,11 +538,12 @@ export function createDeckEditor({
     duration.max = 30;
     duration.step = 1;
     duration.id = "deckButtonCycleSeconds";
+    const colorField = field("Backlight color", color);
     fields.append(
       chooseIcon,
       field("Symbol / emoji", symbol),
       displayField,
-      field("Backlight color", color),
+      colorField,
       backlightField,
       profileColorsField,
       field("Text color", textColor),
@@ -578,11 +587,42 @@ export function createDeckEditor({
       node("p", "deckEditorHint", "Your button’s look before saving."),
     );
     appearancePanel.append(previewDock, appearance, sliderAppearance, toggleStates.element);
-    const editorTabs = createButtonEditorTabs(dialog, actionsPanel, appearancePanel, meta);
+    const lab = buttonLab({
+      request,
+      current,
+      catalog,
+      behavior,
+      editors: [pressEditor, alternateEditor, holdEditor],
+      sequenceOptions,
+      targetPage,
+    });
+    const editorTabs = createButtonEditorTabs(dialog, actionsPanel, appearancePanel, meta, [
+      lab,
+      recipePanel({
+        node,
+        dialog,
+        request,
+        title,
+        catalog,
+        pages: config.pages,
+        read: readDraft,
+        busy: () => busy,
+        open: (value) => button(null, pageId, null, value),
+      }),
+    ]);
     function redrawPreview() {
       const lights = profileLightingFor(pressEditor.read(false), catalog);
       profileColorsField.hidden = !lights;
       paintProfileLighting(preview, lights, profileColors.checked);
+      const automatic = lights && profileColors.checked;
+      colorField.firstElementChild.textContent = automatic
+        ? "Custom color (overrides profile)"
+        : "Backlight color";
+      previewDock.querySelector("p").textContent = automatic
+        ? lights.length
+          ? "Following " + lights.length + (lights.length === 1 ? " fixture." : " fixtures.")
+          : "No fixtures assigned. Showing the fallback color."
+        : "Your button’s look before saving.";
       preview.style.setProperty("--deck-color", color.value);
       preview.style.setProperty("--deck-backlight", Number(backlight.value) / 100);
       preview.style.setProperty(
@@ -605,7 +645,10 @@ export function createDeckEditor({
       badge.style.backgroundImage = imageId
         ? "url(/api/control-deck/media/" + encodeURIComponent(imageId) + ")"
         : "";
-      badge.style.setProperty("--badge", color.value);
+      badge.style.setProperty(
+        "--badge",
+        preview.style.getPropertyValue("--deck-profile-color") || color.value,
+      );
       previewTitle.hidden = display.value === "image";
       previewTitle.textContent = title.value || "New button";
       motion.sync();
@@ -666,60 +709,23 @@ export function createDeckEditor({
       guide.reveal(target.host);
     }
     profileColors.onchange = redrawPreview;
-    const publicPresets = getPresets();
-    let applyInitialPreset;
-    if (!current && publicPresets.length) {
-      const presets = node("select");
-      presets.setAttribute("aria-label", "Public button preset");
-      presets.add(new Option("Choose a public button preset…", ""));
-      const groups = new Map();
-      for (const preset of publicPresets) {
-        if (!groups.has(preset.group)) {
-          const group = node("optgroup");
-          group.label = preset.group;
-          groups.set(preset.group, group);
-          presets.append(group);
-        }
-        const option = new Option(
-          preset.name +
-            (preset.configurable
-              ? preset.available
-                ? ""
-                : " · setup needed"
-              : " · action setup needed"),
-          preset.id,
-        );
-        groups.get(preset.group).append(option);
-      }
-      presets.onchange = () => {
-        const preset = publicPresets.find((preset) => preset.id === presets.value);
-        if (!preset || busy) return;
-        guide.reset();
-        behavior.value = "action";
-        pressEditor.replace(clone(preset.steps));
-        alternateEditor.replace([]);
-        holdEditor.replace([]);
-        title.value = preset.name;
-        symbol.value = preset.symbol;
-        visibility();
-        redrawPreview();
-        status.textContent =
-          "Public preset loaded as a draft. Save to add the button. Nothing has run." +
-          (preset.available
-            ? ""
-            : preset.id === "clip"
-              ? " Enable Twitch Integration and grant Create stream clips access in Twitch Connection."
-              : " Complete the relevant feature setup before using it.");
-      };
-      const presetField = field("Public button presets", presets);
-      presetField.classList.add("deckPresetField");
-      form.prepend(presetField);
-      if (initialPreset)
-        applyInitialPreset = () => {
-          presets.value = initialPreset;
-          presets.onchange();
-        };
-    }
+    const applyInitialPreset = presetPicker({
+      publicPresets: current ? [] : getPresets(),
+      initialPreset,
+      form,
+      field,
+      busy: () => busy,
+      reset: () => guide.reset(),
+      behavior,
+      pressEditor,
+      alternateEditor,
+      holdEditor,
+      title,
+      symbol,
+      visibility,
+      redrawPreview,
+      status,
+    });
     color.addEventListener("input", () => {
       profileColors.checked = false;
       redrawPreview();
@@ -793,7 +799,7 @@ export function createDeckEditor({
     submit.type = "button";
     submit.id = "deckSaveButton";
     submit.onclick = () => saveButton(false);
-    function saveButton(copy) {
+    function readDraft() {
       if (!title.value.trim()) return error(status, "Enter a button name.");
       let steps, alternateSteps, holdSteps, sequence;
       try {
@@ -854,6 +860,11 @@ export function createDeckEditor({
         delete value.cancelOnPress;
       }
       if (value.kind !== "folder") delete value.pageId;
+      return value;
+    }
+    function saveButton(copy) {
+      const value = readDraft();
+      if (!value) return;
       void commit(async () => {
         const next = clone(config);
         const page = next.pages.find((row) => row.id === pageId);
@@ -897,7 +908,8 @@ export function createDeckEditor({
     show();
     applyInitialPreset?.();
     actionsPanel.scrollTop = 0;
-    if (current || initialPreset) {
+    if (imported) status.textContent = "Imported as a new draft. Review each step before saving.";
+    if (current || initialPreset || imported) {
       title.focus();
       title.select();
     } else guide.focus();

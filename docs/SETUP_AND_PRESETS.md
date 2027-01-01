@@ -12,9 +12,9 @@ Use **Steps** to revisit a task. **Skip step** and **Restore step** affect guida
 
 - **Song Request → Player → Setup:** choose a player and complete its connection. Choose how viewers request songs here. A desktop companion must be prepared before opening the music app through Groby's Deck.
 - **Twitch Integration → Connection:** connect your channel and select the permissions needed by the features you use.
-- **Twitch Integration → Rewards & automations:** public presets are available before login. Choose a preset to edit a draft; review permissions, save and enable it when ready. Channel Points rewards are optional.
+- **Twitch Integration → Rewards & automations:** public presets are available before login. Choose a preset to edit a draft. Review permissions and use **Test flow → Run simulation** to check sample results. Save paused until you are ready for a live trigger. Channel Points rewards are optional.
 - **Lights → Fixtures → Pair & assign lights:** pair or add fixtures first, then assign them and try controls. Add your own devices and explicitly apply a public lighting profile. Public profiles contain colors and brightness, with no device addresses or assignments.
-- **Dashboard → Button deck:** Add a button offers public action presets. Deck settings includes public appearance profiles. Choosing a draft or style does not execute a button.
+- **Dashboard → Button deck:** Choose **Add button** for public action presets, **Test** to simulate each gesture or **Recipes** to import a shared draft. **Button settings → Style & presets** includes public appearance profiles. Choosing a draft or style does not execute a button.
 
 ## Built-in viewer controls
 

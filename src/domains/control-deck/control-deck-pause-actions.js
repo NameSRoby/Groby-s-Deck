@@ -14,26 +14,27 @@ module.exports = function pauseActions({ feature, getRewards, activeFeature }) {
   const check = (signal) => {
     if (signal?.aborted) throw fault("control_deck_cancelled");
   };
+  function readRewardState(id, value) {
+    rewardSnapshot = value || { available: false, rewards: [] };
+    if (
+      id === "rewards.toggle" &&
+      value?.chatControlsAvailable &&
+      typeof value.intakePaused === "boolean"
+    )
+      return { paused: value.intakePaused, mixed: false };
+    const rows = value?.rewards?.filter(
+      (row) => row.manageable && (!rewardId(id) || row.id === rewardId(id)),
+    );
+    if (!value?.available || !rows?.length || rows.some((row) => typeof row.paused !== "boolean"))
+      throw fault(value?.reason || "managed_rewards_state_unknown");
+    return {
+      paused: rows.every((row) => row.paused),
+      mixed: rows.some((row) => row.paused) && rows.some((row) => !row.paused),
+    };
+  }
   async function read(id, force = false, reader = feature) {
-    if (id === "rewards.toggle" || rewardId(id)) {
-      const value = await getRewards()?.snapshot(force);
-      rewardSnapshot = value || { available: false, rewards: [] };
-      if (
-        id === "rewards.toggle" &&
-        value?.chatControlsAvailable &&
-        typeof value.intakePaused === "boolean"
-      )
-        return { paused: value.intakePaused, mixed: false };
-      const rows = value?.rewards?.filter(
-        (row) => row.manageable && (!rewardId(id) || row.id === rewardId(id)),
-      );
-      if (!value?.available || !rows?.length || rows.some((row) => typeof row.paused !== "boolean"))
-        throw fault(value?.reason || "managed_rewards_state_unknown");
-      return {
-        paused: rows.every((row) => row.paused),
-        mixed: rows.some((row) => row.paused) && rows.some((row) => !row.paused),
-      };
-    }
+    if (id === "rewards.toggle" || rewardId(id))
+      return readRewardState(id, await getRewards()?.snapshot(force));
     if (!activeFeature("song-request")) throw fault("control_deck_action_unavailable");
     if (id === "song.intake-toggle") {
       const reply = await reader("song.queue.read.v1", "status", queuePage());
@@ -179,25 +180,38 @@ module.exports = function pauseActions({ feature, getRewards, activeFeature }) {
       .catch(() => {})
       .then(async () => {
         check(signal);
-        const current = await read(id, true);
-        check(signal);
         let reply;
-        if (id === "rewards.toggle") reply = await getRewards().toggle("all");
-        else if (rewardId(id)) reply = await getRewards().toggleReward(rewardId(id));
-        else
+        if (key === "rewards") {
+          const owner = getRewards();
+          if (!owner) throw fault("managed_rewards_state_unknown");
+          reply =
+            id === "rewards.toggle"
+              ? await owner.toggle("all", signal)
+              : await owner.toggleReward(rewardId(id), signal);
+        } else {
+          const current = await read(id, true);
+          check(signal);
           reply = await feature("song.queue.admin.v1", "moderate", {
             action: current.paused ? "resume" : "pause",
             ...(id === "song.playback-toggle" ? { operatorPlayback: true } : {}),
           });
-        if (reply?.partial) throw fault("control_deck_action_partial");
+        }
         if (reply?.ok === false || reply?.value?.ok === false)
           throw fault(reply.error?.code || reply.value?.reason || "control_deck_action_failed");
-        try {
-          state.set(id, await read(id, true));
-        } catch (error) {
-          state.set(id, { error: error.code || error.message });
+        const updated = reply?.state && key === "rewards" ? reply.state : null;
+        const affected = updated && rewardId(id) ? [id, "rewards.toggle"] : [id];
+        for (const actionId of affected) {
+          try {
+            state.set(
+              actionId,
+              updated ? readRewardState(actionId, updated) : await read(actionId, true),
+            );
+          } catch (error) {
+            state.set(actionId, { error: error.code || error.message });
+          }
         }
         after = 0;
+        if (reply?.partial) throw fault("control_deck_action_partial");
         return reply;
       });
     chains.set(key, pending);

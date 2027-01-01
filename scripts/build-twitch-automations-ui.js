@@ -132,6 +132,10 @@ syncFile(
     "const compile = " +
     variables.compile
       .toString()
+      .replace(
+        'require("./twitch-event-fields").fields',
+        JSON.stringify(require("../src/domains/twitch/twitch-event-fields").fields),
+      )
       .replace('require("./command-variable-arguments")', 'require("./variable-arguments")') +
     ';\nconst modernize = require("./syntax-migration").modernize' +
     ";\nmodule.exports=require('./variable-recipe-storage')(compile, modernize);\n",
@@ -155,6 +159,7 @@ const modules = [
   ["action-presentation", ["presentAction", "actionSearch", "focusActionResults"]],
   ["sound-fields", ["attachSoundField", "readSoundOutputs"]],
   ["parameters", ["parameterForm"]],
+  ["choice-weights", ["choiceWeights"]],
   ["flow-groups", ["buildFlowGroup"]],
   ["steps", ["buildActionSteps"]],
 ];
@@ -202,7 +207,7 @@ const js = [
     source = source.replace(/export function /g, "function ");
     const imports =
       name === "steps"
-        ? "const {parameterForm,buildFlowGroup,presentAction}=DeckFlow;"
+        ? "const {parameterForm,buildFlowGroup,presentAction,choiceWeights}=DeckFlow;"
         : name === "parameters"
           ? "const {attachSoundField,readSoundOutputs}=DeckFlow;"
           : "";
@@ -211,7 +216,17 @@ const js = [
   read(path.join(root, "features/twitch-integration/ui/automation-status-polling.js")),
   read(path.join(root, "features/twitch-integration/ui/counter-workflow-editor.js")),
   read(path.join(root, "features/twitch-integration/ui/automation-workspace.js")),
-  read(path.join(root, "features/twitch-integration/ui/automations-controller.js")),
+  ...[
+    "event-fields",
+    "local-trigger-options",
+    "automation-lab",
+    "automation-recipe-trigger",
+    "automation-recipe-data",
+    "automation-recipes",
+    "automation-modes",
+    "automation-tools",
+    "automations-controller",
+  ].map((name) => read(path.join(root, "features/twitch-integration/ui/" + name + ".js"))),
 ].join("\n");
 syncFile(
   path.join(root, "features/twitch-integration/ui/automations.html"),

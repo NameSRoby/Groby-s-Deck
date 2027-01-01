@@ -7,6 +7,10 @@ module.exports = function guideAutomation(find, seen) {
       return ["#commandExamples", "Choose an example to edit"];
     return seen.has("save") ? undefined : ["#newAutomation", "Create an automation"];
   }
+  if (find(".automationLab"))
+    return find(".labTrace li")
+      ? [".automationLab .toolbar button", "Review the result, then close the test"]
+      : [".automationLab .primary", "Run a simulation with sample data"];
   const chat = find("#command");
   if (chat && (!chat.value.trim() || !chat.validity.valid))
     return [chat, "Enter a command such as !rules"];
@@ -43,7 +47,7 @@ module.exports = function guideAutomation(find, seen) {
     find("#pauseDraft:checked")
       ? "Save paused, then enable it when ready"
       : chat
-        ? "Review Access and your reply before saving"
-        : "Review the trigger and actions before saving",
+        ? "Check Access and try Test flow before saving"
+        : "Try Test flow to check the trigger and actions before saving",
   ];
 };

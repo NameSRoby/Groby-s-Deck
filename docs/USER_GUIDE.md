@@ -26,7 +26,7 @@ detailed controls, provider limitations, upgrades and source setup.
 Launch Groby’s Deck to open the desktop workspace. Use **Groby’s Deck → Open in browser** for the current local address. The window supports Reload, Back/Forward and F11 full screen.
 Closing the window keeps Core in the tray; **Groby’s Deck > Exit** stops it.
 
-Reopen the guided setup from the cogwheel under **Review setup**. Choose **Build a button deck** to try a starter, or **Run Twitch automations** to build a command. **Steps** lets you revisit a task. For a toggle, choose an action for each press before saving. For a command, choose a trigger, try **Reply in chat** and check **Access** before enabling it.
+Reopen the guided setup from the cogwheel under **Review setup**. Choose **Build a button deck** to try a starter, or **Run Twitch automations** to build a command. **Steps** lets you revisit a task. For a toggle, add an action to each press and try **Test → Run simulation** for both. For a command, choose **Reply in chat**, check **Access** and use **Test flow → Run simulation**. Only enable the command when you want it to respond in chat.
 
 Select the **network icon** in the header to enable **Allow full controls on my private
 network**. Choose **Save network access**, then **Show link & QR code**. Open one of the listed addresses on another device on the
@@ -72,6 +72,8 @@ In Edit, drag anywhere on a button with mouse, touch or pen. The moving button
 and insertion preview show the result before you drop it; dragging near an edge
 scrolls long decks. Tap to edit. A keyboard can focus the move grip and use arrow
 keys to move one position.
+Use **Press and hold** to give a tap and a long press different actions. **Test** shows a draft simulation and recent runs of a saved button. **Recipes** lets you [move a button to another deck](CONTROL_DECK.md#move-a-button-to-another-deck). An imported recipe opens as a new draft.
+
 Pages and folders keep related controls together. Button editing does not run an
 action. See the [button deck guide](CONTROL_DECK.md) for macros, images, animated
 GIFs, color choices, keyboard keys, status widgets, OBS and clip authorization.
@@ -321,9 +323,10 @@ the saved settings to its fixtures. Choose **Same settings for all** for a share
 Every saved profile appears under **Light profiles** in the button action library.
 Its default button uses a bulb icon and the profile name. The acrylic backlight has
 one colored LED per included fixture, based on its saved color, white temperature,
-brightness and power. Editing the profile updates this default lighting. Choose a
-custom backlight color or shared style to override it; **Use profile colors for the
-backlight** restores the automatic appearance. Saving a profile never adds unwanted
+brightness and power. Public presets follow the configured stream lights automatically.
+Changing brightness alone keeps the profile colors. After choosing a custom color,
+**Use fixture / profile colors for the backlight** restores the automatic appearance.
+Saving a profile never adds unwanted
 buttons to your layout.
 
 Use **Lights > LED Control** to choose a light or group. Open **Light** for
@@ -423,9 +426,17 @@ See [Built-in viewer controls](SETUP_AND_PRESETS.md#built-in-viewer-controls) fo
 Frequent choices such as player, transfer grouping and overlay layout appear as visible option buttons. Saved lighting profiles use selectable cards; overlay profiles use a searchable list. Countries, timeout durations and detailed match candidates keep compact dropdowns.
 
 Open **Song Request > Overlay Designer** and choose a preset under **Browse presets** as a starting
-point. Click artwork, a background shape, text, or a progress bar on the canvas
+point. Use **Find a layout** to narrow the gallery to compact bars, artwork,
+upcoming requests or playback time. For a timer, choose **With time** and try
+**Compact countdown**. Undo restores your previous draft. OBS keeps showing
+the saved version until you save again.
+
+Use the shape buttons below the preview to select a background without moving
+the text on top of it. Click artwork, a background shape, text, or a progress bar on the canvas
 or in **Layers**. Its settings open directly under its row, and the previous
-row collapses. Use **Add layer** to add another widget or shape.
+row collapses. Use **+ Add layer** and check **Add to** before choosing a song detail,
+playback indicator or shape. Choose **Canvas root** to move the new layer
+independently, or choose another layer to make them move together.
 **Overlay settings** holds canvas dimensions, shared appearance,
 playback behavior, and saved profiles.
 
@@ -438,6 +449,8 @@ to hide the alignment lines.
 The left pane scrolls independently of the preview. Drag the divider to resize
 it, or use **Widen** and **Restore width**. Your chosen width is remembered in the
 browser.
+Choose **Test track** to try a long title, a different progress percentage or a queue count without changing playback. **Reset test track** restores the sample.
+
 Use **Preview** to check the design without editing guides and **OBS setup** to
 copy its Browser Source URL. Use the Song Request tabs to switch back to Player
 or another view.
@@ -460,8 +473,6 @@ latest saved design. The canvas shows whether you have unsaved edits. Choose
 
 **Mods:** drop a mod folder or ZIP directly into `mods`, then confirm **Activate** in **Updates & packages > Mods**. Discovery is built into normal startup. Buttons appear in the deck action library, and HTML/CSS/JavaScript panels appear in that Mods subdivision. Review the requested access before activating third-party code. The old `mod` folder remains recognized for existing installations.
 
-
-
 ### Use a Channel Points reward you already have
 
 Open **Twitch Integration → Rewards & automations → Built-in features**. On Change lights, Teach color, Song Request or Add to playlist, select **Existing reward**. Pick a custom reward from your connected channel and choose **Link reward**. Each feature needs viewer text. If a reward is unavailable, check its text setting on Twitch and whether another feature already uses it, then choose **Refresh**.
@@ -471,6 +482,8 @@ Groby’s Deck reads new redemptions for linked rewards. Manage the reward and r
 ### Stream workflows and run tools
 
 Use **Twitch Integration → Rewards & automations → Create automation** for a chat command, reward, event or timer. [Try a reply or build a conditional flow](TWITCH_AUTOMATIONS.md).
+
+Try a [poll announcement](TWITCH_AUTOMATIONS.md#try-a-poll-announcement) with both a winner and a tie. Inspect the draft message and the branch taken. For more complex setups, [reuse steps or create a stream mode](TWITCH_AUTOMATIONS.md#reuse-and-share). Button recipes and Twitch automation recipes use different formats. Import each in its own editor.
 
 Open **Twitch Integration > Rewards & automations > Set up a workflow**.
 Choose **Win / loss**, **Challenge tally**, **Speedrun attempts**, **Nuzlocke

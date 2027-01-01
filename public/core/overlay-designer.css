@@ -1,12 +1,25 @@
 @import url("./setup-pointer.css");
 .chatDisplayOptions {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 0.35rem;
   min-width: 0;
   margin: 0;
   padding: 0.5rem 0.65rem;
-  border: 1px solid currentColor;
+  border: 1px solid var(--edge);
   border-radius: 6px;
+}
+#widgetFields .chatDisplayOptions .check {
+  justify-content: space-between;
+  margin: 0;
+  min-height: 32px;
+  padding-inline: 4px;
+  cursor: pointer;
+}
+.canvasToolbar [data-return-live],
+#previewBanner [data-return-live] {
+  border-color: var(--accent);
+  font-weight: 600;
 }
 
 :root {
@@ -245,10 +258,13 @@ h3 {
 #canvas {
   transform-origin: top left;
 }
+#canvas.overlayStudioSurface {
+  background-image: var(--test-backdrop, repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%));
+}
 #canvas.overlayStudioSurface.showGrid {
   background-image:
     radial-gradient(#66758f 1px, transparent 1px),
-    repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%);
+    var(--test-backdrop, repeating-conic-gradient(#202c40 0% 25%, #172235 0% 50%));
   background-size:
     20px 20px,
     32px 32px;
@@ -831,14 +847,46 @@ dialog header button {
   cursor: pointer;
   padding: 8px 0;
 }
-.widgetSection {
-  border-top: 1px solid var(--edge);
-  margin-top: 8px;
+
+.inspectorSwitch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  position: sticky;
+  top: var(--layer-heading, 49px);
+  z-index: 3;
+  background: var(--panel);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
 }
-.widgetSection > summary {
-  padding: 12px 4px;
-  cursor: pointer;
-  font-weight: 600;
+.inspectorSwitch button {
+  font-size: 13px;
+  padding: 6px 4px;
+  min-height: 32px;
+}
+.inspectorSwitch button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  box-shadow: inset 0 -2px var(--accent);
+}
+.inspectorSwitch [data-inspector="tile-colors"] {
+  grid-column: 1/-1;
+}
+@container (min-width:420px) {
+  .inspectorSwitch {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+#widgetSettings {
+  container-type: inline-size;
+}
+#widgetFields :is(input, textarea, select, button, summary) {
+  scroll-margin-top: 124px;
+}
+@media (max-height: 520px) {
+  .inspectorSwitch {
+    position: static;
+  }
 }
 #widgetFields {
   padding: 0 4px 12px;
@@ -1051,6 +1099,16 @@ dialog header button {
   min-width: 105px;
 }
 
+.gameTarget {
+  font-weight: 600;
+  padding: 8px;
+  border-left: 3px solid var(--accent);
+}
+body:has(#previewSource option[value="sample"]:checked) .gameTarget span:first-child,
+body:has(#previewSource option[value="live"]:checked) .gameTarget span:last-child,
+body:has(:is(#gamePreview, #widgetExample):not([hidden])) :is(#testWidgets, .widgetTest) {
+  display: none;
+}
 .gameControls {
   display: flex;
   flex-wrap: wrap;
@@ -1480,4 +1538,255 @@ body[data-setup] .panelHeading > :not(#add) {
 body[data-setup] :is(#add, #save, #openOutput) {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Layout choices sit outside the document, so zoom and OBS never scale them. */
+#sceneStarters {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  padding: clamp(12px, 4%, 48px);
+  overflow: auto;
+  background: color-mix(in srgb, var(--bg) 68%, transparent);
+}
+#sceneStarters > * {
+  width: min(100%, 680px);
+  margin: 0 auto;
+}
+#sceneStarters header,
+#sceneStarters footer {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+#sceneStarters header {
+  justify-content: space-between;
+}
+#sceneStarters h2 {
+  font-size: clamp(18px, 2vw, 24px);
+  margin: 0;
+}
+#sceneStarters p,
+#emptyLayers p,
+.sceneCards small {
+  color: var(--muted);
+}
+#sceneStarters p {
+  margin-block: 4px 16px;
+}
+.sceneCards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sceneCards button {
+  display: grid;
+  padding: 9px;
+  text-align: left;
+  gap: 3px;
+  align-content: start;
+  background: var(--panel);
+  border-radius: 12px;
+}
+.sceneCards button:hover,
+.sceneCards button:focus-visible {
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+.sceneArt {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 4px;
+  aspect-ratio: 16/9;
+  width: 100%;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: linear-gradient(130deg, #364767, #1d273e);
+  color: #fff;
+  font-size: clamp(9px, 1vw, 13px);
+}
+.sceneArt b,
+.sceneArt i {
+  background: #101929;
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+.sceneArt i {
+  color: #75e5cf;
+  font-style: normal;
+}
+.nameArt {
+  place-content: end start;
+  padding: 9%;
+  background: linear-gradient(135deg, #402c53, #875577);
+}
+.nameArt b {
+  box-shadow: 0 4px #cc77a1;
+}
+.goalArt {
+  background: linear-gradient(135deg, #214444, #367774);
+}
+.goalArt b:after {
+  content: "";
+  display: block;
+  width: 88px;
+  height: 5px;
+  margin: 6px 0;
+  background: linear-gradient(90deg, #75e5cf 35%, #586281 35%);
+  border-radius: 3px;
+}
+#sceneStarters footer {
+  margin-top: 16px;
+}
+#emptyLayers,
+#noLayerMatches {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 10px 0;
+}
+#layersPanel .panelHeading {
+  position: sticky;
+  top: -10px;
+  background: var(--panel);
+  z-index: 4;
+  padding: 8px 0;
+}
+#layers .dropTarget[data-drop-side="before"] {
+  box-shadow: 0 -3px var(--accent);
+}
+#layers .dropTarget[data-drop-side="after"] {
+  box-shadow: 0 3px var(--accent);
+}
+#layersPanel:has(#widgetInspector[open] #widgetSettings:not([hidden])) #remove {
+  display: none;
+}
+#layersPanel:has(#widgetInspector[open] #widgetSettings:not([hidden])) #duplicate {
+  grid-column: 1/-1;
+}
+#widgetSettings #selectedName {
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+#widgetSettings #selectionHelp:empty {
+  display: none;
+}
+#widgetSettings .selectionHeader {
+  padding: 4px 0;
+}
+@media (max-width: 850px) {
+  .sceneCards {
+    grid-template-columns: 1fr;
+  }
+  .sceneCards button {
+    grid-template-columns: 96px 1fr;
+    column-gap: 12px;
+    padding: 5px;
+  }
+  .sceneArt {
+    grid-row: span 2;
+    margin: 0;
+    font-size: 9px;
+  }
+  .sceneArt b:after {
+    width: 62px;
+  }
+  .sceneCards strong {
+    align-self: end;
+  }
+  #sceneStarters p {
+    display: none;
+  }
+  #sceneStarters header {
+    margin-bottom: 8px;
+  }
+}
+
+.previewMode .studioHeader > .headerActions,
+.previewMode #overlayLibrary,
+.previewMode .canvasStatus {
+  display: none;
+}
+.studioHeader #previewBanner {
+  position: static;
+  transform: none;
+  padding: 0;
+  background: none;
+  border: 0;
+  margin-inline-start: auto;
+}
+
+#arrangeLayers {
+  margin-top: 6px;
+  font-size: 13px;
+}
+#arrangeLayers summary {
+  padding: 6px 0;
+  cursor: pointer;
+  color: var(--muted);
+}
+#arrangeLayers .layerActions {
+  margin: 0;
+  border: 0;
+  padding: 4px 0;
+}
+.layersPanel:not(:has(.layerRow.selected)) #arrangeLayers {
+  display: none;
+}
+#layersPanel {
+  scroll-padding-top: 60px;
+}
+
+#layersPanel #widgetInspector {
+  overflow: visible;
+}
+
+:is(#gamePreview, #widgetExample):not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  font-size: 13px;
+}
+:is(#gamePreview, #widgetExample) strong {
+  overflow-wrap: anywhere;
+}
+:is(#gamePreview, #widgetExample) select {
+  width: auto;
+  max-width: 100%;
+  margin: 0;
+}
+:is(#gamePreview, #widgetExample) button:last-child {
+  margin-left: auto;
+}
+#canvas[data-try-board] .bingoCell {
+  pointer-events: auto;
+  cursor: pointer;
+}
+#canvas[data-try-board] .bingoCell:hover {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+.previewMode :is(#gamePreview, #widgetExample):not([hidden]) {
+  display: none;
+}
+.widgetTest {
+  width: 100%;
+  margin-top: 8px;
+  border-color: var(--accent);
+}
+.positionGeometry {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.positionNote {
+  font-size: 13px;
+  color: var(--muted);
 }

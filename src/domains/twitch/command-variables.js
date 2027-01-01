@@ -4,6 +4,9 @@ function compile(source) {
     throw Error("Keep commands under 12,000 characters.");
   const names = new Map(),
     builtins = new Set([
+      ...Object.entries(require("./twitch-event-fields").fields)
+        .filter(([, field]) => field.template)
+        .map(([name]) => name),
       "sender",
       "user",
       "channel",

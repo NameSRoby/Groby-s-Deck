@@ -5,6 +5,15 @@ existing designer continues to edit its detailed music card independently.
 
 ## Editing and OBS
 
+- On a new or empty canvas, the **Start your overlay** panel offers **Break screen**,
+  **Lower third**, **Goal tracker**, **Browse widgets**, and **Change canvas size**.
+  These are starting points: the presets create normal editable layers. **Keep blank**
+  dismisses the panel; **Choose a layout** reopens it while there are no layers.
+- For a quick first pass, choose **Break screen**, edit the headline in widget settings,
+  then select the countdown layer to set its duration. **Preview** hides editor
+  controls. Press Escape or **Back to editing** to return to the draft.
+- Use **Browse widgets** or **+ Add widget** for individual elements. Search by
+  purpose, such as “BRB” for a countdown or “logo” for an image.
 - New documents start at **1920 × 1080**. Canvas settings include 720p, 1080p,
   1440p, 4K, portrait, square and custom dimensions from 64 to 8192 pixels per side.
 - Applying a different canvas size can either preserve layer sizes or scale the
@@ -13,22 +22,37 @@ existing designer continues to edit its detailed music card independently.
   Hold Alt to place it freely. **Canvas settings > Show safe margins** adds
   5% and 10% inset guides in the editor. They stay out of Preview and OBS.
 - Add a widget, then drag it or resize a corner. Hold Shift to preserve its aspect
-  ratio. Click a widget to open its left-side settings. Collapsible sections separate Content, Style, Position and Animation. Canvas settings live in the top toolbar.
+  ratio. Click a widget to open its left-side settings. Switch between Content, Style, Position and Animation above the fields. Boards also have Tile colors. Canvas settings live in the top toolbar.
 - The layer list supports visibility, locking, ordering, duplication, removal and
-  grouping. Shift-click selects multiple layers. Arrow keys nudge by one pixel;
+  grouping. **Arrange layers** is below the list. Shift-click to select several
+  layers, then drag a selected name to move them together. Unlock the selection
+  first. Escape leaves Preview and keeps your selection. Arrow keys nudge by one pixel;
   Shift+arrow uses ten. Ctrl/Cmd+Z undoes, Ctrl/Cmd+Y redoes, Ctrl/Cmd+D duplicates,
   and Ctrl/Cmd+S saves. Text fields keep their normal undo behaviour.
 - Live data appears while editing, including in unsaved overlays. **Data > Sample**
   switches every data widget to demonstration values; **Data > Live** returns to
   your actual sources. **Preview** hides editing handles without changing the feed.
+  In Sample mode the example chat message stays visible while you style it.
+  Messages you test yourself still follow the removal settings. Use **Switch to Live**
+  to receive Twitch messages again. The preview source does not change OBS.
 - New **Supporter credits** rolls start with current Twitch subscribers and begin
   scrolling as soon as Twitch returns names. Switch **Credit names** to Followers
   or My list if needed. Dated subscriber rolls use locally recorded events.
 - Twitch chat shows recent messages already received by the connected app and
   new messages as they arrive. It renders native Twitch emotes. Twitch EventSub
   does not replay messages sent before the app began receiving chat.
-- **Test widgets** and **Preview a chat message** add a local sample with editable
-  name and message. These never post chat, award XP, start an ad or reach OBS.
+- Select a layer before using **Test widgets**. Chat lets you enter a name and
+  message. Alerts and activity show the fields for the chosen event, such as
+  viewers for a raid or amount and currency for a donation. These examples stay
+  local. Use **Style > Message cards** to change how entries look.
+- Test a goal at 0%, 50%, 100% or 125%. For a countdown, try the last five seconds
+  or jump to the end. For rotating text or a media slideshow, use **Previous** and
+  **Next** to review individual entries. **Finish test** restores the layer's
+  actual values. Changes you make to the settings during a test still edit the draft.
+- In **Position**, X and Y move unlocked layers together. Width and height resize
+  each unlocked layer. Mixed values show a blank field until you enter a value.
+- Use **Canvas settings > Preview background** to check contrast on dark, light
+  or green backgrounds. The background stays in the editor.
 - Chat's **Content** tab keeps removal mode, lifetime and bot filtering together.
   Messages disappear after **10 seconds** by default; choose 1–300 seconds or keep
   them until newer messages push them out. Animation links back to these settings.
@@ -47,6 +71,18 @@ needs to be available on the machine rendering the overlay. Select **Uploaded
 font** to use a WOFF, WOFF2, TTF or OTF file up to 5 MB that you can use on stream.
 The editor and local OBS output load the same file. Layout exports reference
 the file stored on this server.
+
+## Testing a Song Request overlay
+
+In the Song Request designer, choose **Test track** below the preview. Try a long
+song title, missing artwork and an empty queue. Switch providers and try loading,
+playing, paused and stopped states. If the preview disappears, check the visibility
+rules under **Playback behavior**. **Reset test track** restores the sample details.
+Test data stays out of the request queue and saved profiles.
+
+Choose **Back to layers** or press Escape to return to the layer list. Use
+**Content & layout** to hide an information type and show it again with its
+formatting intact. **Canvas settings** includes a preview-only background.
 
 ## Available widgets and their sources
 
@@ -159,7 +195,7 @@ actual provider methods and event definitions:
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | [StreamElements overlay overview](https://docs.streamelements.com/overlays) and [canvas payload](https://docs.streamelements.com/websockets/topics/channel-overlay-update)                               | One transparent browser-source document with independent canvas dimensions and layers                                  |
 | [Editor shortcuts](https://docs.streamelements.com/overlays/overlay-editor-shortcuts)                                                                                                                    | Undo/redo, duplication, pixel nudging, selection and groups; independent fit/zoom                                      |
-| [Custom widget structure](https://docs.streamelements.com/overlays/widget-structure) and [custom widget API](https://docs.streamelements.com/overlays/custom-widget)                                     | Separate code/field views and the read-only `RaveLinkOverlay` API                                       |
+| [Custom widget structure](https://docs.streamelements.com/overlays/widget-structure) and [custom widget API](https://docs.streamelements.com/overlays/custom-widget)                                     | Separate code/field views and the read-only `RaveLinkOverlay` API                                                      |
 | [Alert variations](https://docs.streamelements.com/overlays/alertbox-variations) and [session data](https://docs.streamelements.com/overlays/session-data)                                               | Do not advertise advanced variations, imported session statistics or external event sources without implementing them  |
 | [OBS Browser Source](https://obsproject.com/kb/browser-source)                                                                                                                                           | Supply matching width/height and transparent output; browser codec and local-server lifetime are real dependencies     |
 | [Twitch channel events](https://dev.twitch.tv/docs/eventsub/reference/channel) and [subscription authorization](https://dev.twitch.tv/docs/eventsub/manage-subscriptions/)                               | Use existing authorized follow/sub/raid/cheer/poll/Hype Train events; do not invent data when authorization is missing |
@@ -168,9 +204,13 @@ actual provider methods and event definitions:
 | [MDN pointer capture](https://developer.mozilla.org/en-US/docs/Web/API/Element/setPointerCapture) and [touch-action](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/touch-action) | Pointer capture and touch handling for moves/resizes, with scaled coordinates converted into canvas units              |
 
 Storage and public projections live in `src/domains/overlays`; the editor and OBS
-share `public/core/overlay-model.js` and `overlay-renderer.js`. Tests exercise save,
-reload, conflicts, real scaled pointer resizing, transparent output, moderation,
+share `public/core/overlay-model.js` and `overlay-renderer.js`. Browser and service
+tests cover starter layouts and their undo behavior, test-mode restoration,
+save/reload conflicts, scaled pointer resizing, transparent output, moderation,
 source availability, cache fan-in, upload boundaries and custom frame isolation.
+Song Request designer browser tests separately cover its presets, profiles,
+playback behavior and canvas editing; **Test track** data stays local to the editor
+and never enters the live queue or saved profiles.
 
 ## Familiar editing controls
 
@@ -193,23 +233,31 @@ history** and keeps the existing event source, rather than creating a duplicate.
 All the following widgets use the normal layer, style, animation and position
 controls. Presets only change editable fields.
 
-| Widget               | Source and controls                                                                                                                                                                                       |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Twitch Predictions   | Current/latest prediction, options, points, viewers and winning option. Enable **Prediction widgets & events** on Connection. Results update through EventSub, with a shared initial/periodic Helix read. |
-| Leaderboard          | Select any saved player stat, watchtime, or loyalty points; choose the row limit. Reads the same account-scoped records as commands. Watchtime values are minutes, including imported time.               |
-| Player card          | Enter a Twitch username and add saved stat names as pills. No special arena service is required; custom numeric player stats work too. Displaying a card does not create a player.                        |
-| Event history        | Follow, sub, resub, gift, raid and cheer filters, with a visible row limit. The existing bounded session event feed is reused.                                                                            |
-| Redemption queue     | New pending redemptions arrive live; fulfilled/refunded items disappear. Older pending redemptions are fetched incrementally for app-owned rewards. Viewer-entered redemption text is never exposed.      |
-| Custom counter       | Choose the exact saved counter name; displaying its value does not increment it.                                                                                                                          |
-| Stream schedule      | Editable weekly rows: day, time, title and timezone. This is an independent schedule, not an imported Twitch calendar.                                                                                    |
-| Chat voting          | Editable choices, command and duration. Start, close and reset from the inspector or an automation. Viewers send e.g. `!vote 2`; only the first vote per Twitch user counts.                              |
-| Wheel of names       | Editable entry pills, or chat entries using e.g. `!join`. Open/close entries, spin and reset. Colors, duration and removal of a selected entry are editable.                                              |
-| Bingo board          | Rectangular boards with custom images, completion marks and announcements.                                                                                                                                |
-| Challenge board      | Freeform tiles with individual labels, images, placement, size, and rotation.                                                                                                                             |
-| Tile Match           | A memory game with editable pairs, image cards, hidden faces and match progress.                                                                                                                          |
-| Soundboard indicator | Displays native soundboard playback and an optional last-played label (3 seconds by default, editable or off) so short sounds remain visible. Never creates another audio player or changes outputs.      |
+| Widget               | Source and controls                                                                                                                                                                                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Twitch Predictions   | Current/latest prediction, options, points, viewers and winning option. Enable **Prediction widgets & events** on Connection. Results update through EventSub, with a shared initial/periodic Helix read.                                             |
+| Leaderboard          | Select any saved player stat, watchtime, or loyalty points; choose the row limit. Reads the same account-scoped records as commands. Watchtime values are minutes, including imported time.                                                           |
+| Player card          | Enter a Twitch username and add saved stat names as pills. No special arena service is required; custom numeric player stats work too. Displaying a card does not create a player.                                                                    |
+| Event history        | Follow, sub, resub, gift, raid and cheer filters, with a visible row limit. The existing bounded session event feed is reused.                                                                                                                        |
+| Redemption queue     | New pending redemptions arrive live; fulfilled/refunded items disappear. Older pending redemptions are fetched incrementally for app-owned rewards. Viewer-entered redemption text is never exposed.                                                  |
+| Custom counter       | Choose the exact saved counter name; displaying its value does not increment it.                                                                                                                                                                      |
+| Stream schedule      | Editable weekly rows: day, time, title and timezone. This is an independent schedule, not an imported Twitch calendar.                                                                                                                                |
+| Timed challenge      | With game commands enabled, a moderator can start a 30-second round on a saved chat vote with `!challenge`. Each viewer gets one vote. Use the vote-closed event in [automations](TWITCH_AUTOMATIONS.md#choose-when-to-run) to respond to the result. |
+| Chat voting          | Editable choices, command and duration. Start, close and reset from the inspector or an automation. Viewers send e.g. `!vote 2`; only the first vote per Twitch user counts.                                                                          |
+| Wheel of names       | Editable entry pills, or chat entries using e.g. `!join`. Open/close entries, spin and reset. Colors, duration and removal of a selected entry are editable.                                                                                          |
+| Bingo board          | Rectangular boards with custom images, completion marks and announcements.                                                                                                                                                                            |
+| Challenge board      | Freeform tiles with individual labels, images, placement, size, and rotation.                                                                                                                                                                         |
+| Tile Match           | A memory game with editable pairs, image cards, hidden faces and match progress.                                                                                                                                                                      |
+| Soundboard indicator | Displays native soundboard playback and an optional last-played label (3 seconds by default, editable or off) so short sounds remain visible. Never creates another audio player or changes outputs.                                                  |
 
 ### Sample versus live game controls
+
+Select a game and choose **Test game**. The local controls appear above the canvas.
+Click squares to mark them or choose a board condition first. For Tile Match,
+flip two tiles. For a chat wheel, add test viewers before spinning. For a vote,
+choose an option and add votes. **Reset test** starts over. **Finish test** returns
+to the previous source. If you leave a test by selecting another layer, check
+the Data selector before using live controls.
 
 **Data > Sample** tests the same game rules in this browser, including spins and
 marked bingo cells, without saving or changing live widgets. **Data > Live**

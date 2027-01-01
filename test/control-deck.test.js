@@ -1041,3 +1041,64 @@ test("favorite deck actions use the selected provider's exact playing track and 
   await assert.rejects(adapter.execute("song.favorite", {}, signal), /current_unavailable/);
   assert.equal(writes.length, 0);
 });
+
+test("button rehearsals are repeatable, isolated, and never invoke owners or change live history", async (t) => {
+  let executed = 0;
+  const e = environment(t, async () => {
+    executed++;
+    return { ok: true };
+  });
+  const step = { actionId: "test.run", params: {}, delayMs: 0 },
+    rule = { actionId: "test.run", field: "available", operator: "equals", value: true };
+  const input = {
+    steps: [
+      { type: "if", condition: rule, then: [step], else: [{ ...step, actionId: "test.fail" }] },
+      { type: "wait-until", condition: rule, mode: "next", timeoutMs: 5000, otherwise: [step] },
+      { type: "random", steps: [step, { ...step, actionId: "test.fail" }] },
+    ],
+    scenario: "snapshot",
+    repeats: 1,
+    seed: 1,
+    slider: false,
+  };
+  const before = e.service.snapshot();
+  const result = await e.service.rehearse(input);
+  assert.equal(result.code, "completed");
+  assert.equal(result.duration, 5000);
+  assert.deepEqual(result, await e.service.rehearse(input));
+  assert.ok(result.trace.some((mark) => mark.detail === "Then"));
+  assert.ok(
+    (await e.service.rehearse({ ...input, scenario: "miss" })).trace.some(
+      (mark) => mark.detail === "Otherwise",
+    ),
+  );
+  assert.equal((await e.service.rehearse({ ...input, scenario: "match" })).duration, 0);
+  assert.equal(
+    (await e.service.rehearse({ ...input, scenario: "unknown" })).code,
+    "control_deck_condition_unavailable",
+  );
+  assert.equal(executed, 0);
+  assert.deepEqual(e.service.snapshot(), before);
+  assert.deepEqual(e.service.history("button"), []);
+  e.service.save(e.config([step], { alternateSteps: [step] }), 0);
+  for (let i = 0; i < 2; i++) {
+    e.service.execute("button");
+    await flush();
+  }
+  const history = e.service.history("button");
+  assert.deepEqual(
+    history.map((r) => r.trigger),
+    ["second", "press"],
+  );
+  assert.equal(history[0].trace[0].actionId, "test.run");
+  assert.ok(!JSON.stringify(history).includes("params"));
+});
+test("holding a slider reports an invalid gesture without reading an absent step", (t) => {
+  const e = environment(t);
+  e.service.save(
+    e.config([{ actionId: "test.volume", params: { level: 50 }, delayMs: 0 }], { kind: "slider" }),
+    0,
+  );
+  assert.throws(() => e.service.execute("button", "hold"), /control_deck_slider_invalid/);
+  assert.equal(e.service.history("button")[0].code, "control_deck_slider_invalid");
+});

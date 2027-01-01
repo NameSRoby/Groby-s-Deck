@@ -1,4 +1,5 @@
 /** Bounded public presentation data. Never forward raw event payloads or credentials. */
+const snapshots = require("../twitch/twitch-event-snapshots");
 const ALERTS = [
   "channel.follow",
   "channel.subscribe",
@@ -31,35 +32,30 @@ module.exports = function overlayEvents(now = Date.now) {
       if (type.startsWith("channel.chat.")) return chat.receive(type, event, metadata);
       const id = text(metadata.message_id || event.message_id, 100);
       if (type.startsWith("channel.prediction.")) {
+        const row = snapshots.prediction(type, event);
         prediction = {
-          id: text(event.id, 100),
-          title: text(event.title, 200),
-          status: type.endsWith(".end")
-            ? event.status === "resolved"
-              ? "RESOLVED"
-              : "CANCELED"
-            : type.endsWith(".lock")
-              ? "LOCKED"
-              : "ACTIVE",
-          winningId: text(event.winning_outcome_id, 100),
-          outcomes: (event.outcomes || []).slice(0, 10).map((row) => ({
-            id: text(row.id, 100),
-            title: text(row.title, 100),
-            points: Math.max(0, Number(row.channel_points) || 0),
-            users: Math.max(0, Number(row.users) || 0),
+          id: row.id,
+          title: row.title,
+          status: row.status?.toUpperCase() || "CANCELED",
+          winningId: row.winningId,
+          outcomes: row.outcomes.map((outcome) => ({
+            ...outcome,
+            points: outcome.points ?? 0,
+            users: outcome.users ?? 0,
           })),
           at: now(),
         };
         return;
       }
       if (type.startsWith("channel.poll.")) {
+        const row = snapshots.poll(type, event);
         poll = {
-          title: text(event.title, 200),
-          choices: (event.choices || []).slice(0, 5).map((row) => ({
-            title: text(row.title, 100),
-            votes: Math.max(0, Number(row.votes) || 0),
+          title: row.title,
+          choices: row.choices.map((choice) => ({
+            title: choice.title,
+            votes: choice.votes ?? 0,
           })),
-          ended: type.endsWith(".end"),
+          ended: row.ended,
           at: now(),
         };
         return;

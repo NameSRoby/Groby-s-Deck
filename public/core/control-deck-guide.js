@@ -127,6 +127,7 @@ export function guideButton({
     lastFocus = document.activeElement;
     returnScroll = pane.scrollTop;
     destination.textContent ||= mode() === "slider" ? "Choose a slider" : "Choose an action";
+    search.deckTopic = null;
     group.value = "";
     filters.firstElementChild.click();
     form.hidden = true;
@@ -147,6 +148,32 @@ export function guideButton({
     b.onclick = run;
     grid.append(b);
   }
+  const topics = node("div", "deckTopics");
+  topics.setAttribute("role", "group");
+  topics.setAttribute("aria-label", "Find actions by task");
+  const featured = [
+    ["Lighting", (a) => a.id.startsWith("lighting.profile:")],
+    ["Playback", (a) => a.id.startsWith("native.player.") || a.id.startsWith("song.")],
+    ["OBS scenes", (a) => a.group === "OBS" && a.label.startsWith("Scene: ")],
+    ["Stream modes", (a) => a.group === "Stream modes"],
+    [
+      "Reusable steps",
+      (a) => a.group !== "Stream modes" && a.id.startsWith("twitch.automation.group:"),
+    ],
+  ];
+  for (const [label, matches] of featured) {
+    if (!catalog.some(matches)) continue;
+    topics.append(
+      make(label, "", () => {
+        reset();
+        browse();
+        search.deckTopic = { label, matches };
+        destination.textContent = label + " · Choose an action";
+        search.oninput();
+      }),
+    );
+  }
+  if (topics.childElementCount) heading.after(topics);
   let building = false;
   function switchTo(value) {
     building = false;
@@ -171,6 +198,12 @@ export function guideButton({
     card("≡", "Adjust a value", "Drag to change volume or another level.", () =>
       switchTo("slider"),
     );
+  card("◉", "Press and hold", "Give a tap and a long press different actions.", () => {
+    building = true;
+    hold.open = true;
+    update();
+    press.querySelector(".deckFlowSelectTarget").focus();
+  });
   card("↗", "Open a page", "Jump to another set of buttons.", () => switchTo("folder"));
   for (const [id, icon, label, description] of [
     ["native.soundboard.play", "♫", "Play a sound", "Choose a clip from your soundboard."],
@@ -194,6 +227,21 @@ export function guideButton({
     press.querySelector("[data-flow-condition]").click();
     press.querySelector(".deckFlowCondition select")?.focus();
   });
+  for (const [kind, icon, label, help] of [
+    ["random", "⚄", "Pick one", "Rotate choices or make some more likely."],
+    [
+      "wait-until",
+      "◴",
+      "Wait for a state",
+      "Continue when a condition is met or handle a timeout.",
+    ],
+  ]) {
+    card(icon, label, help, () => {
+      press.querySelector('[data-flow-kind="' + kind + '"]').click();
+      const group = press.querySelector('[data-step-kind="' + kind + '"]');
+      group?.querySelector(".deckFlowCondition select, .deckFlowSelectTarget, select")?.focus();
+    });
+  }
   const back = node("button", "deckStartBack", "Change starting point");
   back.type = "button";
   back.onclick = () => {
@@ -201,6 +249,7 @@ export function guideButton({
     behavior.onchange();
     building = false;
     update();
+    hold.open = false;
     heading.focus();
   };
   start.after(back);
@@ -262,13 +311,16 @@ export function guideButton({
         : "Button pressed";
     alternate.querySelector(":scope > .deckFlowTrigger").textContent = "Second press";
     hold.querySelector(":scope > .deckFlowTrigger").textContent = "Button held";
-    hint.textContent = toggle
-      ? "Choose a first press action, then use Add action under Second press. Customize both states in Appearance."
-      : slider
-        ? "Choose one slider from the library. Selecting another replaces the current control."
-        : folder
-          ? "Choose the page this button should open."
-          : "";
+    hint.textContent =
+      !slider && !toggle && !folder && hold.open
+        ? "Add a tap action under Button pressed. Add the long press under Button held."
+        : toggle
+          ? "Choose a first press action, then use Add action under Second press. Customize both states in Appearance."
+          : slider
+            ? "Choose one slider from the library. Selecting another replaces the current control."
+            : folder
+              ? "Choose the page this button should open."
+              : "";
     hint.hidden = !hint.textContent;
     search.placeholder = slider ? "Search sliders…" : "Search actions…";
   }
@@ -333,13 +385,16 @@ export function libraryChoices(catalog, choose, search, behavior, list, getCateg
     const query = search.value.trim().toLowerCase();
     const slider = behavior.value === "slider";
     const group = search.nextElementSibling.value;
-    const key = JSON.stringify([slider, category, group, query]);
+    const topic = search.deckTopic;
+    const key = JSON.stringify([slider, category, group, query, topic?.label]);
     if (key === libraryQuery) return;
     libraryQuery = key;
     const buttons = libraryEntries
       .filter(
         ({ action }) =>
-          (!group || action.group === group) && (!slider || action.control?.type === "slider"),
+          (!topic || topic.matches(action)) &&
+          (!group || action.group === group) &&
+          (!slider || action.control?.type === "slider"),
       )
       .filter(
         ({ action }) =>
@@ -356,8 +411,9 @@ export function libraryChoices(catalog, choose, search, behavior, list, getCateg
       .filter((item) => item.rank >= 0)
       .sort((a, b) => b.rank - a.rank || Number(a.unavailable) - Number(b.unavailable))
       .map((entry) => entry.button);
-    const empty =
-      slider && !query
+    const empty = topic
+      ? "No matches in this task. Choose All to search the full library."
+      : slider && !query
         ? "No sliders available. Connect a mixer or enable a feature with volume controls."
         : category !== "All" && !query
           ? "Connect OBS to load its scenes and collections."
@@ -365,4 +421,77 @@ export function libraryChoices(catalog, choose, search, behavior, list, getCateg
     list.replaceChildren(...(buttons.length ? buttons : [node("p", "", empty)]));
     list.scrollTop = 0;
   };
+}
+
+export function presetPicker({
+  publicPresets,
+  initialPreset,
+  form,
+  field,
+  busy,
+  reset,
+  behavior,
+  pressEditor,
+  alternateEditor,
+  holdEditor,
+  title,
+  symbol,
+  visibility,
+  redrawPreview,
+  status,
+}) {
+  let applyInitialPreset;
+  if (publicPresets.length) {
+    const presets = node("select");
+    presets.setAttribute("aria-label", "Public button preset");
+    presets.add(new Option("Choose a public button preset…", ""));
+    const groups = new Map();
+    for (const preset of publicPresets) {
+      if (!groups.has(preset.group)) {
+        const group = node("optgroup");
+        group.label = preset.group;
+        groups.set(preset.group, group);
+        presets.append(group);
+      }
+      const option = new Option(
+        preset.name +
+          (preset.configurable
+            ? preset.available
+              ? ""
+              : " · setup needed"
+            : " · action setup needed"),
+        preset.id,
+      );
+      groups.get(preset.group).append(option);
+    }
+    presets.onchange = () => {
+      const preset = publicPresets.find((preset) => preset.id === presets.value);
+      if (!preset || busy()) return;
+      reset();
+      behavior.value = "action";
+      pressEditor.replace(structuredClone(preset.steps));
+      alternateEditor.replace([]);
+      holdEditor.replace([]);
+      title.value = preset.name;
+      symbol.value = preset.symbol;
+      visibility();
+      redrawPreview();
+      status.textContent =
+        "Public preset loaded as a draft. Save to add the button. Nothing has run." +
+        (preset.available
+          ? ""
+          : preset.id === "clip"
+            ? " Enable Twitch Integration and grant Create stream clips access in Twitch Connection."
+            : " Complete the relevant feature setup before using it.");
+    };
+    const presetField = field("Public button presets", presets);
+    presetField.classList.add("deckPresetField");
+    form.prepend(presetField);
+    if (initialPreset)
+      applyInitialPreset = () => {
+        presets.value = initialPreset;
+        presets.onchange();
+      };
+  }
+  return applyInitialPreset;
 }

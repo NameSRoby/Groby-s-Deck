@@ -1,5 +1,5 @@
 /** Editor drafts and sample events are local. Publishing and restoring update live output. */
-/* global OverlayModel, OverlayRenderer, OverlayGameRules, setupOverlayInspector, setupOverlayInteractions, setupOverlayViewport, setupOverlayCommands, setupOverlayLivePreview, setupOverlayGameChatSettings, setupOverlayCatalog */
+/* global setupOverlayLayers, OverlayModel, OverlayRenderer, OverlayGameRules, setupOverlayInspector, setupOverlayInteractions, setupOverlayViewport, setupOverlayCommands, setupOverlayLivePreview, setupOverlayGameChatSettings, setupOverlayCatalog */
 (() => {
   const $ = (id) => document.getElementById(id),
     selection = new Set();
@@ -102,6 +102,7 @@
       else selection.add(key);
     showSettings("widget");
     draw();
+    a.revealLayer(id);
   }
   async function request(path = "", method = "GET", body, headers = {}) {
     const response = await fetch("/api/stream-overlays" + path, {
@@ -130,85 +131,7 @@
     $("stageFrame").style.height = doc.height * zoom + "px";
     $("canvas").style.transform = "scale(" + zoom + ")";
   }
-  function drawLayers() {
-    const oldRows = new Map([...$("layers").children].map((row) => [row.dataset.layerId, row]));
-    const keep = new Set();
-    let position = $("layers").firstElementChild;
-    $("emptyLayers").hidden = doc.widgets.length > 0;
-    for (const w of [...doc.widgets].reverse()) {
-      const row = oldRows.get(w.id) || document.createElement("div");
-      row.dataset.layerId = w.id;
-      keep.add(w.id);
-      row.className = "layerRow" + (selection.has(w.id) ? " selected" : "");
-      const name = row.querySelector(".layerName") || document.createElement("button");
-      name.className = "layerName";
-      name.textContent = w.name;
-      name.title = w.name;
-      name.onclick = (event) => select(w.id, event.shiftKey || event.ctrlKey || event.metaKey);
-      name.ondblclick = () => commands.rename(w.id);
-      name.title = "Select " + w.name + ". Double-click to rename.";
-      name.draggable = true;
-      name.ondragstart = (event) => {
-        event.dataTransfer.setData("application/x-groby-deck-layer", w.id);
-        event.dataTransfer.effectAllowed = "move";
-      };
-      row.ondragover = (event) => {
-        if (event.dataTransfer.types.includes("application/x-groby-deck-layer")) {
-          event.preventDefault();
-          row.classList.add("dropTarget");
-        }
-      };
-      row.ondragleave = () => row.classList.remove("dropTarget");
-      row.ondrop = (event) => {
-        event.preventDefault();
-        row.classList.remove("dropTarget");
-        const id = event.dataTransfer.getData("application/x-groby-deck-layer");
-        if (id)
-          commands.move(
-            id,
-            w.id,
-            event.clientY < row.getBoundingClientRect().top + row.offsetHeight / 2,
-          );
-      };
-      if (!name.parentElement) row.append(name);
-      for (const [key, on, off] of [
-        ["visible", "◉", "○"],
-        ["locked", "▣", "◇"],
-      ]) {
-        const button =
-          row.querySelector('[data-control="' + key + '"]') || document.createElement("button");
-        button.dataset.control = key;
-        button.textContent = w[key] ? on : off;
-        button.setAttribute(
-          "aria-label",
-          (key === "visible" ? (w.visible ? "Hide " : "Show ") : w.locked ? "Unlock " : "Lock ") +
-            w.name,
-        );
-        button.setAttribute("aria-pressed", String(w[key]));
-        button.onclick = () =>
-          change(() => {
-            w[key] = !w[key];
-          });
-        if (!button.parentElement) row.append(button);
-      }
-      const remove =
-        row.querySelector('[data-control="delete"]') || document.createElement("button");
-      remove.dataset.control = "delete";
-      remove.textContent = "X";
-      remove.setAttribute("aria-label", "Delete widget " + w.name);
-      remove.title = w.locked
-        ? "Unlock this widget before deleting it"
-        : "Delete this widget. Undo restores it.";
-      remove.disabled = w.locked;
-      remove.onclick = () => commands.remove([w.id]);
-      if (!remove.parentElement) row.append(remove);
-      const query = $("layerSearch").value.trim().toLowerCase();
-      row.hidden = !!query && !(w.name + " " + w.type).toLowerCase().includes(query);
-      if (row === position) position = position.nextElementSibling;
-      else $("layers").insertBefore(row, position);
-    }
-    for (const [id, row] of oldRows) if (!keep.has(id)) row.remove();
-  }
+  const drawLayers = setupOverlayLayers(a, commands, inspector);
   function draw(fields = true) {
     if (drawing) {
       redrawNeeded = true;
@@ -225,8 +148,15 @@
       }
     }
   }
+  $("previewBackdrop").onchange = (event) => {
+    const value = event.target.value;
+    $("canvas").style.setProperty(
+      "--test-backdrop",
+      value ? "linear-gradient(" + value + "," + value + ")" : "",
+    );
+  };
   function renderContent() {
-    OverlayRenderer.render($("canvas"), doc, feed?.data() || {}, {
+    OverlayRenderer.render($("canvas"), feed?.view(doc) || doc, feed?.data() || {}, {
       editor: !previewing,
       preview: true,
       audio: a.previewAudio === true,
@@ -255,6 +185,11 @@
     a.doc = doc;
     a.previewing = previewing;
     feed?.interestChanged();
+    const testTarget = a.selected();
+    $("testWidgets").textContent =
+      testTarget.length === 1 && OverlayGameRules.types.includes(testTarget[0].type)
+        ? "Test game"
+        : "Test widgets";
     renderContent();
     $("canvas").classList.toggle("showGrid", $("grid").checked);
     renderSelection();
@@ -391,7 +326,11 @@
       selection.add(w.id);
     });
     showSettings("widget");
-    inspector.draw();
+    inspector.show(row.type === "shape" ? "style" : "content");
+    $("layerSearch").value = "";
+    drawLayers();
+    $("layers").scrollTop = 0;
+    $("layersPanel").scrollTop = 0;
   }
   function draftCounters(workflow) {
     if (!a.workflowWidgetsReady) return a.notice("Restart Core to add workflow widgets.");
@@ -580,23 +519,6 @@
         w.group = "";
       }),
     );
-  for (const [id, delta] of [
-    ["front", 1],
-    ["back", -1],
-  ])
-    $(id).onclick = () =>
-      change(() => {
-        const indices = doc.widgets
-          .map((w, index) => (selection.has(w.id) ? index : -1))
-          .filter((index) => index >= 0);
-        if (delta > 0) indices.reverse();
-        for (const index of indices) {
-          const target = index + delta;
-          if (target < 0 || target >= doc.widgets.length || selection.has(doc.widgets[target].id))
-            continue;
-          [doc.widgets[index], doc.widgets[target]] = [doc.widgets[target], doc.widgets[index]];
-        }
-      });
   $("layerSearch").oninput = drawLayers;
   document.addEventListener("click", (event) => {
     const menu = $("overlayLibrary");
@@ -864,6 +786,7 @@
     document.body.classList.toggle("previewMode", value);
     $("previewBanner").hidden = !value;
     draw();
+    $(value ? "endPreview" : "preview").focus({ preventScroll: true });
   }
   $("preview").onclick = () => preview(true);
   $("endPreview").onclick = () => preview(false);

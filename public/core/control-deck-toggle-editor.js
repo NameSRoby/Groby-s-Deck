@@ -1,10 +1,10 @@
 /** Both toggle states are local drafts; editing never invokes an action. */
-export function createButtonEditorTabs(dialog, actions, appearance, meta) {
+export function createButtonEditorTabs(dialog, actions, appearance, meta, extras = []) {
   const bar = document.createElement("div");
   bar.className = "deckEditorTabs";
   bar.setAttribute("role", "tablist");
   bar.setAttribute("aria-label", "Button settings");
-  const panels = [actions, appearance],
+  const panels = [actions, appearance, ...extras.map((x) => x.panel)],
     tabs = [];
   function activate(index, focus = false) {
     panels.forEach((panel, i) => {
@@ -12,16 +12,17 @@ export function createButtonEditorTabs(dialog, actions, appearance, meta) {
       tabs[i].setAttribute("aria-selected", String(i === index));
       tabs[i].tabIndex = i === index ? 0 : -1;
     });
+    extras[index - 2]?.open?.();
     if (focus) tabs[index].focus();
   }
-  for (const [i, label] of ["Actions", "Appearance"].entries()) {
+  for (const [i, label] of ["Actions", "Appearance", ...extras.map((x) => x.label)].entries()) {
     const tab = document.createElement("button");
     tab.type = "button";
     tab.id = "deckEditorTab" + i;
     tab.textContent = label;
     tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", i ? "deckAppearancePanel" : "deckActionsPanel");
-    panels[i].id = i ? "deckAppearancePanel" : "deckActionsPanel";
+    panels[i].id = ["deckActionsPanel", "deckAppearancePanel"][i] || "deckExtraPanel" + i;
+    tab.setAttribute("aria-controls", panels[i].id);
     panels[i].classList.add("deckEditorTabPanel");
     panels[i].setAttribute("role", "tabpanel");
     panels[i].setAttribute("aria-labelledby", tab.id);
@@ -31,9 +32,9 @@ export function createButtonEditorTabs(dialog, actions, appearance, meta) {
         event.key === "Home"
           ? 0
           : event.key === "End"
-            ? 1
+            ? panels.length - 1
             : ["ArrowLeft", "ArrowRight"].includes(event.key)
-              ? 1 - i
+              ? (i + (event.key === "ArrowRight" ? 1 : -1) + panels.length) % panels.length
               : null;
       if (index === null) return;
       event.preventDefault();

@@ -37,7 +37,7 @@ Reading and changing a value are different operations: `math` displays a result,
 
 The [editable d20 arena guide](d20-arena.md) explains its XP awards and deductions, odds, margins and critical rolls with worked examples. Negative `addstat` amounts subtract from a saved number. Protect a balance by comparing the proposed deduction with the saved value before writing it, as the arena recipe does. The recipe's rules and messages are all editable in **Syntax & examples**.
 
-Other context values include `${channel}`, `${command}` and `${role}`; `${raider}`, `${bits}`, `${months}`, `${gifts}` and `${event}` when the matching event supplies them; and `${time}`, `${date}` and `${unix}` for UTC time. `${viewers}` means current channel viewers, or the incoming viewer count during a raid.
+Other context values include `${channel}`, `${command}` and `${role}`; `${raider}`, `${bits}`, `${months}`, `${gifts}` and `${event}` when the matching event supplies them; and `${time}`, `${date}` and `${unix}` for UTC time. `${viewers}` means current channel viewers, or the incoming viewer count during a raid. Twitch event automations also accept trigger-specific fields such as `${poll.title}`, `${poll.status}`, `${poll.votes}`, `${poll.result}`, `${poll.winner}`, `${poll.tie}`, `${poll.winner_votes}`, prediction fields, Hype Train fields, Creator Goal fields, charity campaign fields and reward fields. The picker shows only fields available for the selected trigger; unavailable values fail the text action rather than silently printing blank. Local OBS, song, overlay and milestone event fields are available in automation If conditions.
 
 ## Rules and random choices
 

@@ -49,7 +49,8 @@ function contributionPresentation(createPointer, guideStep, guideAutomation) {
       transfers:
         "#transfersTab,#transferRoute,#transferSteps,.transferStep:not([hidden]),#transferActivity,#transferNotice,#transferAccountSetup",
       "overlay-style": "#designer-presets,#preview,#status,#save",
-      "overlay-preview": "#clean-preview,#preview,#save,#status",
+      "overlay-preview":
+        "#open-track-test,#designer-playback-settings,#clean-preview,#preview,#save,#status",
       "overlay-obs": "#designer-obs,#designer-obs-dialog,#status,#save",
 
       login:

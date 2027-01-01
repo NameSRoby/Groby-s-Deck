@@ -13,10 +13,11 @@ test("individual reward actions follow exact managed IDs and live state without 
   const owner = {
     snapshot: async () => ({ available: true, rewards: rows }),
     toggleReward: async (id) => {
+      const row = rows.find((entry) => entry.id === id && entry.manageable);
+      if (!row) throw Error("managed_rewards_unavailable");
       writes.push(id);
-      const row = rows.find((entry) => entry.id === id);
       row.paused = !row.paused;
-      return { ok: true };
+      return { ok: true, state: { available: true, rewards: rows } };
     },
   };
   const toggles = require("../src/domains/control-deck/control-deck-pause-actions")({
@@ -52,10 +53,7 @@ test("individual reward actions follow exact managed IDs and live state without 
     toggles.catalog().some((row) => row.id === "rewards.toggle:managed-a"),
     false,
   );
-  await assert.rejects(
-    toggles.execute("rewards.toggle:managed-a"),
-    /managed_rewards_state_unknown/,
-  );
+  await assert.rejects(toggles.execute("rewards.toggle:managed-a"), /managed_rewards_unavailable/);
   assert.equal(writes.length, 1);
 });
 

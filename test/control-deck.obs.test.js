@@ -24,13 +24,14 @@ test("locked OBS settings require fresh credentials before replacing the saved p
   locked.save({ ...input, password: "second" });
   assert.equal(settings(root, codec).connection().password, "second");
 });
-async function setup(t) {
+async function setup(t, onProgramScene) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "rvl-obs-")),
     model = fixture();
   const owner = create({
     runtimeDir: root,
     WebSocketImpl: model.WebSocketImpl,
     codec: model.codec,
+    onProgramScene,
   });
   t.after(() => {
     owner.close();
@@ -39,6 +40,21 @@ async function setup(t) {
   await owner.configure({ host: "127.0.0.1", port: 4455, password: model.password, enabled: true });
   return { root, model, owner };
 }
+test("OBS program automation observes operator changes only after hydration", async (t) => {
+  const events = [];
+  const { model, owner } = await setup(t, (event) => events.push(event));
+  assert.equal(events.length, 0);
+  model.emit("CurrentPreviewSceneChanged", { sceneName: "Break" });
+  const { action } = await owner.add({ kind: "scene", sceneName: "Break" });
+  await owner.execute(action.id, {}, new AbortController().signal);
+  assert.equal(events.length, 0);
+  model.emit("CurrentProgramSceneChanged", { sceneName: "Main" });
+  model.emit("CurrentProgramSceneChanged", { sceneName: "Main" });
+  assert.deepEqual(
+    events.map(({ previous, current }) => [previous, current]),
+    [["Break", "Main"]],
+  );
+});
 test("OBS authentication, password redaction, read-only discovery and target persistence", async (t) => {
   const { root, owner, model } = await setup(t);
   assert(owner.snapshot().connection.connected);

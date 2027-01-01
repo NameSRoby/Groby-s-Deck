@@ -26,7 +26,6 @@ const DEFAULT_MONITOR_CONFIG = Object.freeze({
 const TOKEN_VALIDATE_INTERVAL_MS = 60 * 60 * 1000;
 const ROLE_DIRECTORY_TTL_MS = 30 * 60 * 1000;
 const ROLE_DIRECTORY_RETRY_MS = 60 * 1000;
-const REWARD_CATALOG_TTL_MS = 30 * 1000;
 function normalizeManagedRewards(input) {
   const source = input && typeof input === "object" && !Array.isArray(input) ? input : {};
   const result = {};
@@ -100,11 +99,17 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
   let validatedSinceLoad = false;
   let rewardReconcileInFlight = null;
   let rewardReconcileAfter = 0;
-  let rewardPauseChain = Promise.resolve();
+  const rewardPauseChains = new Map();
   const rewardCreationInFlight = new Set();
-  let rewardCatalog = [];
-  let rewardCatalogAfter = 0;
-  let rewardCatalogInFlight = null;
+  const { clearRewardCatalog, listRewards } = require("./twitch-reward-catalog")({
+    now,
+    getManagedRewards: () => profile.managedRewards,
+    fetchRewards: () =>
+      withAuthorization(
+        (current) => api.listRewards({ credentials: current }),
+        ["channel:manage:redemptions"],
+      ),
+  });
   let monitor;
   let roleDirectory = new Map();
   let roleDirectoryAfter = 0;
@@ -112,10 +117,6 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
   let roleDirectoryUpdatedAt = 0;
   let roleDirectoryLastError = "";
   const monitorAvailable = typeof api.createEventSubSubscription === "function";
-  function clearRewardCatalog() {
-    rewardCatalog = [];
-    rewardCatalogAfter = 0;
-  }
   function subscriptionScopes(type) {
     const fixed = {
       "channel.chat.message": "user:read:chat",
@@ -671,50 +672,6 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       ["channel:manage:redemptions"],
     );
   }
-  async function listRewards(input = {}) {
-    const cached =
-      input.force !== true && rewardCatalogAfter > now()
-        ? {
-            ok: true,
-            rewards: rewardCatalog.map((row) => ({ ...row })),
-            events: [],
-            cached: true,
-          }
-        : null;
-    return (
-      cached ||
-      rewardCatalogInFlight ||
-      (rewardCatalogInFlight = (async () => {
-        const result = await withAuthorization(
-          (current) => api.listRewards({ credentials: current }),
-          ["channel:manage:redemptions"],
-        );
-        return result?.ok
-          ? (() => {
-              const purposes = new Map(
-                Object.values(profile.managedRewards || {}).map((row) => [
-                  row.rewardId,
-                  row.purpose,
-                ]),
-              );
-              rewardCatalog = result.rewards.slice(0, 50).map((row) => ({
-                ...row,
-                managedPurpose: purposes.get(row.id) || "",
-              }));
-              rewardCatalogAfter = now() + REWARD_CATALOG_TTL_MS;
-              return {
-                ok: true,
-                rewards: rewardCatalog.map((row) => ({ ...row })),
-                events: [],
-                cached: false,
-              };
-            })()
-          : result;
-      })().finally(() => {
-        rewardCatalogInFlight = null;
-      }))
-    );
-  }
   async function createReward(input = {}) {
     const purpose = text(input.purpose, 40).toLowerCase();
     if (!rewardPurpose(purpose)) return { ok: false, error: "twitch_reward_purpose_invalid" };
@@ -775,7 +732,7 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
         cost: result.cost,
       },
     };
-    rewardCatalogAfter = 0;
+    clearRewardCatalog();
     if (!persist())
       return {
         ok: false,
@@ -799,30 +756,33 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
     if (input.rewardId !== undefined && input.rewardId !== managed.rewardId)
       return { ok: false, error: "twitch_reward_changed", retryable: false };
     const ownerId = profile.userId;
-    const operation = rewardPauseChain.then(() =>
-      withAuthorization(
-        (current) =>
-          profile.userId !== ownerId ||
-          profile.managedRewards?.[purpose]?.rewardId !== managed.rewardId
-            ? { ok: false, error: "twitch_reward_changed", retryable: false }
-            : api.setRewardPaused({
-                rewardId: managed.rewardId,
-                paused: input.paused === true,
-                credentials: current,
-              }),
-        ["channel:manage:redemptions"],
-      ),
-    );
-    rewardPauseChain = operation.catch(() => null);
-    return operation.then((result) => {
+    const key = `${ownerId}:${managed.rewardId}`;
+    const operation = (rewardPauseChains.get(key) || Promise.resolve())
+      .catch(() => {})
+      .then(() =>
+        withAuthorization(
+          (current) =>
+            profile.userId !== ownerId ||
+            profile.managedRewards?.[purpose]?.rewardId !== managed.rewardId
+              ? { ok: false, error: "twitch_reward_changed", retryable: false }
+              : api.setRewardPaused({
+                  rewardId: managed.rewardId,
+                  paused: input.paused === true,
+                  credentials: current,
+                }),
+          ["channel:manage:redemptions"],
+        ),
+      );
+    rewardPauseChains.set(key, operation);
+    try {
+      const result = await operation;
       if (result?.ok) {
-        rewardCatalogAfter = 0;
-        rewardCatalog = rewardCatalog.map((row) =>
-          row.id === managed.rewardId ? { ...row, paused: input.paused === true } : row,
-        );
+        clearRewardCatalog();
       }
       return result;
-    });
+    } finally {
+      if (rewardPauseChains.get(key) === operation) rewardPauseChains.delete(key);
+    }
   }
   async function sendChat(input) {
     return chat.send(input);
@@ -1033,9 +993,7 @@ module.exports = function createTwitchOAuthProvider(options = {}) {
       withAuthorization,
       getProfile: () => profile,
       persist,
-      clearCatalog: () => {
-        rewardCatalogAfter = 0;
-      },
+      clearCatalog: clearRewardCatalog,
     }),
     setManagedRewardPaused,
     observeRequesterRole,

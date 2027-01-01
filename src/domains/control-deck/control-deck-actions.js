@@ -70,7 +70,9 @@ module.exports = function actions({
       ownerToggles = pauseActions.catalog(),
       playbackState = ownerToggles.find((action) => action.id === "song.playback-toggle").state;
     const profiles = core.lightingProfiles.snapshot().profiles;
-    const fixtureIds = (core.fixtureRegistry?.listEngineBy?.() || []).map((fixture) => fixture.id);
+    const fixtureIds = (core.fixtureRegistry?.listEngineBy?.("", "all") || []).map(
+      (fixture) => fixture.id,
+    );
     const row = (
       id,
       label,
@@ -379,12 +381,12 @@ module.exports = function actions({
       }
     return list;
   }
-  async function execute(id, params, signal, slider = false) {
+  async function execute(id, params, signal, slider = false, context) {
     if (id.startsWith("overlay.game.")) return getOverlays()?.execute(id, params, signal);
     if (id.startsWith("livesplit.")) return liveSplit?.execute(id, signal);
     if (id.startsWith("twitch.action.") || id.startsWith("twitch.automation."))
       return (
-        getTwitchActions()?.execute(id, params, signal) || {
+        getTwitchActions()?.execute(id, params, signal, context) || {
           ok: false,
           error: "twitch_action_unavailable",
         }

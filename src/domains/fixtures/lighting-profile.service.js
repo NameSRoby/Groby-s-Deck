@@ -11,6 +11,7 @@ const PROFILE_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const MAX_PROFILES = 32;
 const MAX_ASSIGNMENTS = 256;
 const publicProfiles = require("./public-lighting-profiles");
+const lightingProfileTargets = require("./lighting-profile-targets");
 
 function clamp(value, minimum, maximum, fallback) {
   const number = Number(value);
@@ -197,22 +198,20 @@ module.exports = function createLightingProfileService(options = {}) {
     )
       return { ok: false, error: "invalid_lighting_profile_targets" };
     const scope = requested && new Set(requested);
-    const routed = profile.public
-      ? [...available.keys()].map((id) => [id, profile.sharedTarget])
-      : Object.entries(profile.fixtureTargets);
+    const routed = lightingProfileTargets(profile, available.keys());
     const entries = scope ? routed.filter(([id]) => scope.has(id)) : routed;
     if (!entries.length) return { ok: false, error: "lighting_profile_has_no_fixtures" };
     const overrides = options?.overrides;
     const shared =
       profile.strategy === "shared" && overrides?.sharedTarget
         ? normalizeTarget({ ...profile.sharedTarget, ...overrides.sharedTarget })
-        : profile.sharedTarget;
+        : null;
     if (twitchLightEffects?.cancelForStaticTargets)
       twitchLightEffects.cancelForStaticTargets(entries.map(([fixtureId]) => fixtureId));
     else twitchLightEffects?.cancelFixtureIds?.(entries.map(([fixtureId]) => fixtureId));
     await twitchLightEffects?.waitForFixtureWrites?.(entries.map(([fixtureId]) => fixtureId));
     const deliveries = await Promise.all(
-      entries.map(async ([fixtureId, individualTarget]) => {
+      entries.map(async ([fixtureId, routedTarget]) => {
         const fixture = available.get(fixtureId);
         if (!fixture)
           return {
@@ -226,10 +225,10 @@ module.exports = function createLightingProfileService(options = {}) {
             : undefined;
         const target =
           profile.strategy === "shared"
-            ? shared
+            ? (shared ?? routedTarget)
             : individualOverride
-              ? normalizeTarget({ ...individualTarget, ...individualOverride })
-              : individualTarget;
+              ? normalizeTarget({ ...routedTarget, ...individualOverride })
+              : routedTarget;
         const adapter = adapters[fixture.brand];
         if (!adapter?.sendState)
           return {
