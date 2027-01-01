@@ -586,6 +586,8 @@ test("music completion offers transfers and overlay guidance without changing go
     .waitFor({ state: "attached" });
   await surface("overlay-editor").locator('[data-object-piece="card-remaining"]').waitFor();
   await next();
+  await surface("overlay-editor").locator("#open-track-test[data-setup-next]").click();
+  await surface("overlay-editor").locator("#designer-playback-test[open]").waitFor();
   await surface("overlay-editor").locator("#clean-preview[data-setup-next]").waitFor();
   await next();
   await surface("overlay-editor").locator("#designer-obs[data-setup-next]").waitFor();
@@ -630,6 +632,10 @@ test("guided creation follows the selected trigger and both toggle presses", asy
     await page.locator(".deckActionChoice[data-setup-next]").click();
   }
   await page.locator("#deckButtonName").fill("Test toggle");
+  await page.locator("#deckEditorTab2").click();
+  await page.locator(".deckLabControls .primary[data-setup-next]").click();
+  await page.locator(".deckLabResult:not(:empty)").waitFor();
+  await followTab(page, "#deckEditorTab0");
   await followTab(page, "#deckSaveButton");
   await page.locator("#deckEditor").waitFor({ state: "hidden" });
   assert.equal(await configured(), true);
