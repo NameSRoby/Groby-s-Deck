@@ -797,6 +797,18 @@
             },
             "primary": {
               "type": ["object", "null"]
+            },
+            "transition": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["request_id", "attempt_id", "title", "requester"],
+              "properties": {
+                "request_id": { "type": "string", "maxLength": 200 },
+                "attempt_id": { "type": "string", "maxLength": 32 },
+                "title": { "type": "string", "maxLength": 200 },
+                "requester": { "type": "string", "maxLength": 120 },
+                "drained": { "type": "boolean" }
+              }
             }
           }
         }

@@ -53,9 +53,16 @@ function keepInsideParent(layer, frame) {
   frame.y = bounded(frame.y, p.y, p.y + p.height - frame.height);
   return frame;
 }
+function canNestDesignerLayer(layer, id) {
+  if (!id) return true;
+  const target = designerLayers().find((entry) => entry.layer.id === id);
+  if (!target || id === layer.id) return false;
+  // Flow presets still express parentage through their block lists until converted.
+  if (!config.hierarchy && target.row === layer && !target.layer.absolute) return false;
+  return !layerDescendants(layer.id).some((entry) => entry.id === id);
+}
 function reparentDesignerLayer(layer, id) {
-  if (id === layer.id || layerDescendants(layer.id).some((entry) => entry.id === id)) return;
-  if (id && !designerLayers().some(({ layer }) => layer.id === id)) return;
+  if (!canNestDesignerLayer(layer, id)) return;
   OverlayDesignerEditing.begin();
   enableLayerHierarchy();
   if (id) layer.parent = id;

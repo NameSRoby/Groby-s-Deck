@@ -1275,21 +1275,6 @@ summary > span {
   pointer-events: auto;
   touch-action: none;
 }
-.canvas-measurement {
-  position: absolute;
-  left: 0;
-  top: calc(100% + 4px);
-  background: #131c30;
-  color: #fff;
-  font: 11px/1.6 system-ui;
-  white-space: nowrap;
-  padding: 1px 5px;
-  border-radius: 3px;
-}
-.canvas-measurement.above-selection {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
 .canvas-selection.short-selection :is(.canvas-handle.e, .canvas-handle.w),
 .canvas-selection.narrow-selection :is(.canvas-handle.n, .canvas-handle.s) {
   display: none;
@@ -1338,18 +1323,6 @@ summary > span {
     linear-gradient(90deg, #a4c9ff18 1px, transparent 1px);
   background-size: 24px 24px;
   z-index: 900;
-}
-#preview .canvas-segment-label {
-  position: absolute;
-  z-index: 999;
-  font: 10px/16px system-ui;
-  color: #fff;
-  background: #26354d;
-  border: 1px solid #91a7ca;
-  border-radius: 3px;
-  padding: 0 4px;
-  min-height: 18px;
-  cursor: pointer;
 }
 .canvas-handle.nw {
   transform: translate(-50%, -50%);
@@ -1500,9 +1473,6 @@ body[data-canvas-editing="true"] #designer-content-layout {
 }
 .designer-preset-picker select {
   width: 100%;
-}
-#preset-library > #reset {
-  margin: 8px 4px 12px;
 }
 #designer-settings .canvas-toolbar {
   padding: 0;
@@ -1960,7 +1930,7 @@ body[data-canvas-editing="true"] #designer-content-layout {
   background: color-mix(in srgb, var(--accent) 15%, var(--panel));
 }
 .designer-tools details[name="overlay-tools"] > .inspector-fields,
-.designer-tools #preset-gallery {
+.designer-tools .preset-browser {
   position: absolute;
   z-index: 25;
   top: 100%;
@@ -1975,16 +1945,31 @@ body[data-canvas-editing="true"] #designer-content-layout {
   border-radius: 10px;
   box-shadow: 0 12px 32px #0005;
 }
-.designer-tools #preset-gallery {
+.designer-tools .preset-browser {
   left: 8px;
   width: calc(100% - 16px);
   grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
 }
-.designer-tools #designer-canvas-settings > .inspector-fields,
-.designer-tools #designer-playback-settings > .inspector-fields,
-.designer-tools details[name="overlay-tools"]:last-child > .inspector-fields {
-  left: auto;
-  right: 8px;
+.designer-tools details[name="overlay-tools"] > .inspector-fields {
+  top: calc(100% + var(--tool-offset, 0px));
+  left: 4px;
+  width: calc(var(--tool-width, 368px) - 8px);
+  max-height: calc(var(--tool-height, 56vh) - 4px);
+  box-sizing: border-box;
+  scroll-padding-top: 50px;
+}
+.tool-close {
+  position: sticky;
+  top: -14px;
+  width: 100%;
+  box-shadow: 0 6px 0 var(--panel);
+  z-index: 3;
+  grid-column: 1/-1;
+  background: var(--panel);
+  justify-self: start;
+}
+#designer-tasks[data-clean-preview] #open-track-test {
+  display: none;
 }
 .designer-tools .canvas-help {
   display: block;
@@ -2052,6 +2037,221 @@ body[data-canvas-editing="true"] #designer-content-layout {
   .selection-dock .segment-style {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.designer-tools .preset-browser {
+  padding: 0 12px 12px;
+}
+.preset-browser .preset-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+  padding: 10px 0;
+}
+.preset-actions select {
+  margin-right: auto;
+  max-width: 100%;
+}
+.preset-browser p {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 12px;
+}
+.preset-browser #preset-gallery {
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 10px;
+}
+.preset-card[hidden] {
+  display: none;
+}
+#designer-tasks .preview-footer {
+  align-items: center;
+  min-height: 44px;
+  font-size: 12px;
+}
+.shape-bar {
+  display: flex;
+  gap: 6px;
+  max-width: 55%;
+  align-items: center;
+  overflow: auto;
+}
+.shape-bar:not(:empty)::before {
+  content: "Shapes";
+  font-weight: 600;
+}
+.shape-bar button {
+  padding: 4px 8px;
+  min-height: 28px;
+  max-width: 180px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+.shape-bar button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+}
+#selection-size .canvas-measurement {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+#designer-tasks[data-clean-preview] .shape-bar,
+#designer-tasks[data-clean-preview] #selection-size {
+  display: none;
+}
+#designer-layer-list .canvas-object {
+  font-size: 13px;
+  min-height: 34px;
+}
+#designer-layer-list .canvas-object-child {
+  margin-left: 14px;
+  border-left: 2px solid var(--line);
+}
+#designer-layer-list .canvas-object.layer-selected {
+  border-color: var(--accent);
+}
+#designer-layer-list .canvas-object[data-object-hidden="true"] {
+  text-decoration: line-through;
+}
+#designer-layer-list .canvas-object::after {
+  flex: none;
+}
+#designer-layer-list .selection-dock {
+  font-size: 13px;
+}
+#designer-layer-list .selection-dock label {
+  font-size: 12px;
+}
+#designer-layer-list .selection-dock :is(select, input, button) {
+  min-height: 30px;
+  font-size: 12px;
+}
+#designer-layer-list .selection-dock input[type="checkbox"] {
+  min-height: 0;
+}
+#designer-layer-list .selection-dock .layer-delete {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
+}
+@media (max-width: 700px) {
+  .shape-bar {
+    max-width: 100%;
+  }
+  .preset-browser .preset-actions {
+    position: static;
+  }
+  #designer-tasks .preview-footer {
+    gap: 4px;
+  }
+}
+
+.preset-browser .preset-actions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-right: auto;
+  font-size: 13px;
+}
+
+#designer-add-layer-menu:not([hidden]) {
+  display: block;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#designer-add-layer-menu label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+#designer-add-layer-menu select {
+  width: 100%;
+  min-width: 0;
+}
+#designer-add-layer-menu .layer-destination {
+  margin: 6px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+#designer-add-layer-menu h3 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+#designer-add-layer-menu .layer-type-buttons {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 5px;
+}
+#designer-add-layer-menu button {
+  font-size: 12px;
+  min-height: 34px;
+  padding: 5px;
+  line-height: 1.3;
+}
+#designer-layer-list .canvas-object.nest-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+#designer-layer-list .canvas-object.nest-target::after {
+  content: "Nest here";
+  width: auto;
+  height: auto;
+  transform: none;
+  border: 0;
+  font-size: 11px;
+}
+
+#designer-tasks .behavior-heading {
+  font-size: 14px;
+  margin: 12px 0 6px;
+}
+#designer-tasks .behavior-test-help {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  margin: 4px 0 10px;
+}
+.sample-track-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.sample-track-fields label {
+  min-width: 0;
+  font-size: 13px;
+}
+.sample-track-fields label:has(input[type="text"]),
+.sample-track-fields label:has(input[type="checkbox"]) {
+  grid-column: 1/-1;
+}
+.sample-track-fields input:not([type="checkbox"]) {
+  width: 100%;
+  min-width: 0;
+}
+#open-track-test {
+  min-height: 30px;
+  font-size: 13px;
+}
+#designer-tasks .preview-footer {
+  flex-wrap: wrap;
+}
+#designer-tasks .shape-bar {
+  flex: 1;
+  min-width: 90px;
 }
 
 .studioHeader {
@@ -3766,6 +3966,248 @@ body[data-canvas-editing="true"] #designer-content-layout {
 <!-- SONG_OVERLAY_SCRIPT_END -->
     <!-- SONG_DESIGNER_SCRIPT_START -->
 <script>
+/** Keep editing aids out of the song artwork. The OBS renderer never loads this module. */
+/* exported setupSongLayerChoices, setupSongNavigation, syncShapeBar, filterSongPresets */
+function setupSongNavigation() {
+  const library = $("preset-library"),
+    gallery = $("preset-gallery");
+  const panel = node("section", "preset-browser"),
+    bar = node("div", "preset-actions");
+  const close = node("button", "", "Close");
+  close.onclick = () => {
+    library.open = false;
+    library.querySelector("summary").focus();
+  };
+  const filter = node("select");
+  filter.id = "preset-filter";
+  filter.setAttribute("aria-label", "Find a layout");
+  for (const [id, title] of [
+    ["", "All layouts"],
+    ["slim", "Compact bars"],
+    ["art", "With artwork"],
+    ["next", "Next request"],
+    ["timer", "With time"],
+  ])
+    filter.append(new Option(title, id));
+  filter.onchange = filterSongPresets;
+  const search = node("label", "", "Find a layout");
+  search.append(filter);
+  bar.append(search, $("reset"), close);
+  panel.append(
+    bar,
+    node(
+      "p",
+      "",
+      "Choose a layout to replace this draft. Undo brings it back. OBS changes only when you save.",
+    ),
+    gallery,
+  );
+  library.append(panel);
+  const shapeBar = node("div", "shape-bar");
+  shapeBar.id = "shape-bar";
+  shapeBar.setAttribute("aria-label", "Edit shapes");
+  const size = node("span");
+  size.id = "selection-size";
+  document.querySelector(".preview-footer").prepend(shapeBar, size);
+}
+function filterSongPresets() {
+  const filter = $("preset-filter");
+  if (!filter) return;
+  let count = 0;
+  for (const card of $("preset-gallery").querySelectorAll(".preset-card")) {
+    const c = designerPresetConfigs.get(card.dataset.preset);
+    const kinds =
+      c?.segments
+        .filter((segment) => segment.enabled !== false)
+        .flatMap((segment) =>
+          segment.blocks.filter((block) => block.enabled !== false).map((block) => block.kind),
+        ) || [];
+    const show =
+      !filter.value ||
+      {
+        slim: c && !c.autoHeight && c.height <= 90,
+        art: kinds.includes("artwork"),
+        next: kinds.includes("queue"),
+        timer: kinds.some((kind) => ["time", "meta", "remaining"].includes(kind)),
+      }[filter.value];
+    card.hidden = !show;
+    if (show) count++;
+  }
+  const gallery = $("preset-gallery");
+  const empty = gallery.querySelector(".no-layouts");
+  if (count || !filter.value) empty?.remove();
+  else if (!empty && gallery.querySelector(".preset-card")) {
+    const reset = node("button", "no-layouts", "No matching layouts. Show all");
+    reset.onclick = () => {
+      filter.value = "";
+      filterSongPresets();
+      filter.focus();
+    };
+    gallery.append(reset);
+  }
+  requestAnimationFrame(updatePresetThumbnails);
+}
+function syncShapeBar() {
+  const bar = $("shape-bar");
+  if (!bar) return;
+  $("selection-size").replaceChildren();
+  const rows = config.segments.filter((row) => row.enabled);
+  const key = JSON.stringify(rows.map((row) => [row.id, row.name]));
+  if (bar.dataset.rows !== key) {
+    bar.dataset.rows = key;
+    bar.replaceChildren(
+      ...rows.map((row) => {
+        const label = node("button", "canvas-segment-label", row.name || "Segment");
+        label.type = "button";
+        label.setAttribute("aria-label", "Select segment " + row.name);
+        label.title = "Select and position this shape";
+        label.onclick = (event) => {
+          selectDesignerLayer(row.id, event);
+          if (!event.shiftKey && designerSelectedIds().length === 1) enableCanvas();
+          updatePieceInspector();
+          revealDesignerSelection();
+        };
+        return label;
+      }),
+    );
+  }
+  for (const [i, button] of [...bar.children].entries())
+    button.setAttribute("aria-pressed", String(rows[i].id === selectedShapeId));
+}
+
+function setupSongLayerChoices(menu, parentChoice, toggle) {
+  const hint = node("p", "layer-destination");
+  const groups = [
+    ["Song details", ["title", "artists", "artwork", "album", "label"]],
+    ["Playback", ["progress", "time", "remaining", "provider", "meta", "queue"]],
+    ["Layout", ["shape", "group"]],
+  ];
+  const other = KINDS.filter((k) => !groups.some(([, kinds]) => kinds.includes(k)));
+  if (other.length) groups.push(["Other", other]);
+  function describeDestination() {
+    hint.textContent = parentChoice.value
+      ? "Inside " +
+        parentChoice.selectedOptions[0].textContent +
+        ". The new layer will move with its parent."
+      : "On the canvas. This layer will move independently.";
+  }
+  parentChoice.onchange = describeDestination;
+  toggle.addEventListener("click", () => {
+    toggle.textContent = menu.hidden ? "+ Add layer" : "Cancel";
+    if (!menu.hidden) describeDestination();
+  });
+  menu.onkeydown = (event) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    toggle.click();
+    toggle.focus();
+  };
+  menu.append(labeled("Add to", parentChoice), hint);
+  for (const [heading, kinds] of groups) {
+    const types = node("div", "layer-type-buttons");
+    types.setAttribute("role", "group");
+    types.setAttribute("aria-label", heading);
+    for (const kind of kinds) {
+      const button = node("button", "", NAMES[kind] || (kind === "shape" ? "Shape" : "Group"));
+      button.onclick = () => {
+        if (!addHierarchyLayer(kind, parentChoice.value)) return;
+        toggle.click();
+        revealDesignerSelection();
+        $("selection-dock").previousElementSibling?.focus({ preventScroll: true });
+      };
+      types.append(button);
+    }
+    menu.append(node("h3", "", heading), types);
+  }
+}
+
+/** Preview inputs live only in this editor. Never write these to overlay profiles. */
+/* exported setupTrackTest, testTrackData, trackQueue */
+const testTrackData = {
+  title: "Midnight City",
+  artist: "The Midnight Sessions",
+  album: "Live on stream",
+  progress: 42,
+  queue: 2,
+  cover: true,
+};
+function trackQueue() {
+  return ["Second track", "Third track", "Fourth track", "Fifth track", "Sixth track"]
+    .slice(0, testTrackData.queue)
+    .map((query, index) => ({ id: "sample-next-" + index, query }));
+}
+function setupTrackTest() {
+  const test = $("designer-playback-test"),
+    panel = $("designer-playback-settings");
+  const open = node("button", "", "Test track");
+  open.id = "open-track-test";
+  open.onclick = () => {
+    panel.open = true;
+    test.open = true;
+    requestAnimationFrame(() => {
+      const body = panel.lastElementChild;
+      body.scrollTop += test.getBoundingClientRect().top - body.getBoundingClientRect().top - 58;
+      test.firstElementChild.focus({ preventScroll: true });
+    });
+  };
+  document.querySelector(".preview-footer").append(open);
+  const fields = node("div", "sample-track-fields");
+  const defaults = { ...testTrackData };
+  const inputs = [];
+  for (const [key, name, type] of [
+    ["title", "Song title", "text"],
+    ["artist", "Artist", "text"],
+    ["album", "Album", "text"],
+    ["progress", "Progress (%)", "range"],
+    ["queue", "Songs queued", "number"],
+    ["cover", "Include artwork", "checkbox"],
+  ]) {
+    const input = node("input");
+    input.type = type;
+    input.id = "demo-" + key;
+    if (type === "text") input.maxLength = 180;
+    if (type === "range" || type === "number") {
+      input.min = 0;
+      input.max = key === "queue" ? 5 : 100;
+      input.step = 1;
+    }
+    const sync = () => {
+      if (type === "checkbox") input.checked = testTrackData[key];
+      else input.value = testTrackData[key];
+    };
+    inputs.push(sync);
+    sync();
+    input.oninput = () => {
+      if (!input.validity.valid || (type === "number" && !input.value)) return;
+      testTrackData[key] =
+        type === "checkbox" ? input.checked : type === "text" ? input.value : input.valueAsNumber;
+      if (key === "title") $("demo-long-title").checked = demoLongTitle = false;
+      if (key === "progress") demoObservedAt = Date.now();
+      renderPreview();
+    };
+    input.onblur = sync;
+    fields.append(labeled(name, input));
+  }
+  const reset = node("button", "", "Reset test track");
+  reset.onclick = () => {
+    Object.assign(testTrackData, defaults);
+    for (const sync of inputs) sync();
+    $("demo-long-title").checked = demoLongTitle = false;
+    demoObservedAt = Date.now();
+    renderPreview();
+  };
+  test.lastElementChild.append(
+    node("h3", "behavior-heading", "Test track"),
+    fields,
+    reset,
+    node(
+      "p",
+      "behavior-test-help",
+      "These details stay in the preview. They never enter your queue or OBS.",
+    ),
+  );
+}
+
 /* exported updatePieceInspector, setupOverlayTools */
 /**
  * Overlay direct-manipulation editor controls.
@@ -3795,17 +4237,17 @@ function demoTrack() {
   return {
     status: demoStatus,
     provider: demoProvider,
-    positionMs: 84000,
+    positionMs: testTrackData.progress * 2000,
     durationMs: 200000,
     observedAt: demoObservedAt,
     candidate: {
       provider: demoProvider,
       title: demoLongTitle
         ? "Midnight City / a deliberately long song title to test the overlay"
-        : "Midnight City",
-      artists: ["The Midnight Sessions"],
-      album: "Live on stream",
-      artworkUrl: demoArtwork,
+        : testTrackData.title,
+      artists: [testTrackData.artist],
+      album: testTrackData.album,
+      artworkUrl: testTrackData.cover ? demoArtwork : "",
     },
   };
 }
@@ -3813,7 +4255,9 @@ function renderQuickControls() {
   const host = $("content-controls");
   if (!host) return;
   const enabled = new Set(
-    config.segments.filter((s) => s.enabled).flatMap((s) => s.blocks.map((b) => b.kind)),
+    config.segments.flatMap((s) =>
+      s.blocks.filter((b) => b.enabled !== false && (s.enabled || b.absolute)).map((b) => b.kind),
+    ),
   );
   host.replaceChildren(
     ...KINDS.map((kind) => {
@@ -3822,20 +4266,23 @@ function renderQuickControls() {
       input.type = "checkbox";
       input.checked = enabled.has(kind);
       input.onchange = () => {
+        const matching = config.segments.flatMap((s) =>
+          s.blocks.filter((b) => b.kind === kind && (s.enabled || b.absolute)),
+        );
+        if (matching.length) {
+          if (!input.checked && enabled.size === 1) {
+            input.checked = true;
+            return status("Keep at least one information piece.");
+          }
+          for (const piece of matching) piece.enabled = input.checked;
+          changed(true);
+          return;
+        }
         if (input.checked) {
           const target = config.segments.findIndex(
             (s) => s.enabled && s.blocks.some((b) => b.kind === "title"),
           );
           addBlock(kind, target < 0 ? 0 : target);
-        } else {
-          const remaining = config.segments.flatMap((s) => s.blocks).filter((b) => b.kind !== kind);
-          if (!remaining.length) {
-            input.checked = true;
-            return status("Keep at least one information piece.");
-          }
-          for (const segment of config.segments)
-            segment.blocks = segment.blocks.filter((b) => b.kind !== kind);
-          changed(true);
         }
       };
       label.append(input, node("span", "", NAMES[kind]));
@@ -3851,11 +4298,18 @@ function renderQuickControls() {
 }
 function syncBehaviorControls() {
   if ($("accent-source")) {
-    $("accent-source").value = config.providerColors ? "provider" : config.accentSource || "theme";
+    const usesAppPalette = config.followAppColors !== false;
+    let accentSource = config.accentSource || "theme";
+    if (config.providerColors) accentSource = "provider";
+    if (accentSource === "theme" && !usesAppPalette) accentSource = "custom";
+    $("accent-source").value = accentSource;
+    $("accent").disabled = accentSource !== "custom";
     $("color-fade").checked = config.colorFade === true;
     $("surface-effect").value = config.surfaceEffect || "preset";
+    $("accentWidth").disabled = config.accentPosition === "none";
+    $("borderColor").disabled = !config.borderWidth;
   }
-  for (const id of ["hidePaused", "hideStopped", "hideLoading", "providerColors", "remainingTime"])
+  for (const id of ["hidePaused", "hideStopped", "hideLoading", "remainingTime"])
     if ($(id)) $(id).checked = config[id] === true;
   if ($("pauseHideSeconds")) {
     $("pauseHideSeconds").value = config.pauseHideSeconds || 5;
@@ -3865,38 +4319,47 @@ function syncBehaviorControls() {
 function setupBehaviorControls() {
   const panel = $("behavior-panel"),
     playback = inspectorSection("Playback behavior", false),
-    test = inspectorSection("Test playback", false);
+    test = inspectorSection("Test playback", false),
+    controls = playback.lastElementChild,
+    actions = node("div", "behavior-buttons"),
+    preview = $("preview");
   playback.id = "designer-playback-settings";
   test.id = "designer-playback-test";
   panel.append(playback);
-  playback.lastElementChild.append(test);
-  playback.ontoggle = () => {
-    if (playback.open) return;
-    $("preview").dataset.testVisibility = "false";
+  const endTest = () => {
+    if (preview.dataset.testVisibility !== "true") return;
+    delete preview.dataset.testVisibility;
     demoStatus = "paused";
+    demoObservedAt = Date.now();
+    for (const button of actions.children) button.setAttribute("aria-pressed", "false");
     renderPreview();
   };
+  playback.ontoggle = () => {
+    if (!playback.open) {
+      test.open = false;
+      endTest();
+    }
+  };
+  test.ontoggle = () => {
+    if (!test.open) endTest();
+  };
+  controls.append(node("h3", "behavior-heading", "Visibility"));
   for (const [id, title, help] of [
     [
       "hidePaused",
       "Hide when paused",
-      "Fade out after the delay below; return as soon as playback resumes.",
+      "Hide after the pause delay and show again when playback resumes.",
     ],
     [
       "hideStopped",
       "Hide when stopped",
       "Hide a stopped track instead of keeping its last details visible.",
     ],
-    ["hideLoading", "Hide while loading", "Keep the overlay out of the way while a track buffers."],
-    [
-      "providerColors",
-      "Use provider colors",
-      "YouTube red, SoundCloud orange, TIDAL pale blue. Overrides the accent only.",
-    ],
+    ["hideLoading", "Hide while loading", "Hide the overlay while a track buffers."],
     [
       "remainingTime",
       "Default to remaining time",
-      "Applies to combined timers without a layer override.",
+      "Show remaining time and duration on timers that use the overlay default.",
     ],
   ]) {
     const label = node("label", "behavior-option"),
@@ -3905,19 +4368,14 @@ function setupBehaviorControls() {
     input.id = id;
     input.onchange = () => {
       config[id] = input.checked;
-      if (id === "providerColors")
-        config.accentSource = input.checked
-          ? "provider"
-          : config.followAppColors === false
-            ? "custom"
-            : "theme";
       changed(true);
-      status("Behavior updated locally. Save overlay to apply.");
+      status("Save overlay to apply playback changes.");
     };
     const text = node("span");
     text.append(node("strong", "", title), node("small", "", help));
     label.append(input, text);
-    playback.lastElementChild.insertBefore(label, test);
+    if (id === "remainingTime") controls.append(node("h3", "behavior-heading", "Timer format"));
+    controls.append(label);
     if (id === "hidePaused") {
       const delay = node("label", "behavior-delay", "Pause delay (seconds)"),
         seconds = node("input");
@@ -3925,24 +4383,28 @@ function setupBehaviorControls() {
       seconds.type = "number";
       seconds.min = 1;
       seconds.max = 120;
+      seconds.required = true;
       seconds.value = 5;
       seconds.onchange = () => {
         if (seconds.reportValidity()) {
           config.pauseHideSeconds = Number(seconds.value);
           changed(true);
-          status("Pause delay updated locally. Save overlay to apply.");
+          status("Save overlay to apply playback changes.");
         }
       };
       delay.append(seconds);
-      playback.lastElementChild.insertBefore(delay, test);
+      controls.append(delay);
     }
   }
   test.classList.add("behavior-test");
+  controls.append(test);
   const colors = node("div", "behavior-buttons");
-  colors.setAttribute("aria-label", "Preview provider");
+  colors.setAttribute("role", "group");
+  colors.setAttribute("aria-label", "Sample music provider");
   for (const [provider, name] of [
     ["youtube", "YouTube"],
     ["tidal", "TIDAL"],
+    ["spotify", "Spotify"],
     ["soundcloud", "SoundCloud"],
   ]) {
     const button = node("button", "", name);
@@ -3956,27 +4418,35 @@ function setupBehaviorControls() {
     button.setAttribute("aria-pressed", String(provider === demoProvider));
     colors.append(button);
   }
-  const actions = node("div", "behavior-buttons");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Sample playback state");
   for (const [state, name] of [
-    ["paused", "Pause preview"],
     ["playing", "Resume preview"],
+    ["paused", "Pause preview"],
+    ["loading", "Loading preview"],
     ["stopped", "Stop preview"],
   ]) {
     const button = node("button", "", name);
     button.type = "button";
+    button.setAttribute("aria-pressed", "false");
     button.onclick = () => {
       demoStatus = state;
       demoObservedAt = Date.now();
-      SongOverlayRenderer.reset($("preview"));
-      $("preview").dataset.testVisibility = "true";
+      SongOverlayRenderer.reset(preview);
+      preview.dataset.testVisibility = "true";
+      for (const action of actions.children)
+        action.setAttribute("aria-pressed", String(action === button));
       renderPreview();
-      status("Preview " + state + ". Live playback is unchanged.");
     };
     actions.append(button);
   }
-  test.lastElementChild.append(colors, actions);
+  test.lastElementChild.append(
+    node("p", "behavior-test-help", "Choose a playback state to test visibility on the canvas."),
+    actions,
+    colors,
+  );
   syncBehaviorControls();
-  const timer = setInterval(() => SongOverlayRenderer.update($("preview")), 250);
+  const timer = setInterval(() => SongOverlayRenderer.update(preview), 250);
   addEventListener("pagehide", () => clearInterval(timer), { once: true });
 }
 function updatePieceInspector() {
@@ -4083,7 +4553,7 @@ async function renderPresetGallery() {
         return button;
       }),
     );
-    updatePresetThumbnails();
+    filterSongPresets();
     renderQuickControls();
   })().catch(() => {
     designerPresetLoad = null;
@@ -4125,9 +4595,17 @@ function updatePresetThumbnails() {
   }
 }
 function setupDesignerControls() {
+  setupSongNavigation();
   const tellHost = (type) =>
     parent.postMessage({ channel: CHANNEL, type, overlayId: selectedProfileId }, "*");
   $("designer-obs").onclick = () => {
+    $("designer-obs-copy").disabled = true;
+    $("designer-obs-url").value = "";
+    $("designer-obs-dialog").querySelector("p").textContent =
+      "Use a 1280 × 720 Browser Source in OBS. " +
+      (JSON.stringify(config) !== baseline
+        ? "OBS shows the saved version. Save your changes to update it."
+        : "The link follows this saved overlay.");
     $("designer-obs-dialog").showModal();
     $("designer-obs-status").textContent = "";
     tellHost("overlay-source-url");
@@ -4173,33 +4651,34 @@ function setupDesignerControls() {
     renderPreview();
   };
   $("preset-library").ontoggle = () => {
-    if ($("preset-library").open) requestAnimationFrame(updatePresetThumbnails);
+    if ($("preset-library").open) {
+      if (!designerPresetLoad) void renderPresetGallery();
+      requestAnimationFrame(updatePresetThumbnails);
+    }
   };
   new ResizeObserver(() => {
     requestAnimationFrame(updatePresetThumbnails);
   }).observe($("preset-gallery"));
   setupCanvasControls();
   setupEditingWorkspace();
+  setupTrackTest();
   updateCanvasInspector();
   void renderPresetGallery();
 }
 function setupStyleInspector() {
   const appearance = document.querySelector(".appearance");
-  const quick = inspectorSection("Appearance"),
-    fields = quick.lastElementChild;
+  const quick = inspectorSection("Overlay defaults"),
+    fields = quick.lastElementChild,
+    palette = $("followAppColors").closest("label");
   fields.classList.add("fields");
-  fields.append(
-    $("overlay-position").closest("label"),
-    $("width").closest("label"),
-    $("opacity").closest("label"),
-    $("followAppColors").closest("label"),
-  );
+  fields.append($("overlay-position").closest("label"), $("width").closest("label"), palette);
+  palette.title = "Use app colors in OBS. Choose a separate accent in Colors.";
   const groups = [
-    ["Look", ["skin", "font", "titleMode", "motion"]],
-    ["Spacing", ["radius", "padding", "scale", "gap", "blockGap"]],
+    ["Look", ["skin", "opacity", "shadow", "font", "titleMode", "motion"]],
+    ["Spacing", ["padding", "scale", "gap", "blockGap"]],
     ["Colors", ["accent", "surface", "text", "muted"]],
-    ["Borders", ["accentPosition", "accentWidth", "borderWidth", "borderColor"]],
-    ["Sizing", ["artworkSize", "heightMode", "height", "contentAlign", "shadow", "flow"]],
+    ["Borders", ["radius", "accentPosition", "accentWidth", "borderWidth", "borderColor"]],
+    ["Sizing", ["heightMode", "height", "contentAlign", "artworkSize", "flow"]],
   ];
   const panels = [];
   for (const [name, ids] of groups) {
@@ -4213,9 +4692,7 @@ function setupStyleInspector() {
   }
   appearance.querySelectorAll(".control-group,.fields").forEach((el) => el.remove());
   appearance.replaceChildren(quick, ...panels);
-  const colorFields = panels
-    .find((p) => p.dataset.stylePanel === "Colors")
-    .querySelector(".fields");
+  const colorFields = panels.find((p) => p.dataset.stylePanel === "Colors").lastElementChild;
   const accent = select(
     ["theme", "custom", "provider", "artwork"],
     config.accentSource || "theme",
@@ -4228,7 +4705,7 @@ function setupStyleInspector() {
   );
   accent.id = "accent-source";
   const names = {
-    theme: "Server theme",
+    theme: "App theme",
     custom: "Custom accent",
     provider: "Music provider",
     artwork: "Album artwork",
@@ -4241,7 +4718,13 @@ function setupStyleInspector() {
     config.colorFade = fade.checked;
     changed(true);
   };
-  colorFields.prepend(labeled("Accent follows", accent), labeled("Fade between colors", fade));
+  $("accent").closest("label").title = "Choose Custom accent to edit this color.";
+  for (const id of ["surface", "text", "muted"])
+    $(id).closest("label").title = "Turn off Follow app colors to edit this color.";
+  $("accentWidth").closest("label").title = "Choose an accent placement to set its width.";
+  $("borderColor").closest("label").title = "Increase the border width to show the border color.";
+  colorFields.prepend(labeled("Accent source", accent));
+  colorFields.append(labeled("Fade between colors", fade));
   const effect = select(
     ["preset", "solid", "glass", "transparent"],
     config.surfaceEffect || "preset",
@@ -4251,10 +4734,7 @@ function setupStyleInspector() {
     },
   );
   effect.id = "surface-effect";
-  panels
-    .find((p) => p.dataset.stylePanel === "Look")
-    .querySelector(".fields")
-    .append(labeled("Surface finish", effect));
+  $("opacity").closest("label").before(labeled("Surface finish", effect));
 }
 function setupContentInspector() {
   const panel = document.querySelector(".content-panel"),
@@ -4262,7 +4742,14 @@ function setupContentInspector() {
     composition = $("composition");
   information.id = "designer-information";
   information.name = composition.name = "song-content-controls";
-  information.lastElementChild.append($("content-controls"));
+  information.lastElementChild.append(
+    node(
+      "p",
+      "behavior-test-help",
+      "Show or hide every layer of a type. Hidden layers keep their formatting. Use Layers to edit one at a time.",
+    ),
+    $("content-controls"),
+  );
   composition.classList.add("inspector-section");
   composition.querySelector("summary").textContent = "Arrangement";
   panel.replaceChildren(information, composition);
@@ -4324,6 +4811,40 @@ function setupOverlayTools(overall, layout, canvas, playback, shortcuts) {
     section.name = "overlay-tools";
   }
   $("designer-tasks").prepend(shelf);
+  const sidebar = $("designer-settings");
+  const dock = new ResizeObserver(() => {
+    const rect = sidebar.getBoundingClientRect();
+    shelf.style.setProperty("--tool-width", rect.width + "px");
+    shelf.style.setProperty("--tool-height", rect.height + "px");
+    shelf.style.setProperty(
+      "--tool-offset",
+      Math.max(0, rect.top - shelf.getBoundingClientRect().bottom) + "px",
+    );
+  });
+  dock.observe(sidebar);
+  dock.observe(shelf);
+  const background = node("select");
+  background.id = "song-test-background";
+  for (const [name, value] of [
+    ["Default", ""],
+    ["Dark", "#111827"],
+    ["Light", "#f3f4f6"],
+    ["Green", "#148552"],
+  ])
+    background.add(new Option(name, value));
+  background.onchange = () => {
+    $("preview-stage").style.background = background.value;
+  };
+  canvas.lastElementChild.append(labeled("Preview background (editor only)", background));
+  for (const section of [overall, layout, canvas, playback, shortcuts]) {
+    const back = node("button", "tool-close", "Back to layers");
+    back.type = "button";
+    back.onclick = () => {
+      section.open = false;
+      section.firstElementChild.focus();
+    };
+    section.lastElementChild.prepend(back);
+  }
   document.addEventListener("pointerdown", (event) => {
     if (!shelf.contains(event.target) && !event.target.closest("dialog,[role=listbox]")) {
       const opened = shelf.querySelector('details[name="overlay-tools"][open]');
@@ -4494,8 +5015,7 @@ function setupCanvasControls() {
   grid.checked = true;
   grid.onchange = () => updateCanvasInspector();
   const gridLabel = node("label", "switchLabel");
-  gridLabel.title =
-    "Show the 24 px grid and shape labels while editing. These do not appear in OBS.";
+  gridLabel.title = "Show the 24 px grid while editing. It stays out of OBS.";
   gridLabel.append(grid, node("span", "", "Grid"));
   const guides = node("input");
   guides.type = "checkbox";
@@ -4527,6 +5047,7 @@ function setupCanvasControls() {
     search = node("input"),
     list = node("div", "canvas-layer-list");
   addLayer.type = "button";
+  addLayer.id = "designer-add-layer";
   addLayer.className = "primary";
   const addMenu = node("div", "layer-add-menu");
   addMenu.id = "designer-add-layer-menu";
@@ -4546,6 +5067,12 @@ function setupCanvasControls() {
   search.placeholder = "Find layers…";
   search.setAttribute("aria-label", "Find layers");
   search.oninput = updateCanvasInspector;
+  search.onkeydown = (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    const matches = list.querySelectorAll(".canvas-object");
+    if (matches.length === 1 && matches[0].getAttribute("aria-expanded") !== "true")
+      matches[0].click();
+  };
   list.id = "designer-layer-list";
   heading.append(node("h2", "", "Layers"), addLayer);
   const selectionHelp = node(
@@ -4566,22 +5093,7 @@ function setupCanvasControls() {
     const target = canvasTarget();
     parentChoice.value = target?.id || "";
   }
-  const types = node("div", "layer-type-buttons");
-  for (const [kind, name] of [
-    ["shape", "Shape"],
-    ["group", "Group"],
-    ...KINDS.map((kind) => [kind, NAMES[kind]]),
-  ]) {
-    const button = node("button", "", name);
-    button.onclick = () => {
-      if (!addHierarchyLayer(kind, parentChoice.value)) return;
-      addLayer.click();
-      revealDesignerSelection();
-      $("selection-dock").previousElementSibling?.focus({ preventScroll: true });
-    };
-    types.append(button);
-  }
-  addMenu.append(labeled("Add to", parentChoice), types);
+  setupSongLayerChoices(addMenu, parentChoice, addLayer);
   const inspector = node("section", "canvas-inspector");
   inspector.id = "canvas-inspector";
   inspector.hidden = true;
@@ -4610,14 +5122,6 @@ function setupCanvasControls() {
   });
   $("preview").onclick = (event) => {
     if (canvasGesture || applyGradientPick(event)) return;
-    const label = event.target.closest("[data-select-segment]");
-    if (label) {
-      selectDesignerLayer(label.dataset.selectSegment, event);
-      if (!event.shiftKey && designerSelectedIds().length === 1) enableCanvas();
-      updatePieceInspector();
-      revealDesignerSelection();
-      return;
-    }
     const b = event.target.closest("[data-block-id]"),
       s = event.target.closest("[data-segment-id]");
     if (event.target.closest(".canvas-selection")) return;
@@ -4707,7 +5211,7 @@ function renderDesignerLayerList(selection) {
         });
       }
     }
-  const signature = JSON.stringify(items);
+  const signature = JSON.stringify([!!query, items]);
   if (library.dataset.items !== signature) {
     library.dataset.items = signature;
     if (library.contains(dock)) library.after(dock);
@@ -4717,18 +5221,29 @@ function renderDesignerLayerList(selection) {
         row.type = "button";
         if (item.depth) row.style.paddingInlineStart = 12 + Math.min(item.depth, 6) * 14 + "px";
         if (item.type !== "designerChain") {
+          row.title = "Drag onto another layer to nest it inside that layer.";
           row.draggable = true;
           row.ondragstart = (event) =>
             event.dataTransfer.setData("application/x-song-overlay-layer", item.id);
           row.ondragover = (event) => {
-            if (event.dataTransfer.types.includes("application/x-song-overlay-layer"))
+            if (event.dataTransfer.types.includes("application/x-song-overlay-layer")) {
               event.preventDefault();
+              row.classList.add("nest-target");
+            }
           };
+          row.ondragleave = () => row.classList.remove("nest-target");
           row.ondrop = (event) => {
+            row.classList.remove("nest-target");
             event.preventDefault();
             const id = event.dataTransfer.getData("application/x-song-overlay-layer");
             const source = designerLayers().find(({ layer }) => layer.id === id)?.layer;
-            if (source) reparentDesignerLayer(source, item.id);
+            if (!source || id === item.id) return;
+            if (!canNestDesignerLayer(source, item.id))
+              return status("A layer cannot go inside one of its own children.", 4000);
+            reparentDesignerLayer(source, item.id);
+            selectDesignerLayer(id);
+            updatePieceInspector();
+            revealDesignerSelection();
           };
         }
         row.id = "layer-" + item.type + "-" + item.id;
@@ -4760,8 +5275,21 @@ function renderDesignerLayerList(selection) {
         return row;
       }),
     );
-    if (!library.children.length)
-      library.append(node("p", "empty-layer-list", "No matching layers"));
+    if (!library.children.length) {
+      const reset = node(
+        "button",
+        "empty-layer-list",
+        query ? "No matching layers · Clear search" : "Add your first layer",
+      );
+      reset.onclick = () => {
+        if (!query) return $("designer-add-layer").click();
+        const search = $("designer-layer-search");
+        search.value = "";
+        updateCanvasInspector();
+        search.focus();
+      };
+      library.append(reset);
+    }
   }
   const primary = designerChainId || selectedPreviewPiece || selectedShapeId;
   const type = designerChainId
@@ -4814,24 +5342,9 @@ function updateCanvasInspector() {
     $("preview")
       .querySelectorAll(".canvas-selection,.canvas-guide,.canvas-segment-label,.canvas-grid")
       .forEach((n) => n.remove());
-    if ($("canvas-grid").checked) {
-      if (config.layoutMode === "canvas") $("preview").append(node("div", "canvas-grid"));
-      const stage = $("preview"),
-        origin = stage.getBoundingClientRect(),
-        scale = origin.width / stage.offsetWidth;
-      for (const row of config.segments.filter((s) => s.enabled)) {
-        const element = [...stage.children].find((n) => n.dataset.segmentId === row.id);
-        if (!element) continue;
-        const rect = element.getBoundingClientRect();
-        const label = node("button", "canvas-segment-label", row.name || "Segment");
-        label.type = "button";
-        label.dataset.selectSegment = row.id;
-        label.setAttribute("aria-label", "Select segment " + row.name);
-        label.style.left = (rect.left - origin.left) / scale + "px";
-        label.style.top = Math.max(0, (rect.top - origin.top) / scale - 20) + "px";
-        stage.append(label);
-      }
-    }
+    syncShapeBar();
+    if ($("canvas-grid").checked && config.layoutMode === "canvas")
+      $("preview").append(node("div", "canvas-grid"));
     const target = canvasTarget(),
       panel = $("canvas-inspector");
     panel.hidden = !target && selection.length < 2;
@@ -4884,11 +5397,11 @@ function updateCanvasInspector() {
     if (config.layoutMode !== "canvas") {
       const edit = node("button", "", "Move and resize on canvas");
       edit.onclick = enableCanvas;
-      panel.append(edit);
+      panel.insertBefore(edit, heading.nextSibling);
       return;
     }
     const geometry = layerInspectorSection("Position and size", target, true);
-    panel.append(geometry);
+    panel.insertBefore(geometry, hierarchySection);
     const body = geometry.lastElementChild;
     const fields = node("div", "canvas-fields");
     for (const key of ["x", "y", "width", "height"]) {
@@ -4896,6 +5409,7 @@ function updateCanvasInspector() {
       input.type = "number";
       input.min = ["width", "height"].includes(key) ? 1 : 0;
       input.max = ["x", "width"].includes(key) ? 960 : 600;
+      input.step = "any";
       input.value = target.frame?.[key] || 0;
       input.dataset.geometry = key;
       input.disabled =
@@ -4957,7 +5471,7 @@ function updateCanvasInspector() {
           changed();
         },
       );
-      panel.append(labeled("Shape", shape));
+      panel.insertBefore(labeled("Shape", shape), heading.nextSibling);
     }
     const alignment = node("div", "canvas-actions");
     alignment.setAttribute("aria-label", "Align selected object");
@@ -5014,7 +5528,7 @@ function updateCanvasInspector() {
     };
     actions.append(layer("Send backward", -1), layer("Bring forward", 1));
     arrange.lastElementChild.append(actions);
-    panel.append(arrange);
+    panel.insertBefore(arrange, hierarchySection);
     if (selectedPreviewPiece && !target.absolute && config.segments.length > 1) {
       const move = select(
         config.segments.map((s) => s.id),
@@ -5078,7 +5592,7 @@ function drawDesignerSelection(frame, locked, chain, measurementFrame = frame) {
     frame.width + " \u00d7 " + frame.height + " px",
   );
   measurement.title = "X " + measurementFrame.x + ", Y " + measurementFrame.y;
-  overlay.append(measurement);
+  $("selection-size").replaceChildren(measurement);
   if (chain) {
     const move = node(
       "button",
@@ -5100,13 +5614,6 @@ function drawDesignerSelection(frame, locked, chain, measurementFrame = frame) {
   const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
   overlay.classList.toggle("short-selection", frame.height * scale < 30);
   overlay.classList.toggle("narrow-selection", frame.width * scale < 30);
-  measurement.style.left =
-    Math.max(0, Math.min(frame.x, stage.clientWidth - measurement.offsetWidth)) - frame.x + "px";
-  if (
-    frame.y + frame.height + measurement.offsetHeight + 4 > stage.clientHeight &&
-    frame.y > measurement.offsetHeight + 4
-  )
-    measurement.classList.add("above-selection");
   for (const guide of $("canvas-guides-enabled").checked ? canvasGuides : []) {
     const line = node("div", "canvas-guide " + guide.axis);
     Object.assign(
@@ -5462,7 +5969,7 @@ function setupEditingWorkspace() {
       event.defaultPrevented ||
       document.querySelector("main").inert ||
       canvasGesture ||
-      event.target.closest("dialog")
+      event.target.closest("dialog,#preset-library")
     )
       return;
     const key = event.key.toLowerCase(),
@@ -6245,9 +6752,16 @@ function keepInsideParent(layer, frame) {
   frame.y = bounded(frame.y, p.y, p.y + p.height - frame.height);
   return frame;
 }
+function canNestDesignerLayer(layer, id) {
+  if (!id) return true;
+  const target = designerLayers().find((entry) => entry.layer.id === id);
+  if (!target || id === layer.id) return false;
+  // Flow presets still express parentage through their block lists until converted.
+  if (!config.hierarchy && target.row === layer && !target.layer.absolute) return false;
+  return !layerDescendants(layer.id).some((entry) => entry.id === id);
+}
 function reparentDesignerLayer(layer, id) {
-  if (id === layer.id || layerDescendants(layer.id).some((entry) => entry.id === id)) return;
-  if (id && !designerLayers().some(({ layer }) => layer.id === id)) return;
+  if (!canNestDesignerLayer(layer, id)) return;
   OverlayDesignerEditing.begin();
   enableLayerHierarchy();
   if (id) layer.parent = id;
@@ -6680,11 +7194,6 @@ function setupLayerCrop(panel, target) {
 /* exported startCanvasGesture, selectedPreviewPiece, selectedShapeId, canvasGesture */
 function startCanvasGesture(event, firstMove = null) {
   if (event.button !== 0 || gradientPick) return;
-  const segmentLabel = event.target.closest("[data-select-segment]");
-  if (segmentLabel) {
-    event.preventDefault();
-    return;
-  }
   const handle = event.target.closest("[data-corner]"),
     chainMove = event.target.closest("[data-move-chain]"),
     b = event.target.closest("[data-block-id]"),
@@ -7470,8 +7979,8 @@ function snapCanvasFrame(target, corner, tolerance) {
           scene = $("preview-mode").value === "scene",
           zoom = scene ? null : OverlayDesignerEditing.zoom,
           frameScale = Math.min((host.clientWidth - 24) / 1280, (host.clientHeight - 24) / 720),
-          frameWidth = 1280 * frameScale,
-          frameHeight = 720 * frameScale,
+          frameWidth = scene ? 1280 * frameScale : host.clientWidth - 24,
+          frameHeight = scene ? 720 * frameScale : host.clientHeight - 24,
           left = (host.clientWidth - frameWidth) / 2,
           scale = scene
             ? frameScale
@@ -7508,10 +8017,7 @@ function snapCanvasFrame(target, corner, tolerance) {
           $("preview"),
           config,
           demoTrack(),
-          [
-            { id: "sample-next", query: "Second track" },
-            { id: "sample-third", query: "Third track" },
-          ],
+          trackQueue(),
           appTheme,
         );
         fitPreview();
@@ -7648,8 +8154,11 @@ function snapCanvasFrame(target, corner, tolerance) {
           lock(false);
         }
       };
-      function status(value) {
+      let statusTimeout;
+      function status(value, duration = 0) {
+        clearTimeout(statusTimeout);
         $("status").textContent = value;
+        if (duration) statusTimeout = setTimeout(() => status(""), duration);
       }
       function lock(value) {
         document.querySelector("main").inert = value;
@@ -7901,11 +8410,21 @@ function snapCanvasFrame(target, corner, tolerance) {
         $("profile-delete").disabled = !selectedProfileId;
         $("profile-delete-confirm").hidden = true;
       }
+      let presetRequest = 0;
       $("preset").onchange = async () => {
+        const id = $("preset").value, request = ++presetRequest;
+        const draft = config, before = JSON.stringify(config);
         try {
-          const r = await call("song.overlay.read.v1", "preset", {
-            id: $("preset").value,
-          });
+          const cached = designerPresetConfigs.get(id);
+          const r = cached
+            ? { ok: true, config: structuredClone(cached) }
+            : await call("song.overlay.read.v1", "preset", { id });
+          if (request !== presetRequest || draft !== config) return;
+          if (before !== JSON.stringify(config)) {
+            $("preset").value = config.preset;
+            status("Draft changed. Choose the layout again to replace it.");
+            return;
+          }
           if (!r.ok) throw new Error(r.code);
           clearDesignerSelection();
           inspectedSectionId = "";
@@ -7914,8 +8433,10 @@ function snapCanvasFrame(target, corner, tolerance) {
           sync();
           $("preset-library").open = false;
           revealDesignerControl($("preset"));
-          status("Preset loaded. Save overlay to publish it.");
+          status("Preset loaded. Save overlay to publish it.", 4000);
         } catch (e) {
+          if (request !== presetRequest || draft !== config) return;
+          $("preset").value = config.preset;
           status(e.message);
         }
       };

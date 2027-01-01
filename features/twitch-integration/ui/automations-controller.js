@@ -1,5 +1,5 @@
 /** Operator UI. Capabilities cross the sandbox bridge; credentials never enter it. */
-/* global DeckFlow, GrobyVariablePresets, GrobyAutomationPresets, GrobyBuiltinPresets, createDurationInput, createPillInput, createVisibleDialog, calendarDateAfter */
+/* global DeckFlow, GrobyVariablePresets, GrobyAutomationPresets, GrobyBuiltinPresets, createDurationInput, createPillInput, createVisibleDialog */
 (() => {
   const $ = (id) => document.getElementById(id),
     CHANNEL = "ravelink-feature-ui-v1",
@@ -62,8 +62,24 @@
     }),
   };
   const workspace = window.createAutomationWorkspace($, startDraft, addAction, () =>
-    actionIndex.map((entry) => entry.action),
+    tools.allowed(actionIndex).map((entry) => entry.action),
   );
+  $("flow").addEventListener("result-starter", ({ detail: key }) => {
+    if (!["poll", "prediction", "overlay"].includes(key)) return;
+    const chat = (message) => ({ actionId: "twitch.action.chat", params: { message }, delayMs: 0 });
+    builder.add({
+      type: "if",
+      condition: {
+        actionId: "twitch.event." + key + ".result",
+        field: "status",
+        operator: "equals",
+        value: "winner",
+      },
+      then: [chat("Winner · ${" + key + ".winner}")],
+      else: [chat("The " + key + " ended without a winner. Thanks for taking part!")],
+    });
+    workspace.added();
+  });
   const rewardEditor = window.createAutomationRewardEditor($, durations.rewardCooldown);
   let sequence = 0,
     snapshot = { revision: 0, connected: false, rows: [], running: [], history: [] },
@@ -79,6 +95,31 @@
     connected = false,
     catalogLoaded = false,
     rewardResultUnknown = "";
+  const tools = window.setupAutomationTools({
+    $,
+    durations,
+    workspace,
+    call,
+    plan: draft,
+    catalog: () => catalog,
+    selected: () => selected,
+    start: startDraft,
+    review(id) {
+      const row = snapshot.rows.find((r) => r.id === id);
+      if (row) {
+        categoryFilter.value = "automation";
+        listSearch.value = "";
+        open(row);
+      }
+    },
+    importDraft(row) {
+      workspace.dismiss();
+      categoryFilter.value = automationCategory(row.trigger.type);
+      listSearch.value = "";
+      open({ ...row, id: draftId(), enabled: false });
+      notice("Imported as a paused draft. Review each step before saving.");
+    },
+  });
   const notice = (text) => {
     $("notice").textContent = text;
     $("editorNotice").textContent = text;
@@ -351,15 +392,8 @@
       p.append(stop);
       $("runs").append(p);
     }
-    $("history").replaceChildren();
-    for (const row of snapshot.history || []) {
-      const li = document.createElement("li");
-      li.textContent =
-        row.name +
-        " · " +
-        (row.ok ? "Completed" : messages[row.code] || row.code.replaceAll("_", " "));
-      $("history").append(li);
-    }
+    tools.status(snapshot);
+    tools.history(snapshot.history || [], messages);
     updateControls();
   }
   function initializeExamples() {
@@ -403,25 +437,23 @@
       loadPreset(preset);
     };
   }
-  async function refresh() {
-    // Public examples and the action catalog do not require an account. A
-    // disconnected Twitch session must not leave a fresh install empty.
-    const choices = await call("catalog");
+  function loadActions(choices) {
     catalog = choices.actions;
     actionIndex = catalog
       .filter((a) => a.id !== "deck.wait" && a.kind !== "condition")
       .map((action) => ({ action, score: DeckFlow.actionSearch(action) }));
+  }
+  async function refresh() {
+    // Public examples and the action catalog do not require an account. A
+    // disconnected Twitch session must not leave a fresh install empty.
+    const choices = await call("catalog");
+    loadActions(choices);
     $("commandOffline").disabled = choices.supportsOfflinePolicy !== true;
     $("commandOffline").title = choices.supportsOfflinePolicy
       ? ""
       : "Restart Core to load offline-command settings. Existing commands already work offline.";
     eventCatalog = choices.events || [];
-    $("eventType").replaceChildren(
-      ...eventCatalog.map(
-        (event) =>
-          new Option(event.label + (event.available ? "" : " · permission needed"), event.type),
-      ),
-    );
+    tools.events(eventCatalog);
     connected = true;
     try {
       snapshot = await call("status");
@@ -525,18 +557,7 @@
     durations.userCooldown.set(row.userCooldownSeconds ?? 15);
     $("handler").value = row.handler;
     $("eventType").value = row.trigger.event || "channel.subscribe";
-    durations.timerInterval.set((row.trigger.intervalMs || 1800000) / 1000);
-    $("timerSchedule").value = row.trigger.calendarMonths ? "calendar" : "interval";
-    $("calendarMonths").value = row.trigger.calendarMonths || 2;
-    $("calendarNext").value = new Date(
-      row.trigger.nextAt || calendarDateAfter(Date.now(), Number($("calendarMonths").value)),
-    )
-      .toISOString()
-      .slice(0, 16);
-    switchTimerSchedule();
-    $("timerCount").value = row.trigger.repeatLimit || 0;
-    $("timerLive").checked = row.trigger.onlyLive !== false;
-    $("timerMessages").value = row.trigger.minMessages || 0;
+    tools.open(row);
     rewardOptions(row.trigger.rewardId);
     if (
       builtin() &&
@@ -586,55 +607,22 @@
     const label =
       type === "event"
         ? eventCatalog.find((row) => row.type === $("eventType").value)?.label || "Twitch event"
-        : type === "timer"
-          ? "Timer"
-          : chat
-            ? "Chat command"
-            : "Channel Points redemption";
+        : type === "group"
+          ? "Called by a button or flow"
+          : type === "timer"
+            ? "Timer"
+            : chat
+              ? "Chat command"
+              : "Channel Points redemption";
     const trigger = $("flow").querySelector(".deckFlowTrigger");
     renderLibrary();
     if (trigger) trigger.textContent = "WHEN · " + label;
     workspace.trigger(type, feature);
+    tools.sync();
+    builder?.refreshConditions?.();
     updateControls();
   }
-  function switchTimerSchedule() {
-    const calendar = $("timerSchedule").value === "calendar";
-    $("timerIntervalField").hidden = calendar;
-    $("calendarMonthsField").hidden = !calendar;
-    $("calendarNextField").hidden = !calendar;
-    $("timerLiveLabel").textContent = calendar
-      ? "Only run while live"
-      : "Only count time while live";
-    $("timerHelp").textContent = calendar
-      ? "Uses calendar dates in UTC and remembers the next date across restarts. If the app is closed or paused past a date, it runs once when available; missed dates never produce a burst."
-      : "When the interval ends, wait for this many new viewer messages before running once. Pause keeps the remaining time; Restart resets the count and interval. A Core restart starts a fresh interval without replaying missed runs.";
-  }
-  $("timerSchedule").onchange = () => {
-    switchTimerSchedule();
-    workspace.trigger("timer", false);
-  };
-  function readTimerTrigger() {
-    const base = {
-      type: "timer",
-      repeatLimit: Number($("timerCount").value),
-      onlyLive: $("timerLive").checked,
-      minMessages: Number($("timerMessages").value),
-    };
-    if ($("timerSchedule").value !== "calendar")
-      return { ...base, intervalMs: Math.round(durations.timerInterval.read() * 1000) };
-    const nextAt = Date.parse($("calendarNext").value + "Z");
-    if (!Number.isFinite(nextAt)) throw Error("Choose the next calendar run date and time.");
-    return {
-      ...base,
-      calendarMonths: Number($("calendarMonths").value),
-      nextAt,
-      calendarDay:
-        selected?.trigger?.nextAt === nextAt
-          ? selected.trigger.calendarDay
-          : new Date(nextAt).getUTCDate(),
-    };
-  }
-  const renderLibrary = window.createActionPicker($, () => actionIndex);
+  const renderLibrary = window.createActionPicker($, () => tools.allowed(actionIndex));
   function draft() {
     const type = $("triggerType").value,
       chat = type === "command",
@@ -643,6 +631,7 @@
       keywords = chat ? triggerPills.keywords.read() : [];
     return {
       id: selected.id,
+      ...tools.policy(),
       name: $("name").value.trim() || (chat ? $("command").value.trim() : ""),
       enabled:
         snapshot.rows.find((row) => row.id === selected.id)?.enabled ??
@@ -655,14 +644,12 @@
             ...(aliases.length ? { aliases } : {}),
             ...(keywords.length ? { keywords } : {}),
           }
-        : type === "timer"
-          ? readTimerTrigger()
-          : type === "event"
-            ? { type, event: $("eventType").value }
-            : {
-                type: "reward",
-                rewardId: builtin() ? selected.trigger.rewardId : $("rewardId").value,
-              },
+        : !reward
+          ? tools.trigger(type)
+          : {
+              type: "reward",
+              rewardId: builtin() ? selected.trigger.rewardId : $("rewardId").value,
+            },
       handler: builtin() ? selected.handler : !reward ? "flow" : $("handler").value,
       steps: $("handler").value === "flow" || !reward ? builder.read() : [],
       role: $("role").value,
@@ -678,9 +665,12 @@
     crypto.getRandomValues(bytes);
     return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
   }
-  const automationCategory = (type) => (["timer", "event"].includes(type) ? "automation" : type);
+  const automationCategory = (type) =>
+    ["timer", "event", "group"].includes(type) ? "automation" : type;
   function startDraft(type) {
     if (busy) return;
+    const mode = type === "streamMode";
+    if (mode) type = "group";
     categoryFilter.value = automationCategory(type);
     listSearch.value = "";
     open({
@@ -688,6 +678,7 @@
       name: "",
       enabled: true,
       trigger: {
+        group: { type, inputs: [], ...(mode ? { streamMode: true } : {}) },
         command: { type, command: "" },
         reward: { type, rewardId: "" },
         event: { type, event: "channel.subscribe" },
@@ -770,6 +761,10 @@
             : null;
       snapshot = await call("save", { revision: editRevision, automation: value });
       editRevision = snapshot.revision;
+      if (value.trigger.type === "group")
+        await call("catalog").then(loadActions, () =>
+          notice("Refresh the action library to see this group."),
+        );
       selected = snapshot.rows.find((row) => row.id === value.id) || value;
       if (selected.handler !== "flow") categoryFilter.value = "builtin";
       else if (categoryFilter.value === "builtin")

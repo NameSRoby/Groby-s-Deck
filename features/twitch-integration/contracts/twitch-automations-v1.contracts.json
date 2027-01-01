@@ -42,14 +42,38 @@
             "additionalProperties": false,
             "required": ["revision", "preset", "apply"],
             "properties": {
-              "revision": { "type": "integer", "minimum": 0 },
-              "preset": { "type": "string", "maxLength": 20 },
-              "apply": { "type": "boolean" },
-              "reviewToken": { "type": "string", "minLength": 64, "maxLength": 64 },
-              "enabled": { "type": "boolean" },
-              "prefix": { "type": "string", "maxLength": 16 },
-              "summary": { "type": "string", "maxLength": 21 },
-              "recapMinutes": { "type": "integer", "minimum": 0, "maximum": 240 },
+              "revision": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "preset": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "apply": {
+                "type": "boolean"
+              },
+              "reviewToken": {
+                "type": "string",
+                "minLength": 64,
+                "maxLength": 64
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "prefix": {
+                "type": "string",
+                "maxLength": 16
+              },
+              "summary": {
+                "type": "string",
+                "maxLength": 21
+              },
+              "recapMinutes": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 240
+              },
               "counters": {
                 "type": "array",
                 "minItems": 1,
@@ -59,9 +83,18 @@
                   "additionalProperties": false,
                   "required": ["key", "label", "command"],
                   "properties": {
-                    "key": { "type": "string", "maxLength": 64 },
-                    "label": { "type": "string", "maxLength": 32 },
-                    "command": { "type": "string", "maxLength": 17 }
+                    "key": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "label": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "command": {
+                      "type": "string",
+                      "maxLength": 17
+                    }
                   }
                 }
               }
@@ -70,14 +103,22 @@
           "response": {
             "type": "object",
             "required": ["ok"],
-            "properties": { "ok": { "type": "boolean" } }
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              }
+            }
           }
         },
         "rewards": {
           "request": {
             "type": "object",
             "additionalProperties": false,
-            "properties": { "force": { "type": "boolean" } }
+            "properties": {
+              "force": {
+                "type": "boolean"
+              }
+            }
           },
           "response": {
             "type": "object",
@@ -159,7 +200,11 @@
               "fields": {
                 "type": "object"
               },
-              "rewardId": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "rewardId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
               "confirmRewardId": {
                 "type": "string",
                 "maxLength": 160
@@ -211,7 +256,7 @@
                 "maxLength": 24
               },
               "operation": {
-                "enum": ["start", "pause", "toggle", "restart"]
+                "enum": ["start", "pause", "toggle", "restart", "activate-mode", "clear-mode"]
               }
             }
           },
@@ -238,6 +283,9 @@
               "arguments": {
                 "type": "string",
                 "maxLength": 500
+              },
+              "simulation": {
+                "type": "object"
               }
             }
           },

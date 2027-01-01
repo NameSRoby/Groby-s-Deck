@@ -246,6 +246,7 @@
   </p>
   <nav class="manualNavigation" aria-label="Manual sections">
     <a href="#manual-basics">Values and names</a>
+    <a href="#manual-events">Event replies</a>
     <a href="#manual-branches">If, else and end</a>
     <a href="#manual-comparisons">Number comparisons</a>
     <a href="#manual-logic">AND, OR and NOT</a>
@@ -276,6 +277,20 @@ ${sender} rolled ${roll}.</pre>
       <code>${greeting}</code> displays them. A temporary value lasts for this message or recipe
       step. Counters and player fields save values across steps, commands and restarts; find them in
       the Variables table.
+    </p>
+  </section>
+  <section id="manual-events">
+    <h3>Try an event reply</h3>
+    <p>
+      In Create automation, choose Twitch event and the end of a poll. Choose Announce the result.
+      Keep the winning message in the winner branch and write a separate reply for a tie or no
+      winner. Insert <code>${poll.winner}</code> only where a winner exists. Keep Once per poll to
+      avoid a second announcement when Twitch archives the poll.
+    </p>
+    <p>
+      Choose Test flow and Run simulation. Try both a win and a tie before enabling the flow. For a
+      chat command, try a sample sender and check the reply. A simulation never posts it. When
+      changing triggers, review the variable picker again. Event fields depend on the trigger.
     </p>
   </section>
   <section id="manual-branches">

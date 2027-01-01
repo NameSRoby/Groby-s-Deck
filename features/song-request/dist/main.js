@@ -176,6 +176,7 @@ function publishPlayback(result) {
       reason: result.code || "changed",
       revision: state.revision,
       primary: state.primary,
+      ...(result.automationTransition ? { transition: result.automationTransition } : {}),
     });
   } catch {}
   optionalCall("widget", { type: "song-playback", state });

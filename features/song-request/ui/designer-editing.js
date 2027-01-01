@@ -326,7 +326,7 @@ function setupEditingWorkspace() {
       event.defaultPrevented ||
       document.querySelector("main").inert ||
       canvasGesture ||
-      event.target.closest("dialog")
+      event.target.closest("dialog,#preset-library")
     )
       return;
     const key = event.key.toLowerCase(),

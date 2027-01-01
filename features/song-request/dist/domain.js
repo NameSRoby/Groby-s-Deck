@@ -13,15 +13,13 @@ const { RESPONSE_KINDS, responseDefaults } = require("./chat-responses");
 const { DEFAULT_CATALOG_POLICY, catalogPolicyFrom } = require("./catalog-policy");
 const requesterRestrictions = require("./requester-restrictions");
 const { requesterKey, requesterRole } = require("./requester-identity");
+const {
+  clonePlayback,
+  playbackLoad,
+  transition,
+  PLAYBACK_SOURCES,
+} = require("./automation-transition");
 const SNAPSHOT_VERSION = 12;
-const PLAYBACK_SOURCES = Object.freeze([
-  "auto",
-  "youtube",
-  "soundcloud",
-  "tidal",
-  "spotify",
-  "apple-music",
-]);
 const DEFAULTS = Object.freeze({
   maxQueue: 200,
   maxRecent: 250,
@@ -86,14 +84,6 @@ function createSongQueue(options = {}) {
   let playlistCursor = 0;
   let lastPlaylistIndex = -1;
   const observations = new Map();
-
-  function clonePlayback(value) {
-    if (!value) return null;
-    const out = { ...value };
-    out.candidate &&= { ...out.candidate, artists: [...out.candidate.artists] };
-    delete out.leaseId;
-    return out;
-  }
 
   function playbackStatus() {
     const observed = [...observations.values()]
@@ -186,17 +176,7 @@ function createSongQueue(options = {}) {
           action: null,
           revision: playbackRevision,
         };
-      return {
-        ok: true,
-        code: "load",
-        action: {
-          leaseId: managedPlayback.leaseId,
-          entryId: managedPlayback.entryId,
-          origin: managedPlayback.origin || "queue",
-          candidate: clonePlayback(managedPlayback).candidate,
-        },
-        revision: playbackRevision,
-      };
+      return playbackLoad(managedPlayback, playbackRevision);
     }
     const queuedEntry = combined
       ? queue[0]
@@ -247,17 +227,7 @@ function createSongQueue(options = {}) {
       observedAt: Number(now()),
     };
     playbackRevision += 1;
-    return {
-      ok: true,
-      code: "load",
-      action: {
-        leaseId,
-        entryId: entry.id,
-        origin,
-        candidate: clonePlayback(managedPlayback).candidate,
-      },
-      revision: playbackRevision,
-    };
+    return playbackLoad(managedPlayback, playbackRevision);
   }
 
   function youtubeReplacementEntry(payload) {
@@ -369,6 +339,9 @@ function createSongQueue(options = {}) {
         recent.push({ identity: entry.identity, outcome, at: Number(now()) });
         trimState();
       }
+      const automation = activeEntry
+        ? transition(managedPlayback, index >= 0 && !queue.length)
+        : {};
       managedPlayback = null;
       return {
         ok: true,
@@ -379,6 +352,7 @@ function createSongQueue(options = {}) {
         revision: playbackRevision,
         notifyChat: activeEntry?.chatNotify === true,
         entry: activeEntry || undefined,
+        ...automation,
       };
     }
     return {
@@ -387,6 +361,7 @@ function createSongQueue(options = {}) {
       entryId: managedPlayback.entryId,
       revision: playbackRevision,
       notifyChat: announce && activeEntry?.chatNotify === true,
+      ...(state === "started" && activeEntry ? transition(managedPlayback) : {}),
     };
   }
 

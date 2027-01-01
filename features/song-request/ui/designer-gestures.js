@@ -3,11 +3,6 @@
 /* exported startCanvasGesture, selectedPreviewPiece, selectedShapeId, canvasGesture */
 function startCanvasGesture(event, firstMove = null) {
   if (event.button !== 0 || gradientPick) return;
-  const segmentLabel = event.target.closest("[data-select-segment]");
-  if (segmentLabel) {
-    event.preventDefault();
-    return;
-  }
   const handle = event.target.closest("[data-corner]"),
     chainMove = event.target.closest("[data-move-chain]"),
     b = event.target.closest("[data-block-id]"),

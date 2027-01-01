@@ -1416,3 +1416,86 @@ dialog::backdrop {
   white-space: normal;
   overflow: visible;
 }
+
+.automationLab {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.automationLab .toolbar {
+  justify-content: space-between;
+}
+.automationLab .fields {
+  margin: 10px 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.labTrace {
+  max-height: 300px;
+  overflow: auto;
+  line-height: 1.6;
+}
+.labTrace li,
+#history details > div {
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.labLaunch {
+  margin: 6px 0 10px;
+}
+#history details {
+  padding: 6px;
+}
+.weeklyPlan .toolbar {
+  flex-wrap: wrap;
+}
+.eventMessageFields select {
+  max-width: 100%;
+}
+.lastResult {
+  opacity: 0.85;
+}
+
+#triggerChooser .alternateStarts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  align-items: center;
+  grid-column: 1/-1;
+  border-top: 1px solid var(--border, #40516a);
+  padding-top: 8px;
+}
+#triggerChooser .alternateStarts .exampleLink {
+  font-weight: 600;
+}
+#flow .deckFlowCondition > fieldset {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+#flow .deckFlowCondition .deckEditorHint {
+  grid-column: 1/-1;
+  margin: 0;
+}
+#flowArea .labTrace {
+  padding-left: 28px;
+}
+#flowArea .labTrace li {
+  padding-block: 3px;
+}
+#flowArea .labTrace li:last-child {
+  font-weight: 600;
+}
+#flowArea .automationLab {
+  margin-left: clamp(0px, 3vw, 42px);
+}
+@media (max-width: 600px) {
+  #flowArea .automationLab {
+    margin-left: 0;
+  }
+  #triggerChooser .alternateStarts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

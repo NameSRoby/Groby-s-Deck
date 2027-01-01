@@ -147,8 +147,7 @@ function setupCanvasControls() {
   grid.checked = true;
   grid.onchange = () => updateCanvasInspector();
   const gridLabel = node("label", "switchLabel");
-  gridLabel.title =
-    "Show the 24 px grid and shape labels while editing. These do not appear in OBS.";
+  gridLabel.title = "Show the 24 px grid while editing. It stays out of OBS.";
   gridLabel.append(grid, node("span", "", "Grid"));
   const guides = node("input");
   guides.type = "checkbox";
@@ -180,6 +179,7 @@ function setupCanvasControls() {
     search = node("input"),
     list = node("div", "canvas-layer-list");
   addLayer.type = "button";
+  addLayer.id = "designer-add-layer";
   addLayer.className = "primary";
   const addMenu = node("div", "layer-add-menu");
   addMenu.id = "designer-add-layer-menu";
@@ -199,6 +199,12 @@ function setupCanvasControls() {
   search.placeholder = "Find layers…";
   search.setAttribute("aria-label", "Find layers");
   search.oninput = updateCanvasInspector;
+  search.onkeydown = (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    const matches = list.querySelectorAll(".canvas-object");
+    if (matches.length === 1 && matches[0].getAttribute("aria-expanded") !== "true")
+      matches[0].click();
+  };
   list.id = "designer-layer-list";
   heading.append(node("h2", "", "Layers"), addLayer);
   const selectionHelp = node(
@@ -219,22 +225,7 @@ function setupCanvasControls() {
     const target = canvasTarget();
     parentChoice.value = target?.id || "";
   }
-  const types = node("div", "layer-type-buttons");
-  for (const [kind, name] of [
-    ["shape", "Shape"],
-    ["group", "Group"],
-    ...KINDS.map((kind) => [kind, NAMES[kind]]),
-  ]) {
-    const button = node("button", "", name);
-    button.onclick = () => {
-      if (!addHierarchyLayer(kind, parentChoice.value)) return;
-      addLayer.click();
-      revealDesignerSelection();
-      $("selection-dock").previousElementSibling?.focus({ preventScroll: true });
-    };
-    types.append(button);
-  }
-  addMenu.append(labeled("Add to", parentChoice), types);
+  setupSongLayerChoices(addMenu, parentChoice, addLayer);
   const inspector = node("section", "canvas-inspector");
   inspector.id = "canvas-inspector";
   inspector.hidden = true;
@@ -263,14 +254,6 @@ function setupCanvasControls() {
   });
   $("preview").onclick = (event) => {
     if (canvasGesture || applyGradientPick(event)) return;
-    const label = event.target.closest("[data-select-segment]");
-    if (label) {
-      selectDesignerLayer(label.dataset.selectSegment, event);
-      if (!event.shiftKey && designerSelectedIds().length === 1) enableCanvas();
-      updatePieceInspector();
-      revealDesignerSelection();
-      return;
-    }
     const b = event.target.closest("[data-block-id]"),
       s = event.target.closest("[data-segment-id]");
     if (event.target.closest(".canvas-selection")) return;
@@ -360,7 +343,7 @@ function renderDesignerLayerList(selection) {
         });
       }
     }
-  const signature = JSON.stringify(items);
+  const signature = JSON.stringify([!!query, items]);
   if (library.dataset.items !== signature) {
     library.dataset.items = signature;
     if (library.contains(dock)) library.after(dock);
@@ -370,18 +353,29 @@ function renderDesignerLayerList(selection) {
         row.type = "button";
         if (item.depth) row.style.paddingInlineStart = 12 + Math.min(item.depth, 6) * 14 + "px";
         if (item.type !== "designerChain") {
+          row.title = "Drag onto another layer to nest it inside that layer.";
           row.draggable = true;
           row.ondragstart = (event) =>
             event.dataTransfer.setData("application/x-song-overlay-layer", item.id);
           row.ondragover = (event) => {
-            if (event.dataTransfer.types.includes("application/x-song-overlay-layer"))
+            if (event.dataTransfer.types.includes("application/x-song-overlay-layer")) {
               event.preventDefault();
+              row.classList.add("nest-target");
+            }
           };
+          row.ondragleave = () => row.classList.remove("nest-target");
           row.ondrop = (event) => {
+            row.classList.remove("nest-target");
             event.preventDefault();
             const id = event.dataTransfer.getData("application/x-song-overlay-layer");
             const source = designerLayers().find(({ layer }) => layer.id === id)?.layer;
-            if (source) reparentDesignerLayer(source, item.id);
+            if (!source || id === item.id) return;
+            if (!canNestDesignerLayer(source, item.id))
+              return status("A layer cannot go inside one of its own children.", 4000);
+            reparentDesignerLayer(source, item.id);
+            selectDesignerLayer(id);
+            updatePieceInspector();
+            revealDesignerSelection();
           };
         }
         row.id = "layer-" + item.type + "-" + item.id;
@@ -413,8 +407,21 @@ function renderDesignerLayerList(selection) {
         return row;
       }),
     );
-    if (!library.children.length)
-      library.append(node("p", "empty-layer-list", "No matching layers"));
+    if (!library.children.length) {
+      const reset = node(
+        "button",
+        "empty-layer-list",
+        query ? "No matching layers · Clear search" : "Add your first layer",
+      );
+      reset.onclick = () => {
+        if (!query) return $("designer-add-layer").click();
+        const search = $("designer-layer-search");
+        search.value = "";
+        updateCanvasInspector();
+        search.focus();
+      };
+      library.append(reset);
+    }
   }
   const primary = designerChainId || selectedPreviewPiece || selectedShapeId;
   const type = designerChainId
@@ -467,24 +474,9 @@ function updateCanvasInspector() {
     $("preview")
       .querySelectorAll(".canvas-selection,.canvas-guide,.canvas-segment-label,.canvas-grid")
       .forEach((n) => n.remove());
-    if ($("canvas-grid").checked) {
-      if (config.layoutMode === "canvas") $("preview").append(node("div", "canvas-grid"));
-      const stage = $("preview"),
-        origin = stage.getBoundingClientRect(),
-        scale = origin.width / stage.offsetWidth;
-      for (const row of config.segments.filter((s) => s.enabled)) {
-        const element = [...stage.children].find((n) => n.dataset.segmentId === row.id);
-        if (!element) continue;
-        const rect = element.getBoundingClientRect();
-        const label = node("button", "canvas-segment-label", row.name || "Segment");
-        label.type = "button";
-        label.dataset.selectSegment = row.id;
-        label.setAttribute("aria-label", "Select segment " + row.name);
-        label.style.left = (rect.left - origin.left) / scale + "px";
-        label.style.top = Math.max(0, (rect.top - origin.top) / scale - 20) + "px";
-        stage.append(label);
-      }
-    }
+    syncShapeBar();
+    if ($("canvas-grid").checked && config.layoutMode === "canvas")
+      $("preview").append(node("div", "canvas-grid"));
     const target = canvasTarget(),
       panel = $("canvas-inspector");
     panel.hidden = !target && selection.length < 2;
@@ -537,11 +529,11 @@ function updateCanvasInspector() {
     if (config.layoutMode !== "canvas") {
       const edit = node("button", "", "Move and resize on canvas");
       edit.onclick = enableCanvas;
-      panel.append(edit);
+      panel.insertBefore(edit, heading.nextSibling);
       return;
     }
     const geometry = layerInspectorSection("Position and size", target, true);
-    panel.append(geometry);
+    panel.insertBefore(geometry, hierarchySection);
     const body = geometry.lastElementChild;
     const fields = node("div", "canvas-fields");
     for (const key of ["x", "y", "width", "height"]) {
@@ -549,6 +541,7 @@ function updateCanvasInspector() {
       input.type = "number";
       input.min = ["width", "height"].includes(key) ? 1 : 0;
       input.max = ["x", "width"].includes(key) ? 960 : 600;
+      input.step = "any";
       input.value = target.frame?.[key] || 0;
       input.dataset.geometry = key;
       input.disabled =
@@ -610,7 +603,7 @@ function updateCanvasInspector() {
           changed();
         },
       );
-      panel.append(labeled("Shape", shape));
+      panel.insertBefore(labeled("Shape", shape), heading.nextSibling);
     }
     const alignment = node("div", "canvas-actions");
     alignment.setAttribute("aria-label", "Align selected object");
@@ -667,7 +660,7 @@ function updateCanvasInspector() {
     };
     actions.append(layer("Send backward", -1), layer("Bring forward", 1));
     arrange.lastElementChild.append(actions);
-    panel.append(arrange);
+    panel.insertBefore(arrange, hierarchySection);
     if (selectedPreviewPiece && !target.absolute && config.segments.length > 1) {
       const move = select(
         config.segments.map((s) => s.id),
@@ -731,7 +724,7 @@ function drawDesignerSelection(frame, locked, chain, measurementFrame = frame) {
     frame.width + " \u00d7 " + frame.height + " px",
   );
   measurement.title = "X " + measurementFrame.x + ", Y " + measurementFrame.y;
-  overlay.append(measurement);
+  $("selection-size").replaceChildren(measurement);
   if (chain) {
     const move = node(
       "button",
@@ -753,13 +746,6 @@ function drawDesignerSelection(frame, locked, chain, measurementFrame = frame) {
   const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
   overlay.classList.toggle("short-selection", frame.height * scale < 30);
   overlay.classList.toggle("narrow-selection", frame.width * scale < 30);
-  measurement.style.left =
-    Math.max(0, Math.min(frame.x, stage.clientWidth - measurement.offsetWidth)) - frame.x + "px";
-  if (
-    frame.y + frame.height + measurement.offsetHeight + 4 > stage.clientHeight &&
-    frame.y > measurement.offsetHeight + 4
-  )
-    measurement.classList.add("above-selection");
   for (const guide of $("canvas-guides-enabled").checked ? canvasGuides : []) {
     const line = node("div", "canvas-guide " + guide.axis);
     Object.assign(

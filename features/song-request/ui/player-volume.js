@@ -105,8 +105,10 @@ function installPlayerVolumeControls(soundcloud) {
     nativeAvailable = false,
     generation = 0,
     volumeRevision = 0,
+    pendingRevision = 0,
     volumePointer = false,
-    volumeProtectUntil = 0;
+    volumeProtectUntil = 0,
+    lastProvider;
   const selected = () => window.grobyPlaybackProvider?.();
   async function native() {
     if (selected() === "spotify") {
@@ -183,7 +185,7 @@ function installPlayerVolumeControls(soundcloud) {
   const slider = $("volume");
   const volume = globalThis.GrobyLiveInput(
     async ({ value, provider, revision }) => {
-      if (selected() !== provider) return;
+      if (selected() !== provider || revision !== volumeRevision) return;
       const reply = await call("song.queue.admin.v1", "moderate", {
         action: "volume",
         value,
@@ -215,11 +217,17 @@ function installPlayerVolumeControls(soundcloud) {
     volumeProtectUntil = Date.now() + 1800;
     preview();
     note.textContent = "Adjusting volume…";
-    volume.push({ value: slider.valueAsNumber, provider: selected(), revision: ++volumeRevision });
+    pendingRevision = ++volumeRevision;
+    volume.push({ value: slider.valueAsNumber, provider: selected(), revision: pendingRevision });
   };
   window.grobyPlayerVolume = {
     sync(state) {
-      if (volumePointer || volume.active() || Date.now() < volumeProtectUntil) return false;
+      if (
+        volumePointer ||
+        (pendingRevision === volumeRevision && volume.active()) ||
+        Date.now() < volumeProtectUntil
+      )
+        return false;
       if (!Number.isFinite(state?.control) || !Number.isFinite(state?.outputPercent)) return false;
       slider.value = state.control;
       $("volumeOut").textContent = `${slider.value} // OUTPUT ${state?.outputPercent ?? 40}%`;
@@ -233,6 +241,15 @@ function installPlayerVolumeControls(soundcloud) {
   };
   slider.onchange = () => void refreshState();
   async function select() {
+    const provider = selected();
+    if (provider !== lastProvider) {
+      // A recent drag protects the current provider from stale polling results.
+      // Once the provider changes, its first status read must be allowed to win.
+      volumeProtectUntil = 0;
+      volumePointer = false;
+      volumeRevision++;
+      lastProvider = provider;
+    }
     lastOutput = undefined;
     const current = ++generation;
     automatic.hidden = !["tidal", "combined"].includes(selected());

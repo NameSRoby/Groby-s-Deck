@@ -25,12 +25,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
       "A viewer redeems a reward",
       "M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C2 9 5 0 9 4L12 9C22 9 19 0 15 4Z",
     ],
-    [
-      "event",
-      "Twitch event",
-      "A raid, subscription or follow arrives",
-      "M13 2 4 14h7l-1 8 10-13h-8z",
-    ],
+    ["event", "Twitch event", "Twitch, OBS, song or game activity", "M13 2 4 14h7l-1 8 10-13h-8z"],
     [
       "timer",
       "Timer",
@@ -166,7 +161,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
     if (chat && !feature) $("nameLabel").textContent = "Name (optional)";
 
     options.hidden = !chat && type !== "event";
-    summary.firstChild.textContent = chat ? "Command settings" : "Event cooldown";
+    summary.firstChild.textContent = chat ? "Command settings" : "Event cooldown & queue";
     if (type === "event") info.textContent = "";
     $("command").required = chat && !feature;
     $("command").disabled = !chat || !!feature;
@@ -219,7 +214,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
   };
   // Keep the shared editor's field, operator and value controls as the saved model.
   // A boolean comparison reads as a single choice rather than a double negative.
-  function describeCondition(condition, heading) {
+  function describeCondition(condition, heading, prefix) {
     const select = (label) => condition.querySelector('select[aria-label="' + label + '"]');
     const source = select("If this action"),
       check = select("Check"),
@@ -252,12 +247,12 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
         }
         const positive = (operator.value === "equals") === (expected.value === "true");
         predicate.value = check.value + (positive ? ".0" : ".1");
-        heading.textContent = "If " + title + " " + states[check.value][positive ? 0 : 1];
+        heading.textContent = prefix + title + " " + states[check.value][positive ? 0 : 1];
       } else {
         const values = [...condition.querySelectorAll("label:not([hidden]) :is(select,input)")]
-          .slice(1)
+          .filter((el) => el !== source && el !== check)
           .map((el) => el.selectedOptions?.[0]?.textContent || el.value);
-        heading.textContent = "If " + title + " " + values.join(" ");
+        heading.textContent = prefix + title + " " + values.join(" ");
       }
     }
     predicate.onchange = () => {
@@ -272,7 +267,25 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
   }
   function decorateCard(card) {
     const condition = card.querySelector(":scope > .deckFlowCondition");
-    if (condition) describeCondition(condition, card.querySelector(":scope > .deckFlowKind"));
+    if (condition) {
+      const heading = card.querySelector(":scope > .deckFlowKind");
+      const prefix = card.dataset.stepKind === "wait-until" ? "Wait until " : "If ";
+      const update = () => {
+        const single = condition.querySelector(":scope > .deckConditionFields");
+        if (single) {
+          if (!single.dataset.described) {
+            single.dataset.described = "true";
+            describeCondition(single, heading, prefix);
+          }
+        } else {
+          const match = condition.querySelector("select");
+          heading.textContent =
+            prefix + (match.value === "all" ? "all conditions match" : "any condition matches");
+        }
+      };
+      update();
+      condition.addEventListener("change", update);
+    }
     const toggle = node("button", "foldStep");
     card.prepend(toggle);
     toggle.onclick = () => fold(card, !card.classList.contains("folded"));
@@ -383,7 +396,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
   }
   function decorateSequence(host) {
     const tools = host.querySelector(":scope > .deckSequenceTools");
-    if (tools.dataset.ready) return;
+    if (!tools || tools.dataset.ready) return;
     tools.dataset.ready = "true";
     const target = host.querySelector(":scope > .deckFlowSelectTarget");
     const [add, wait, first, combo, condition, ...other] = tools.children;
@@ -429,6 +442,20 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
         row.append(action);
       }
     }
+    if (type === "group" && $("asStreamMode")?.checked) {
+      const compatible = actions.filter((a) => a.obsKind);
+      if (!compatible.length)
+        quick.append(
+          node(
+            "p",
+            "deckEditorHint",
+            "Save an OBS source, mute, filter, volume or preview control in the deck first. Refresh this page to load it.",
+          ),
+        );
+      for (const entry of compatible.slice(0, 4))
+        offer("mode", entry.id, entry.label, "Set this value while the mode is active.");
+      return;
+    }
     const chat = "twitch.action.chat";
     if (type === "command") {
       offer("chat", chat, "Reply in chat", "Write the bot’s response.");
@@ -444,6 +471,31 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
       offer("sound", "native.soundboard.play", "Play a sound", "Choose a saved soundboard clip.");
     if (type === "event") {
       const event = $("eventType").value;
+      if (event === "local.chat.first-observed")
+        offer("welcome", chat, "Welcome this viewer", "Greet them once this stream.", {
+          message: "Welcome, ${sender}!",
+        });
+      if (event === "local.song.started")
+        offer("song", chat, "Announce the request", "Show the track and requester.", {
+          message: "Playing ${song.title} for ${song.requester}!",
+        });
+      if (event === "channel.hype_train.progress")
+        offer("level", chat, "Announce progress", "Include the current level and points.", {
+          message: "Level ${hype.level} · ${hype.progress} / ${hype.goal} points!",
+        });
+      if (
+        ["channel.poll.end", "channel.prediction.end", "local.overlay.vote-closed"].includes(event)
+      ) {
+        const key = event.split(".")[1];
+        const action = node("button", "quickAction");
+        action.append(
+          node("strong", "", "Announce the result"),
+          node("span", "", "Include a fallback when there’s no winner."),
+        );
+        action.onclick = () =>
+          flow.dispatchEvent(new CustomEvent("result-starter", { detail: key }));
+        quick.prepend(action);
+      }
       if (event === "channel.raid")
         offer(
           "raid",

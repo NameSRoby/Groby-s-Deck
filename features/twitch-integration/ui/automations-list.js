@@ -81,6 +81,7 @@ window.createAutomationRows = ({
         automation: "Timers & events",
         timer: "Timers",
         event: "Events",
+        group: "Reusable steps",
       };
       const search = query.trim().toLowerCase().split(/\s+/);
       function matches(fields) {
@@ -100,7 +101,7 @@ window.createAutomationRows = ({
         .filter(
           (row) =>
             (category(row) === type ||
-              (type === "automation" && ["timer", "event"].includes(category(row)))) &&
+              (type === "automation" && ["timer", "event", "group"].includes(category(row)))) &&
             matches([
               row.name,
               row.trigger.command,
@@ -148,16 +149,25 @@ window.createAutomationRows = ({
             row.trigger.type === "command"
               ? row.name
               : row.trigger.type === "timer"
-                ? row.trigger.calendarMonths
-                  ? "Every " + row.trigger.calendarMonths + " calendar months"
-                  : "Every " + row.trigger.intervalMs / 60000 + " min"
+                ? row.trigger.weekdays
+                  ? row.trigger.weekdays
+                      .map((i) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i])
+                      .join(", ") +
+                    " · " +
+                    row.trigger.localTime
+                  : row.trigger.calendarMonths
+                    ? "Every " + row.trigger.calendarMonths + " calendar months"
+                    : "Every " + row.trigger.intervalMs / 60000 + " min"
                 : row.trigger.type === "event"
                   ? row.trigger.event
-                  : "Channel Points",
+                  : row.trigger.type === "group"
+                    ? "Reusable steps"
+                    : "Channel Points",
           ),
         );
         if (row.trigger.type === "command" && row.name === row.trigger.command)
           title.querySelector("small").remove();
+        title.dataset.automationRow = row.id;
         title.onclick = () => edit(row);
         const state = rewardState(row);
         const chat = policy?.mode === "chat" || !row.trigger.rewardId;
@@ -294,6 +304,22 @@ window.createAutomationRows = ({
               : "No automations yet. Add one or choose an example.",
           ),
         );
+    }
+    for (const title of host.querySelectorAll("[data-automation-row]")) {
+      const id = title.dataset.automationRow;
+      const last = snapshot.history?.find((h) => h.id === id),
+        waiting = snapshot.queued?.filter((item) => item.id === id).length;
+      const status = title.querySelector(".lastResult") || el("small", "lastResult");
+      if (!last && !waiting) {
+        status.remove();
+        continue;
+      }
+      status.textContent = waiting
+        ? waiting + " queued"
+        : last.ok
+          ? "Last run completed"
+          : last.code.replaceAll("_", " ");
+      if (!status.isConnected) title.append(status);
     }
     for (const timer of snapshot.timers || []) {
       const node = host.querySelector('[data-timer-id="' + timer.id + '"]');

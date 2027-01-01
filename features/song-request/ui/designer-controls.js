@@ -27,17 +27,17 @@ function demoTrack() {
   return {
     status: demoStatus,
     provider: demoProvider,
-    positionMs: 84000,
+    positionMs: testTrackData.progress * 2000,
     durationMs: 200000,
     observedAt: demoObservedAt,
     candidate: {
       provider: demoProvider,
       title: demoLongTitle
         ? "Midnight City / a deliberately long song title to test the overlay"
-        : "Midnight City",
-      artists: ["The Midnight Sessions"],
-      album: "Live on stream",
-      artworkUrl: demoArtwork,
+        : testTrackData.title,
+      artists: [testTrackData.artist],
+      album: testTrackData.album,
+      artworkUrl: testTrackData.cover ? demoArtwork : "",
     },
   };
 }
@@ -45,7 +45,9 @@ function renderQuickControls() {
   const host = $("content-controls");
   if (!host) return;
   const enabled = new Set(
-    config.segments.filter((s) => s.enabled).flatMap((s) => s.blocks.map((b) => b.kind)),
+    config.segments.flatMap((s) =>
+      s.blocks.filter((b) => b.enabled !== false && (s.enabled || b.absolute)).map((b) => b.kind),
+    ),
   );
   host.replaceChildren(
     ...KINDS.map((kind) => {
@@ -54,20 +56,23 @@ function renderQuickControls() {
       input.type = "checkbox";
       input.checked = enabled.has(kind);
       input.onchange = () => {
+        const matching = config.segments.flatMap((s) =>
+          s.blocks.filter((b) => b.kind === kind && (s.enabled || b.absolute)),
+        );
+        if (matching.length) {
+          if (!input.checked && enabled.size === 1) {
+            input.checked = true;
+            return status("Keep at least one information piece.");
+          }
+          for (const piece of matching) piece.enabled = input.checked;
+          changed(true);
+          return;
+        }
         if (input.checked) {
           const target = config.segments.findIndex(
             (s) => s.enabled && s.blocks.some((b) => b.kind === "title"),
           );
           addBlock(kind, target < 0 ? 0 : target);
-        } else {
-          const remaining = config.segments.flatMap((s) => s.blocks).filter((b) => b.kind !== kind);
-          if (!remaining.length) {
-            input.checked = true;
-            return status("Keep at least one information piece.");
-          }
-          for (const segment of config.segments)
-            segment.blocks = segment.blocks.filter((b) => b.kind !== kind);
-          changed(true);
         }
       };
       label.append(input, node("span", "", NAMES[kind]));
@@ -83,11 +88,18 @@ function renderQuickControls() {
 }
 function syncBehaviorControls() {
   if ($("accent-source")) {
-    $("accent-source").value = config.providerColors ? "provider" : config.accentSource || "theme";
+    const usesAppPalette = config.followAppColors !== false;
+    let accentSource = config.accentSource || "theme";
+    if (config.providerColors) accentSource = "provider";
+    if (accentSource === "theme" && !usesAppPalette) accentSource = "custom";
+    $("accent-source").value = accentSource;
+    $("accent").disabled = accentSource !== "custom";
     $("color-fade").checked = config.colorFade === true;
     $("surface-effect").value = config.surfaceEffect || "preset";
+    $("accentWidth").disabled = config.accentPosition === "none";
+    $("borderColor").disabled = !config.borderWidth;
   }
-  for (const id of ["hidePaused", "hideStopped", "hideLoading", "providerColors", "remainingTime"])
+  for (const id of ["hidePaused", "hideStopped", "hideLoading", "remainingTime"])
     if ($(id)) $(id).checked = config[id] === true;
   if ($("pauseHideSeconds")) {
     $("pauseHideSeconds").value = config.pauseHideSeconds || 5;
@@ -97,38 +109,47 @@ function syncBehaviorControls() {
 function setupBehaviorControls() {
   const panel = $("behavior-panel"),
     playback = inspectorSection("Playback behavior", false),
-    test = inspectorSection("Test playback", false);
+    test = inspectorSection("Test playback", false),
+    controls = playback.lastElementChild,
+    actions = node("div", "behavior-buttons"),
+    preview = $("preview");
   playback.id = "designer-playback-settings";
   test.id = "designer-playback-test";
   panel.append(playback);
-  playback.lastElementChild.append(test);
-  playback.ontoggle = () => {
-    if (playback.open) return;
-    $("preview").dataset.testVisibility = "false";
+  const endTest = () => {
+    if (preview.dataset.testVisibility !== "true") return;
+    delete preview.dataset.testVisibility;
     demoStatus = "paused";
+    demoObservedAt = Date.now();
+    for (const button of actions.children) button.setAttribute("aria-pressed", "false");
     renderPreview();
   };
+  playback.ontoggle = () => {
+    if (!playback.open) {
+      test.open = false;
+      endTest();
+    }
+  };
+  test.ontoggle = () => {
+    if (!test.open) endTest();
+  };
+  controls.append(node("h3", "behavior-heading", "Visibility"));
   for (const [id, title, help] of [
     [
       "hidePaused",
       "Hide when paused",
-      "Fade out after the delay below; return as soon as playback resumes.",
+      "Hide after the pause delay and show again when playback resumes.",
     ],
     [
       "hideStopped",
       "Hide when stopped",
       "Hide a stopped track instead of keeping its last details visible.",
     ],
-    ["hideLoading", "Hide while loading", "Keep the overlay out of the way while a track buffers."],
-    [
-      "providerColors",
-      "Use provider colors",
-      "YouTube red, SoundCloud orange, TIDAL pale blue. Overrides the accent only.",
-    ],
+    ["hideLoading", "Hide while loading", "Hide the overlay while a track buffers."],
     [
       "remainingTime",
       "Default to remaining time",
-      "Applies to combined timers without a layer override.",
+      "Show remaining time and duration on timers that use the overlay default.",
     ],
   ]) {
     const label = node("label", "behavior-option"),
@@ -137,19 +158,14 @@ function setupBehaviorControls() {
     input.id = id;
     input.onchange = () => {
       config[id] = input.checked;
-      if (id === "providerColors")
-        config.accentSource = input.checked
-          ? "provider"
-          : config.followAppColors === false
-            ? "custom"
-            : "theme";
       changed(true);
-      status("Behavior updated locally. Save overlay to apply.");
+      status("Save overlay to apply playback changes.");
     };
     const text = node("span");
     text.append(node("strong", "", title), node("small", "", help));
     label.append(input, text);
-    playback.lastElementChild.insertBefore(label, test);
+    if (id === "remainingTime") controls.append(node("h3", "behavior-heading", "Timer format"));
+    controls.append(label);
     if (id === "hidePaused") {
       const delay = node("label", "behavior-delay", "Pause delay (seconds)"),
         seconds = node("input");
@@ -157,24 +173,28 @@ function setupBehaviorControls() {
       seconds.type = "number";
       seconds.min = 1;
       seconds.max = 120;
+      seconds.required = true;
       seconds.value = 5;
       seconds.onchange = () => {
         if (seconds.reportValidity()) {
           config.pauseHideSeconds = Number(seconds.value);
           changed(true);
-          status("Pause delay updated locally. Save overlay to apply.");
+          status("Save overlay to apply playback changes.");
         }
       };
       delay.append(seconds);
-      playback.lastElementChild.insertBefore(delay, test);
+      controls.append(delay);
     }
   }
   test.classList.add("behavior-test");
+  controls.append(test);
   const colors = node("div", "behavior-buttons");
-  colors.setAttribute("aria-label", "Preview provider");
+  colors.setAttribute("role", "group");
+  colors.setAttribute("aria-label", "Sample music provider");
   for (const [provider, name] of [
     ["youtube", "YouTube"],
     ["tidal", "TIDAL"],
+    ["spotify", "Spotify"],
     ["soundcloud", "SoundCloud"],
   ]) {
     const button = node("button", "", name);
@@ -188,27 +208,35 @@ function setupBehaviorControls() {
     button.setAttribute("aria-pressed", String(provider === demoProvider));
     colors.append(button);
   }
-  const actions = node("div", "behavior-buttons");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Sample playback state");
   for (const [state, name] of [
-    ["paused", "Pause preview"],
     ["playing", "Resume preview"],
+    ["paused", "Pause preview"],
+    ["loading", "Loading preview"],
     ["stopped", "Stop preview"],
   ]) {
     const button = node("button", "", name);
     button.type = "button";
+    button.setAttribute("aria-pressed", "false");
     button.onclick = () => {
       demoStatus = state;
       demoObservedAt = Date.now();
-      SongOverlayRenderer.reset($("preview"));
-      $("preview").dataset.testVisibility = "true";
+      SongOverlayRenderer.reset(preview);
+      preview.dataset.testVisibility = "true";
+      for (const action of actions.children)
+        action.setAttribute("aria-pressed", String(action === button));
       renderPreview();
-      status("Preview " + state + ". Live playback is unchanged.");
     };
     actions.append(button);
   }
-  test.lastElementChild.append(colors, actions);
+  test.lastElementChild.append(
+    node("p", "behavior-test-help", "Choose a playback state to test visibility on the canvas."),
+    actions,
+    colors,
+  );
   syncBehaviorControls();
-  const timer = setInterval(() => SongOverlayRenderer.update($("preview")), 250);
+  const timer = setInterval(() => SongOverlayRenderer.update(preview), 250);
   addEventListener("pagehide", () => clearInterval(timer), { once: true });
 }
 function updatePieceInspector() {
@@ -315,7 +343,7 @@ async function renderPresetGallery() {
         return button;
       }),
     );
-    updatePresetThumbnails();
+    filterSongPresets();
     renderQuickControls();
   })().catch(() => {
     designerPresetLoad = null;
@@ -357,9 +385,17 @@ function updatePresetThumbnails() {
   }
 }
 function setupDesignerControls() {
+  setupSongNavigation();
   const tellHost = (type) =>
     parent.postMessage({ channel: CHANNEL, type, overlayId: selectedProfileId }, "*");
   $("designer-obs").onclick = () => {
+    $("designer-obs-copy").disabled = true;
+    $("designer-obs-url").value = "";
+    $("designer-obs-dialog").querySelector("p").textContent =
+      "Use a 1280 × 720 Browser Source in OBS. " +
+      (JSON.stringify(config) !== baseline
+        ? "OBS shows the saved version. Save your changes to update it."
+        : "The link follows this saved overlay.");
     $("designer-obs-dialog").showModal();
     $("designer-obs-status").textContent = "";
     tellHost("overlay-source-url");
@@ -405,33 +441,34 @@ function setupDesignerControls() {
     renderPreview();
   };
   $("preset-library").ontoggle = () => {
-    if ($("preset-library").open) requestAnimationFrame(updatePresetThumbnails);
+    if ($("preset-library").open) {
+      if (!designerPresetLoad) void renderPresetGallery();
+      requestAnimationFrame(updatePresetThumbnails);
+    }
   };
   new ResizeObserver(() => {
     requestAnimationFrame(updatePresetThumbnails);
   }).observe($("preset-gallery"));
   setupCanvasControls();
   setupEditingWorkspace();
+  setupTrackTest();
   updateCanvasInspector();
   void renderPresetGallery();
 }
 function setupStyleInspector() {
   const appearance = document.querySelector(".appearance");
-  const quick = inspectorSection("Appearance"),
-    fields = quick.lastElementChild;
+  const quick = inspectorSection("Overlay defaults"),
+    fields = quick.lastElementChild,
+    palette = $("followAppColors").closest("label");
   fields.classList.add("fields");
-  fields.append(
-    $("overlay-position").closest("label"),
-    $("width").closest("label"),
-    $("opacity").closest("label"),
-    $("followAppColors").closest("label"),
-  );
+  fields.append($("overlay-position").closest("label"), $("width").closest("label"), palette);
+  palette.title = "Use app colors in OBS. Choose a separate accent in Colors.";
   const groups = [
-    ["Look", ["skin", "font", "titleMode", "motion"]],
-    ["Spacing", ["radius", "padding", "scale", "gap", "blockGap"]],
+    ["Look", ["skin", "opacity", "shadow", "font", "titleMode", "motion"]],
+    ["Spacing", ["padding", "scale", "gap", "blockGap"]],
     ["Colors", ["accent", "surface", "text", "muted"]],
-    ["Borders", ["accentPosition", "accentWidth", "borderWidth", "borderColor"]],
-    ["Sizing", ["artworkSize", "heightMode", "height", "contentAlign", "shadow", "flow"]],
+    ["Borders", ["radius", "accentPosition", "accentWidth", "borderWidth", "borderColor"]],
+    ["Sizing", ["heightMode", "height", "contentAlign", "artworkSize", "flow"]],
   ];
   const panels = [];
   for (const [name, ids] of groups) {
@@ -445,9 +482,7 @@ function setupStyleInspector() {
   }
   appearance.querySelectorAll(".control-group,.fields").forEach((el) => el.remove());
   appearance.replaceChildren(quick, ...panels);
-  const colorFields = panels
-    .find((p) => p.dataset.stylePanel === "Colors")
-    .querySelector(".fields");
+  const colorFields = panels.find((p) => p.dataset.stylePanel === "Colors").lastElementChild;
   const accent = select(
     ["theme", "custom", "provider", "artwork"],
     config.accentSource || "theme",
@@ -460,7 +495,7 @@ function setupStyleInspector() {
   );
   accent.id = "accent-source";
   const names = {
-    theme: "Server theme",
+    theme: "App theme",
     custom: "Custom accent",
     provider: "Music provider",
     artwork: "Album artwork",
@@ -473,7 +508,13 @@ function setupStyleInspector() {
     config.colorFade = fade.checked;
     changed(true);
   };
-  colorFields.prepend(labeled("Accent follows", accent), labeled("Fade between colors", fade));
+  $("accent").closest("label").title = "Choose Custom accent to edit this color.";
+  for (const id of ["surface", "text", "muted"])
+    $(id).closest("label").title = "Turn off Follow app colors to edit this color.";
+  $("accentWidth").closest("label").title = "Choose an accent placement to set its width.";
+  $("borderColor").closest("label").title = "Increase the border width to show the border color.";
+  colorFields.prepend(labeled("Accent source", accent));
+  colorFields.append(labeled("Fade between colors", fade));
   const effect = select(
     ["preset", "solid", "glass", "transparent"],
     config.surfaceEffect || "preset",
@@ -483,10 +524,7 @@ function setupStyleInspector() {
     },
   );
   effect.id = "surface-effect";
-  panels
-    .find((p) => p.dataset.stylePanel === "Look")
-    .querySelector(".fields")
-    .append(labeled("Surface finish", effect));
+  $("opacity").closest("label").before(labeled("Surface finish", effect));
 }
 function setupContentInspector() {
   const panel = document.querySelector(".content-panel"),
@@ -494,7 +532,14 @@ function setupContentInspector() {
     composition = $("composition");
   information.id = "designer-information";
   information.name = composition.name = "song-content-controls";
-  information.lastElementChild.append($("content-controls"));
+  information.lastElementChild.append(
+    node(
+      "p",
+      "behavior-test-help",
+      "Show or hide every layer of a type. Hidden layers keep their formatting. Use Layers to edit one at a time.",
+    ),
+    $("content-controls"),
+  );
   composition.classList.add("inspector-section");
   composition.querySelector("summary").textContent = "Arrangement";
   panel.replaceChildren(information, composition);
@@ -556,6 +601,40 @@ function setupOverlayTools(overall, layout, canvas, playback, shortcuts) {
     section.name = "overlay-tools";
   }
   $("designer-tasks").prepend(shelf);
+  const sidebar = $("designer-settings");
+  const dock = new ResizeObserver(() => {
+    const rect = sidebar.getBoundingClientRect();
+    shelf.style.setProperty("--tool-width", rect.width + "px");
+    shelf.style.setProperty("--tool-height", rect.height + "px");
+    shelf.style.setProperty(
+      "--tool-offset",
+      Math.max(0, rect.top - shelf.getBoundingClientRect().bottom) + "px",
+    );
+  });
+  dock.observe(sidebar);
+  dock.observe(shelf);
+  const background = node("select");
+  background.id = "song-test-background";
+  for (const [name, value] of [
+    ["Default", ""],
+    ["Dark", "#111827"],
+    ["Light", "#f3f4f6"],
+    ["Green", "#148552"],
+  ])
+    background.add(new Option(name, value));
+  background.onchange = () => {
+    $("preview-stage").style.background = background.value;
+  };
+  canvas.lastElementChild.append(labeled("Preview background (editor only)", background));
+  for (const section of [overall, layout, canvas, playback, shortcuts]) {
+    const back = node("button", "tool-close", "Back to layers");
+    back.type = "button";
+    back.onclick = () => {
+      section.open = false;
+      section.firstElementChild.focus();
+    };
+    section.lastElementChild.prepend(back);
+  }
   document.addEventListener("pointerdown", (event) => {
     if (!shelf.contains(event.target) && !event.target.closest("dialog,[role=listbox]")) {
       const opened = shelf.querySelector('details[name="overlay-tools"][open]');

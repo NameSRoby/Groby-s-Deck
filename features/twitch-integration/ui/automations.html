@@ -1020,6 +1020,19 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0 14px;
 }
+.deckAppearanceFields > .deckCheck:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.deckAppearanceFields > .deckCheck input[type="checkbox"] {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+}
 .deckToggleStateGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4507,6 +4520,91 @@ html[data-deck-hidden="true"] .deckButton[data-cycling="true"] {
   }
 }
 
+.deckLab,
+.deckRecipePanel {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.deckLabControls {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: end;
+  margin-block: 18px;
+}
+.deckLabControls .deckField {
+  min-width: 0;
+  flex: 1 1 190px;
+}
+.deckLabResult:not(:empty),
+.deckLabHistory details,
+.deckRecipePanel details {
+  background: var(--panel);
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  padding: 14px;
+  margin-block: 10px;
+}
+.deckLabHistory summary,
+.deckRecipePanel summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.deckLabHistory details[open] summary {
+  margin-bottom: 12px;
+}
+.deckLab li {
+  margin-block: 6px;
+}
+.deckRecipePanel :is(input, textarea, select) {
+  max-width: 100%;
+  min-width: 0;
+}
+.deckRecipePanel textarea {
+  width: 100%;
+  min-height: 120px;
+}
+@media (max-width: 600px) {
+  .deckButtonEditor .deckEditorTabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding-inline: 4px;
+  }
+  .deckButtonEditor .deckEditorTabs button {
+    padding: 6px 0;
+    font-size: 12px;
+    min-width: 0;
+  }
+}
+
+.deckTopics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deckButtonEditor .deckTopics button {
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 20px;
+}
+.deckRecipePanel :is(label, section) {
+  display: grid;
+  gap: 8px;
+  margin-block: 12px;
+  min-width: 0;
+}
+.deckRecipePanel pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow: auto;
+}
+.deckRecipePanel input[type="file"] {
+  display: block;
+  margin-block: 16px;
+}
+
 .pillInput {
   display: flex;
   flex-wrap: wrap;
@@ -6237,6 +6335,89 @@ dialog::backdrop {
   overflow: visible;
 }
 
+.automationLab {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.automationLab .toolbar {
+  justify-content: space-between;
+}
+.automationLab .fields {
+  margin: 10px 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.labTrace {
+  max-height: 300px;
+  overflow: auto;
+  line-height: 1.6;
+}
+.labTrace li,
+#history details > div {
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.labLaunch {
+  margin: 6px 0 10px;
+}
+#history details {
+  padding: 6px;
+}
+.weeklyPlan .toolbar {
+  flex-wrap: wrap;
+}
+.eventMessageFields select {
+  max-width: 100%;
+}
+.lastResult {
+  opacity: 0.85;
+}
+
+#triggerChooser .alternateStarts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  align-items: center;
+  grid-column: 1/-1;
+  border-top: 1px solid var(--border, #40516a);
+  padding-top: 8px;
+}
+#triggerChooser .alternateStarts .exampleLink {
+  font-weight: 600;
+}
+#flow .deckFlowCondition > fieldset {
+  grid-column: 1/-1;
+  min-width: 0;
+}
+#flow .deckFlowCondition .deckEditorHint {
+  grid-column: 1/-1;
+  margin: 0;
+}
+#flowArea .labTrace {
+  padding-left: 28px;
+}
+#flowArea .labTrace li {
+  padding-block: 3px;
+}
+#flowArea .labTrace li:last-child {
+  font-weight: 600;
+}
+#flowArea .automationLab {
+  margin-left: clamp(0px, 3vw, 42px);
+}
+@media (max-width: 600px) {
+  #flowArea .automationLab {
+    margin-left: 0;
+  }
+  #triggerChooser .alternateStarts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 </style>
 <!-- AUTOMATION_LAYOUT_STYLE_END --></head>
   <body>
@@ -6343,7 +6524,7 @@ dialog::backdrop {
 </div>
       </div>
       <dialog id="confirm" aria-labelledby="confirmTitle" aria-describedby="confirmText"><div class="visibleDialogContent"><h2 id="confirmTitle"></h2><p id="confirmText"></p></div><div class="toolbar"><button id="confirmCancel" autofocus>Cancel</button><button id="confirmProceed" class="danger">Delete</button></div></dialog>
-<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.83</span></p>
+<p class="automationBuild">Twitch Integration <span id="automationBuildVersion">0.12.84</span></p>
     </main>
     
 <!-- TWITCH_FLOW_SCRIPT_START -->
@@ -7066,6 +7247,7 @@ window.createAutomationRows = ({
         automation: "Timers & events",
         timer: "Timers",
         event: "Events",
+        group: "Reusable steps",
       };
       const search = query.trim().toLowerCase().split(/\s+/);
       function matches(fields) {
@@ -7085,7 +7267,7 @@ window.createAutomationRows = ({
         .filter(
           (row) =>
             (category(row) === type ||
-              (type === "automation" && ["timer", "event"].includes(category(row)))) &&
+              (type === "automation" && ["timer", "event", "group"].includes(category(row)))) &&
             matches([
               row.name,
               row.trigger.command,
@@ -7133,16 +7315,25 @@ window.createAutomationRows = ({
             row.trigger.type === "command"
               ? row.name
               : row.trigger.type === "timer"
-                ? row.trigger.calendarMonths
-                  ? "Every " + row.trigger.calendarMonths + " calendar months"
-                  : "Every " + row.trigger.intervalMs / 60000 + " min"
+                ? row.trigger.weekdays
+                  ? row.trigger.weekdays
+                      .map((i) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][i])
+                      .join(", ") +
+                    " · " +
+                    row.trigger.localTime
+                  : row.trigger.calendarMonths
+                    ? "Every " + row.trigger.calendarMonths + " calendar months"
+                    : "Every " + row.trigger.intervalMs / 60000 + " min"
                 : row.trigger.type === "event"
                   ? row.trigger.event
-                  : "Channel Points",
+                  : row.trigger.type === "group"
+                    ? "Reusable steps"
+                    : "Channel Points",
           ),
         );
         if (row.trigger.type === "command" && row.name === row.trigger.command)
           title.querySelector("small").remove();
+        title.dataset.automationRow = row.id;
         title.onclick = () => edit(row);
         const state = rewardState(row);
         const chat = policy?.mode === "chat" || !row.trigger.rewardId;
@@ -7279,6 +7470,22 @@ window.createAutomationRows = ({
               : "No automations yet. Add one or choose an example.",
           ),
         );
+    }
+    for (const title of host.querySelectorAll("[data-automation-row]")) {
+      const id = title.dataset.automationRow;
+      const last = snapshot.history?.find((h) => h.id === id),
+        waiting = snapshot.queued?.filter((item) => item.id === id).length;
+      const status = title.querySelector(".lastResult") || el("small", "lastResult");
+      if (!last && !waiting) {
+        status.remove();
+        continue;
+      }
+      status.textContent = waiting
+        ? waiting + " queued"
+        : last.ok
+          ? "Last run completed"
+          : last.code.replaceAll("_", " ");
+      if (!status.isConnected) title.append(status);
     }
     for (const timer of snapshot.timers || []) {
       const node = host.querySelector('[data-timer-id="' + timer.id + '"]');
@@ -8393,6 +8600,69 @@ Object.assign(DeckFlow,{parameterForm});
 })();
 (()=>{
 
+/** Keep a weight attached to its choice during edits, moves and duplication. */
+function choiceWeights(list, options) {
+  const weights = new WeakMap();
+  let fields = [];
+  function refresh() {
+    const values = fields.map(({ input }) => (input.checkValidity() ? Number(input.value) : 0));
+    const total = values.reduce((sum, weight) => sum + weight, 0);
+    for (const [index, { field, probability }] of fields.entries()) {
+      field.hidden = !options.showWeights();
+      probability.textContent =
+        total && values.every(Boolean)
+          ? new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 2 }).format(
+              values[index] / total,
+            )
+          : "";
+    }
+  }
+  function draw(steps) {
+    fields = steps.map((step, index) => {
+      const field = document.createElement("label");
+      field.className = "deckField";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = 1;
+      input.max = 1000000;
+      input.step = 1;
+      input.required = true;
+      input.value = weights.get(step) ?? 1;
+      input.setAttribute("aria-label", "Weight for choice " + (index + 1));
+      input.oninput = refresh;
+      const probability = document.createElement("output");
+      field.append("Weight", input, probability);
+      list.children[index].append(field);
+      return { field, input, probability };
+    });
+    refresh();
+  }
+  return {
+    seed(steps, initial) {
+      steps.forEach((step, index) => weights.set(step, initial[index] ?? 1));
+    },
+    capture(steps) {
+      steps.forEach((step, index) => weights.set(step, fields[index]?.input.value ?? 1));
+    },
+    transfer(from, to) {
+      weights.set(to, weights.get(from));
+    },
+    draw,
+    refresh,
+    read(validate) {
+      return fields.map(({ input }) => {
+        if (validate && !input.reportValidity())
+          throw Error("Use a whole-number weight between 1 and 1,000,000.");
+        return input.value === "" ? 0 : Number(input.value);
+      });
+    },
+  };
+}
+
+Object.assign(DeckFlow,{choiceWeights});
+})();
+(()=>{
+
 /** Visible branches and groups use the same action editor as ordinary sequences. */
 const el = (tag, css, text) => {
   const node = document.createElement(tag);
@@ -8409,25 +8679,47 @@ function choice(label, rows, value) {
   field.append(el("span", "", label), select);
   return { field, select };
 }
-function conditionEditor(host, initial, catalog) {
+const defaultRule = () => ({ actionId: "", field: "available", operator: "equals", value: true });
+function button(text, click) {
+  const control = el("button", "", text);
+  control.type = "button";
+  control.onclick = click;
+  return control;
+}
+function supportsTrigger(action, trigger) {
+  if (!action?.eventTriggers) return true;
+  const event = trigger?.type === "event" ? trigger.event : trigger?.type;
+  return action.eventTriggers.some((id) =>
+    id.endsWith("*") ? event?.startsWith(id.slice(0, -1)) : id === event,
+  );
+}
+function conditionEditor(host, initial, catalog, trigger) {
   const source = choice("If this action", [], initial.actionId);
-  const groups = new Map();
-  for (const action of catalog) {
-    if (action.id === "deck.wait") continue;
-    const name = action.group || "Actions";
-    if (!groups.has(name)) {
-      const group = el("optgroup");
-      group.label = name;
-      source.select.append(group);
-      groups.set(name, group);
+  function sources(selected) {
+    source.select.replaceChildren();
+    const groups = new Map();
+    for (const action of catalog) {
+      if (
+        action.id === "deck.wait" ||
+        (action.id !== selected && trigger && !supportsTrigger(action, trigger()))
+      )
+        continue;
+      const name = action.group || "Actions";
+      if (!groups.has(name)) {
+        const group = el("optgroup");
+        group.label = name;
+        source.select.append(group);
+        groups.set(name, group);
+      }
+      groups.get(name).append(new Option(action.label, action.id));
     }
-    groups.get(name).append(new Option(action.label, action.id));
+    if (!catalog.some((a) => a.id === selected))
+      source.select.add(
+        new Option(selected ? "Missing action" : "Choose what to check…", selected),
+      );
+    source.select.value = selected;
   }
-  if (!catalog.some((a) => a.id === initial.actionId))
-    source.select.add(
-      new Option(initial.actionId ? "Missing action" : "Choose what to check…", initial.actionId),
-    );
-  source.select.value = initial.actionId;
+  sources(initial.actionId);
   const field = choice(
       "Check",
       [
@@ -8483,7 +8775,7 @@ function conditionEditor(host, initial, catalog) {
   }
   field.select.onchange = sync;
   const help = el("p", "deckEditorHint");
-  function supported(explicit = false) {
+  function supported(explicit = false, previous = initial.value) {
     const action = catalog.find((a) => a.id === source.select.value),
       state = action?.state,
       fields = action?.conditionFields || [];
@@ -8505,23 +8797,33 @@ function conditionEditor(host, initial, catalog) {
     };
     const statuses = action?.conditionStatuses || [];
     statusChoice.select.replaceChildren(...statuses.map(([id, label]) => new Option(label, id)));
-    if (!explicit && initial.field === "status" && statuses.length) {
-      if (!statuses.some(([id]) => id === initial.value))
-        statusChoice.select.add(new Option(String(initial.value), String(initial.value)));
-      statusChoice.select.value = String(initial.value);
+    if (!explicit && field.select.value === "status" && statuses.length) {
+      if (!statuses.some(([id]) => id === previous))
+        statusChoice.select.add(new Option(String(previous), String(previous)));
+      statusChoice.select.value = String(previous);
     }
     for (const option of field.select.options) option.disabled = !has[option.value];
     if (explicit && fields.length === 1) field.select.value = fields[0];
     else if (explicit && !has[field.select.value]) field.select.value = "available";
     help.textContent = !source.select.value
       ? "Choose an action or device. Its available checks will appear here."
-      : action?.conditionHint ||
-        (Object.values(has).filter(Boolean).length === 1
-          ? "This action currently reports availability only."
-          : "Checks use the current state reported by this action.");
+      : trigger && !supportsTrigger(action, trigger())
+        ? "This check needs a different trigger. Choose a compatible check to use it here."
+        : action?.conditionHint ||
+          (Object.values(has).filter(Boolean).length === 1
+            ? "This action currently reports availability only."
+            : "Checks use the current state reported by this action.");
     sync();
   }
   source.select.onchange = () => supported(true);
+  if (trigger) {
+    host.dataset.deckConditionSource = "true";
+    host.addEventListener("deck-trigger-change", () => {
+      const previous = statusChoice.select.value;
+      sources(source.select.value);
+      supported(false, previous);
+    });
+  }
   supported();
   sync();
   host.append(
@@ -8553,12 +8855,74 @@ function conditionEditor(host, initial, catalog) {
     };
   };
 }
+function conditionTree(host, initial, catalog, trigger, depth = 0) {
+  let rule = initial;
+  let read;
+  function draw() {
+    host.replaceChildren();
+    const type = choice(
+      "Match",
+      [
+        ["single", "One condition"],
+        ["all", "All conditions"],
+        ["any", "Any condition"],
+      ].slice(0, depth >= 6 ? 1 : 3),
+      rule.match || "single",
+    );
+    host.append(type.field);
+    type.select.onchange = () => {
+      const current = read(false);
+      const match = type.select.value;
+      if (match === "single") {
+        let first = current;
+        while (first.conditions) first = first.conditions[0];
+        rule = first;
+      } else rule = { match, conditions: current.conditions || [current] };
+      draw();
+    };
+    if (!rule.match) {
+      const fields = el("div", "deckConditionFields");
+      fields.style.display = "contents";
+      host.append(fields);
+      read = conditionEditor(fields, rule, catalog, trigger);
+      return;
+    }
+    const group = rule;
+    const readers = group.conditions.map((child, index) => {
+      const region = el("fieldset", "deckFlowBranch");
+      const fields = el("div", "deckFlowCondition");
+      region.append(el("legend", "", "Condition " + (index + 1)), fields);
+      const remove = button("Remove condition", () => {
+        rule = read(false);
+        rule.conditions.splice(index, 1);
+        draw();
+      });
+      remove.disabled = group.conditions.length < 2;
+      region.append(remove);
+      host.append(region);
+      return conditionTree(fields, child, catalog, trigger, depth + 1);
+    });
+    const add = button("+ Add condition", () => {
+      rule = read(false);
+      rule.conditions.push(defaultRule());
+      draw();
+    });
+    add.disabled = group.conditions.length >= 8;
+    host.append(add);
+    read = (validate) => ({
+      match: group.match,
+      conditions: readers.map((get) => get(validate)),
+    });
+  }
+  draw();
+  return (validate) => read(validate);
+}
 function buildFlowGroup(
   card,
   node,
-  { catalog, sendKey, build, depth, shared, parallel, trigger },
+  { catalog, sendKey, build, depth, shared, parallel, trigger, durationField },
 ) {
-  const branch = (label, steps, inParallel = parallel, together = false) => {
+  const branch = (label, steps, inParallel = parallel, together = false, extra = {}) => {
     const region = el("section", "deckFlowBranch");
     region.setAttribute("aria-label", label);
     card.append(region);
@@ -8568,20 +8932,21 @@ function buildFlowGroup(
       inParallel,
       parallel: together,
       trigger,
+      ...extra,
     });
     return editor;
   };
   if (node.type === "if") {
     const fields = el("div", "deckFlowCondition");
     card.append(fields);
-    const condition = conditionEditor(fields, node.condition, catalog),
+    const condition = conditionTree(fields, node.condition, catalog, trigger),
       yes = branch("Then", node.then),
       no = branch("Otherwise", node.else);
     card.append(
       el(
         "p",
         "deckEditorHint",
-        "If the state is unknown or disconnected, the flow stops before either branch.",
+        "If an unavailable state leaves the result undecided, the flow stops.",
       ),
     );
     return (validate) => {
@@ -8591,6 +8956,29 @@ function buildFlowGroup(
         throw Error("Add an action to Then or Otherwise.");
       return { type: "if", condition: condition(validate), then, else: otherwise };
     };
+  }
+  if (node.type === "wait-until") {
+    const fields = el("div", "deckFlowCondition");
+    const timeout = durationField(node.timeoutMs, "Timeout");
+    const mode = choice(
+      "Continue when",
+      [
+        ["current", "The condition is true, including now"],
+        ["next", "The condition changes from false to true"],
+      ],
+      node.mode || "current",
+    );
+    card.append(fields, mode.field, timeout.field);
+    const condition = conditionTree(fields, node.condition, catalog, trigger);
+    const otherwise = branch("On timeout", node.otherwise);
+    card.append(el("p", "deckEditorHint", "The flow stops on timeout if this branch is empty."));
+    return (validate) => ({
+      type: "wait-until",
+      condition: condition(validate),
+      mode: mode.select.value,
+      timeoutMs: timeout.read(validate),
+      otherwise: otherwise.read(validate),
+    });
   }
   if (node.type === "parallel") {
     card.append(
@@ -8615,11 +9003,31 @@ function buildFlowGroup(
         "Each press runs one choice. Use an In order group for a choice with several actions.",
       ),
     );
-    const editor = branch("Choices", node.steps);
+    const mode = choice(
+      "Choice method",
+      [
+        ["uniform", "Equal chances"],
+        ["weighted", "Weighted chances"],
+        ["shuffle", "Shuffle without repeats"],
+      ],
+      node.mode || "uniform",
+    );
+    card.append(mode.field);
+    const editor = branch("Choices", node.steps, parallel, false, {
+      weights: node.weights || node.steps.map(() => 1),
+      showWeights: () => mode.select.value === "weighted",
+    });
+    mode.select.onchange = editor.refreshWeights;
     return (validate) => {
       const steps = editor.read(validate);
       if (validate && steps.length < 2) throw Error("Add at least two choices to Pick one.");
-      return { type: "random", steps };
+      const choiceMode = mode.select.value;
+      return {
+        type: "random",
+        steps,
+        ...(choiceMode !== "uniform" ? { mode: choiceMode } : {}),
+        ...(choiceMode === "weighted" ? { weights: editor.readWeights(validate) } : {}),
+      };
     };
   }
   if (node.type === "sequence") {
@@ -8652,7 +9060,7 @@ function buildFlowGroup(
 Object.assign(DeckFlow,{buildFlowGroup});
 })();
 (()=>{
-const {parameterForm,buildFlowGroup,presentAction}=DeckFlow;
+const {parameterForm,buildFlowGroup,presentAction,choiceWeights}=DeckFlow;
 const clone = (value) => structuredClone(value);
 const WAIT = "deck.wait";
 const el = (tag, css, text) => {
@@ -8720,6 +9128,8 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
     list = el("div", "deckStepList"),
     notice = el("p", "deckStepNotice"),
     tools = el("div", "deckSequenceTools");
+  const weights = options.weights && choiceWeights(list, options);
+  weights?.seed(steps, options.weights);
   notice.setAttribute("role", "status");
   host.append(
     heading,
@@ -8751,6 +9161,7 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
   function capture() {
     try {
       steps = read(false);
+      weights?.capture(steps);
       notice.textContent = "";
       return true;
     } catch (error) {
@@ -8792,7 +9203,11 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       [
         "Duplicate step",
         "Duplicate",
-        () => steps.splice(index + 1, 0, clone(steps[index])),
+        () => {
+          const copy = clone(steps[index]);
+          weights?.transfer(steps[index], copy);
+          steps.splice(index + 1, 0, copy);
+        },
         options.parallel && steps.length >= 8,
       ],
       ["Remove action", "Remove", () => steps.splice(index, 1), false],
@@ -8822,6 +9237,12 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
   const api = {
     host,
     read,
+    readWeights: weights?.read,
+    refreshWeights: weights?.refresh,
+    refreshConditions() {
+      for (const field of host.querySelectorAll("[data-deck-condition-source]"))
+        field.dispatchEvent(new Event("deck-trigger-change"));
+    },
     add(step) {
       if (options.parallel && steps.length >= 8)
         throw Error("A Together block can start up to eight steps.");
@@ -8885,13 +9306,15 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
             "deckFlowKind",
             step.type === "if"
               ? "IF · Then / Otherwise"
-              : step.type === "parallel"
-                ? "DO TOGETHER"
-                : step.type === "sequence"
-                  ? "DO IN ORDER"
-                  : step.type === "random"
-                    ? "PICK ONE AT RANDOM"
-                    : "REPEAT",
+              : step.type === "wait-until"
+                ? "WAIT UNTIL"
+                : step.type === "parallel"
+                  ? "DO TOGETHER"
+                  : step.type === "sequence"
+                    ? "DO IN ORDER"
+                    : step.type === "random"
+                      ? "PICK ONE AT RANDOM"
+                      : "REPEAT",
           ),
         );
         readers.push(
@@ -8903,6 +9326,7 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
             shared,
             parallel: options.parallel || options.inParallel,
             trigger: options.trigger,
+            durationField,
           }),
         );
         card.append(controlsFor(index));
@@ -9019,15 +9443,19 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
           notice.textContent = error.message;
           return;
         }
+        weights?.capture(steps);
         const action = catalog.find((a) => a.id === choice.value);
-        steps[index] = {
+        const replacement = {
           actionId: choice.value,
           params: clone(action?.defaults || {}),
           delayMs: delay?.read(false) || 0,
         };
+        weights?.transfer(steps[index], replacement);
+        steps[index] = replacement;
         draw();
       };
     });
+    weights?.draw(steps);
     for (const control of tools.querySelectorAll("button"))
       control.disabled =
         (options.parallel && steps.length >= 8) ||
@@ -9057,31 +9485,44 @@ function buildActionSteps(host, title, initial, catalog, sendKey, options = {}) 
       }),
     ),
   );
+  const initialCondition = () => ({
+    actionId: options.trigger
+      ? catalog.find((a) => a.id !== WAIT && !a.eventTriggers)?.id || ""
+      : "",
+    field: "available",
+    operator: "equals",
+    value: true,
+  });
   for (const [label, kind, create] of [
     [
       "+ Add condition",
       "if",
       () => ({
         type: "if",
-        condition: {
-          actionId: options.trigger
-            ? (catalog.find((a) => a.id !== WAIT) || {}).id || "missing"
-            : "",
-          field: "available",
-          operator: "equals",
-          value: true,
-        },
+        condition: initialCondition(),
         then: [],
         else: [],
       }),
     ],
+    [
+      "+ Wait until",
+      "wait-until",
+      () => ({
+        type: "wait-until",
+        condition: initialCondition(),
+        mode: "current",
+        timeoutMs: 30000,
+        otherwise: [],
+      }),
+    ],
     ["+ Do together", "parallel", () => ({ type: "parallel", steps: [] })],
     ["+ Do in order", "sequence", () => ({ type: "sequence", steps: [] })],
-    ...(!options.trigger ? [["+ Pick one", "random", () => ({ type: "random", steps: [] })]] : []),
+    ["+ Pick one", "random", () => ({ type: "random", steps: [] })],
     ["+ Repeat block", "repeat", () => ({ type: "repeat", count: 2, steps: [] })],
   ]) {
     const control = button(label, () => change(() => steps.push(create())));
     control.dataset.flowGroup = "true";
+    control.dataset.flowKind = kind;
     if (kind === "parallel") control.dataset.flowParallel = "true";
     tools.append(control);
   }
@@ -9437,12 +9878,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
       "A viewer redeems a reward",
       "M3 9h18v4H3z M5 13v8h14v-8 M12 9v12 M12 9C2 9 5 0 9 4L12 9C22 9 19 0 15 4Z",
     ],
-    [
-      "event",
-      "Twitch event",
-      "A raid, subscription or follow arrives",
-      "M13 2 4 14h7l-1 8 10-13h-8z",
-    ],
+    ["event", "Twitch event", "Twitch, OBS, song or game activity", "M13 2 4 14h7l-1 8 10-13h-8z"],
     [
       "timer",
       "Timer",
@@ -9578,7 +10014,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
     if (chat && !feature) $("nameLabel").textContent = "Name (optional)";
 
     options.hidden = !chat && type !== "event";
-    summary.firstChild.textContent = chat ? "Command settings" : "Event cooldown";
+    summary.firstChild.textContent = chat ? "Command settings" : "Event cooldown & queue";
     if (type === "event") info.textContent = "";
     $("command").required = chat && !feature;
     $("command").disabled = !chat || !!feature;
@@ -9631,7 +10067,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
   };
   // Keep the shared editor's field, operator and value controls as the saved model.
   // A boolean comparison reads as a single choice rather than a double negative.
-  function describeCondition(condition, heading) {
+  function describeCondition(condition, heading, prefix) {
     const select = (label) => condition.querySelector('select[aria-label="' + label + '"]');
     const source = select("If this action"),
       check = select("Check"),
@@ -9664,12 +10100,12 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
         }
         const positive = (operator.value === "equals") === (expected.value === "true");
         predicate.value = check.value + (positive ? ".0" : ".1");
-        heading.textContent = "If " + title + " " + states[check.value][positive ? 0 : 1];
+        heading.textContent = prefix + title + " " + states[check.value][positive ? 0 : 1];
       } else {
         const values = [...condition.querySelectorAll("label:not([hidden]) :is(select,input)")]
-          .slice(1)
+          .filter((el) => el !== source && el !== check)
           .map((el) => el.selectedOptions?.[0]?.textContent || el.value);
-        heading.textContent = "If " + title + " " + values.join(" ");
+        heading.textContent = prefix + title + " " + values.join(" ");
       }
     }
     predicate.onchange = () => {
@@ -9684,7 +10120,25 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
   }
   function decorateCard(card) {
     const condition = card.querySelector(":scope > .deckFlowCondition");
-    if (condition) describeCondition(condition, card.querySelector(":scope > .deckFlowKind"));
+    if (condition) {
+      const heading = card.querySelector(":scope > .deckFlowKind");
+      const prefix = card.dataset.stepKind === "wait-until" ? "Wait until " : "If ";
+      const update = () => {
+        const single = condition.querySelector(":scope > .deckConditionFields");
+        if (single) {
+          if (!single.dataset.described) {
+            single.dataset.described = "true";
+            describeCondition(single, heading, prefix);
+          }
+        } else {
+          const match = condition.querySelector("select");
+          heading.textContent =
+            prefix + (match.value === "all" ? "all conditions match" : "any condition matches");
+        }
+      };
+      update();
+      condition.addEventListener("change", update);
+    }
     const toggle = node("button", "foldStep");
     card.prepend(toggle);
     toggle.onclick = () => fold(card, !card.classList.contains("folded"));
@@ -9795,7 +10249,7 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
   }
   function decorateSequence(host) {
     const tools = host.querySelector(":scope > .deckSequenceTools");
-    if (tools.dataset.ready) return;
+    if (!tools || tools.dataset.ready) return;
     tools.dataset.ready = "true";
     const target = host.querySelector(":scope > .deckFlowSelectTarget");
     const [add, wait, first, combo, condition, ...other] = tools.children;
@@ -9841,6 +10295,20 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
         row.append(action);
       }
     }
+    if (type === "group" && $("asStreamMode")?.checked) {
+      const compatible = actions.filter((a) => a.obsKind);
+      if (!compatible.length)
+        quick.append(
+          node(
+            "p",
+            "deckEditorHint",
+            "Save an OBS source, mute, filter, volume or preview control in the deck first. Refresh this page to load it.",
+          ),
+        );
+      for (const entry of compatible.slice(0, 4))
+        offer("mode", entry.id, entry.label, "Set this value while the mode is active.");
+      return;
+    }
     const chat = "twitch.action.chat";
     if (type === "command") {
       offer("chat", chat, "Reply in chat", "Write the bot’s response.");
@@ -9856,6 +10324,31 @@ window.createAutomationWorkspace = ($, start, addAction, available) => {
       offer("sound", "native.soundboard.play", "Play a sound", "Choose a saved soundboard clip.");
     if (type === "event") {
       const event = $("eventType").value;
+      if (event === "local.chat.first-observed")
+        offer("welcome", chat, "Welcome this viewer", "Greet them once this stream.", {
+          message: "Welcome, ${sender}!",
+        });
+      if (event === "local.song.started")
+        offer("song", chat, "Announce the request", "Show the track and requester.", {
+          message: "Playing ${song.title} for ${song.requester}!",
+        });
+      if (event === "channel.hype_train.progress")
+        offer("level", chat, "Announce progress", "Include the current level and points.", {
+          message: "Level ${hype.level} · ${hype.progress} / ${hype.goal} points!",
+        });
+      if (
+        ["channel.poll.end", "channel.prediction.end", "local.overlay.vote-closed"].includes(event)
+      ) {
+        const key = event.split(".")[1];
+        const action = node("button", "quickAction");
+        action.append(
+          node("strong", "", "Announce the result"),
+          node("span", "", "Include a fallback when there’s no winner."),
+        );
+        action.onclick = () =>
+          flow.dispatchEvent(new CustomEvent("result-starter", { detail: key }));
+        quick.prepend(action);
+      }
       if (event === "channel.raid")
         offer(
           "raid",
@@ -9936,8 +10429,1523 @@ window.automationConfirmation = ($, confirmation, task) => {
   return confirm;
 };
 
+/** Keep message inserts synchronized with the trigger without rewriting saved steps. */
+/* exported installTwitchEventFields */
+function installTwitchEventFields({ $, node, catalog }) {
+  const flow = $("flow"),
+    eventType = $("eventType");
+  function trigger() {
+    return $("triggerType").value === "event" ? eventType.value : $("triggerType").value;
+  }
+  function controls() {
+    if (!$("pollMode")) {
+      const field = node("label", "", "Run on");
+      const select = node("select", "");
+      select.id = "pollMode";
+      select.add(new Option("Once per poll", "result"));
+      select.add(new Option("Every update, including archive", "lifecycle"));
+      field.append(select);
+      $("eventField").after(field);
+    }
+    $("pollMode").closest("label").hidden = trigger() !== "channel.poll.end";
+  }
+  function decorate() {
+    const source = typeof catalog === "function" ? catalog() : catalog;
+    const fields = (source || []).filter(
+      (item) => item.id.startsWith("twitch.event.") && item.template,
+    );
+    const current = trigger();
+    const available = fields.filter((item) =>
+      item.eventTriggers.some((value) =>
+        value.endsWith("*") ? current.startsWith(value.slice(0, -1)) : current === value,
+      ),
+    );
+    for (const card of flow.querySelectorAll(".deckStep")) {
+      const params = card.querySelector(":scope > .deckStepParameters");
+      const input = params?.querySelector("[data-deck-parameter=message]");
+      const shortcuts = params?.querySelector(".messageShortcuts");
+      if (!input || !shortcuts) continue;
+      const signature = available.map((item) => item.id).join(" ");
+      let options = shortcuts.querySelector(".eventMessageFields");
+      if (!options || options.dataset.fields !== signature) {
+        options?.remove();
+        options = node("span", "eventMessageFields");
+        options.dataset.fields = signature;
+        if (available.length) {
+          const field = node("select", "");
+          field.setAttribute("aria-label", "Insert event field");
+          field.add(new Option("Insert event field…", ""));
+          for (const item of available)
+            if (!shortcuts.querySelector('[data-insert="' + item.id.slice(13) + '"]'))
+              field.add(new Option(item.label, item.id.slice(13)));
+          field.hidden = field.options.length < 2;
+          field.onchange = () => {
+            if (!field.value) return;
+            input.setRangeText(
+              "${" + field.value + "}",
+              input.selectionStart,
+              input.selectionEnd,
+              "end",
+            );
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            field.value = "";
+            input.focus();
+          };
+          options.append(field);
+        }
+        shortcuts.append(options);
+      }
+      const incompatible = fields.filter(
+        (item) => !available.includes(item) && input.value.includes("${" + item.id.slice(13) + "}"),
+      );
+      const message = incompatible.length
+        ? "Unavailable for this trigger: " + incompatible.map((item) => item.label).join(", ")
+        : "";
+      let warning = params.querySelector(".eventFieldsWarning");
+      if (message && !warning) {
+        warning = node("p", "deckEditorHint unavailable eventFieldsWarning");
+        warning.setAttribute("role", "status");
+        shortcuts.after(warning);
+      }
+      if (!message) warning?.remove();
+      else if (warning.textContent !== message) warning.textContent = message;
+    }
+  }
+  controls();
+  if (!flow.twitchEventFieldsUpdate) {
+    flow.twitchEventFieldsUpdate = decorate;
+    flow.addEventListener("input", () => flow.twitchEventFieldsUpdate());
+    new MutationObserver(() => flow.twitchEventFieldsUpdate()).observe(flow, {
+      childList: true,
+      subtree: true,
+    });
+  }
+  flow.twitchEventFieldsUpdate = decorate;
+  decorate();
+}
+
+/** Settings shared by the cross-feature event trigger options. */
+window.setupLocalOptions = ({ $, node, getChoices = () => [] }) => {
+  const panel = node("div", "fields"),
+    key = node("input"),
+    keyLabel = node("label"),
+    keyName = node("span"),
+    choices = node("datalist"),
+    exclusions = node("input"),
+    exclusionLabel = node("label", "", "Excluded Twitch account IDs"),
+    source = node("select"),
+    sourceLabel = node("label", "", "Track"),
+    threshold = node("input"),
+    thresholdLabel = node("label", "", "Crosses"),
+    reset = node("select"),
+    resetLabel = node("label", "", "Rearm");
+  const addOptions = (select, values) => {
+    for (const [value, label] of values) {
+      const option = node("option", "", label);
+      option.value = value;
+      select.append(option);
+    }
+  };
+  choices.id = "localTriggerChoices";
+  key.setAttribute("list", choices.id);
+  key.maxLength = 256;
+  exclusions.placeholder = "Separate IDs with commas";
+  exclusions.maxLength = 4096;
+  threshold.type = "number";
+  threshold.step = "any";
+  threshold.min = "-1000000000";
+  threshold.max = "1000000000";
+  addOptions(source, [
+    ["counter", "Saved counter"],
+    ["goal", "Overlay goal"],
+  ]);
+  addOptions(reset, [
+    ["below", "When the value falls below the threshold"],
+    ["explicit", "When the value is reset"],
+    ["stream", "On a new stream"],
+  ]);
+  keyLabel.append(keyName, key);
+  exclusionLabel.append(exclusions);
+  sourceLabel.append(source);
+  thresholdLabel.append(threshold);
+  resetLabel.append(reset);
+  panel.append(sourceLabel, keyLabel, choices, thresholdLabel, resetLabel, exclusionLabel);
+  $("eventField").after(panel);
+  const eventType = () => ($("triggerType").value === "event" ? $("eventType").value : "");
+  let prior = "";
+  function sync() {
+    const event = eventType();
+    if (event !== prior) {
+      key.value = "";
+      exclusions.value = "";
+      source.value = "counter";
+      threshold.value = "50";
+      reset.value = "below";
+      prior = event;
+    }
+    const scene = event.startsWith("local.obs.");
+    const overlay = event.startsWith("local.overlay.");
+    const milestone = event === "local.milestone.crossed";
+    const first = event === "local.chat.first-observed";
+    panel.hidden = !(scene || overlay || milestone || first);
+    keyLabel.hidden = !(scene || overlay || milestone);
+    sourceLabel.hidden = thresholdLabel.hidden = resetLabel.hidden = !milestone;
+    exclusionLabel.hidden = !first;
+    keyName.textContent = scene ? "Program scene" : overlay ? "Overlay game" : "Saved name";
+    key.placeholder = scene ? "Any scene" : overlay ? "Any game" : "Enter a saved name";
+    key.required = milestone;
+    threshold.required = milestone;
+    choices.replaceChildren();
+    for (const { value, label } of getChoices(event, source.value)) {
+      const option = node("option");
+      option.value = value;
+      option.label = label;
+      choices.append(option);
+    }
+  }
+  source.onchange = sync;
+  sync();
+  return {
+    sync,
+    open(trigger) {
+      sync();
+      key.value = trigger.localKey || "";
+      exclusions.value = (trigger.excludedAccounts || []).join(", ");
+      source.value = trigger.localSource || "counter";
+      threshold.value = trigger.threshold ?? 50;
+      reset.value = trigger.reset || "below";
+      sync();
+    },
+    read() {
+      const event = eventType();
+      if (event === "local.milestone.crossed")
+        return {
+          localSource: source.value,
+          localKey: key.value.trim(),
+          threshold: threshold.valueAsNumber,
+          reset: reset.value,
+        };
+      if (event === "local.chat.first-observed")
+        return { excludedAccounts: exclusions.value.split(/[,\s]+/).filter(Boolean) };
+      if (event.startsWith("local.obs.") || event.startsWith("local.overlay."))
+        return { localKey: key.value.trim() };
+      return {};
+    },
+  };
+};
+
+/** Draft-only test bench. The only bridge route called here is preview. */
+window.createAutomationLab = ({ $, node, call, plan, catalog }) => {
+  const launch = node("button", "labLaunch", "Test flow");
+  launch.id = "testFlow";
+  const panel = node("section", "automationLab");
+  panel.hidden = true;
+  const heading = node("div", "toolbar"),
+    close = node("button", "", "Close test");
+  heading.append(node("strong", "", "Test this flow"), close);
+  const grid = node("div", "fields"),
+    result = node("ol", "labTrace"),
+    run = node("button", "primary", "Run simulation");
+  result.setAttribute("aria-live", "polite");
+  const help = node(
+    "p",
+    "",
+    "Uses sample data and skips delays. No messages, redemptions or device changes.",
+  );
+  panel.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.isComposing && event.target.tagName === "INPUT") {
+      event.preventDefault();
+      run.click();
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      close.click();
+    }
+  });
+  panel.append(heading, help, grid, run, result);
+  $("flowArea").prepend(launch, panel);
+  let revision = 0;
+  function dismiss() {
+    revision++;
+    panel.hidden = true;
+    launch.hidden = false;
+    result.replaceChildren();
+    grid.replaceChildren();
+  }
+  close.onclick = () => {
+    dismiss();
+    launch.focus();
+  };
+  function show() {
+    const version = ++revision;
+    panel.hidden = false;
+    launch.hidden = true;
+    run.disabled = false;
+    grid.replaceChildren();
+    result.replaceChildren();
+    const make = (label, type, value, choices) => {
+      const field = node("label", "", label);
+      const input = node(choices ? "select" : "input");
+      if (choices) for (const [v, t] of choices) input.add(new Option(t, v));
+      else input.type = type;
+      input.setAttribute("aria-label", label);
+      input.value = value;
+      field.append(input);
+      grid.append(field);
+      return input;
+    };
+    const type = $("triggerType").value,
+      event = type === "event" ? $("eventType").value : "";
+    const options = [["normal", "Typical run"]];
+    if (event === "local.overlay.vote-closed")
+      options.push(["tie", "Tied vote"], ["empty", "No votes"]);
+    if (event === "channel.poll.end")
+      options.push(
+        ["second", "Desert wins"],
+        ["tie", "Tied vote"],
+        ["empty", "No votes"],
+        ["cancel", "Ended early"],
+      );
+    if (event === "channel.prediction.end")
+      options.push(["second", "Desert wins"], ["cancel", "Canceled"]);
+    if (event === "channel.goal.end") options.push(["cancel", "Goal missed"]);
+    options.push(
+      ["disconnected", "Unavailable device state"],
+      ["permission", "Missing Twitch permission"],
+    );
+    const scenario = make("Scenario", "", "normal", options);
+    if (event === "channel.poll.end" || event === "channel.prediction.end")
+      grid.append(
+        node("small", "", "The sample choices are Snow and Desert. Snow wins the typical run."),
+      );
+    const args =
+      type === "command" || type === "reward"
+        ? make(
+            type === "reward" ? "Viewer input" : "Command arguments",
+            "text",
+            type === "reward" ? "Blue" : "sample_target",
+          )
+        : null;
+    const role =
+      type === "command"
+        ? make(
+            "Send as",
+            "",
+            "viewer",
+            ["viewer", "subscriber", "vip", "moderator", "broadcaster"].map((v) => [v, v]),
+          )
+        : null;
+    const metric =
+      {
+        "channel.raid": ["Raid viewers", 25],
+        "channel.cheer": ["Bits", 100],
+        "channel.subscription.gift": ["Subscriptions", 5],
+        "channel.subscription.message": ["Months", 3],
+      }[event] || (event.startsWith("channel.hype_train.") ? ["Level", 3] : null);
+    const amount = metric && make(metric[0], "number", metric[1]);
+    const seed = make("Random seed", "number", 1);
+    seed.closest("label").hidden = true;
+    const states = new Map(),
+      groups = new Map();
+    function collect(tree) {
+      if (!tree || typeof tree !== "object") return;
+      if (tree.operator && tree.actionId && !tree.actionId.startsWith("twitch.event.")) {
+        const id = tree.actionId,
+          kind = typeof tree.value;
+        if (!states.has(id)) states.set(id, { available: true, state: {} });
+        const target = states.get(id);
+        const key = tree.field;
+        if (typeof (key === "available" ? target : target.state)[key] === "function") return;
+        const label = catalog().find((a) => a.id === id)?.label || id;
+        const field = make(
+          label + " · " + key,
+          kind === "number" ? "number" : "text",
+          String(tree.value),
+          kind === "boolean"
+            ? [
+                ["true", "Yes"],
+                ["false", "No"],
+              ]
+            : null,
+        );
+        (key === "available" ? target : target.state)[key] = () =>
+          kind === "number"
+            ? Number(field.value)
+            : kind === "boolean"
+              ? field.value === "true"
+              : field.value;
+      }
+      Object.values(tree).forEach(collect);
+    }
+    try {
+      const row = plan();
+      seed.closest("label").hidden = !JSON.stringify(row.steps).includes("random");
+      collect(row.steps);
+      for (const name of row.trigger.inputs || [])
+        groups.set("input_" + name, make(name, "text", "Sample"));
+    } catch (e) {
+      result.append(node("li", "", e.message));
+    }
+    run.onclick = async () => {
+      run.disabled = true;
+      result.replaceChildren(node("li", "", "Simulating…"));
+      try {
+        const row = plan(),
+          simulation = {
+            steps: row.steps,
+            trigger: row.trigger,
+            scenario: scenario.value,
+            seed: Number(seed.value),
+            arguments: args?.value,
+            role: role?.value,
+            amount: amount ? Number(amount.value) : undefined,
+            groupInputs: Object.fromEntries([...groups].map(([key, input]) => [key, input.value])),
+            states: JSON.parse(
+              JSON.stringify(Object.fromEntries(states), (_, v) =>
+                typeof v === "function" ? v() : v,
+              ),
+            ),
+          };
+        const roles = ["viewer", "subscriber", "vip", "moderator", "broadcaster"];
+        if (role && roles.indexOf(role.value) < roles.indexOf(row.role))
+          throw Error("Blocked by access settings. Try " + row.role + " or higher.");
+        const answer = await call("preview", { template: "", simulation });
+        if (version !== revision) return;
+        if (!answer.lines) throw Error("This Core cannot simulate flows yet.");
+        result.replaceChildren(
+          ...answer.lines.map((line) => {
+            const id = line.split(" · ")[1],
+              action = catalog().find((a) => a.id === id);
+            return node("li", "", action ? line.replace(id, action.label) : line);
+          }),
+        );
+      } catch (error) {
+        if (version === revision) result.replaceChildren(node("li", "", error.message));
+      } finally {
+        if (version === revision) run.disabled = false;
+      }
+    };
+    scenario.focus();
+  }
+  launch.onclick = show;
+  return { dismiss };
+};
+window.drawAutomationHistory = ({ $, node, rows, messages }) => {
+  const host = $("history");
+  const key = JSON.stringify(rows);
+  if (host.historyKey === key) return;
+  host.historyKey = key;
+  host.replaceChildren();
+  for (const row of rows) {
+    const li = node("li"),
+      box = node("details");
+    box.append(
+      node(
+        "summary",
+        "",
+        row.name +
+          " · " +
+          (row.ok ? "Completed" : messages[row.code] || row.code.replaceAll("_", " ")),
+      ),
+    );
+    const details = [new Date(row.at).toLocaleString(), row.trigger, ...(row.trace || [])].filter(
+      Boolean,
+    );
+    if (row.retryAt)
+      details.push("Eligible again at " + new Date(row.retryAt).toLocaleTimeString());
+    for (const line of details) box.append(node("div", "", line));
+    const copy = node("button", "", "Copy diagnostic summary");
+    copy.onclick = async () => {
+      const text = [row.code, ...details].join("\n");
+      try {
+        await navigator.clipboard.writeText(text);
+        copy.textContent = "Copied";
+      } catch {
+        const area = node("textarea");
+        area.value = text;
+        area.readOnly = true;
+        copy.replaceWith(area);
+        area.select();
+      }
+    };
+    box.append(copy);
+    li.append(box);
+    host.append(li);
+  }
+};
+
+/** Keep only portable trigger settings and explicitly map local targets. */
+(() => {
+  function recipeTrigger(input, binding, importing, { object, text, number, option, requested }) {
+    if (!object(input) || !["command", "reward", "timer", "event", "group"].includes(input.type))
+      requested("trigger");
+    const trigger = { type: input.type };
+    if (input.type === "command") {
+      const command = text(input.command);
+      trigger.command = /^![a-z0-9][a-z0-9_]{0,39}$/.test(command) ? command : "!recipe";
+      if (typeof input.onlyLive === "boolean") trigger.onlyLive = input.onlyLive;
+      for (const key of ["aliases", "keywords"])
+        if (Array.isArray(input[key]))
+          trigger[key] = input[key]
+            .slice(0, 32)
+            .map((value) => text(value).slice(0, 80).trim())
+            .filter(Boolean);
+    }
+    if (input.type === "timer") {
+      trigger.repeatLimit = number(input.repeatLimit ?? 0, 0, 100000);
+      trigger.onlyLive = input.onlyLive !== false;
+      trigger.minMessages = number(input.minMessages ?? 0, 0, 100000);
+      if (input.weekdays !== undefined || input.localTime !== undefined) {
+        if (
+          !Array.isArray(input.weekdays) ||
+          !input.weekdays.length ||
+          input.weekdays.length > 7 ||
+          typeof input.localTime !== "string" ||
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.localTime)
+        )
+          requested("weekly schedule");
+        trigger.weekdays = [...new Set(input.weekdays.map((day) => number(day, 0, 6)))];
+        trigger.localTime = input.localTime;
+      } else if (input.calendarMonths !== undefined) {
+        trigger.calendarMonths = number(input.calendarMonths, 1, 120);
+        trigger.calendarDay = number(input.calendarDay ?? 1, 1, 31);
+        if (importing) {
+          const next = new Date();
+          next.setUTCDate(1);
+          next.setUTCMonth(next.getUTCMonth() + trigger.calendarMonths);
+          next.setUTCDate(
+            Math.min(
+              trigger.calendarDay,
+              new Date(Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)).getUTCDate(),
+            ),
+          );
+          trigger.nextAt = next.getTime();
+        }
+      } else trigger.intervalMs = number(input.intervalMs, 1000, 86400000);
+    }
+    if (input.type === "group") {
+      const inputs = input.inputs ?? [];
+      if (
+        !Array.isArray(inputs) ||
+        inputs.length > 5 ||
+        new Set(inputs).size !== inputs.length ||
+        !inputs.every((name) => typeof name === "string" && /^[a-z][a-z0-9_]{0,20}$/.test(name))
+      )
+        requested("input names");
+      trigger.inputs = [...inputs];
+      if (input.streamMode === true) {
+        if (inputs.length) requested("mode inputs");
+        trigger.streamMode = true;
+      }
+    }
+    if (input.type === "reward") trigger.rewardId = "";
+    if (input.type === "event") {
+      if (
+        typeof input.event !== "string" ||
+        !/^(channel|stream|local)\.[a-z._-]{2,100}$/.test(input.event)
+      )
+        requested("event");
+      trigger.event = input.event;
+      if (input.event === "channel.poll.end" && input.pollMode !== undefined)
+        trigger.pollMode = option(input.pollMode, ["result", "lifecycle"]);
+      if (input.event === "local.milestone.crossed") {
+        trigger.localSource = option(input.localSource, ["counter", "goal"]);
+        trigger.threshold = number(
+          input.threshold,
+          Number.MIN_SAFE_INTEGER,
+          Number.MAX_SAFE_INTEGER,
+        );
+        trigger.reset = option(input.reset, ["below", "explicit", "stream"]);
+      }
+      if (
+        input.event === "local.milestone.crossed" ||
+        (input.localKey && /^local\.(obs|overlay)\./.test(input.event))
+      )
+        trigger.localKey = binding("trigger", input.localKey, {
+          event: input.event,
+          source: trigger.localSource,
+        });
+    }
+    return trigger;
+  }
+  if (typeof module !== "undefined") module.exports = recipeTrigger;
+  else window.GrobyRecipeTrigger = recipeTrigger;
+})();
+
+/** A recipe carries only portable values and explicit destination bindings. */
+(() => {
+  const recipeTrigger =
+    typeof module !== "undefined"
+      ? require("./automation-recipe-trigger")
+      : window.GrobyRecipeTrigger;
+  const format = "groby-automation-recipe";
+  const safeActions = new Set([
+    "twitch.action.chat",
+    "twitch.action.announcement",
+    "twitch.action.recipe",
+    "twitch.action.shoutout",
+    "twitch.action.bot-shoutout",
+    "twitch.action.commercial",
+    "twitch.action.snooze-ad",
+    "twitch.action.clip",
+    "twitch.action.channel-info",
+    "twitch.action.adjust-counter",
+    "native.soundboard.play",
+    "native.soundboard.stop",
+    "deck.wait",
+    ...[
+      "collect",
+      "close-entries",
+      "spin",
+      "start",
+      "close",
+      "mark",
+      "condition",
+      "flip",
+      "reset",
+    ].map((operation) => "overlay.game." + operation),
+  ]);
+  const portable = {
+    color: ["primary", "blue", "green", "orange", "purple"],
+    target: ["raider", "user-id", "login"],
+    command: ["!so", "!shoutout"],
+    operation: ["add", "subtract", "reset"],
+    mode: ["restart", "overlap", "toggle"],
+  };
+  const numericKeys = new Set(["length", "duration", "durationMs", "cell", "volume"]);
+  const localKeys = new Set([
+    "userId",
+    "login",
+    "gameId",
+    "counter",
+    "clip",
+    "outputs",
+    "widget",
+    "condition",
+  ]);
+  const actionKeys = {
+    "deck.wait": ["durationMs"],
+    "twitch.action.chat": ["message"],
+    "twitch.action.announcement": ["message", "color"],
+    "twitch.action.recipe": ["message"],
+    "twitch.action.shoutout": ["target", "userId"],
+    "twitch.action.bot-shoutout": ["target", "command", "login"],
+    "twitch.action.commercial": ["length"],
+    "twitch.action.snooze-ad": [],
+    "twitch.action.clip": ["title", "duration"],
+    "twitch.action.channel-info": ["title", "gameId"],
+    "twitch.action.adjust-counter": ["counter", "operation"],
+    "native.soundboard.play": ["clip", "outputs", "volume", "mode"],
+    "native.soundboard.stop": ["clip"],
+  };
+  const safeCondition = (id) =>
+    typeof id === "string" && /^twitch\.event\.[a-z][a-z._]{0,40}$/.test(id);
+  const object = (value) => value && typeof value === "object" && !Array.isArray(value);
+  const scalar = (value) =>
+    typeof value === "string" || typeof value === "boolean" || Number.isFinite(value);
+  const privateText =
+    /(?:[a-z]:[\\/]|\\\\|(?:^|[\s"'(=])\/(?:home|Users|mnt|var|etc|tmp|Volumes|root|opt|srv|media|private|run|usr)\/|\bfile:\/\/|\b(?:oauth:|bearer\s+|client[_ -]?secret\s*[:=]|password\s*[:=]|(?:access[_ -]?|refresh[_ -]?)?token\s*[:=])|\b(?:sk-[a-zA-Z0-9_-]{16,}|[a-f0-9]{24,}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|\d{8,})\b)/i;
+  const text = (value, fallback = "") =>
+    typeof value === "string" && !privateText.test(value) ? value : fallback;
+  const actionFamilies = [
+    ["lighting.profile:", "Lighting profile"],
+    ["lighting.effect:", "LED effect"],
+    ["lighting.animation:", "LED animation"],
+    ["obs:", "OBS target"],
+    ["music.effect:", "Music look"],
+    ["overlay.", "Overlay action"],
+    ["twitch.counter:", "Counter"],
+    ["twitch.timer-state:", "Timer"],
+    ["rewards.toggle:", "Automation toggle"],
+    ["twitch.automation.group:", "Reusable steps"],
+    ["mod:", "Mod action"],
+  ];
+  const family = (id) =>
+    typeof id === "string"
+      ? actionFamilies.find(([prefix]) => id.startsWith(prefix))?.[0] || ""
+      : "";
+  const requested = (type) => {
+    throw Error("Invalid recipe " + type + ".");
+  };
+  function number(value, min, max, integer = true) {
+    if (
+      !Number.isFinite(value) ||
+      value < min ||
+      value > max ||
+      (integer && !Number.isInteger(value))
+    )
+      requested("number");
+    return value;
+  }
+  function option(value, options) {
+    if (!options.includes(value)) requested("option");
+    return value;
+  }
+  function property(catalog, actionId, key) {
+    return catalog.find((item) => item.id === actionId)?.parameters?.properties?.[key];
+  }
+  function eligible(action, kind, prefix, field) {
+    if (prefix && !action.id.startsWith(prefix)) return false;
+    return kind === "condition"
+      ? action.conditionFields?.includes(field) ||
+          (!action.conditionFields &&
+            action.kind !== "condition" &&
+            ["available", "active", "muted", "status"].includes(field))
+      : action.kind !== "condition";
+  }
+  function transform(row, binding, importing) {
+    let count = 0;
+    function rule(entry, depth) {
+      if (!object(entry) || depth > 6) requested("condition");
+      if (entry.match !== undefined) {
+        if (
+          depth >= 6 ||
+          !["all", "any"].includes(entry.match) ||
+          !Array.isArray(entry.conditions) ||
+          !entry.conditions.length ||
+          entry.conditions.length > 8
+        )
+          requested("condition");
+        return {
+          match: entry.match,
+          conditions: entry.conditions.map((child) => rule(child, depth + 1)),
+        };
+      }
+      const { actionId, field, operator, value } = entry;
+      if (
+        !["available", "active", "muted", "value", "status"].includes(field) ||
+        !["equals", "not-equals", "greater", "less"].includes(operator) ||
+        !scalar(value) ||
+        (["greater", "less"].includes(operator) && typeof value !== "number") ||
+        (field === "value" && typeof value !== "number") ||
+        (field === "status" && typeof value !== "string") ||
+        (["available", "active", "muted"].includes(field) && typeof value !== "boolean")
+      )
+        requested("condition");
+      const source = safeCondition(actionId)
+        ? actionId
+        : binding("condition", actionId, { family: family(actionId), field });
+      const expected =
+        typeof value === "string" ? text(value, "[Review this value]").slice(0, 160) : value;
+      return { actionId: source, field, operator, value: expected };
+    }
+    function steps(items, depth = 0, inParallel = false) {
+      if (!Array.isArray(items) || depth > 6) requested("steps");
+      return items.map((item) => {
+        if (!object(item) || ++count > 256) requested("steps");
+        const { type, actionId } = item;
+        if (["remember", "restore"].includes(type)) {
+          if (inParallel) requested("temporary change in parallel");
+          return { type };
+        }
+        if (type === "if") {
+          const yes = steps(item.then ?? [], depth + 1, inParallel);
+          const no = steps(item.else ?? [], depth + 1, inParallel);
+          if (!yes.length && !no.length) requested("empty branch");
+          return { type, condition: rule(item.condition, 0), then: yes, else: no };
+        }
+        if (type === "wait-until")
+          return {
+            type,
+            mode: option(item.mode ?? "current", ["current", "next"]),
+            timeoutMs: number(item.timeoutMs, 1, 86400000),
+            condition: rule(item.condition, 0),
+            otherwise: steps(item.otherwise ?? [], depth + 1, inParallel),
+          };
+        if (["parallel", "repeat", "random", "sequence"].includes(type)) {
+          const children = steps(item.steps, depth + 1, inParallel || type === "parallel");
+          if (!children.length || (type === "parallel" && (inParallel || children.length > 8)))
+            requested("step group");
+          if (type === "repeat")
+            return { type, count: number(item.count, 1, 1000), steps: children };
+          if (type !== "random") return { type, steps: children };
+          if (children.length < 2) requested("random choices");
+          const mode = option(item.mode ?? "uniform", ["uniform", "weighted", "shuffle"]);
+          if (mode !== "weighted") return { type, mode, steps: children };
+          if (!Array.isArray(item.weights) || item.weights.length !== children.length)
+            requested("random weights");
+          return {
+            type,
+            mode,
+            weights: item.weights.map((weight) => number(weight, 1, 1000000)),
+            steps: children,
+          };
+        }
+        if (type !== undefined) requested("step type");
+        const delayMs = number(item.delayMs ?? 0, 0, 86400000);
+        if (!safeActions.has(actionId)) {
+          const selected = binding("action", actionId, { family: family(actionId) });
+          return {
+            actionId: importing ? selected.id : selected,
+            delayMs,
+            params: importing ? selected.defaults || {} : {},
+          };
+        }
+        const params = {};
+        if (item.params !== undefined && !object(item.params)) requested("parameters");
+        const keys = actionKeys[actionId] || ["widget", "cell", "condition"];
+        for (const [key, value] of Object.entries(item.params || {})) {
+          if (!keys.includes(key)) continue;
+          if (["title", "message"].includes(key))
+            params[key] = text(value, "[Review this text]").slice(0, 16384);
+          else if (Object.hasOwn(portable, key)) params[key] = option(value, portable[key]);
+          else if (numericKeys.has(key))
+            params[key] = number(value, 0, 86400000, key !== "duration");
+          else if (key === "outputs") {
+            if (!Array.isArray(value) || !value.length || value.length > 8)
+              requested("audio destinations");
+            params[key] = value.map((output) =>
+              output === "default" ? "default" : binding("parameter", output, { actionId, key }),
+            );
+          } else if (localKeys.has(key)) {
+            params[key] = value === "" ? "" : binding("parameter", value, { actionId, key });
+          }
+        }
+        return { actionId, params, delayMs };
+      });
+    }
+    const trigger = recipeTrigger(row.trigger, binding, importing, {
+      object,
+      text,
+      number,
+      option,
+      requested,
+    });
+    return {
+      name: text(row.name, "Imported automation").trim().slice(0, 80) || "Imported automation",
+      enabled: false,
+      handler: "flow",
+      trigger,
+      steps: steps(row.steps),
+      ...(row.role !== undefined && {
+        role: option(row.role, ["viewer", "subscriber", "vip", "moderator", "broadcaster"]),
+      }),
+      ...(row.cooldownSeconds !== undefined && {
+        cooldownSeconds: number(row.cooldownSeconds, 0, 86400),
+      }),
+      ...(row.userCooldownSeconds !== undefined && {
+        userCooldownSeconds: number(row.userCooldownSeconds, 0, 86400),
+      }),
+      ...(trigger.type === "event" &&
+        row.busyMode && { busyMode: option(row.busyMode, ["queue", "latest", "skip"]) }),
+    };
+  }
+  function exportRecipe(row) {
+    if (!object(row) || row.handler !== "flow") requested("flow");
+    const bindings = [];
+    const recipe = transform(
+      row,
+      (kind, _value, meta) => {
+        const ref = bindings.length;
+        bindings.push({ kind, ...meta });
+        return { ref };
+      },
+      false,
+    );
+    const source = JSON.stringify({ format, version: 1, recipe, bindings }, null, 2);
+    readRecipe(source);
+    return source;
+  }
+  function readRecipe(source) {
+    if (typeof source !== "string" || source.length > 120000) requested("size");
+    const data = JSON.parse(source);
+    if (
+      data?.format !== format ||
+      data.version !== 1 ||
+      !object(data.recipe) ||
+      !Array.isArray(data.bindings) ||
+      data.bindings.length > 256
+    )
+      requested("format");
+    return data;
+  }
+  function importRecipe(source, selections = {}, catalog = []) {
+    const { recipe, bindings } = readRecipe(source);
+    const refs = new Set();
+    const draft = transform(
+      recipe,
+      (kind, target, meta) => {
+        const matches = bindings[target?.ref];
+        if (
+          !object(target) ||
+          Object.keys(target).length !== 1 ||
+          !Number.isSafeInteger(target.ref) ||
+          refs.has(target.ref) ||
+          !object(matches) ||
+          matches.kind !== kind
+        )
+          requested("binding");
+        refs.add(target.ref);
+        const selected = selections[target.ref];
+        if (kind === "action" || kind === "condition") {
+          if (
+            matches.family !== "" &&
+            !actionFamilies.some(([prefix]) => prefix === matches.family)
+          )
+            requested("binding family");
+          if (kind === "condition" && matches.field !== meta.field) requested("condition binding");
+          const action = catalog.find((item) => item.id === selected);
+          if (action && eligible(action, kind, matches.family, meta.field))
+            return kind === "condition" ? action.id : action;
+          if (selected) requested("action destination");
+          const id = "recipe.unmapped." + target.ref;
+          return kind === "condition" ? id : { id };
+        }
+        if (kind === "trigger") {
+          if (matches.event !== meta.event || matches.source !== meta.source)
+            requested("trigger binding");
+          return typeof selected === "string" && selected.trim()
+            ? selected.trim().slice(0, 256)
+            : "[Choose a destination]";
+        }
+        if (matches.actionId !== meta.actionId || matches.key !== meta.key)
+          requested("parameter binding");
+        const spec = property(catalog, meta.actionId, meta.key);
+        const choices = meta.key === "outputs" ? spec?.items?.enum : spec?.enum;
+        if (choices && selected) {
+          const value = choices.find((item) => String(item) === String(selected));
+          if (value === undefined) requested("parameter destination");
+          return value;
+        }
+        if (!selected) return "";
+        const patterns = {
+          userId: /^\d{1,80}$/,
+          login: /^[a-z0-9_]{1,25}$/i,
+          gameId: /^\d{1,30}$/,
+        };
+        if (
+          typeof selected !== "string" ||
+          !Object.hasOwn(patterns, meta.key) ||
+          !patterns[meta.key].test(selected.trim())
+        )
+          requested("parameter destination");
+        return selected.trim();
+      },
+      true,
+    );
+    if (refs.size !== bindings.length) requested("unused binding");
+    return draft;
+  }
+
+  const recipe = {
+    exportRecipe,
+    readRecipe,
+    importRecipe,
+    actionFamilies,
+    property,
+    eligible,
+    safeActions,
+  };
+  if (typeof module !== "undefined") module.exports = recipe;
+  else window.GrobyAutomationRecipes = recipe;
+})();
+
+/** Review portable automation recipes and choose destination resources. */
+(() => {
+  const {
+    exportRecipe,
+    readRecipe,
+    importRecipe,
+    actionFamilies,
+    property,
+    eligible,
+    safeActions: actions,
+  } = window.GrobyAutomationRecipes;
+  function setupAutomationRecipes({ $, node, catalog, plan, open, getTriggerChoices = () => [] }) {
+    function panel(mode) {
+      $("automationRecipePanel")?.remove();
+      const host = node("section", "commandEditorSection");
+      host.id = "automationRecipePanel";
+      host.setAttribute(
+        "aria-label",
+        mode === "import" ? "Import automation recipe" : "Export automation recipe",
+      );
+      const source = node("textarea"),
+        feedback = node("p"),
+        mappings = node("div"),
+        footer = node("div", "toolbar");
+      const close = node("button", "", "Close"),
+        review = node("button", "", "Review recipe");
+      const use = node("button", "primary", "Open paused draft");
+      source.rows = 7;
+      source.setAttribute("aria-label", "Automation recipe JSON");
+      feedback.setAttribute("role", "status");
+      close.onclick = () => host.remove();
+      host.append(
+        node("strong", "", host.getAttribute("aria-label")),
+        source,
+        feedback,
+        mappings,
+        footer,
+      );
+      footer.append(close);
+      if (mode === "export") {
+        source.readOnly = true;
+        try {
+          source.value = exportRecipe(plan());
+          feedback.textContent = "Copy the recipe JSON. Review authored text before sharing.";
+        } catch (error) {
+          feedback.textContent = error.message;
+        }
+      } else {
+        let selections = {};
+        let reviewed = "";
+        use.hidden = true;
+        footer.append(review, use);
+        source.oninput = () => {
+          use.hidden = true;
+          mappings.replaceChildren();
+          feedback.textContent = "";
+        };
+        review.onclick = () => {
+          try {
+            const data = readRecipe(source.value),
+              entries = catalog();
+            selections = {};
+            const draft = importRecipe(source.value, selections, entries);
+            reviewed = source.value;
+            feedback.textContent =
+              draft.name +
+              " · " +
+              draft.trigger.type +
+              " · " +
+              data.bindings.length +
+              " local bindings. Review permissions and actions before enabling the draft.";
+            if (draft.trigger.type === "reward")
+              feedback.textContent += " Choose a reward in the draft.";
+            mappings.replaceChildren();
+            const actionsToCheck = new Map();
+            function checkSteps(steps) {
+              for (const step of steps) {
+                if (actions.has(step.actionId)) {
+                  const action = entries.find((item) => item.id === step.actionId);
+                  if (action?.available === false) {
+                    actionsToCheck.set(
+                      action.label,
+                      action.state?.text || action.unavailableReason || "Unavailable",
+                    );
+                  } else if (
+                    action?.requiresLive ||
+                    step.actionId === "twitch.action.channel-info"
+                  ) {
+                    actionsToCheck.set(
+                      action.label,
+                      action.requiresLive
+                        ? "Requires a live broadcast"
+                        : "Changes your stream information",
+                    );
+                  }
+                }
+                for (const key of ["steps", "then", "else", "otherwise"]) {
+                  if (step[key]) checkSteps(step[key]);
+                }
+              }
+            }
+            checkSteps(draft.steps);
+            if (actionsToCheck.size) {
+              const checks = node("ul");
+              for (const [label, detail] of actionsToCheck)
+                checks.append(node("li", "", label + " · " + detail));
+              mappings.append(checks);
+            }
+            data.bindings.forEach((binding, index) => {
+              const {
+                kind,
+                family: prefix,
+                actionId,
+                key,
+                field,
+                event,
+                source: localSource,
+              } = binding;
+              const cap = actionFamilies.find(([match]) => match === prefix)?.[1];
+              const spec = property(entries, actionId, key);
+              const values = key === "outputs" ? spec?.items?.enum : spec?.enum;
+              const triggerChoices =
+                kind === "trigger" ? getTriggerChoices(event, localSource) : [];
+              const label = node(
+                "label",
+                "",
+                index +
+                  1 +
+                  ". " +
+                  (cap || spec?.title || key || (kind === "trigger" ? "Trigger target" : kind)),
+              );
+              let input;
+              if (kind === "action" || kind === "condition" || values || triggerChoices.length) {
+                input = node("select");
+                input.add(new Option("Choose a destination…", ""));
+                const choices = values
+                  ? values
+                      .filter((value) => value !== "")
+                      .map((value) => [spec.enumNames?.[value] || value, value])
+                  : triggerChoices.length
+                    ? triggerChoices.map(({ label, value }) => [label, value])
+                    : entries
+                        .filter((item) => eligible(item, kind, prefix, field))
+                        .map((item) => [item.label, item.id]);
+                choices.forEach(([label, value]) => input.add(new Option(label, value)));
+                if (!choices.length) input.add(new Option("No destinations available", ""));
+              } else {
+                input = node("input");
+                input.maxLength = 320;
+              }
+              input.oninput = () => {
+                if (input.value) selections[index] = input.value;
+                else delete selections[index];
+              };
+              label.append(input);
+              mappings.append(label);
+            });
+            use.hidden = false;
+          } catch (error) {
+            use.hidden = true;
+            feedback.textContent = error.message;
+          }
+        };
+        use.onclick = () => {
+          try {
+            if (source.value !== reviewed) throw Error("Review the changed recipe first.");
+            open(importRecipe(source.value, selections, catalog()));
+            host.remove();
+          } catch (error) {
+            feedback.textContent = error.message;
+          }
+        };
+      }
+      const target = mode === "export" ? $("flowArea") : $("automationList");
+      target.before(host);
+      source.focus();
+      if (mode === "export") source.select();
+    }
+    const load = node("button", "exampleLink", "Import recipe");
+    load.onclick = () => panel("import");
+    $("triggerChooser").append(load);
+    const save = node("button", "", "Export recipe");
+    save.onclick = () => panel("export");
+    $("flowArea").querySelector(".flowHeading")?.append(save);
+  }
+
+  window.setupAutomationRecipes = setupAutomationRecipes;
+})();
+
+/** Review saved mode changes and use the same controls as the deck. */
+window.setupStreamModes = ({ $, node, start, call, catalog, review, inputFields }) => {
+  const actionPrefix = "twitch.automation.group:";
+  const create = node("button", "exampleLink", "Create stream mode");
+  create.onclick = () => start("streamMode");
+  $("triggerChooser").append(create);
+
+  const setting = node("div", "wide");
+  const check = node("input");
+  check.id = "asStreamMode";
+  check.type = "checkbox";
+  const label = node("label", "check", "Use as a stream mode");
+  label.prepend(check);
+  setting.append(
+    label,
+    node(
+      "small",
+      "",
+      "Use saved OBS controls that set source visibility, a filter, audio or the preview scene. Modes restore their changes when cleared.",
+    ),
+    node(
+      "small",
+      "",
+      "To activate from OBS, create an OBS program scene event and add this mode as its action.",
+    ),
+  );
+  $("eventField").after(setting);
+  const sync = () => {
+    setting.hidden = $("triggerType").value !== "group";
+    if (inputFields) inputFields.hidden = setting.hidden || check.checked;
+  };
+  check.onchange = () => {
+    sync();
+    $("triggerType").dispatchEvent(new Event("change"));
+  };
+
+  const panel = node("details", "automationExamples");
+  const summary = node("summary", "", "Stream modes");
+  const choices = node("select");
+  const picker = node("label", "", "Review saved mode");
+  picker.append(choices);
+  const steps = node("ol");
+  steps.setAttribute("aria-label", "Planned changes");
+  const toolbar = node("div", "toolbar");
+  const edit = node("button", "", "Edit mode");
+  const activate = node("button", "primary", "Activate mode");
+  const clear = node("button", "", "Clear active mode");
+  const feedback = node("p");
+  feedback.setAttribute("role", "status");
+  toolbar.append(edit, activate, clear);
+  panel.append(summary, picker, steps, toolbar, feedback);
+  $("automationList").before(panel);
+  panel.hidden = true;
+
+  let latest = {};
+  let busy = false;
+  const errors = {
+    automation_mode_busy: "A stream mode is already changing. Try again when it finishes.",
+    automation_mode_unavailable: "Enable the saved mode before activating it.",
+    automation_mode_steps_invalid:
+      "Use saved OBS controls that set a fixed value and can restore it.",
+    control_deck_target_busy: "Another flow is using one of these OBS targets.",
+    control_deck_action_unavailable: "One of the named OBS controls is unavailable.",
+    control_deck_restore_failed:
+      "OBS did not confirm restoration. Check the affected targets before switching.",
+  };
+  function showPlan() {
+    const row = latest.rows?.find((item) => item.id === choices.value);
+    const labels = new Map(catalog().map((action) => [action.id, action.label]));
+    const flatten = (nodes, seen = new Set()) =>
+      nodes.flatMap((step) => {
+        if (step.type === "sequence") return flatten(step.steps, seen);
+        if (step.actionId?.startsWith(actionPrefix)) {
+          const id = step.actionId.slice(actionPrefix.length);
+          const group = latest.rows?.find((item) => item.id === id);
+          if (group?.enabled && !group.trigger.streamMode && !seen.has(id))
+            return flatten(group.steps, new Set([...seen, id]));
+        }
+        const value = Number.isInteger(step.params?.level) ? " · " + step.params.level + "%" : "";
+        return [(labels.get(step.actionId) || "Unavailable control") + value];
+      });
+    const plan = row ? flatten(row.steps, new Set([row.id])) : [];
+    steps.replaceChildren(...plan.map((text) => node("li", "", text)));
+    edit.disabled = !row || busy;
+    activate.disabled =
+      busy ||
+      !row?.enabled ||
+      latest.streamMode?.id === row.id ||
+      ["applying", "restoring"].includes(latest.streamMode?.phase);
+    clear.disabled = busy || latest.streamMode?.phase !== "active";
+  }
+  function status(snapshot) {
+    latest = snapshot;
+    const rows = (latest.rows || []).filter((row) => row.trigger.streamMode);
+    const active = latest.streamMode;
+    panel.hidden = !latest.connected || (!rows.length && !active);
+    if (panel.hidden) {
+      feedback.textContent = "";
+      choices.replaceChildren();
+      steps.replaceChildren();
+      summary.textContent = "Stream modes";
+      return;
+    }
+    summary.textContent = active
+      ? `Stream modes · ${{ active: "Active", applying: "Applying", restoring: "Restoring" }[active.phase]} · ${active.name}`
+      : "Stream modes";
+    const value = choices.value;
+    const options = rows.map((row) => new Option(row.name, row.id));
+    if (
+      options.length !== choices.length ||
+      options.some(
+        (option, index) =>
+          option.value !== choices[index].value || option.text !== choices[index].text,
+      )
+    )
+      choices.replaceChildren(...options);
+    choices.value = rows.some((row) => row.id === value) ? value : active?.id || rows[0]?.id || "";
+    showPlan();
+  }
+  async function change(operation, id) {
+    busy = true;
+    feedback.textContent = operation === "clear-mode" ? "Restoring…" : "Applying mode…";
+    showPlan();
+    try {
+      const result = await call("control", { operation, id });
+      if (result.rows) status(result);
+      feedback.textContent = operation === "clear-mode" ? "Mode cleared." : "Mode activated.";
+    } catch (error) {
+      feedback.textContent = errors[error.message] || "The mode change could not be completed.";
+    } finally {
+      busy = false;
+      showPlan();
+    }
+  }
+  choices.onchange = showPlan;
+  edit.onclick = () => review(choices.value);
+  activate.onclick = () => change("activate-mode", choices.value);
+  clear.onclick = () => change("clear-mode", latest.streamMode.id);
+  return {
+    open(row) {
+      check.checked = row.trigger.streamMode === true;
+      sync();
+    },
+    sync,
+    trigger: () => (check.checked ? { streamMode: true, inputs: [] } : {}),
+    status,
+  };
+};
+
+/* global calendarDateAfter, installTwitchEventFields */
+window.setupAutomationTools = ({
+  $,
+  durations,
+  workspace,
+  call,
+  plan,
+  catalog,
+  selected,
+  start,
+  review,
+  importDraft,
+}) => {
+  function node(tag, css, text) {
+    const n = document.createElement(tag);
+    if (css) n.className = css;
+    if (text) n.textContent = text;
+    if (tag === "button") n.type = "button";
+    return n;
+  }
+  window.setupAutomationRecipes({
+    $,
+    node,
+    catalog,
+    plan,
+    open: importDraft,
+    getTriggerChoices: getChoices,
+  });
+  const lab = window.createAutomationLab({ $, node, call, plan, catalog });
+  const local = window.setupLocalOptions({ $, node, getChoices });
+  function getChoices(event, source) {
+    const options = new Map();
+    for (const a of catalog()) {
+      if (event.startsWith("local.obs.") && a.label?.startsWith("Scene: "))
+        options.set(a.label.slice(7), a.label);
+      if (event.startsWith("local.overlay.") && a.id.startsWith("overlay.game."))
+        for (const [k, v] of Object.entries(a.parameters?.properties?.widget?.enumNames || {}))
+          options.set(k, v);
+      if (
+        event === "local.milestone.crossed" &&
+        source === "counter" &&
+        a.id === "twitch.action.adjust-counter"
+      )
+        for (const row of a.counterPresets || []) options.set(row.key, row.label);
+    }
+    return [...options].map(([value, label]) => ({ value, label }));
+  }
+  const schedule = $("timerSchedule");
+  schedule.add(new Option("Days of the week", "weekly"));
+  const weekly = node("div", "weeklyPlan wide"),
+    time = node("input"),
+    days = node("div", "toolbar"),
+    timeLabel = node("label", "", "Time on the Core computer");
+  time.type = "time";
+  timeLabel.append(time);
+  const checks = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((name) => {
+    const check = node("input");
+    check.type = "checkbox";
+    const label = node("label", "check", name);
+    label.prepend(check);
+    days.append(label);
+    return check;
+  });
+  weekly.append(
+    days,
+    timeLabel,
+    node(
+      "small",
+      "",
+      "Runs during the selected minute. Missed times are skipped. The schedule follows the Core computer’s local time.",
+    ),
+  );
+  schedule.closest("label").after(weekly);
+  const busy = node("select"),
+    busyLabel = node("label", "", "When this flow is already running");
+  for (const [key, text] of [
+    ["", "Automatic"],
+    ["skip", "Skip the new event"],
+    ["queue", "Queue in order"],
+    ["latest", "Keep only the latest waiting event"],
+  ])
+    busy.add(new Option(text, key));
+  busyLabel.append(
+    busy,
+    node("small", "", "Cooldown applies first. Queued events expire after ten minutes."),
+  );
+  $("cooldownField").after(busyLabel);
+  $("triggerType").add(new Option("Called by a button or flow", "group"));
+  $("automationFilter").add(new Option("Reusable steps", "group"));
+  const group = node("label", "wide", "Input names (optional)"),
+    names = node("input");
+  names.placeholder = "team, prize";
+  group.append(
+    names,
+    node(
+      "small",
+      "",
+      "Use up to five lowercase names. In a chat reply, write [[team]] to insert the value supplied by the calling button or flow.",
+    ),
+  );
+  $("eventField").after(group);
+  const modes = window.setupStreamModes({
+    $,
+    node,
+    start,
+    call,
+    catalog,
+    review,
+    inputFields: group,
+  });
+  const create = node("button", "exampleLink", "Create reusable steps");
+  create.onclick = () => start("group");
+  $("triggerChooser").append(create);
+  const links = node("div", "alternateStarts");
+  links.append(...$("triggerChooser").querySelectorAll(".exampleLink"));
+  $("triggerChooser").append(links);
+  function switchTimerSchedule() {
+    weekly.hidden = schedule.value !== "weekly";
+    time.disabled = weekly.hidden;
+    const calendar = $("timerSchedule").value === "calendar";
+    $("timerIntervalField").hidden = calendar || !weekly.hidden;
+    $("calendarMonthsField").hidden = !calendar;
+    $("calendarNextField").hidden = !calendar;
+    $("timerLiveLabel").textContent =
+      calendar || !weekly.hidden ? "Only run while live" : "Only count time while live";
+    $("timerHelp").textContent = !weekly.hidden
+      ? "The chat threshold must be met by the end of the scheduled minute. Pausing skips missed runs."
+      : calendar
+        ? "Uses calendar dates in UTC and remembers the next date across restarts. If the app is closed or paused past a date, it runs once when available; missed dates never produce a burst."
+        : "When the interval ends, wait for this many new viewer messages before running once. Pause keeps the remaining time; Restart resets the count and interval. A Core restart starts a fresh interval without replaying missed runs.";
+  }
+  $("timerSchedule").onchange = () => {
+    switchTimerSchedule();
+    workspace.trigger("timer", false);
+  };
+  function readTimerTrigger() {
+    const base = {
+      type: "timer",
+      repeatLimit: Number($("timerCount").value),
+      onlyLive: $("timerLive").checked,
+      minMessages: Number($("timerMessages").value),
+    };
+    if (!weekly.hidden) {
+      const weekdays = checks.flatMap((c, i) => (c.checked ? [i] : []));
+      if (!weekdays.length || !time.value) throw Error("Choose at least one weekday and a time.");
+      return { ...base, weekdays, localTime: time.value };
+    }
+    if ($("timerSchedule").value !== "calendar")
+      return { ...base, intervalMs: Math.round(durations.timerInterval.read() * 1000) };
+    const nextAt = Date.parse($("calendarNext").value + "Z");
+    if (!Number.isFinite(nextAt)) throw Error("Choose the next calendar run date and time.");
+    return {
+      ...base,
+      calendarMonths: Number($("calendarMonths").value),
+      nextAt,
+      calendarDay:
+        selected()?.trigger?.nextAt === nextAt
+          ? selected().trigger.calendarDay
+          : new Date(nextAt).getUTCDate(),
+    };
+  }
+
+  function sync() {
+    lab.dismiss();
+    local.sync();
+    installTwitchEventFields({ $, node, catalog });
+    modes.sync();
+    busyLabel.hidden = $("triggerType").value !== "event";
+  }
+  function open(row) {
+    sync();
+    modes.open(row);
+    local.open(row.trigger);
+    $("pollMode").value = row.trigger.pollMode || "result";
+    busy.value = row.busyMode || "";
+    names.value = (row.trigger.inputs || []).join(", ");
+    checks.forEach((c, i) => (c.checked = (row.trigger.weekdays || [1, 2, 3, 4, 5]).includes(i)));
+    time.value = row.trigger.localTime || "19:00";
+    durations.timerInterval.set((row.trigger.intervalMs || 1800000) / 1000);
+    $("timerSchedule").value = row.trigger.weekdays
+      ? "weekly"
+      : row.trigger.calendarMonths
+        ? "calendar"
+        : "interval";
+    $("calendarMonths").value = row.trigger.calendarMonths || 2;
+    $("calendarNext").value = new Date(
+      row.trigger.nextAt || calendarDateAfter(Date.now(), Number($("calendarMonths").value)),
+    )
+      .toISOString()
+      .slice(0, 16);
+    switchTimerSchedule();
+    $("timerCount").value = row.trigger.repeatLimit || 0;
+    $("timerLive").checked = row.trigger.onlyLive !== false;
+    $("timerMessages").value = row.trigger.minMessages || 0;
+  }
+  function trigger(type) {
+    if (type === "timer") return readTimerTrigger();
+    if (type === "group")
+      return { type, inputs: names.value.split(/[,\s]+/).filter(Boolean), ...modes.trigger() };
+    const event = $("eventType").value;
+    return {
+      type,
+      event,
+      ...local.read(),
+      ...(event === "channel.poll.end" && $("pollMode").value === "lifecycle"
+        ? { pollMode: "lifecycle" }
+        : {}),
+    };
+  }
+  return {
+    open,
+    sync,
+    trigger,
+    events(items) {
+      const buckets = new Map();
+      for (const row of items) {
+        const key = row.type.split(".")[1];
+        const label = row.type.startsWith("local.")
+          ? {
+              obs: "OBS scenes",
+              overlay: "Overlay games",
+              song: "Song requests",
+              chat: "Community",
+              milestone: "Counters and goals",
+            }[key] || "App events"
+          : key === "poll" || key === "prediction"
+            ? "Polls and predictions"
+            : key === "charity_campaign" || key === "goal"
+              ? "Charity and goals"
+              : key === "hype_train"
+                ? "Hype Train"
+                : "Twitch";
+        if (!buckets.has(label)) {
+          const group = node("optgroup");
+          group.label = label;
+          buckets.set(label, group);
+        }
+        buckets
+          .get(label)
+          .append(new Option(row.label + (row.available ? "" : " · permission needed"), row.type));
+      }
+      $("eventType").replaceChildren(...buckets.values());
+      $("eventField").firstChild.textContent = "Event";
+    },
+    allowed(entries) {
+      if ($("triggerType").value !== "group" || !$("asStreamMode").checked) return entries;
+      return entries.filter(
+        ({ action }) =>
+          [
+            "preview",
+            "source-show",
+            "source-hide",
+            "filter-enable",
+            "filter-disable",
+            "mute",
+            "unmute",
+            "volume",
+          ].includes(action.obsKind) || action.group === "Reusable steps",
+      );
+    },
+    status: modes.status,
+    history: (rows, messages) => window.drawAutomationHistory({ $, node, rows, messages }),
+    policy: () => (busyLabel.hidden || !busy.value ? {} : { busyMode: busy.value }),
+  };
+};
+
 /** Operator UI. Capabilities cross the sandbox bridge; credentials never enter it. */
-/* global DeckFlow, GrobyVariablePresets, GrobyAutomationPresets, GrobyBuiltinPresets, createDurationInput, createPillInput, createVisibleDialog, calendarDateAfter */
+/* global DeckFlow, GrobyVariablePresets, GrobyAutomationPresets, GrobyBuiltinPresets, createDurationInput, createPillInput, createVisibleDialog */
 (() => {
   const $ = (id) => document.getElementById(id),
     CHANNEL = "ravelink-feature-ui-v1",
@@ -10000,8 +12008,24 @@ window.automationConfirmation = ($, confirmation, task) => {
     }),
   };
   const workspace = window.createAutomationWorkspace($, startDraft, addAction, () =>
-    actionIndex.map((entry) => entry.action),
+    tools.allowed(actionIndex).map((entry) => entry.action),
   );
+  $("flow").addEventListener("result-starter", ({ detail: key }) => {
+    if (!["poll", "prediction", "overlay"].includes(key)) return;
+    const chat = (message) => ({ actionId: "twitch.action.chat", params: { message }, delayMs: 0 });
+    builder.add({
+      type: "if",
+      condition: {
+        actionId: "twitch.event." + key + ".result",
+        field: "status",
+        operator: "equals",
+        value: "winner",
+      },
+      then: [chat("Winner · ${" + key + ".winner}")],
+      else: [chat("The " + key + " ended without a winner. Thanks for taking part!")],
+    });
+    workspace.added();
+  });
   const rewardEditor = window.createAutomationRewardEditor($, durations.rewardCooldown);
   let sequence = 0,
     snapshot = { revision: 0, connected: false, rows: [], running: [], history: [] },
@@ -10017,6 +12041,31 @@ window.automationConfirmation = ($, confirmation, task) => {
     connected = false,
     catalogLoaded = false,
     rewardResultUnknown = "";
+  const tools = window.setupAutomationTools({
+    $,
+    durations,
+    workspace,
+    call,
+    plan: draft,
+    catalog: () => catalog,
+    selected: () => selected,
+    start: startDraft,
+    review(id) {
+      const row = snapshot.rows.find((r) => r.id === id);
+      if (row) {
+        categoryFilter.value = "automation";
+        listSearch.value = "";
+        open(row);
+      }
+    },
+    importDraft(row) {
+      workspace.dismiss();
+      categoryFilter.value = automationCategory(row.trigger.type);
+      listSearch.value = "";
+      open({ ...row, id: draftId(), enabled: false });
+      notice("Imported as a paused draft. Review each step before saving.");
+    },
+  });
   const notice = (text) => {
     $("notice").textContent = text;
     $("editorNotice").textContent = text;
@@ -10289,15 +12338,8 @@ window.automationConfirmation = ($, confirmation, task) => {
       p.append(stop);
       $("runs").append(p);
     }
-    $("history").replaceChildren();
-    for (const row of snapshot.history || []) {
-      const li = document.createElement("li");
-      li.textContent =
-        row.name +
-        " · " +
-        (row.ok ? "Completed" : messages[row.code] || row.code.replaceAll("_", " "));
-      $("history").append(li);
-    }
+    tools.status(snapshot);
+    tools.history(snapshot.history || [], messages);
     updateControls();
   }
   function initializeExamples() {
@@ -10341,25 +12383,23 @@ window.automationConfirmation = ($, confirmation, task) => {
       loadPreset(preset);
     };
   }
-  async function refresh() {
-    // Public examples and the action catalog do not require an account. A
-    // disconnected Twitch session must not leave a fresh install empty.
-    const choices = await call("catalog");
+  function loadActions(choices) {
     catalog = choices.actions;
     actionIndex = catalog
       .filter((a) => a.id !== "deck.wait" && a.kind !== "condition")
       .map((action) => ({ action, score: DeckFlow.actionSearch(action) }));
+  }
+  async function refresh() {
+    // Public examples and the action catalog do not require an account. A
+    // disconnected Twitch session must not leave a fresh install empty.
+    const choices = await call("catalog");
+    loadActions(choices);
     $("commandOffline").disabled = choices.supportsOfflinePolicy !== true;
     $("commandOffline").title = choices.supportsOfflinePolicy
       ? ""
       : "Restart Core to load offline-command settings. Existing commands already work offline.";
     eventCatalog = choices.events || [];
-    $("eventType").replaceChildren(
-      ...eventCatalog.map(
-        (event) =>
-          new Option(event.label + (event.available ? "" : " · permission needed"), event.type),
-      ),
-    );
+    tools.events(eventCatalog);
     connected = true;
     try {
       snapshot = await call("status");
@@ -10463,18 +12503,7 @@ window.automationConfirmation = ($, confirmation, task) => {
     durations.userCooldown.set(row.userCooldownSeconds ?? 15);
     $("handler").value = row.handler;
     $("eventType").value = row.trigger.event || "channel.subscribe";
-    durations.timerInterval.set((row.trigger.intervalMs || 1800000) / 1000);
-    $("timerSchedule").value = row.trigger.calendarMonths ? "calendar" : "interval";
-    $("calendarMonths").value = row.trigger.calendarMonths || 2;
-    $("calendarNext").value = new Date(
-      row.trigger.nextAt || calendarDateAfter(Date.now(), Number($("calendarMonths").value)),
-    )
-      .toISOString()
-      .slice(0, 16);
-    switchTimerSchedule();
-    $("timerCount").value = row.trigger.repeatLimit || 0;
-    $("timerLive").checked = row.trigger.onlyLive !== false;
-    $("timerMessages").value = row.trigger.minMessages || 0;
+    tools.open(row);
     rewardOptions(row.trigger.rewardId);
     if (
       builtin() &&
@@ -10524,55 +12553,22 @@ window.automationConfirmation = ($, confirmation, task) => {
     const label =
       type === "event"
         ? eventCatalog.find((row) => row.type === $("eventType").value)?.label || "Twitch event"
-        : type === "timer"
-          ? "Timer"
-          : chat
-            ? "Chat command"
-            : "Channel Points redemption";
+        : type === "group"
+          ? "Called by a button or flow"
+          : type === "timer"
+            ? "Timer"
+            : chat
+              ? "Chat command"
+              : "Channel Points redemption";
     const trigger = $("flow").querySelector(".deckFlowTrigger");
     renderLibrary();
     if (trigger) trigger.textContent = "WHEN · " + label;
     workspace.trigger(type, feature);
+    tools.sync();
+    builder?.refreshConditions?.();
     updateControls();
   }
-  function switchTimerSchedule() {
-    const calendar = $("timerSchedule").value === "calendar";
-    $("timerIntervalField").hidden = calendar;
-    $("calendarMonthsField").hidden = !calendar;
-    $("calendarNextField").hidden = !calendar;
-    $("timerLiveLabel").textContent = calendar
-      ? "Only run while live"
-      : "Only count time while live";
-    $("timerHelp").textContent = calendar
-      ? "Uses calendar dates in UTC and remembers the next date across restarts. If the app is closed or paused past a date, it runs once when available; missed dates never produce a burst."
-      : "When the interval ends, wait for this many new viewer messages before running once. Pause keeps the remaining time; Restart resets the count and interval. A Core restart starts a fresh interval without replaying missed runs.";
-  }
-  $("timerSchedule").onchange = () => {
-    switchTimerSchedule();
-    workspace.trigger("timer", false);
-  };
-  function readTimerTrigger() {
-    const base = {
-      type: "timer",
-      repeatLimit: Number($("timerCount").value),
-      onlyLive: $("timerLive").checked,
-      minMessages: Number($("timerMessages").value),
-    };
-    if ($("timerSchedule").value !== "calendar")
-      return { ...base, intervalMs: Math.round(durations.timerInterval.read() * 1000) };
-    const nextAt = Date.parse($("calendarNext").value + "Z");
-    if (!Number.isFinite(nextAt)) throw Error("Choose the next calendar run date and time.");
-    return {
-      ...base,
-      calendarMonths: Number($("calendarMonths").value),
-      nextAt,
-      calendarDay:
-        selected?.trigger?.nextAt === nextAt
-          ? selected.trigger.calendarDay
-          : new Date(nextAt).getUTCDate(),
-    };
-  }
-  const renderLibrary = window.createActionPicker($, () => actionIndex);
+  const renderLibrary = window.createActionPicker($, () => tools.allowed(actionIndex));
   function draft() {
     const type = $("triggerType").value,
       chat = type === "command",
@@ -10581,6 +12577,7 @@ window.automationConfirmation = ($, confirmation, task) => {
       keywords = chat ? triggerPills.keywords.read() : [];
     return {
       id: selected.id,
+      ...tools.policy(),
       name: $("name").value.trim() || (chat ? $("command").value.trim() : ""),
       enabled:
         snapshot.rows.find((row) => row.id === selected.id)?.enabled ??
@@ -10593,14 +12590,12 @@ window.automationConfirmation = ($, confirmation, task) => {
             ...(aliases.length ? { aliases } : {}),
             ...(keywords.length ? { keywords } : {}),
           }
-        : type === "timer"
-          ? readTimerTrigger()
-          : type === "event"
-            ? { type, event: $("eventType").value }
-            : {
-                type: "reward",
-                rewardId: builtin() ? selected.trigger.rewardId : $("rewardId").value,
-              },
+        : !reward
+          ? tools.trigger(type)
+          : {
+              type: "reward",
+              rewardId: builtin() ? selected.trigger.rewardId : $("rewardId").value,
+            },
       handler: builtin() ? selected.handler : !reward ? "flow" : $("handler").value,
       steps: $("handler").value === "flow" || !reward ? builder.read() : [],
       role: $("role").value,
@@ -10616,9 +12611,12 @@ window.automationConfirmation = ($, confirmation, task) => {
     crypto.getRandomValues(bytes);
     return [...bytes].map((value) => value.toString(16).padStart(2, "0")).join("");
   }
-  const automationCategory = (type) => (["timer", "event"].includes(type) ? "automation" : type);
+  const automationCategory = (type) =>
+    ["timer", "event", "group"].includes(type) ? "automation" : type;
   function startDraft(type) {
     if (busy) return;
+    const mode = type === "streamMode";
+    if (mode) type = "group";
     categoryFilter.value = automationCategory(type);
     listSearch.value = "";
     open({
@@ -10626,6 +12624,7 @@ window.automationConfirmation = ($, confirmation, task) => {
       name: "",
       enabled: true,
       trigger: {
+        group: { type, inputs: [], ...(mode ? { streamMode: true } : {}) },
         command: { type, command: "" },
         reward: { type, rewardId: "" },
         event: { type, event: "channel.subscribe" },
@@ -10708,6 +12707,10 @@ window.automationConfirmation = ($, confirmation, task) => {
             : null;
       snapshot = await call("save", { revision: editRevision, automation: value });
       editRevision = snapshot.revision;
+      if (value.trigger.type === "group")
+        await call("catalog").then(loadActions, () =>
+          notice("Refresh the action library to see this group."),
+        );
       selected = snapshot.rows.find((row) => row.id === value.id) || value;
       if (selected.handler !== "flow") categoryFilter.value = "builtin";
       else if (categoryFilter.value === "builtin")
