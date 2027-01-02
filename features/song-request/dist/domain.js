@@ -1077,7 +1077,7 @@ function createSongQueue(options = {}) {
     // An old TIDAL peak preference never grants cross-service capture.
     normalization = {
       enabled: snapshot.normalization?.enabled === true,
-      target: integer(snapshot.normalization?.target, -24, -10, -14),
+      target: integer(snapshot.normalization?.target, -40, -5, -14),
     };
     baseVolume = null;
     gainRev++;

@@ -14,7 +14,7 @@ module.exports = function outputSettings(
     };
   if (payload.normalization) {
     const { enabled, target } = payload.normalization;
-    if (typeof enabled !== "boolean" || !Number.isInteger(target) || target < -24 || target > -10)
+    if (typeof enabled !== "boolean" || !Number.isInteger(target) || target < -40 || target > -5)
       return { ok: false, code: "invalid_normalization" };
     normalization = { enabled, target };
   }

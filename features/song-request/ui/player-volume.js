@@ -34,15 +34,19 @@ function installPlayerVolumeControls(soundcloud) {
   const automatic = document.createElement("section");
   automatic.className = "autoTrackLevel";
   automatic.innerHTML =
-    '<label><input id="autoLevelEnabled" type="checkbox"><span>Normalize songs</span></label><label>Target <input id="normalizationTarget" type="number" min="-24" max="-10" step="1" value="-14"> LUFS</label><small>Uses the optional local app meter when available. Manual changes take priority. Measures the local player app only. Other sounds in the same app may affect the reading.</small>';
+    '<label><input id="autoLevelEnabled" type="checkbox"><span>Normalize songs</span></label><label>Target <input id="normalizationTarget" type="number" min="-40" max="-5" step="1" value="-14"> LUFS</label><small>Target range −40 to −5 LUFS. Check the audio source in Setup → Song loudness. Manual changes take priority. Measures the local player app only. Other sounds in the same app may affect the reading.</small>';
   group.append(automatic);
   const enabled = automatic.querySelector("#autoLevelEnabled"),
     target = automatic.querySelector("#normalizationTarget");
   async function saveNormalization() {
     const value = {
       enabled: enabled.checked,
-      target: Math.max(-24, Math.min(-10, Math.round(Number(target.value) || -14))),
+      target: Number(target.value),
     };
+    if (!target.value || !target.reportValidity()) {
+      target.focus();
+      return;
+    }
     enabled.disabled = target.disabled = true;
     try {
       target.value = value.target;
@@ -300,7 +304,7 @@ function installPlayerVolumeControls(soundcloud) {
       if (!enabled.disabled && auto && typeof auto === "object") {
         enabled.checked = auto.enabled === true;
         if (document.activeElement !== target && Number.isFinite(auto.target))
-          target.value = Math.max(-24, Math.min(-10, auto.target));
+          target.value = auto.target;
       }
       if (!writing || state?.token !== track?.token) {
         track = state;

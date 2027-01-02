@@ -1033,3 +1033,27 @@ body[data-player-provider="combined"] #queue .empty {
   margin-top: 0;
   line-height: 1.45;
 }
+
+#songMeterSetup {
+  margin-block: 14px;
+  padding: 14px;
+  border: 1px solid var(--edge, #526078);
+  border-radius: 10px;
+}
+#songMeterSetup summary {
+  cursor: pointer;
+}
+#songMeterSetup .actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#songMeterSetup select,
+#songMeterSetup label {
+  max-width: 100%;
+  min-width: 0;
+}
+#songMeterSetup p {
+  margin: 10px 0;
+}

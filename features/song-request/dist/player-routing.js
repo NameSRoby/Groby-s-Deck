@@ -4,6 +4,7 @@
  * docs/DEVELOPMENT.md#song-requests-providers-and-playback
  */
 module.exports = function playerRouting({
+  context,
   preferences,
   queue,
   tidal,
@@ -12,6 +13,12 @@ module.exports = function playerRouting({
   restoreSource,
 }) {
   return async (request) => {
+    if (request.capability === "song.player.preferences.v1" && request.method === "meter")
+      return {
+        value: await context.callCapability("song.loudness.host.v1", "setup", request.payload, {
+          timeoutMs: 4000,
+        }),
+      };
     const relevant =
       request.capability === "song.player.preferences.v1" ||
       request.capability === "song.playlist.admin.v1" ||

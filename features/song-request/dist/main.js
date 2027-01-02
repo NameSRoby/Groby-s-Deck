@@ -347,6 +347,7 @@ async function activate(nextContext) {
     },
   });
   playerRouting = require("./player-routing")({
+    context,
     combined,
     restoreSource: () =>
       require("./restore-player")({ preferences: playerPreferences, queue, context }),

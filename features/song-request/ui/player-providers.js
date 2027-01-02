@@ -361,6 +361,7 @@
       panel,
       profile: () => combinedProfile,
     });
+  const meterSetup = window.installSongMeter(setupPage, $("songPlayerProvider"), usesService);
   function showView(next) {
     if (next !== view) setNotice("");
     view = next;
@@ -370,6 +371,7 @@
     playbackPage.hidden = view !== "player";
     workspace.hidden = view === "player";
     setupPage.hidden = view !== "setup";
+    meterSetup(view === "setup");
     chatPage.hidden = view !== "chat";
     moderationPage.hidden = view !== "moderation";
     if (view === "moderation") void commandPermissions.refresh();
@@ -864,6 +866,7 @@
     updateQueueReset(selected());
     combinedPlayer.select();
     configureCombinedSetup();
+    meterSetup(view === "setup");
     if (selected() === "combined" && view === "setup") showView(view);
     void refreshState();
   }

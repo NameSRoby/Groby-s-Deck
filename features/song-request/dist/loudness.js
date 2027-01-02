@@ -1,6 +1,5 @@
 /** One gated estimate per occurrence. Never continuously chase quiet passages. */
 module.exports = function loudness({ queue, context, output, nativeHosts, identity }) {
-  const cache = new Map();
   const host = "song.loudness.host.v1";
   const request = (row, stop = false) =>
     context.callCapability(
@@ -84,41 +83,40 @@ module.exports = function loudness({ queue, context, output, nativeHosts, identi
         volume.outputPercent = actual;
       }
     }
-    const key = row.digest + "@" + volume.outputPercent;
     if (!row.reading) {
-      let sample = cache.get(key);
-      if (!sample) {
-        row.sampling = true;
-        row.message = "Measuring this song…";
-        try {
-          sample = await request(row);
-        } catch {
-          sample = null;
-        }
-        if (!allowed(row, target)) {
-          stop(row);
-          return;
-        }
-        if (sample?.pending) return;
+      let sample;
+      row.sampling = true;
+      row.message = "Measuring this song…";
+      try {
+        sample = await request(row);
+      } catch {
+        sample = null;
+      }
+      if (!allowed(row, target)) {
         stop(row);
-        if (
-          !sample?.ok ||
-          !Number.isFinite(sample.lufs) ||
-          !Number.isFinite(sample.peak) ||
-          sample.peak <= 0 ||
-          sample.lufs < -55
-        ) {
-          row.done = true;
-          row.message =
-            sample?.reason === "quiet" || sample?.ok
-              ? "Too quiet to match safely."
-              : sample?.reason === "helper"
-                ? "Update the desktop audio helper to measure LUFS."
-                : "No isolated local player audio. Volume unchanged.";
-          return;
-        }
-        cache.set(key, sample);
-        if (cache.size > 200) cache.delete(cache.keys().next().value);
+        return;
+      }
+      if (sample?.pending) return;
+      stop(row);
+      if (
+        !sample?.ok ||
+        !Number.isFinite(sample.lufs) ||
+        !Number.isFinite(sample.peak) ||
+        sample.peak <= 0 ||
+        sample.lufs < -55
+      ) {
+        row.done = true;
+        row.message =
+          sample?.reason === "quiet" || sample?.ok
+            ? "Too quiet to match safely."
+            : sample?.reason === "helper"
+              ? "Update the desktop audio helper to measure LUFS."
+              : sample?.reason === "expired"
+                ? "Audio app closed. Choose it again in Setup → Song loudness."
+                : sample?.reason === "ambiguous"
+                  ? "Multiple audio apps matched. Choose one in Setup → Song loudness."
+                  : "No meter reading. Play locally and test in Setup → Song loudness.";
+        return;
       }
       row.reading = sample;
       row.initialOutput = volume.outputPercent;
@@ -130,26 +128,40 @@ module.exports = function loudness({ queue, context, output, nativeHosts, identi
     const desired = row.initialOutput * 10 ** (delta / 20);
     const db = 20 * Math.log10(desired / previous);
     const step = previous * 10 ** (Math.max(-1.5, Math.min(1.5, db)) / 20);
+    // At very low output a gradual step can round back to the same percent.
+    // Take one tick only when it moves closer and respects total gain and peak limits.
+    const candidate = Math.round(step) === previous ? previous + Math.sign(db) : step;
     const level = Math.min(
       100,
       Math.max(
         1,
         Math.round(
-          ((step - volume.floorPercent) * 100) / (volume.ceilingPercent - volume.floorPercent),
+          ((candidate - volume.floorPercent) * 100) / (volume.ceilingPercent - volume.floorPercent),
         ),
       ),
     );
     const next = Math.round(
       volume.floorPercent + (level * (volume.ceilingPercent - volume.floorPercent)) / 100,
     );
+    const actualGain = 20 * Math.log10(next / row.initialOutput);
+    const unsafe =
+      actualGain > 4 ||
+      actualGain < -8 ||
+      (actualGain > 0 && actualGain + 20 * Math.log10(peak) > -2);
     if (
+      unsafe ||
       !next ||
       previous === next ||
       Math.abs(db) < 0.6 ||
       Math.abs(next - desired) >= Math.abs(previous - desired)
     ) {
       row.done = true;
-      row.message = Math.abs(db) < 0.6 ? "Level matched." : "Limited by the output range.";
+      row.message =
+        Math.abs(target - lufs - 20 * Math.log10(previous / row.initialOutput)) < 0.6
+          ? "Level matched."
+          : unsafe || Math.abs(db) < 0.6
+            ? "Gain or peak limit reached."
+            : "Limited by output range or volume precision.";
       return;
     }
     if (!allowed(row, target)) return;

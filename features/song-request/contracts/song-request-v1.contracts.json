@@ -480,7 +480,7 @@
                 "required": ["enabled", "target"],
                 "properties": {
                   "enabled": { "type": "boolean" },
-                  "target": { "type": "integer", "minimum": -24, "maximum": -10 }
+                  "target": { "type": "integer", "minimum": -40, "maximum": -5 }
                 }
               },
               "volumeFloorPercent": {
@@ -2124,6 +2124,24 @@
                 "enum": ["embed", "browser"]
               }
             }
+          }
+        },
+        "meter": {
+          "request": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["action", "provider"],
+            "properties": {
+              "action": { "enum": ["list", "test", "select", "cancel"] },
+              "provider": { "enum": ["youtube", "tidal", "spotify", "soundcloud"] },
+              "choice": { "type": "string", "maxLength": 64 },
+              "token": { "type": "string", "minLength": 64, "maxLength": 64 }
+            }
+          },
+          "response": {
+            "type": "object",
+            "required": ["ok"],
+            "properties": { "ok": { "type": "boolean" } }
           }
         },
         "track-volume": {
