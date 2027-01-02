@@ -6,7 +6,7 @@ Groby’s Deck 0.8 includes the application, Node runtime, production dependenci
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | WebView2 browser runtime         | Reuse Evergreen version 114 or newer. If missing or older, Setup verifies and runs the bundled Microsoft Evergreen Standalone Installer. No network download is needed. |
 | WebView2 SDK bindings and loader | Included under `runtime/desktop`; these small files are required to host the shared browser runtime.                                                                    |
-| Music-to-Light                   | Optional statically linked capture helper. App capture requires Windows build 20348 or later.                                                                           |
+| Music-to-Light and Normalize songs | The bundled audio helper needs Windows build 20348 or later for per-app capture. No Rust installation is needed for playback.                                                                           |
 | Twitch and Song Request          | Verified packages selected by default in Setup and installed on first portable launch. Account connections are completed afterwards.                                    |
 | Spotify/TIDAL companions         | Included first-party integrations; require the separately installed player.                                                                                             |
 | .NET Framework                   | 4.8 or newer, included on supported Windows; repair through Windows Update if missing.                                                                                  |

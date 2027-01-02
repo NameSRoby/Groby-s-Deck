@@ -3,6 +3,21 @@
 const fs = require("node:fs"),
   path = require("node:path"),
   crypto = require("node:crypto");
+const { validateCues } = require("./song-cues.cjs");
+const patterns = {
+  spotify: /^[A-Za-z0-9]{22}$/,
+  tidal: /^\d{1,20}$/,
+  youtube: /^[A-Za-z0-9_-]{11}$/,
+  soundcloud: /^(?:\d{1,20}|[^/\s]+\/[^/\s]+)$/,
+  "apple-music": /^\d{1,20}$/,
+};
+const providers = Object.freeze({
+  spotify: "Spotify",
+  tidal: "TIDAL",
+  youtube: "YouTube",
+  soundcloud: "SoundCloud",
+  "apple-music": "Apple Music",
+});
 const fail = (code) => {
   throw Object.assign(Error(code), { code });
 };
@@ -38,6 +53,15 @@ function linkIdentity(text) {
   } else if (["soundcloud.com", "www.soundcloud.com"].includes(host) && parts.length === 2) {
     provider = "soundcloud";
     trackId = parts.join("/");
+  } else if (host === "music.apple.com" && /^[a-z]{2}$/i.test(parts[0] || "")) {
+    provider = "apple-music";
+    const type = parts[1];
+    const ids = u.searchParams.getAll("i");
+    const pathId = parts.length === 4 ? parts[3] : parts.length === 3 ? parts[2] : "";
+    if (/^\d{1,20}$/.test(pathId)) {
+      if (type === "album" && ids.length === 1 && /^\d{1,20}$/.test(ids[0])) trackId = ids[0];
+      if (type === "song" && !ids.length) trackId = pathId;
+    }
   }
   if (!provider || !trackId) fail("invalid_music_song_link");
   return {
@@ -46,7 +70,8 @@ function linkIdentity(text) {
     url:
       u.origin +
       u.pathname +
-      (provider === "youtube" && host !== "youtu.be" ? "?v=" + trackId : ""),
+      (provider === "youtube" && host !== "youtu.be" ? "?v=" + trackId : "") +
+      (provider === "apple-music" && parts[1] === "album" ? "?i=" + trackId : ""),
   };
 }
 function songInput(value) {
@@ -58,7 +83,7 @@ function songInput(value) {
     artist = clean(value.artist || "");
   if (!title || (!artist && !linked && !value.trackId)) fail("music_song_artist_required");
   const provider = linked?.provider || value.provider || "any";
-  if (!["any", "youtube", "spotify", "tidal", "soundcloud", "apple-music"].includes(provider))
+  if (provider !== "any" && (typeof provider !== "string" || !Object.hasOwn(providers, provider)))
     fail("invalid_music_song");
   const trackId = linked?.trackId || clean(value.trackId || "", 300);
   const effectId = clean(value.effectId || "", 64);
@@ -76,6 +101,7 @@ function songInput(value) {
     url: linked?.url || "",
     effectId,
     intensity,
+    ...(value.cues === undefined ? {} : { cues: validateCues(value.cues) }),
     enabled: value.enabled !== false,
   };
 }
@@ -95,17 +121,9 @@ function currentSong(playback, now = Date.now()) {
     if (!title) return null;
     const artists = p.artists || p.candidate?.artists || [];
     const provider = p.provider || p.candidate?.provider;
-    if (!["youtube", "spotify", "tidal", "soundcloud", "apple-music"].includes(provider))
-      return null;
+    if (typeof provider !== "string" || !Object.hasOwn(providers, provider)) return null;
     const raw = p.candidate?.providerItemId || p.providerItemId || p.candidate?.id || "";
     const candidateId = clean(raw, 300).replace(new RegExp("^" + provider + "(?::track)?[:/]"), "");
-    const patterns = {
-      spotify: /^[A-Za-z0-9]{22}$/,
-      tidal: /^\d{1,20}$/,
-      youtube: /^[A-Za-z0-9_-]{11}$/,
-      soundcloud: /^(?:\d{1,20}|[^/\s]+\/[^/\s]+)$/,
-      "apple-music": /^\d{1,20}$/,
-    };
     const trackId = patterns[provider].test(candidateId) ? candidateId : "";
     return {
       title,
@@ -115,6 +133,7 @@ function currentSong(playback, now = Date.now()) {
       status: p.status,
       positionMs: Number.isFinite(p.positionMs) ? p.positionMs : null,
       durationMs: Number.isFinite(p.durationMs) ? p.durationMs : null,
+      observedAt: p.observedAt,
       key: JSON.stringify([
         provider,
         trackId || normalized(title),
@@ -125,20 +144,29 @@ function currentSong(playback, now = Date.now()) {
     return null;
   }
 }
-function matches(rule, song) {
-  if (!song || (rule.provider !== "any" && rule.provider !== song.provider)) return false;
+function matchMethod(rule, song) {
+  if (!song || (rule.provider !== "any" && rule.provider !== song.provider)) return null;
   if (
     rule.trackId &&
     song.trackId &&
     !(rule.provider === "soundcloud" && rule.trackId.includes("/") && /^\d+$/.test(song.trackId))
   )
-    return rule.trackId === song.trackId;
-  return (
-    !!rule.artist &&
+    return rule.trackId === song.trackId ? "track_id" : null;
+  return rule.artist &&
     normalized(rule.title) === normalized(song.title) &&
     normalized(rule.artist) === normalized(song.artist)
+    ? "artist_title"
+    : null;
+}
+function sameSong(first, second) {
+  if (!first || !second || first.provider !== second.provider) return false;
+  if (first.trackId && second.trackId) return first.trackId === second.trackId;
+  return (
+    normalized(first.title) === normalized(second.title) &&
+    (!first.artist || !second.artist || normalized(first.artist) === normalized(second.artist))
   );
 }
+const matches = (rule, song) => matchMethod(rule, song) !== null;
 module.exports = function createSongLibrary({ storePath, now = Date.now } = {}) {
   let state = {
       version: 1,
@@ -204,6 +232,7 @@ module.exports = function createSongLibrary({ storePath, now = Date.now } = {}) 
     const duplicate = next.songs.find(
       (r) =>
         r.id !== value.id &&
+        r.provider === song.provider &&
         matches(r, song) &&
         (r.trackId === song.trackId || (!r.trackId && !song.trackId)),
     );
@@ -253,4 +282,8 @@ module.exports = function createSongLibrary({ storePath, now = Date.now } = {}) 
 };
 module.exports.currentSong = currentSong;
 module.exports.matches = matches;
+module.exports.matchMethod = matchMethod;
+module.exports.sameSong = sameSong;
 module.exports.songInput = songInput;
+
+module.exports.providers = providers;

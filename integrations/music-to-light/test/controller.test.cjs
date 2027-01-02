@@ -49,6 +49,8 @@ function environment(t, overrides = {}) {
     );
   const controller = createController({
     savedEffects: overrides.savedEffects,
+    referencePath: overrides.referencePath,
+    persistCalibrationDesign: overrides.persistCalibrationDesign,
     ...(overrides.designPolicy ? { designPolicy: overrides.designPolicy } : {}),
     now: () => at,
     wallNow: () => 100000 + at,
@@ -105,6 +107,12 @@ function environment(t, overrides = {}) {
     state,
     writes,
     endCapture: () => finish({}),
+    loseSource: () =>
+      probe.events.emit("update", {
+        type: "ended",
+        reason: "source_exited",
+        generation: probe.snapshot().generation,
+      }),
     intervals,
     broker,
     get queries() {
@@ -128,12 +136,15 @@ function environment(t, overrides = {}) {
           generation: "a".repeat(32),
           endFrame: frame * 960,
           discontinuities: 0,
-          rms: 0.2,
+          rms: overrides.rms?.(frame) ?? 0.2,
           signal: "signal",
           invalidSamples: 0,
           freshness: { verified: true, maxAgeMs: 0, stale: false },
           analysis: { valid: true, bandRms: [0.1, 0.1, 0.1], onset: null },
           ...(overrides.volume ? { volume: overrides.volume(at) } : {}),
+          ...(overrides.sourcePriority !== undefined && {
+            sourcePriority: overrides.sourcePriority,
+          }),
         });
         for (const tick of [...intervals]) tick();
         await flush();
@@ -151,6 +162,29 @@ async function authorize(e) {
   await e.operator.selectSource(source.id);
 }
 
+test("source recovery only uses remembered slots and keeps preview off the lighting bus", async (t) => {
+  const e = environment(t);
+  await authorize(e);
+  const before = e.operator.bindings();
+  assert.throws(
+    () => e.operator.recoverSource({ id: source.id, mode: "preview" }),
+    /music_source_selection_required/,
+  );
+  await e.client.start({ mode: "preview" });
+  await e.pump();
+  e.loseSource();
+  await flush();
+  assert.equal(e.client.status().session.reason, "music_source_lost");
+  assert.throws(
+    () => e.operator.recoverSource({ id: "unselected", mode: "preview" }),
+    /music_source_selection_required/,
+  );
+  await e.operator.recoverSource({ id: source.id, mode: "preview" });
+  await e.pump();
+  assert.equal(e.captures, 2);
+  assert.deepEqual(e.operator.bindings(), before);
+  assert.equal(e.writes.length, 0);
+});
 test("incompatible random edits retain the saved design and start no capture", (t) => {
   const e = environment(t);
   e.operator.activate();
@@ -318,6 +352,84 @@ test("calibration measures a preview and saves only its fixed audio reference", 
   assert.equal(e.writes.length, 0);
   assert.equal(e.client.status().permissions.output, false);
   assert.equal(e.client.status().state, "idle");
+});
+test("unstable calibration preserves the previous reference until accepted and can be undone", async (t) => {
+  let blocked = true;
+  const e = environment(t, {
+    rms: (frame) => 10 ** ((frame <= 190 ? -56 : -16) / 20),
+    persistCalibrationDesign() {
+      if (blocked) throw Error("music_design_save_failed");
+    },
+  });
+  await authorize(e);
+  const before = e.client.exportDesign();
+  const sampling = e.operator.calibration({ action: "measure" });
+  await e.pump(4000);
+  e.endCapture();
+  const candidate = await sampling;
+  assert.equal(candidate.unstable, true);
+  assert.deepEqual(e.client.exportDesign(), before);
+  await assert.rejects(
+    e.operator.calibration({ action: "apply", id: candidate.id }),
+    /save_failed/,
+  );
+  assert.deepEqual(e.client.exportDesign(), before);
+  blocked = false;
+  await e.operator.calibration({ action: "apply", id: candidate.id });
+  assert.equal(e.client.exportDesign().ceilingDb, -56);
+  blocked = true;
+  await assert.rejects(e.operator.calibration({ action: "undo" }), /save_failed/);
+  assert.equal(e.client.exportDesign().ceilingDb, -56);
+  blocked = false;
+  await e.operator.calibration({ action: "undo" });
+  assert.deepEqual(e.client.exportDesign(), before);
+  assert.equal(e.writes.length, 0);
+});
+test("private app and route reference is restored only on an exact match", async (t) => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(require("node:os").tmpdir(), "music-refs-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const referencePath = path.join(dir, "references.json");
+  const volume = {
+    key: "a".repeat(64),
+    appGain: 0.5,
+    systemPercent: 50,
+    systemDb: -12,
+    muted: false,
+  };
+  const e = environment(t, { volume: () => volume, referencePath, sourcePriority: 1 });
+  await authorize(e);
+  const before = e.client.exportDesign();
+  const sampling = e.operator.calibration({ action: "measure", headroomDb: 2 });
+  await e.pump(4000);
+  e.endCapture();
+  await e.operator.calibration({ action: "apply", id: (await sampling).id });
+  assert.deepEqual(e.client.exportDesign(), before, "private settings stay out of design exports");
+  const reopened = environment(t, { volume: () => volume, referencePath, sourcePriority: 1 });
+  await authorize(reopened);
+  await reopened.client.start({ mode: "preview" });
+  await reopened.pump(100);
+  const applied = reopened.operator.referenceStatus();
+  assert.equal(applied.kind, "saved");
+  assert.equal(applied.headroomDb, 2);
+  assert.equal(applied.ceilingDb, -12);
+  await reopened.client.stop();
+  await reopened.operator.calibration({ action: "reset" });
+  assert.equal(reopened.operator.referenceStatus().kind, "fallback");
+  await reopened.operator.calibration({ action: "undo" });
+  assert.equal(reopened.operator.referenceStatus().kind, "saved");
+  const other = environment(t, {
+    volume: () => ({ ...volume, key: "b".repeat(64) }),
+    referencePath,
+    sourcePriority: 1,
+  });
+  await authorize(other);
+  await other.client.start({ mode: "preview" });
+  await other.pump(100);
+  assert.equal(other.operator.referenceStatus().kind, "fallback");
+  assert.equal(other.operator.referenceStatus().ceilingDb, -18);
+  assert.equal(other.writes.length, 0);
 });
 test("calibration stores stable mixer levels and rejects volume changes atomically", async (t) => {
   const reference = {
@@ -792,6 +904,77 @@ test("a song boundary stops the Rave renderer and restores its native fixture ba
   assert.equal(e.client.status().state, "idle");
   assert.equal(e.stops, 1);
   assert.equal(e.intervals.size, 0);
+  assert.deepEqual(e.state.get("bulb"), { on: false, bri: 100, ct: 350 });
+});
+
+test("Auto-Rave cues follow the media clock without replacing the simulated owner", async (t) => {
+  const savedEffects = require("../saved-effects.cjs")();
+  const createMapper = require("../mapper.cjs");
+  const design = require("../looks.cjs").find((look) => look.id === "expressive-mix").design;
+  const red = savedEffects.save(
+    { name: "Red cue" },
+    { ...createMapper({ ...design, palette: ["#ff0000", "#880000"] }).inspect(0), assignments: [] },
+  );
+  const blue = savedEffects.save(
+    { name: "Blue cue" },
+    { ...createMapper({ ...design, palette: ["#0000ff", "#000088"] }).inspect(0), assignments: [] },
+  );
+  let position = 1000;
+  let duration = 180000;
+  let status = "playing";
+  const e = environment(t, {
+    savedEffects,
+    sources: () => [{ ...source, label: "TIDAL" }],
+    readPlayback: async () => ({
+      primary: {
+        provider: "tidal",
+        title: "Synthetic",
+        artists: ["Artist"],
+        positionMs: position,
+        durationMs: duration,
+        observedAt: 100000,
+        status,
+      },
+    }),
+  });
+  await authorize(e);
+  await e.operator.permissions({ capture: true, output: true });
+  await e.operator.selectFixtures([{ id: "bulb", role: "all", position: 0 }]);
+  e.client.configure({ raveEnabled: true });
+  const songCues = [
+    { atMs: 20000, effectId: red.id },
+    { atMs: 60000, effectId: blue.id },
+  ];
+  await assert.rejects(
+    e.operator.rave({
+      fixtureIds: ["bulb"],
+      origin: "viewer",
+      songOnly: true,
+      songCues,
+    }),
+    /invalid_music_start/,
+  );
+  await e.operator.rave({ fixtureIds: ["bulb"], origin: "auto", songOnly: true, songCues });
+  await e.pump();
+  const owners = e.broker.snapshot().fixtures[0].owners;
+  const waitForEffect = async (id) => {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if ((e.operator.raveInfo()?.effect?.id || null) === id) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.fail("Timed cue did not resolve");
+  };
+  position = 65000;
+  await waitForEffect(blue.id);
+  position = 30000;
+  status = "paused";
+  await waitForEffect(red.id);
+  duration = null;
+  await waitForEffect(null);
+  assert.deepEqual(e.broker.snapshot().fixtures[0].owners, owners);
+  assert.equal(e.captures, 1);
+  assert.equal(e.stops, 0);
+  await e.operator.stopRave();
   assert.deepEqual(e.state.get("bulb"), { on: false, bri: 100, ct: 350 });
 });
 

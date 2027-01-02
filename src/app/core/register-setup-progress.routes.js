@@ -83,10 +83,11 @@ module.exports = (
       };
     },
   });
+  const notices = require("../../domains/system/update-notices")(runtimeDir);
   app.get("/api/presentation/setup", requireLocalOperator, async (_req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
     try {
-      res.json(await service.snapshot());
+      res.json({ ...(await service.snapshot()), notices: notices.snapshot() });
     } catch (error) {
       next(error);
     }
@@ -98,6 +99,9 @@ module.exports = (
     standardHeaders: "draft-8",
     legacyHeaders: false,
   });
+  app.put("/api/presentation/update-notices", requireLocalOperator, saveLimit, (req, res) =>
+    res.sendStatus(notices.dismiss(req.body) ? 204 : 409),
+  );
   app.put("/api/presentation/setup", requireLocalOperator, saveLimit, async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
     try {

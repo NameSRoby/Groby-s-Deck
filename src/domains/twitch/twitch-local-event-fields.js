@@ -37,6 +37,19 @@ const groups = [
       ["milestone.threshold", "Milestone threshold", "number"],
     ],
   ],
+  [["local.music.*"], [["music.origin", "Music to Light origin ID"]]],
+  [
+    ["local.music.restore-incomplete"],
+    [["music.failed", "Failed restoration operations", "number"]],
+  ],
+  [
+    ["local.music.song-rule-matched"],
+    [
+      ["music.rule", "Matched song rule ID"],
+      ["music.title", "Matched song title"],
+      ["music.match", "Song rule match method"],
+    ],
+  ],
 ];
 function values(type, event) {
   if (!type.startsWith("local.")) return {};
@@ -63,6 +76,14 @@ function values(type, event) {
         "milestone.previous": Number.isFinite(event.previous) ? event.previous : undefined,
         "milestone.current": Number.isFinite(event.current) ? event.current : undefined,
         "milestone.threshold": Number.isFinite(event.threshold) ? event.threshold : undefined,
+      };
+    case "music":
+      return {
+        "music.origin": text(event.origin_id),
+        "music.failed": count(event.failed),
+        "music.rule": text(event.rule_id),
+        "music.title": text(event.title, 200),
+        "music.match": text(event.match_method),
       };
     default:
       return {};

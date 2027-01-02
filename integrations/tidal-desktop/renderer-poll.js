@@ -32,6 +32,7 @@
         queueStatus: adapter.queueStatus(),
         moderationReady: adapter.canRemove(),
         volumeReady: adapter.canSetVolume(),
+        volumePercent: adapter.volumePercent?.(),
         queue: adapter.queueSnapshot(),
       });
       delay = reply.waitSupported ? 0 : 250;

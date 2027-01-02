@@ -10,6 +10,10 @@ The setup service owns goal ordering, deduplication, revisions, historical compl
 
 Song requests include Twitch Integration and Song Request. Route missing or inactive packages to their install or enable controls. Guide users through broadcaster permissions, player choice and setup, Built-in features, moderation review, then playback. Chat uses the command test. Channel Points and Existing reward use the redemption test. Method readiness comes from saved state. Never start a player, authorize an account, post chat or create a reward on navigation. Users confirm the listening test.
 
+Before spending points, open **Player → Playback**, select **Start** when prompted and use **Add song**. For Combined with Spotify as main and SoundCloud enabled, try a plain search, then `sc artist title`. **Setup → Edit services** changes the lineup. **Clear upcoming** keeps the current Combined request. **Force clear** ends the session and releases stuck requests. Check the desktop player for previously delivered songs before restarting.
+
+**Normalize songs** is optional. Start at −14 LUFS and listen to a few tracks. Move the slider to take over, then choose **Save song volume** only for a permanent exception. For lighting, use **Lights → Music-to-Light → Try a sample** to compare looks without controlling fixtures. Choose the source and local lights separately, calibrate and use Preview before starting live output.
+
 ## Focus and recovery
 
 Guide the user through the actual workspace, page and task tabs, in order. Skip tabs that are already selected. Follow the saved menu layout, including More, and leave the layout unchanged. Only direct shortcuts outside the walkthrough open pages automatically. On narrow screens the More menu fits above the guide footer.

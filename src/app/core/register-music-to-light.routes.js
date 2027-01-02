@@ -35,6 +35,7 @@ module.exports = function registerMusicToLightRoutes(app, { host }) {
       ok: true,
       value: {
         revision: 33,
+        audition: require("../../../integrations/music-to-light/audition-options.cjs"),
         compositionRules: require("../../../integrations/music-to-light/recipe-compatibility.cjs")
           .combinations,
         recipeAxes: require("../../../integrations/music-to-light/native-catalog.cjs").recipeAxes,
@@ -65,8 +66,14 @@ module.exports = function registerMusicToLightRoutes(app, { host }) {
   for (const [route, method] of [
     ["effects/save", "saveEffect"],
     ["effects/policy", "effectPolicy"],
+    ["effects/users", "effectUsers"],
     ["effects/delete", "deleteEffect"],
     ["effects/rename", "renameEffect"],
+    ["source/retry", "recoverSource"],
+    ["audition", "audition"],
+    ["songs/test", "testSong"],
+    ["songs/retry", "retrySong"],
+    ["calibration", "calibration"],
     ["songs/save", "saveSong"],
     ["songs/delete", "deleteSong"],
     ["songs/policy", "songPolicy"],

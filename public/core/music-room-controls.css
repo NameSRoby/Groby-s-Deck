@@ -1,0 +1,116 @@
+.musicRoomEditor {
+  display: grid;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.musicRoomEditor[hidden] {
+  display: none;
+}
+
+.musicRoomEditor h3,
+.musicRoomEditor p {
+  margin: 0;
+}
+
+.musicRoomLayout {
+  padding: 0.65rem;
+  border: 1px solid currentColor;
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
+  border-radius: 0.65rem;
+}
+
+.musicRoomAxis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+
+.musicRoomStrip {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 12rem;
+  overflow: auto;
+  padding-block: 0.4rem;
+  background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, currentColor 12%, transparent),
+      transparent
+    )
+    center / 100% 1px no-repeat;
+}
+
+.musicRoomStrip button {
+  justify-self: start;
+  width: min(9rem, 45%);
+  margin-left: var(--room-position);
+  transform: translateX(calc(-1 * var(--room-position)));
+  font-size: 0.78rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.musicRoomStrip button[draggable="true"] {
+  cursor: grab;
+}
+
+.musicRoomStrip button[data-job="reactive"] {
+  border-inline-start: 0.25rem solid #66bce8;
+}
+
+.musicRoomStrip button[data-job="off"] {
+  opacity: 0.7;
+}
+
+.musicRoomStrip .musicRoomFocused,
+.musicFixture.musicRoomFocused,
+[data-music-room-highlight] {
+  outline: 2px solid #66bce8;
+  outline-offset: -2px;
+}
+
+.musicRoomList,
+.musicRoomBatch,
+.musicRoomRow {
+  display: flex;
+  gap: 0.45rem 0.7rem;
+}
+
+.musicRoomList {
+  flex-direction: column;
+}
+
+.musicRoomBatch,
+.musicRoomRow {
+  flex-wrap: wrap;
+  align-items: end;
+}
+
+.musicRoomRow {
+  align-items: center;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  padding-block: 0.25rem;
+}
+
+.musicRoomRow label,
+.musicRoomBatch label {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.musicRoomBatch label {
+  flex-direction: column;
+  font-size: 0.8rem;
+}
+
+.musicRoomBatch input[type="number"] {
+  width: 7rem;
+}
+
+.musicRoomRow span {
+  flex: 1 1 12rem;
+  font-size: 0.8rem;
+}

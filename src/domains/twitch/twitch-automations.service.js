@@ -172,7 +172,13 @@ module.exports = ({
     getRows: () => rows(account()),
     getStream: () => getProvider().dashboardStream(),
     dispatch: (owner, type, event) =>
-      owner === account() && triggers.event(type, event, { message_id: crypto.randomUUID() }),
+      owner === account() &&
+      triggers.event(type, event, {
+        message_id:
+          type.startsWith("local.music.") && event.origin_id
+            ? `${type}:${event.origin_id}`
+            : crypto.randomUUID(),
+      }),
     now,
   });
   const groups = require("./automation-groups");

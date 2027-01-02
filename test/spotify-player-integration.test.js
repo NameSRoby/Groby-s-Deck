@@ -445,6 +445,128 @@ test("Spotify recovers a confirmed handoff while the companion queue is full", a
   player.stop();
 });
 
+test("Spotify force clear removes only app Spotify requests without depending on companion receipts", async () => {
+  const queue = createSongQueue({ requestProviders: ["spotify", "youtube"] });
+  const make = (provider, id) => ({
+    requestId: "clear-" + id,
+    requesterId: "viewer",
+    query: "Song " + id,
+    candidate: {
+      provider,
+      providerItemId: id,
+      title: "Song " + id,
+      durationMs: 1000,
+    },
+  });
+  const spotifyIds = [
+    queue.submit(make("spotify", "A".repeat(22))).entry.id,
+    queue.submit(make("spotify", "B".repeat(22))).entry.id,
+  ];
+  const otherId = queue.submit(make("youtube", "C".repeat(11))).entry.id;
+  const nativeRemovals = [];
+  const player = createPlayer({
+    queue,
+    changed: () => {},
+    context: {
+      callCapability: async (_cap, method, payload) => {
+        if (method === "status") throw Error("companion unavailable");
+        if (method === "remove") {
+          nativeRemovals.push(payload.entryId);
+          throw Error("companion unavailable");
+        }
+        return { ok: true };
+      },
+    },
+  });
+  const result = await player("moderate", { action: "clear", force: true });
+  assert.equal(result.ok, true);
+  assert.equal(result.removed, 2);
+  assert.equal(result.nativeCleanup, "pending");
+  assert.equal(queue.status().counts.queued, 1);
+  assert.equal(queue.status().queue[0].id, otherId);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(nativeRemovals, spotifyIds);
+  player.stop();
+});
+
+test("Spotify force clear invalidates unresolved searches and cleans only waiting native receipts", async () => {
+  const queue = createSongQueue({ requestProviders: ["spotify"] });
+  const lookup = Promise.withResolvers(),
+    started = Promise.withResolvers(),
+    removals = [];
+  const player = createPlayer({
+    queue,
+    changed: () => {},
+    context: {
+      callCapability: async (_cap, method, payload) => {
+        if (method === "status")
+          return {
+            handoffs: [
+              { entryId: "waiting", phase: "appended" },
+              { entryId: "playing", phase: "playing" },
+            ],
+          };
+        if (method === "resolve") {
+          started.resolve();
+          return lookup.promise;
+        }
+        if (method === "remove") removals.push(payload);
+        return { ok: true };
+      },
+    },
+  });
+  await player("status");
+  const pending = player("submit", { requestId: "late", query: "request" });
+  await started.promise;
+  await player("moderate", { action: "clear", force: true });
+  lookup.resolve({
+    ok: true,
+    candidate: { provider: "spotify", providerItemId: "A".repeat(22), title: "song" },
+  });
+  assert.equal((await pending).reason, "player_control_busy");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(removals, [{ entryId: "waiting", queuedOnly: true }]);
+  assert.equal(queue.status().counts.queued, 0);
+  player.stop();
+});
+test("Spotify force clear invalidates an admission already awaiting native state", async () => {
+  const queue = createSongQueue({ requestProviders: ["spotify"] });
+  let releaseStatus;
+  const player = createPlayer({
+    queue,
+    changed: () => {},
+    context: {
+      callCapability: async (_cap, method) => {
+        if (method === "resolve")
+          return {
+            ok: true,
+            candidate: {
+              provider: "spotify",
+              providerItemId: "D".repeat(22),
+              title: "Late song",
+              durationMs: 1000,
+            },
+          };
+        if (method === "status")
+          return new Promise((resolve) => {
+            releaseStatus = resolve;
+          });
+        return { ok: true, removed: 0 };
+      },
+    },
+  });
+  const submitting = player("submit", { query: "Late song", requestId: "late" });
+  while (!releaseStatus) await new Promise((resolve) => setImmediate(resolve));
+  const cleared = await player("moderate", { action: "clear", force: true });
+  assert.equal(cleared.removed, 0);
+  releaseStatus({ ready: true, capacity: { available: 10 }, handoffs: [] });
+  const result = await submitting;
+  assert.equal(result.ok, false);
+  assert.equal(result.reason, "player_control_busy");
+  assert.equal(queue.status().counts.queued, 0);
+  player.stop();
+});
+
 test("Spotify modern registry resolves only named services and checks the active local device", () => {
   let active = { isLocal: true, isActive: true },
     sent;

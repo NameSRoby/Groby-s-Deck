@@ -151,6 +151,7 @@ module.exports = function premiumProvider(options) {
             uri: trackUri(row?.uri),
             durationMs: row?.duration_ms,
           })),
+          volumePercent: playback.value?.device?.volume_percent,
           volumeAvailable:
             playback.value?.device?.supports_volume === true ||
             typeof playback.value?.device?.volume_percent === "number",
@@ -281,6 +282,9 @@ module.exports = function premiumProvider(options) {
       ready: Boolean(selected),
       localDevice: Boolean(selected),
       controlsAvailable: Boolean(selected),
+      ...(selected && Number.isInteger(state.volumePercent)
+        ? { volumePercent: state.volumePercent }
+        : {}),
       volumeAvailable: Boolean(selected && state.volumeAvailable),
       queueRemoval: false,
       lastError,

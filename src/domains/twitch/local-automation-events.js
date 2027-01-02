@@ -1,5 +1,12 @@
 /** Translate committed transitions from local feature owners into automation events. */
 const { readValidatedJson, writeJsonFile } = require("../../shared/fs/json-file-store");
+const { AsyncLocalStorage } = require("node:async_hooks");
+const musicEvents = [
+  ["local.music.source-lost", "Music to Light source lost"],
+  ["local.music.restore-incomplete", "Music to Light restoration incomplete"],
+  ["local.music.takeover", "Music to Light fixtures taken over"],
+  ["local.music.song-rule-matched", "Music to Light song rule admitted"],
+];
 const LOCAL_AUTOMATION_EVENTS = [
   ["local.chat.first-observed", "First observed chat message this stream"],
   ["local.obs.scene.entered", "OBS program scene entered"],
@@ -13,6 +20,7 @@ const LOCAL_AUTOMATION_EVENTS = [
   ["local.overlay.vote-closed", "Overlay vote closed"],
   ["local.overlay.board-cleared", "Overlay board cleared"],
   ["local.milestone.crossed", "Counter or goal crosses a milestone"],
+  ...musicEvents,
 ];
 const accountId = (value) => typeof value === "string" && /^\d{1,80}$/.test(value);
 function createLocalAutomationEvents({
@@ -42,6 +50,9 @@ function createLocalAutomationEvents({
       })
     : {};
   const streams = new Map();
+  const musicOrigin = new AsyncLocalStorage();
+  const musicRecent = new Map();
+  const musicCooldown = new Map();
   let milestones = new Map(saved.value),
     recovered = saved.recovered;
   let active = false;
@@ -71,6 +82,27 @@ function createLocalAutomationEvents({
     } catch {
       // The owning feature has already committed.
     }
+  }
+  function observeMusic(owner, type, fields) {
+    if (
+      musicOrigin.getStore() ||
+      !musicEvents.some(([name]) => name === type) ||
+      !rules(owner, type).length ||
+      typeof fields?.origin_id !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(fields.origin_id)
+    )
+      return;
+    const key = JSON.stringify([owner, type, fields.origin_id]);
+    if (musicRecent.has(key)) return;
+    musicRecent.set(key, true);
+    if (musicRecent.size > 256) musicRecent.delete(musicRecent.keys().next().value);
+    const lane = JSON.stringify([owner, type]);
+    const at = now();
+    if (type !== "local.music.song-rule-matched" && (musicCooldown.get(lane) ?? -Infinity) > at)
+      return;
+    musicCooldown.set(lane, at + 1500);
+    if (musicCooldown.size > 128) musicCooldown.delete(musicCooldown.keys().next().value);
+    musicOrigin.run(true, () => emit(owner, type, fields));
   }
   function stream(owner) {
     if (!streams.has(owner)) {
@@ -222,11 +254,17 @@ function createLocalAutomationEvents({
           selectBroadcast(entry, "");
         }
       active = value === true;
+      if (!active) {
+        musicRecent.clear();
+        musicCooldown.clear();
+      }
     },
     observeStream,
     observeChat,
     observeScene,
     observeMilestone,
+    observeMusic,
+    musicAutomationOrigin: () => !!musicOrigin.getStore(),
     emit,
     wants: (owner, type) => rules(owner, type).length > 0,
   };

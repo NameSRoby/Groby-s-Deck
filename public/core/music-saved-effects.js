@@ -42,6 +42,8 @@ window.RaveLinkSavedEffects = {
     music_effect_not_running: "Start a preview or live effect before saving its combination.",
     invalid_music_effect_policy:
       "Choose one saved effect, or at least one effect for the random pool.",
+    music_effect_referenced:
+      "This look is linked. Check where it’s used and change the linked song or button first.",
     music_effect_profile_in_use:
       "Remove this effect from the playback selection before deleting it.",
     invalid_music_effect_name: "Enter a name of up to 80 characters.",
@@ -110,6 +112,9 @@ window.RaveLinkSavedEffects = {
       const inUse =
         state && state.policy.mode !== "full-random" && state.policy.ids.includes(selected);
       $("savedEffectSingle").disabled = busy || !state?.profiles.length;
+      $("effectUsers").disabled = busy || !selected;
+      $("addEffectSong").disabled = busy || !selected;
+      $("addEffectButton").disabled = busy || !selected || !document.getElementById("controlDeck");
       $("deleteSavedEffect").disabled = busy || !selected || inUse;
       $("savedEffectDeleteHelp").textContent = inUse
         ? "This effect is in the applied playback selection. Apply a selection without it before deleting."
@@ -157,6 +162,13 @@ window.RaveLinkSavedEffects = {
         });
         $("savedEffectName").value = "";
       });
+    $("addEffectButton").onclick = () => {
+      const id = $("savedEffectSingle").value;
+      document.querySelector('[data-tab="dashboard"]')?.click();
+      document
+        .getElementById("controlDeck")
+        ?.dispatchEvent(new CustomEvent("music-effect-draft", { detail: { id } }));
+    };
     $("savedEffectMode").onchange = visibility;
     $("useCurrentProfile").onclick = () =>
       void run(async () => {
@@ -178,6 +190,25 @@ window.RaveLinkSavedEffects = {
               : [];
         await request("/api/music-to-light/effects/policy", "POST", { mode, ids });
       });
+    $("effectUsers").onclick = async () => {
+      const id = $("savedEffectSingle").value;
+      if (!id) return;
+      try {
+        const { songs, buttons } = await request("/api/music-to-light/effects/users", "POST", {
+          id,
+        });
+        if ($("savedEffectSingle").value !== id) return;
+        $("savedEffectDeleteHelp").textContent =
+          [
+            songs.length && "Songs · " + songs.join(", "),
+            buttons.length && "Buttons · " + buttons.join(", "),
+          ]
+            .filter(Boolean)
+            .join(" / ") || "No saved song or deck button uses this effect.";
+      } catch (error) {
+        status(error.message, true);
+      }
+    };
     $("deleteSavedEffect").onclick = () =>
       void run(async () => {
         await request("/api/music-to-light/effects/delete", "POST", {

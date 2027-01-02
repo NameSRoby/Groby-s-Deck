@@ -6,9 +6,13 @@
     <title>Music-to-Light controls</title>
     <link rel="stylesheet" href="/core.css" />
     <link rel="stylesheet" href="/music-to-light.css" />
+    <link rel="stylesheet" href="/music-room-controls.css" />
+    <link rel="stylesheet" href="/music-audition.css" />
     <link rel="stylesheet" href="/app-polish.css" />
     <script src="/live-input.js" defer></script>
     <script src="/music-choices.js" defer></script>
+    <script src="/music-room-transfer.js" defer></script>
+    <script src="/music-audition.js" defer></script>
     <script src="/music-workspace.js" defer></script>
     <script src="/music-fixture-controls.js" defer></script>
     <script src="/music-pipeline.js" defer></script>
@@ -41,7 +45,8 @@
       <div class="musicRunStatus">
         <strong id="music-sessionStatus" role="status">Ready</strong
         ><span id="music-readySummary">Choose audio and lights to begin.</span
-        ><output id="music-animationStatus"></output>
+        ><output id="music-animationStatus"></output
+        ><span id="music-owner" class="musicSmallHint"></span>
       </div>
       <div class="actions">
         <button
@@ -62,7 +67,95 @@
         ><button id="music-stop" type="button">Stop &amp; restore</button>
       </div>
     </section>
+    <section id="music-recovery" class="musicSurface" hidden>
+      <h3>Audio source lost</h3>
+      <p class="musicSmallHint">
+        Choose a saved source for this session only. Your normal start order stays unchanged.
+      </p>
+      <div class="actions">
+        <label>Saved source<select id="music-recoverSource"></select></label>
+        <button type="button" id="music-recoverPreview">Retry preview</button>
+        <button type="button" id="music-recoverLive">Restart lights</button>
+        <button type="button" data-music-view-target="setup">Edit sources</button>
+      </div>
+    </section>
     <div data-music-view="play">
+      <details id="music-audition" class="musicSurface">
+        <summary>Try a sample · Compare two looks</summary>
+        <p class="musicSmallHint">
+          Virtual lights only. No audio capture or light control. Both sides follow the same
+          simulated levels and hits.
+        </p>
+        <div class="musicLabOptions">
+          <label>Passage<select id="music-passage"></select></label>
+          <label>Virtual lights<select id="music-sampleCount"></select></label>
+          <label
+            >Palette<select id="music-sampleColors">
+              <option value="profile">Each profile’s colors</option>
+              <option value="a">Match both to A</option>
+              <option value="custom">My custom colors</option>
+            </select></label
+          >
+          <label class="musicCheck"
+            ><input id="music-sampleDesk" type="checkbox" checked /> Hold first light steady</label
+          >
+        </div>
+        <div class="musicLabPair">
+          <section>
+            <label>Look A<select id="music-sideA"></select></label>
+            <div class="musicLabRoom" id="music-roomA"></div>
+            <p class="musicSmallHint" id="music-aboutA"></p>
+            <button type="button" id="music-keepA">Use A on next start</button>
+          </section>
+          <section>
+            <label>Look B<select id="music-sideB"></select></label>
+            <div class="musicLabRoom" id="music-roomB"></div>
+            <p class="musicSmallHint" id="music-aboutB"></p>
+            <button type="button" id="music-keepB">Use B on next start</button>
+          </section>
+        </div>
+        <details class="musicSubDetails">
+          <summary>Variations &amp; portable looks</summary>
+          <p class="musicSmallHint">
+            Use Current settings to share your custom recipe. Random choices can vary at each start.
+            Export excludes your devices, listening level and permissions.
+          </p>
+          <div class="actions">
+            <button type="button" id="music-newVariation">Try another B</button>
+            <label class="musicCheck"
+              ><input id="music-pinMotion" type="checkbox" /> Keep B movement</label
+            >
+            <label class="musicCheck"
+              ><input id="music-pinPalette" type="checkbox" /> Match A colors</label
+            >
+          </div>
+          <div class="actions">
+            <button type="button" id="music-exportA">Export A</button>
+            <button type="button" id="music-exportB">Export B</button>
+            <label
+              >Open a look in B<input
+                id="music-importLook"
+                type="file"
+                accept=".json,application/json"
+            /></label>
+          </div>
+        </details>
+        <label class="musicLabScrub"
+          >Sample time <output id="music-sampleTime"></output
+          ><input type="range" min="0" id="music-sampleSeek"
+        /></label>
+        <div class="actions">
+          <button type="button" id="music-samplePlay">Play sample</button>
+          <button type="button" id="music-sampleStep">Next frame</button>
+          <button type="button" id="music-sampleSwap">Swap A and B</button>
+          <button type="button" id="music-sampleRevert" hidden>Undo look change</button>
+          <output role="status" id="music-sampleStatus"></output>
+        </div>
+        <p class="musicSmallHint">
+          Using a look changes the profile and colors only. Your actual light positions and jobs
+          stay as configured in Audio &amp; lights.
+        </p>
+      </details>
       <div class="musicPlayGrid">
         <section class="musicSurface musicLookPanel" aria-labelledby="music-lookTitle">
           <div class="musicSectionHeading">
@@ -70,7 +163,7 @@
               <span class="musicEyebrow">01 · THE LOOK</span>
               <h3 id="music-lookTitle">Choose an effect profile</h3>
             </div>
-            <span class="musicPill">10 profiles</span>
+            <span class="musicPill" id="music-profileCount"></span>
           </div>
           <select id="music-look" hidden="" aria-hidden="true" tabindex="-1">
             <option value="">Custom settings</option>
@@ -424,12 +517,15 @@
             ></div>
             <div class="actions">
               <button id="music-applySavedEffectPolicy" type="button">Apply playback mode</button>
+              <button id="music-addEffectButton" type="button">Add to deck</button>
+              <button id="music-addEffectSong" type="button">Use for a song</button>
             </div>
           </div>
         </div>
         <p id="music-savedEffectsStatus" class="musicSmallHint" role="status"></p>
         <details class="musicSavedManage">
           <summary>Manage saved effects</summary>
+          <button type="button" id="music-effectUsers">Check songs &amp; deck buttons</button>
           <p id="music-savedEffectDeleteHelp" class="musicSmallHint">
             Choose a saved effect above to remove it from your library.
           </p>
@@ -518,7 +614,8 @@
           <span id="music-songCount" class="musicCount">0 songs</span>
         </div>
         <p class="musicSmallHint">
-          Add any song by link or artist and title. Enable Auto-Rave above to play its saved look
+          Enter artist and title, or paste a song link <span id="music-linkProviders"></span>. For
+          Apple Music albums, select a track first. Enable Auto-Rave above to play its saved look
           when it starts. No playlist import or current playback required.
         </p>
         <p class="musicSmallHint">
@@ -533,7 +630,7 @@
               id="music-songUrl"
               type="url"
               maxlength="500"
-              placeholder="Spotify, TIDAL, YouTube or SoundCloud track link"
+              placeholder="Paste a track link"
           /></label>
           <label
             >Song title<input id="music-songTitle" maxlength="200" placeholder="Song title"
@@ -603,8 +700,8 @@
       <details class="musicSurface" id="music-setup" open="">
         <summary>Music sources &amp; lights</summary>
         <p class="muted">
-          Sources are remembered. Each new lighting session checks Main, then Fallback 1, then
-          Fallback 2. Quiet audio does not trigger a switch.
+          Find apps, choose a player, then save sources. Each start checks Main, then Fallback 1,
+          then Fallback 2. Quiet audio does not trigger a switch.
         </p>
         <label class="musicCheck"
           ><input id="music-capturePermission" type="checkbox" /> Allow audio capture</label
@@ -630,7 +727,8 @@
         <div class="actions">
           <button id="music-refreshSources" type="button">Find apps</button
           ><button id="music-selectSource" type="button">Save sources</button
-          ><button id="music-forgetSource" type="button">Clear choices</button>
+          ><button id="music-discardSources" type="button" hidden>Discard edits</button>
+          <button id="music-forgetSource" type="button">Clear choices</button>
         </div>
         <p id="music-sourceStatus" class="muted">No source selected.</p>
         <label class="musicCheck"
@@ -643,7 +741,28 @@
             Light selections and roles save automatically. Dim &amp; hold preserves its color and
             never turns on an off light. Stop restores the previous state.
           </p>
+          <p id="music-roomSave" class="musicSmallHint" role="status"></p>
+          <button type="button" id="music-retryRoom" hidden>Retry saving lights</button>
           <div id="music-fixtureChoices"></div>
+          <details class="musicSubDetails">
+            <summary>Transfer room roles</summary>
+            <p class="musicSmallHint">
+              Share group names, positions, frequency roles and jobs. Devices and output limits stay
+              local. Applying roles stops an active session.
+            </p>
+            <div class="actions">
+              <button type="button" id="music-exportRoom">Export room roles</button>
+              <label
+                >Open room roles<input
+                  type="file"
+                  id="music-roomFile"
+                  accept=".json,application/json"
+              /></label>
+            </div>
+            <div id="music-roomMappings" class="musicFormGrid"></div>
+            <p id="music-roomTransferHint" role="status"></p>
+            <button type="button" id="music-applyRoomMap" hidden>Apply matched roles</button>
+          </details>
         </fieldset>
       </details>
       <details class="musicSurface" id="music-tuning" open="">

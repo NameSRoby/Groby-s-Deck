@@ -2,6 +2,20 @@ const test = require("node:test"),
   assert = require("node:assert/strict");
 const derive = require("../calibration.cjs");
 const createMapper = require("../mapper.cjs");
+test("both readings on the 40 dB percentile edge require review", () => {
+  for (const [quiet, expected] of [
+    [190, [-80, -56]],
+    [189, [-40, -16]],
+  ]) {
+    const readings = [...Array(quiet).fill(-56), ...Array(200 - quiet).fill(-16)];
+    const { floorDb, ceilingDb } = derive(readings);
+    assert.deepEqual([floorDb, ceilingDb], expected);
+    const assessment = derive.assess(readings);
+    assert.equal(assessment.percentileSpreadDb, 40);
+    assert.equal(assessment.unstable, true);
+    assert.ok(assessment.response.length <= 24);
+  }
+});
 test("one-time reference preserves its dynamic span at different listening levels", () => {
   const normal = Array.from({ length: 500 }, (_, i) => -35 + (i % 50) / 5),
     quiet = normal.map((n) => n - 20);

@@ -5,12 +5,15 @@
  */
 const defaultProbe = require("./probe.cjs");
 const createSession = require("./session.cjs");
-const { createLifetime } = require("./song-duration.cjs");
+const { createLifetime, song: mediaClock } = require("./song-duration.cjs");
+const { validateCues, variationAt } = require("./song-cues.cjs");
+const { currentSong, sameSong, songInput } = require("./song-library.cjs");
 const createSharedCapture = require("./shared-capture.cjs");
 const fixtureBehavior = require("./fixture-behavior.cjs");
-const { settings: parseSettings, fault } = require("./mapping-settings.cjs");
+const { settings: parseSettings, DEFAULT, fault } = require("./mapping-settings.cjs");
 const { validateSource } = require("./protocol.cjs");
 const { validateValue } = require("../../src/shared/contracts/bounded-json-schema");
+const createSourceReferences = require("./source-references.cjs");
 const descriptors = require("./contracts/music-controller-v1.contracts.json").contracts;
 const contracts = new Map(descriptors.map((row) => [row.capability, row]));
 function sourcePlan(rows) {
@@ -39,6 +42,10 @@ module.exports = function createMusicController({
   readPlayback = async () => null,
   wallNow = () => Date.now(),
   designPolicy = (value) => value,
+  referencePath,
+  persistCalibrationDesign = () => {},
+  observeMusicAutomation,
+  musicAutomationOrigin = () => false,
 } = {}) {
   const validateSettings = (value) => parseSettings(designPolicy(parseSettings(value)));
   let designRevision = require("node:crypto").randomUUID();
@@ -61,6 +68,29 @@ module.exports = function createMusicController({
     pendingRave = null,
     raveQueue = Promise.resolve();
   const captures = createSharedCapture(probeApi);
+  const references = createSourceReferences(referencePath);
+  let latestReference = null,
+    pendingCalibration = null,
+    undoCalibration = null;
+  const referenceOptions = (ctx) => ({
+    sourceReference: references.get,
+    onReference(volume, detail) {
+      if (ctx.epoch === epoch && (ctx === raveContext || (ctx === context && !raveContext)))
+        latestReference = { volume, detail, epoch };
+    },
+  });
+  function observeSession() {
+    if (!observeMusicAutomation || musicAutomationOrigin()) return {};
+    const origin_id = require("node:crypto").randomUUID();
+    const seen = new Set();
+    return {
+      onTransition(type, fields) {
+        if (seen.has(type)) return;
+        seen.add(type);
+        observeMusicAutomation(type, { ...fields, origin_id });
+      },
+    };
+  }
   const recipeHistory = require("./recipe-history.cjs")();
   const queries = new Set(),
     subscribers = new Set();
@@ -138,6 +168,20 @@ module.exports = function createMusicController({
       .finally(() => queries.delete(query));
     return query.task;
   }
+  function applyRoomLimits(fixtures) {
+    const groups = fixtureBehavior.groupLimits(selection);
+    return fixtures.map((fixture) =>
+      fixture.roomGroup
+        ? {
+            ...fixture,
+            roomGroup: {
+              ...fixture.roomGroup,
+              ...groups.get(fixture.roomGroup.name.toLowerCase()),
+            },
+          }
+        : fixture,
+    );
+  }
   function fixtureBindings(input, restoring = false) {
     if (!output?.resolveFixtures || !output.ownership) throw fault("music_output_unavailable");
     if (!Array.isArray(input) || !input.length || input.length > 64)
@@ -157,6 +201,7 @@ module.exports = function createMusicController({
         "sceneFadeMs",
         "colorSlot",
         "outOfSync",
+        "roomGroup",
         "wizResponse",
         "stripEffects",
       ]);
@@ -239,6 +284,8 @@ module.exports = function createMusicController({
       "effectPolicy",
       "intensity",
       "songOnly",
+      "songCues",
+      "songIdentity",
       "untilStopped",
     ]);
     if (
@@ -250,6 +297,14 @@ module.exports = function createMusicController({
     if (request.origin !== undefined && !["auto", "manual", "viewer"].includes(request.origin))
       throw fault("invalid_music_start");
     if (
+      (request.songCues !== undefined || request.songIdentity !== undefined) &&
+      (request.origin !== "auto" || request.songOnly !== true)
+    )
+      throw fault("invalid_music_start");
+    const songCues = validateCues(request.songCues);
+    const songIdentity =
+      request.songIdentity === undefined ? null : songInput(request.songIdentity);
+    if (
       !Array.isArray(request.fixtureIds) ||
       request.fixtureIds.some((id) => typeof id !== "string")
     )
@@ -259,7 +314,9 @@ module.exports = function createMusicController({
     const routed = selection.filter(
       (f) => wanted.has(f.id) && (!viewer || output.isRaveAllowed?.(f.id) !== false),
     );
-    const fixtures = fixtureBindings(routed.map(({ brand, ...binding }) => binding));
+    const fixtures = fixtureBindings(
+      applyRoomLimits(routed).map(({ brand, ...binding }) => binding),
+    );
     const maximum = Math.min(design.maximumBrightness, request.brightnessLimit ?? 100);
     const config = validateSettings({
       ...design,
@@ -310,11 +367,13 @@ module.exports = function createMusicController({
       config,
       seconds,
       routedIds: routed.map((f) => f.id),
+      songCues,
+      songIdentity,
     };
   }
   async function startRave(request, revision, command, playbackOrder) {
     if (revision !== epoch || command !== raveRevision) throw fault("music_request_superseded");
-    let { fixtures, config, routedIds } = prepareRave(request);
+    let { fixtures, config, routedIds, songCues, songIdentity } = prepareRave(request);
     const chosen = savedEffects?.choose(config, fixtures, request.effectPolicy);
     if (chosen) {
       config = validateSettings(chosen.design);
@@ -353,6 +412,15 @@ module.exports = function createMusicController({
     // Availability and saved priority choose capture; missing metadata or silence
     // must never replace an open player with a game or another application.
     const raveSource = source;
+    const wall = wallNow();
+    const initialClock = mediaClock(playback, raveSource, wall);
+    if (request.songOnly && initialClock?.status !== "playing")
+      throw fault("music_source_required");
+    if (songIdentity && !sameSong(songIdentity, currentSong(playback, wall)))
+      throw fault("music_song_changed");
+    const cueProfiles = songCues.length
+      ? new Map(savedEffects?.snapshot().profiles.map((profile) => [profile.id, profile]))
+      : new Map();
     const lifetime = createLifetime({
       design: config,
       request,
@@ -378,10 +446,15 @@ module.exports = function createMusicController({
       probe: null,
       lifetime,
       profile: chosen?.profile || null,
+      cueProfile: null,
+      cueIssue: null,
+      rejectedCue: null,
       origin: request.origin || "viewer",
     };
     ctx.session = sessionFactory({
       settings: config,
+      ...referenceOptions(ctx),
+      ...observeSession(),
       recipeHistory,
       now,
       output: {
@@ -423,10 +496,32 @@ module.exports = function createMusicController({
         value = await readPlayback();
       } catch {}
       if (raveContext !== ctx) return;
-      const reason = lifetime.update(value, now(), wallNow());
+      const wall = wallNow();
+      const reason = lifetime.update(value, now(), wall);
       if (reason) {
         await ctx.session.stop(reason);
         return;
+      }
+      if (songCues.length) {
+        const clock = mediaClock(value, raveSource, wall);
+        const effectId =
+          clock?.identity === initialClock?.identity && lifetime.snapshot(now()).mode === "song"
+            ? variationAt(songCues, clock)
+            : null;
+        if (!effectId || effectId !== ctx.rejectedCue) {
+          ctx.rejectedCue = null;
+          const profile = cueProfiles.get(effectId);
+          ctx.cueIssue = effectId && !profile ? "music_effect_not_found" : null;
+          try {
+            const changed = ctx.session.setVariation(profile?.id || null, profile?.artistic);
+            if (changed) ctx.cueProfile = profile ? { id: profile.id, name: profile.name } : null;
+          } catch {
+            ctx.session.setVariation(null);
+            ctx.cueProfile = null;
+            ctx.cueIssue = "music_song_cue_incompatible";
+            ctx.rejectedCue = effectId;
+          }
+        }
       }
       ctx.durationTimer = setTimeout(
         () => void watch().catch(() => ctx.session.stop("music_duration_failed")),
@@ -522,7 +617,11 @@ module.exports = function createMusicController({
     };
     ctx.session = sessionFactory({
       settings: renderDesign,
-      previewFixtures: selection.filter((f) => !f.raveBehavior || f.raveBehavior === "reactive"),
+      ...referenceOptions(ctx),
+      ...(fixtures && observeSession()),
+      previewFixtures: applyRoomLimits(
+        selection.filter((f) => !f.raveBehavior || f.raveBehavior === "reactive"),
+      ),
       recipeHistory,
       now,
       output: fixtures
@@ -539,7 +638,11 @@ module.exports = function createMusicController({
     });
     context = ctx;
     try {
-      ctx.probe = captures.acquire(source.id, request.seconds ?? null);
+      ctx.probe = captures.acquire(
+        look?.sourceId || source.id,
+        request.seconds ?? null,
+        !!look?.sourceId,
+      );
       ctx.session.start(ctx.probe);
     } catch (error) {
       // A capture that started before renderer admission failed still belongs to
@@ -606,69 +709,10 @@ module.exports = function createMusicController({
     },
     sources,
     async calibrate(request = null) {
-      const options = request ?? {};
-      keys(options, ["seconds", "headroomDb"]);
-      const seconds = options.seconds ?? 10,
-        headroomDb = options.headroomDb ?? 0;
-      if (
-        ![10, 30, 60].includes(seconds) ||
-        !Number.isFinite(headroomDb) ||
-        headroomDb < 0 ||
-        headroomDb > 12
-      )
-        throw fault("invalid_music_calibration");
-      const original = JSON.stringify(design),
-        revision = epoch;
-      start(
-        { mode: "preview", seconds },
-        { ...design, scenarioMode: "manual", recipeOptions: {}, parameterRanges: {} },
-      );
-      const ctx = context,
-        samples = [];
-      let calibrationVolume = null,
-        volumeChanged = false,
-        volumeObserved = false;
-      const measure = (e) => {
-        if (
-          e.type === "level" &&
-          e.freshness?.verified &&
-          !e.freshness.stale &&
-          e.invalidSamples === 0 &&
-          e.rms > 0
-        ) {
-          samples.push(20 * Math.log10(e.rms));
-          if (!volumeObserved) {
-            calibrationVolume = e.volume ?? null;
-            volumeObserved = true;
-          } else if (JSON.stringify(calibrationVolume) !== JSON.stringify(e.volume ?? null)) {
-            volumeChanged = true;
-          }
-        }
-      };
-      ctx.probe.events.on("update", measure);
-      let result;
-      try {
-        result = await ctx.session.done;
-      } finally {
-        ctx.probe.events.off("update", measure);
-      }
-      if (
-        closed ||
-        revision !== epoch ||
-        raveContext ||
-        JSON.stringify(design) !== original ||
-        ["operator_stop", "music_policy_changed"].includes(result.reason)
-      )
-        throw fault("music_calibration_superseded");
-      if (result.reason !== "capture_ended")
-        throw fault(result.reason || "music_calibration_failed");
-      if (volumeChanged) throw fault("music_calibration_volume_changed");
-      if (calibrationVolume?.muted) throw fault("music_calibration_too_quiet");
-      return client.configure({
-        ...design,
-        ...require("./calibration.cjs")(samples, headroomDb),
-        calibrationVolume,
-      });
+      const candidate = await measureCalibration(request);
+      if (candidate.assessment.unstable) throw fault("music_calibration_review_required");
+      applyCalibration(candidate);
+      return client.exportDesign();
     },
     start,
     stop: () => {
@@ -677,64 +721,7 @@ module.exports = function createMusicController({
     },
     configure(input) {
       enabled();
-      const next = validateSettings(input);
-      const revokingLayer = [
-        "attacksEnabled",
-        "spatialEnabled",
-        "colorEnabled",
-        "balanceEnabled",
-      ].some((id) => design.behaviors[id] && !next.behaviors[id]);
-      if (!revokingLayer) require("./recipe-compatibility.cjs").validate(next);
-      const overlay =
-        raveContext && next.raveEnabled
-          ? validateSettings({
-              ...next,
-              scenarioMode: "random",
-              layerMode: next.raveLayerMode,
-              colorMode:
-                next.raveColorPlan === "frequency"
-                  ? "roles"
-                  : next.raveColorPlan === "energy"
-                    ? "energy"
-                    : next.colorMode,
-              scenarioWeights: next.scenarioWeights,
-              palette: raveContext.design.palette,
-              feel: raveContext.design.feel,
-              maximumBrightness: Math.min(next.maximumBrightness, raveContext.limit),
-            })
-          : null;
-      const manualNext = context?.profile
-        ? require("./saved-effects.cjs").retain(next, context.design)
-        : next;
-      const raveNext =
-        raveContext?.profile && overlay
-          ? require("./saved-effects.cjs").retain(overlay, raveContext.design)
-          : overlay;
-      const brightnessFields = [
-        "steadyBrightness",
-        "loudnessBrightness",
-        "literalAttackMs",
-        "literalReleaseMs",
-      ];
-      const brightnessChanged = brightnessFields.some(
-        (key) => next.behaviors[key] !== design.behaviors[key],
-      );
-      if (brightnessChanged)
-        for (const target of [manualNext, raveNext].filter(Boolean))
-          for (const key of brightnessFields) target.behaviors[key] = next.behaviors[key];
-      context?.session.validate?.(manualNext);
-      if (raveNext) raveContext.session.validate?.(raveNext);
-      if (context) context.design = context.session.configure(manualNext);
-      if (raveContext) {
-        if (!next.raveEnabled || !Object.values(next.scenarioWeights).some((weight) => weight > 0))
-          void stopRave("music_rave_disabled");
-        else {
-          raveContext.design = raveContext.session.configure(raveNext);
-        }
-      }
-      design = next;
-      designRevision = require("node:crypto").randomUUID();
-      return structuredClone(design);
+      return configureDesign(input);
     },
     exportDesign: () => {
       enabled();
@@ -748,10 +735,249 @@ module.exports = function createMusicController({
       return () => subscribers.delete(listener);
     },
   });
+  async function measureCalibration(request) {
+    const options = request ?? {};
+    keys(options, ["seconds", "headroomDb"]);
+    const seconds = options.seconds ?? 10,
+      headroomDb = options.headroomDb ?? 0;
+    if (
+      ![10, 30, 60].includes(seconds) ||
+      !Number.isFinite(headroomDb) ||
+      headroomDb < 0 ||
+      headroomDb > 12
+    )
+      throw fault("invalid_music_calibration");
+    const original = designRevision,
+      revision = epoch;
+    if (context || raveContext || stopPromise) throw fault("music_capture_busy");
+    start(
+      { mode: "preview", seconds },
+      { ...design, scenarioMode: "manual", recipeOptions: {}, parameterRanges: {} },
+    );
+    const ctx = context,
+      samples = [];
+    let calibrationVolume = null,
+      volumeChanged = false,
+      volumeObserved = false,
+      fallback = false;
+    const measure = (e) => {
+      if (
+        e.type === "level" &&
+        e.freshness?.verified &&
+        !e.freshness.stale &&
+        e.invalidSamples === 0 &&
+        e.rms > 0
+      ) {
+        samples.push(20 * Math.log10(e.rms));
+        fallback ||= e.sourcePriority > 0;
+        if (!volumeObserved) {
+          calibrationVolume = e.volume ?? null;
+          volumeObserved = true;
+        } else if (JSON.stringify(calibrationVolume) !== JSON.stringify(e.volume ?? null)) {
+          volumeChanged = true;
+        }
+      }
+    };
+    ctx.probe.events.on("update", measure);
+    let result;
+    try {
+      result = await ctx.session.done;
+    } finally {
+      ctx.probe.events.off("update", measure);
+    }
+    if (
+      closed ||
+      revision !== epoch ||
+      raveContext ||
+      designRevision !== original ||
+      ["operator_stop", "music_policy_changed"].includes(result.reason)
+    )
+      throw fault("music_calibration_superseded");
+    if (result.reason !== "capture_ended") throw fault(result.reason || "music_calibration_failed");
+    if (volumeChanged) throw fault("music_calibration_volume_changed");
+    if (calibrationVolume?.muted) throw fault("music_calibration_too_quiet");
+    const assessment = require("./calibration.cjs").assess(
+      samples,
+      headroomDb,
+      design.interpretation,
+    );
+    const { floorDb, ceilingDb } = assessment;
+    return {
+      reference: { floorDb, ceilingDb, calibrationVolume },
+      assessment,
+      headroomDb,
+      fallback,
+      epoch: revision,
+      designRevision: original,
+    };
+  }
+  function configureDesign(input, persistCalibration = false) {
+    const next = validateSettings(input);
+    const revokingLayer = [
+      "attacksEnabled",
+      "spatialEnabled",
+      "colorEnabled",
+      "balanceEnabled",
+    ].some((id) => design.behaviors[id] && !next.behaviors[id]);
+    if (!revokingLayer) require("./recipe-compatibility.cjs").validate(next);
+    const overlay =
+      raveContext && next.raveEnabled
+        ? validateSettings({
+            ...next,
+            scenarioMode: "random",
+            layerMode: next.raveLayerMode,
+            colorMode:
+              next.raveColorPlan === "frequency"
+                ? "roles"
+                : next.raveColorPlan === "energy"
+                  ? "energy"
+                  : next.colorMode,
+            scenarioWeights: next.scenarioWeights,
+            palette: raveContext.design.palette,
+            feel: raveContext.design.feel,
+            maximumBrightness: Math.min(next.maximumBrightness, raveContext.limit),
+          })
+        : null;
+    const manualNext = context?.profile
+      ? require("./saved-effects.cjs").retain(next, context.design)
+      : next;
+    const raveNext =
+      raveContext?.profile && overlay
+        ? require("./saved-effects.cjs").retain(overlay, raveContext.design)
+        : overlay;
+    const brightnessFields = [
+      "steadyBrightness",
+      "loudnessBrightness",
+      "literalAttackMs",
+      "literalReleaseMs",
+    ];
+    const brightnessChanged = brightnessFields.some(
+      (key) => next.behaviors[key] !== design.behaviors[key],
+    );
+    if (brightnessChanged)
+      for (const target of [manualNext, raveNext].filter(Boolean))
+        for (const key of brightnessFields) target.behaviors[key] = next.behaviors[key];
+    context?.session.validate?.(manualNext);
+    if (raveNext) raveContext.session.validate?.(raveNext);
+    if (context) context.design = context.session.configure(manualNext);
+    if (raveContext) {
+      if (!next.raveEnabled || !Object.values(next.scenarioWeights).some((weight) => weight > 0))
+        void stopRave("music_rave_disabled");
+      else {
+        raveContext.design = raveContext.session.configure(raveNext);
+      }
+    }
+    if (persistCalibration) persistCalibrationDesign(next);
+    design = next;
+    designRevision = require("node:crypto").randomUUID();
+    return structuredClone(design);
+  }
+  function referenceFields({ floorDb, ceilingDb, calibrationVolume }) {
+    return { floorDb, ceilingDb, calibrationVolume };
+  }
+  function applyCalibration(candidate) {
+    if (context || raveContext || stopPromise) throw fault("music_capture_busy");
+    const { reference, headroomDb } = candidate;
+    const volume = reference.calibrationVolume;
+    if (createSourceReferences.stableKey(volume)) {
+      const previous = references.get(volume);
+      references.set(volume, { ...reference, headroomDb, calibratedAt: wallNow() });
+      undoCalibration = { volume, previous };
+    } else {
+      if (candidate.fallback) throw fault("music_calibration_route_unverified");
+      const previous = referenceFields(design);
+      configureDesign({ ...design, ...reference }, true);
+      undoCalibration = { previous, applied: referenceFields(design) };
+    }
+  }
+  function canUndoCalibration() {
+    return (
+      !!undoCalibration &&
+      (!!undoCalibration.volume ||
+        require("node:util").isDeepStrictEqual(undoCalibration.applied, referenceFields(design)))
+    );
+  }
+  function referenceStatus() {
+    const observed = latestReference?.epoch === epoch ? latestReference : null;
+    const saved = references.get(observed?.volume);
+    const running = !!(raveContext || context);
+    const kind = saved ? "saved" : (observed?.detail.defaultKind ?? "design");
+    const reference = saved ?? (kind === "design" ? design : DEFAULT);
+    return {
+      kind,
+      floorDb: running && observed ? observed.detail.floorDb : reference.floorDb,
+      ceilingDb: running && observed ? observed.detail.ceilingDb : reference.ceilingDb,
+      inputTarget: running ? (observed?.detail.inputTarget ?? null) : null,
+      calibratedAt: saved?.calibratedAt ?? null,
+      headroomDb: saved?.headroomDb ?? null,
+      canReset: !!saved,
+      canUndo: canUndoCalibration(),
+    };
+  }
+  async function calibration(input) {
+    enabled();
+    keys(input, ["action", "seconds", "headroomDb", "id"]);
+    if (context || raveContext || stopPromise) throw fault("music_capture_busy");
+    if (input.action === "measure") {
+      pendingCalibration = null;
+      const candidate = await measureCalibration({
+        seconds: input.seconds,
+        headroomDb: input.headroomDb,
+      });
+      const id = require("node:crypto").randomUUID();
+      pendingCalibration = { ...candidate, id };
+      return { id, ...candidate.assessment };
+    }
+    if (input.action === "apply" || input.action === "discard") {
+      const candidate = pendingCalibration;
+      if (
+        !candidate ||
+        candidate.id !== input.id ||
+        candidate.epoch !== epoch ||
+        candidate.designRevision !== designRevision
+      )
+        throw fault("music_calibration_superseded");
+      if (input.action === "apply") applyCalibration(candidate);
+      pendingCalibration = null;
+    } else if (input.action === "undo") {
+      if (!canUndoCalibration()) throw fault("music_calibration_undo_unavailable");
+      const { volume, previous } = undoCalibration;
+      if (volume) references.set(volume, previous);
+      else configureDesign({ ...design, ...previous }, true);
+      undoCalibration = null;
+      pendingCalibration = null;
+    } else if (input.action === "reset") {
+      const volume = latestReference?.epoch === epoch ? latestReference.volume : null;
+      const previous = references.get(volume);
+      if (!previous) throw fault("music_calibration_reference_unavailable");
+      references.set(volume, null);
+      undoCalibration = { volume, previous };
+      pendingCalibration = null;
+    } else throw fault("invalid_music_calibration");
+    return referenceStatus();
+  }
   const operator = Object.freeze({
     designRevision: () => designRevision,
-    startLook({ profileId, stripEffect }) {
-      const request = { mode: "live" };
+    calibration,
+    referenceStatus,
+    recoverSource({ id, mode } = {}) {
+      if (context || raveContext || pendingRave || stopPromise) throw fault("music_session_busy");
+      if (
+        !["music_source_lost", "music_source_stale", "music_selected_app_not_running"].includes(
+          lastResult?.reason,
+        ) ||
+        typeof id !== "string" ||
+        !sourceSlots.some((slot) => slot?.id === id)
+      )
+        throw fault("music_source_selection_required");
+      return start({ mode }, design, { sourceId: id });
+    },
+    activeEffect: () =>
+      structuredClone(
+        raveContext ? raveContext.cueProfile || raveContext.profile : context?.profile || null,
+      ),
+    startLook({ profileId, stripEffect, seconds }) {
+      const request = { mode: "live", ...(seconds !== undefined && seconds !== 0 && { seconds }) };
       if (profileId && savedEffects)
         return start(request, design, { policy: { mode: "single", ids: [profileId] } });
       if (["ripple", "comets", "spectrum"].includes(stripEffect))
@@ -839,7 +1065,8 @@ module.exports = function createMusicController({
       raveContext
         ? {
             origin: raveContext.origin,
-            effect: raveContext.profile,
+            effect: raveContext.cueProfile || raveContext.profile,
+            ...(raveContext.cueIssue ? { cueIssue: raveContext.cueIssue } : {}),
             timing: raveContext.lifetime.snapshot(now()),
             lighting: require("./fixture-lighting.cjs")(
               raveContext.fixtures,

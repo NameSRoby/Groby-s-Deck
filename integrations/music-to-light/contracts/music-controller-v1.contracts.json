@@ -1583,6 +1583,11 @@
                     "minimum": 0,
                     "maximum": 1
                   },
+                  "colorBand": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
+                  },
                   "profileMotion": {
                     "type": "number",
                     "minimum": 0,
@@ -2683,6 +2688,11 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
+                  },
+                  "colorBand": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
                   },
                   "profileMotion": {
                     "type": "number",
@@ -3806,6 +3816,11 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
+                  },
+                  "colorBand": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
                   },
                   "profileMotion": {
                     "type": "number",
@@ -4938,6 +4953,11 @@
                     "type": "number",
                     "minimum": 0,
                     "maximum": 1
+                  },
+                  "colorBand": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 5
                   },
                   "profileMotion": {
                     "type": "number",

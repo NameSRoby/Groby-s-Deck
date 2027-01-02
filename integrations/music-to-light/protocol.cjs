@@ -186,6 +186,9 @@ function createProtocol({ generation, scope, seconds }) {
         endFrame: l.end_frame,
         rms: l.rms,
         peak: l.peak,
+        ...(l.lufsBlock === null || finite(l.lufsBlock, -200, 60)
+          ? { lufsBlock: l.lufsBlock }
+          : {}),
         dbfs: l.dbfs,
         channelRms: [...l.channel_rms],
         signal: l.signal,

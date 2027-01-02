@@ -93,6 +93,7 @@ module.exports = function createExperimentalTidalBridge(options) {
     ready = false,
     queueReady = false,
     moderationReady = false,
+    volumePercent,
     volumeReady = false,
     stopped = false;
   const { wait: pollWait, notify } = require("./tidal-command-waiter")({
@@ -143,6 +144,7 @@ module.exports = function createExperimentalTidalBridge(options) {
       ready: ready && queueReady && Boolean(nativeQueue),
       controlsAvailable: moderationReady,
       volumeAvailable: ready && volumeReady,
+      ...(ready && volumeReady && volumePercent !== undefined ? { volumePercent } : {}),
       current: nativeQueue
         ? {
             uid: nativeQueue.currentUid,
@@ -320,6 +322,12 @@ module.exports = function createExperimentalTidalBridge(options) {
     queueReady = ready && input.queueReady !== false;
     moderationReady = input.moderationReady === true;
     volumeReady = input.volumeReady === true;
+    volumePercent =
+      Number.isInteger(input.volumePercent) &&
+      input.volumePercent >= 0 &&
+      input.volumePercent <= 100
+        ? input.volumePercent
+        : undefined;
     const report = input.queue;
     const validReport =
       report &&

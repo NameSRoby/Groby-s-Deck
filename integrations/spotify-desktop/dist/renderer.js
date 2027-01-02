@@ -832,6 +832,14 @@ module.exports = function createNativeFacade(platform, options = {}) {
         ok: true,
         complete: manual.length === entries.length && (!uri || Boolean(uid)),
         localDevice: facade.localDevice(),
+        ...(() => {
+          try {
+            const gain = player().getVolume?.();
+            if (Number.isFinite(gain) && gain >= 0 && gain <= 1)
+              return { volumePercent: Math.round(gain * 100) };
+          } catch {}
+          return {};
+        })(),
         volumeAvailable: Boolean(value && typeof player().setVolume === "function"),
         ...(deviceId ? { deviceId } : {}),
         queue: entries,

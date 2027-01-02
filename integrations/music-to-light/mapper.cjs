@@ -2,7 +2,7 @@
  * gain, BPM guessing or transport-specific state. Quiet/loud changes only the
  * dedicated brightness field; RGB retains the selected palette identity.
  */
-const { settings, FEELS, fault } = require("./mapping-settings.cjs");
+const { settings, DEFAULT, FEELS, fault } = require("./mapping-settings.cjs");
 const scenarios = require("./scenarios.cjs");
 const recipes = require("./recipe.cjs");
 const crypto = require("node:crypto");
@@ -22,7 +22,7 @@ function profileSettings(input) {
 
 module.exports = function createMusicMapper(
   input,
-  { random = Math.random, history = null, fixtures } = {},
+  { random = Math.random, history = null, fixtures, sourceReference, onReference } = {},
 ) {
   const attacks = require("./attack-response.cjs")();
   const musicalColor = require("./musical-color.cjs")();
@@ -49,6 +49,7 @@ module.exports = function createMusicMapper(
     origin = null,
     quietSince = null,
     audioTravel = 0,
+    bandColor = 0,
     sideFrom = 0,
     sideTarget = 0,
     sideChangedAt = 0,
@@ -256,17 +257,31 @@ module.exports = function createMusicMapper(
       throw fault("invalid_music_spectrum");
     const overallDb = event.rms === 0 ? -Infinity : 20 * Math.log10(event.rms);
     currentVolume = event.volume ?? null;
+    const saved = sourceReference?.(currentVolume);
+    const fallback = event.sourcePriority > 0;
+    const unmatched =
+      sourceReference &&
+      config.calibrationVolume &&
+      config.calibrationVolume.key !== currentVolume?.key;
+    const defaultKind = fallback ? "fallback" : unmatched ? "unmatched" : "design";
+    const reference = saved ?? (defaultKind === "design" ? config : DEFAULT);
     volumeFollow = config.autoAudioFollow
-      ? require("./volume-follow.cjs").correction(config.calibrationVolume, currentVolume)
+      ? require("./volume-follow.cjs").correction(reference.calibrationVolume, currentVolume)
       : { db: 0, state: "off" };
     const muted = config.autoAudioFollow && volumeFollow.state === "muted";
-    const floorDb = config.floorDb + volumeFollow.db;
-    const ceilingDb = config.ceilingDb + volumeFollow.db;
+    const floorDb = reference.floorDb + volumeFollow.db;
+    const ceilingDb = reference.ceilingDb + volumeFollow.db;
     const overallTarget = muted
       ? 0
       : config.interpretation === "literal"
         ? calibratedEnergy(event.rms, floorDb, ceilingDb)
         : clamp((overallDb - floorDb) / (ceilingDb - floorDb));
+    onReference?.(currentVolume, {
+      defaultKind,
+      floorDb,
+      ceilingDb,
+      inputTarget: overallTarget,
+    });
     const wizBass = spectrum ? calibratedEnergy(spectrum.bandRms[0], floorDb, ceilingDb) : 0;
     if (!muted && event.signal === "signal" && lastWizSignal && delta <= 65) {
       const rise = Math.max(
@@ -377,13 +392,25 @@ module.exports = function createMusicMapper(
     if (limited) referenceLimited++;
     while (referenceWindow.length > 500 || sampledAt - referenceWindow[0].at > 10000)
       if (referenceWindow.shift().limited) referenceLimited--;
+    if (b.colorBand) {
+      const selected =
+        b.colorBand <= 3
+          ? energies[b.colorBand]
+          : b.colorBand === 4
+            ? Math.hypot(energies[1], energies[2])
+            : Math.hypot(energies[2], energies[3]);
+      const target = muted ? 0 : Math.sqrt(calibratedEnergy(selected, floorDb, ceilingDb));
+      bandColor += (target - bandColor) * (1 - Math.exp(-delta / Math.max(1, b.colorBlendMs)));
+    }
     // Integrate measured energy, not wall time: spatial swells cannot keep
     // chasing around a silent room. This phase never selects another recipe.
     if (lastFrame !== null)
       audioTravel +=
         (delta / 1000) *
         (config.interpretation === "literal" && overallTarget > 0
-          ? colorReactivity.timing().energy
+          ? b.colorBand
+            ? bandColor
+            : colorReactivity.timing().energy
           : overallTarget);
     levels = levels.map((value, i) => {
       const db = energies[i] === 0 ? -Infinity : 20 * Math.log10(energies[i]);
@@ -790,7 +817,8 @@ module.exports = function createMusicMapper(
         config.colorMode === "roles"
           ? temperature.focus(role) * (palette.length - 1) + focusOffset + colorOffset
           : config.colorMode === "energy"
-            ? colorReactivity.timing().loudness * (palette.length - 1) + colorOffset
+            ? (b.colorBand ? bandColor : colorReactivity.timing().loudness) * (palette.length - 1) +
+              colorOffset
             : config.colorMode === "travel"
               ? (audioTravel / config.colorSeconds) * FEELS[config.feel].motion +
                 (arrangement === "spatial" ? position * (palette.length - 1) : roleColor) +

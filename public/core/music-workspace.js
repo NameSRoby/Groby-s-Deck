@@ -50,7 +50,7 @@
         customize:
           "Custom settings: edit color styles and assignment rules. Calibration and output limits are kept.",
         setup:
-          "Setup: choose capture apps, light roles and output limits. Sources and light selection need Save; calibration runs only when requested.",
+          "Find apps, choose a player and save sources. Light selections and roles save automatically.",
       }[name];
       workspace.querySelectorAll("[data-music-view]").forEach((panel) => {
         panel.hidden = panel.dataset.musicView !== name;
@@ -83,7 +83,13 @@
           ? saved[index]?.id || ""
           : index === 0 && preferred !== undefined
             ? preferred
-            : $(id).value || saved[index]?.id || "";
+            : $(id).value;
+        const prior = $(id).selectedOptions[0];
+        if (selected && prior && !choices.some((row) => row.id === selected))
+          choices.push({
+            id: selected,
+            label: prior.textContent.replace(/ · unavailable$/, "") + " · unavailable",
+          });
         $(id).replaceChildren(new Option("None", ""));
         for (const source of choices)
           $(id).add(
@@ -385,6 +391,11 @@
         "Not enough fresh audio to calibrate. Play music in the selected source and try again.",
       music_calibration_volume_changed:
         "The mixer level or audio route changed during calibration. Keep both volumes steady and try again; the previous reference was kept.",
+      music_calibration_route_unverified:
+        "Core could not verify the fallback app and output route. Check the source’s mixer session, then measure again.",
+      music_calibration_review_required:
+        "Review this uneven passage in Calibration & output settings before using it as a reference.",
+      music_reference_save_failed: "Core could not save the reference on this computer.",
       music_no_fixture_effects:
         "No allowed color job fits these lights. Allow audio attacks, frequency colors or energy colors, or use one coordinated look.",
       music_calibration_too_quiet:
@@ -498,6 +509,15 @@
         !modes.includes("travel") ||
         design?.warmCoolColors ||
         !design?.behaviors.colorEnabled;
+      const band = $("behavior-colorBand");
+      if (band) {
+        const relevant =
+          modes.some((id) => ["energy", "travel"].includes(id)) &&
+          !design?.warmCoolColors &&
+          design?.behaviors.colorEnabled;
+        band.disabled = waiting || !available || !relevant;
+        band.closest("label").hidden = !relevant;
+      }
       const fade = $("behavior-colorBlendMs");
       if (fade)
         fade.disabled =

@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const feature = require("../features/song-request/dist/main");
 const { createFeatureRuntimeHarness } = require("./support/feature-runtime-harness");
-async function setup(t) {
+async function setup(t, soundcloud) {
   const store = new Map(),
     log = [],
     native = {
@@ -46,9 +46,13 @@ async function setup(t) {
         return { ok: true };
       },
       "spotify.desktop.host.v1/resolve": resolve("spotify"),
-      "soundcloud.catalog.host.v1/resolve": resolve("soundcloud"),
+      "soundcloud.catalog.host.v1/resolve": soundcloud || resolve("soundcloud"),
       "spotify.desktop.host.v1/enqueue": async ({ entryId }) => {
         log.push("enqueue");
+        if (native.uncertain) {
+          native.handoffs.push({ entryId, phase: "unknown" });
+          return { ok: false, error: "spotify_delivery_unconfirmed" };
+        }
         native.handoffs.push({ entryId, uid: "request", phase: "appended" });
         return { ok: true, appended: true };
       },
@@ -85,6 +89,90 @@ async function setup(t) {
   assert.ok((await tick("connect")).ok);
   return { h, pref, tick, submit, ack, gate, log, native };
 }
+const forceClear = (h) =>
+  h.request("song.queue.admin.v1", "moderate", { action: "clear", force: true });
+test("Spotify-main Combined admits rewarded SoundCloud text, public and share links through host metadata", async (t) => {
+  const { track, html } = require("./support/soundcloud-catalog-fixture.cjs");
+  const catalog =
+    require("../src/capabilities/feature-platform/providers/soundcloud-catalog-provider")({
+      fetchImpl: async (url) => {
+        if (url.hostname === "on.soundcloud.com")
+          return new Response(null, {
+            status: 302,
+            headers: { location: "https://soundcloud.com/artist/shared" },
+          });
+        const query = url.searchParams.get("q");
+        const id = query ? 1 : url.pathname.endsWith("/shared") ? 2 : 3;
+        return new Response(
+          html(query, [
+            track(id, "Query Song", "Fixture Artist", {
+              permalink_url: "https://soundcloud.com" + (query ? "/artist/text" : url.pathname),
+            }),
+          ]),
+          { headers: { "content-type": "text/html" } },
+        );
+      },
+    });
+  const links = require("../src/capabilities/feature-platform/providers/song-link-input")({});
+  const { submit, h } = await setup(t, async (input) => {
+    const normalized = await links.normalize(input.query, "soundcloud");
+    assert.ok(normalized.ok);
+    return catalog.resolve({ ...input, query: normalized.query });
+  });
+  for (const q of [
+    "sc Fixture Artist Query Song",
+    "https://on.soundcloud.com/share",
+    "https://soundcloud.com/artist/track.name?si=example",
+  ]) {
+    const result = await submit(q, true);
+    assert.ok(result.ok, result.reason);
+    assert.equal(result.entry.candidate.provider, "soundcloud");
+  }
+  assert.equal((await h.request("song.queue.read.v1", "status", {})).counts.queued, 3);
+});
+test("Combined cancels pending lookups, releases the current lease and allows immediate player switching", async (t) => {
+  const { h, pref, tick, submit, ack, gate, native } = await setup(t);
+  native.current.paused = true;
+  assert.ok((await submit("sc first", true)).ok);
+  const { action } = await tick();
+  const slow = submit("sc slow", true);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await forceClear(h)).removed, 1);
+  assert.equal((await slow).ok, false);
+  assert.equal((await tick()).ok, false);
+  assert.equal((await ack(action.leaseId, "started")).ok, false);
+  assert.ok((await pref("select", { player: "soundcloud" })).ok);
+  gate.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await h.request("song.queue.read.v1", "status", {})).counts.queued, 0);
+});
+test("Unconfirmed Spotify delivery reconciles once without another enqueue and advances to SoundCloud", async (t) => {
+  const { native, log, submit, tick } = await setup(t);
+  native.uncertain = true;
+  assert.ok((await submit("first", true)).ok);
+  assert.equal((await tick()).state, "waiting");
+  assert.ok((await submit("sc second", true)).ok);
+  assert.equal((await tick()).state, "waiting");
+  const row = native.handoffs[0];
+  Object.assign(row, { phase: "playing", uid: "requested" });
+  native.current = { uid: row.uid, paused: false };
+  assert.equal((await tick()).state, "started");
+  row.phase = "finished";
+  native.current = { uid: "different", paused: true };
+  assert.equal((await tick()).state, "ended");
+  assert.equal((await tick()).action.candidate.provider, "soundcloud");
+  assert.equal(log.filter((v) => v === "enqueue").length, 1);
+});
+test("A stuck native receipt cannot keep Combined locked after force clear", async (t) => {
+  const { h, native, submit, tick, pref } = await setup(t);
+  native.uncertain = true;
+  await submit("first");
+  await tick();
+  native.connected = false;
+  assert.equal((await tick()).ok, false);
+  assert.equal((await forceClear(h)).removed, 1);
+  assert.ok((await pref("select", { player: "soundcloud" })).ok);
+});
 test("live worker orders slow lookups, waits for pause, fulfills only on start and resumes after the last request", async (t) => {
   const { h, pref, tick, submit, ack, gate, log, native } = await setup(t);
   assert.equal((await tick("connect", "other")).ok, false);

@@ -48,6 +48,7 @@ for (const targetVersion of [
   "0.8.49",
   "0.8.5",
   "0.8.51",
+  "0.8.52",
 ])
   test(
     "Windows updater preserves mutable data and can restore managed files: " + targetVersion,
@@ -70,6 +71,7 @@ for (const targetVersion of [
         JSON.stringify({
           version:
             {
+              "0.8.52": "0.8.51",
               "0.8.51": "0.8.5",
               "0.8.5": "0.8.49",
               "0.8.49": "0.8.48",

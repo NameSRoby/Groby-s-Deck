@@ -8,6 +8,25 @@ const fault = () =>
     code: "invalid_music_fixture_behavior",
   });
 function validate(row) {
+  const group = row.roomGroup;
+  if (
+    group !== undefined &&
+    (!group ||
+      typeof group !== "object" ||
+      Array.isArray(group) ||
+      Object.keys(group).some((key) => !["name", "ceiling", "motion"].includes(key)) ||
+      typeof group.name !== "string" ||
+      group.name !== group.name.trim() ||
+      !group.name.length ||
+      group.name.length > 40 ||
+      /[\u0000-\u001f\u007f]/.test(group.name) ||
+      !Number.isInteger(group.ceiling) ||
+      group.ceiling < 10 ||
+      group.ceiling > 100 ||
+      (group.motion !== undefined &&
+        (!Number.isInteger(group.motion) || group.motion < 0 || group.motion > 100)))
+  )
+    throw fault();
   if (
     row.wizResponse !== undefined &&
     !require("./wiz-response.cjs").modes.includes(row.wizResponse)
@@ -76,8 +95,47 @@ function sceneFrame(fixture, frame, config, baseline, elapsed) {
   const native = !on
     ? { on: false }
     : fixture.brand === "hue"
-      ? { on: true, bri: Math.max(1, Math.round((brightness * 254) / 100)), transitiontime: 0 }
+      ? {
+          on: true,
+          bri: Math.max(
+            1,
+            Math.min(
+              Math.floor((config.maximumBrightness * 254) / 100),
+              Math.round((brightness * 254) / 100),
+            ),
+          ),
+          transitiontime: 0,
+        }
       : { on: true, dimming: Math.max(fixture.brand === "wiz" ? 10 : 1, Math.round(brightness)) };
   return { ...frame, brightness, sceneNative: native };
 }
-module.exports = { validate, sceneFrame };
+function groupLimits(fixtures) {
+  const groups = new Map();
+  for (const { roomGroup: group } of fixtures) {
+    if (!group) continue;
+    const key = group.name.toLowerCase();
+    const current = groups.get(key);
+    groups.set(key, {
+      ceiling: Math.min(group.ceiling, current?.ceiling ?? 100),
+      motion: Math.min(group.motion ?? 100, current?.motion ?? 100),
+    });
+  }
+  return groups;
+}
+
+function fixtureSettings(config, fixture, groups) {
+  const group = groups.get(fixture.roomGroup?.name.toLowerCase());
+  if (!group) return config;
+  const ceiling = Math.min(config.maximumBrightness, group.ceiling);
+  const floor = Math.min(config.minimumBrightness, ceiling);
+  const reactive = !fixture.raveBehavior || fixture.raveBehavior === "reactive";
+  const maximumBrightness = reactive ? floor + ((ceiling - floor) * group.motion) / 100 : ceiling;
+  const scale = fixture.brand === "hue" ? 2.54 : 1;
+  return {
+    ...config,
+    minimumBrightness: Math.min(floor, Math.floor(maximumBrightness * scale) / scale),
+    maximumBrightness,
+  };
+}
+
+module.exports = { validate, sceneFrame, groupLimits, fixtureSettings };

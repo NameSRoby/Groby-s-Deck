@@ -279,3 +279,35 @@ test("viewer challenges accept one answer per voter and emit one result at the d
     { title: "Green", votes: 2 },
   ]);
 });
+
+test("music events respect the active account and suppress duplicate transitions and action loops", async () => {
+  const { randomUUID } = require("node:crypto");
+  const type = "local.music.takeover",
+    owner = "100",
+    seen = [];
+  let at = 100;
+  const local = createLocalAutomationEvents({
+    getOwner: () => owner,
+    now: () => at,
+    getRows: () => [{ accountId: owner, enabled: true, trigger: { type: "event", event: type } }],
+    dispatch: async (id, event, data) => {
+      assert.equal(local.musicAutomationOrigin(), true);
+      seen.push([id, event, data.origin_id]);
+      await Promise.resolve();
+      local.observeMusic(owner, type, { origin_id: randomUUID() });
+    },
+  });
+  const first = { origin_id: randomUUID() };
+  local.observeMusic(owner, type, first);
+  local.setActive(true);
+  local.observeMusic("200", type, first);
+  local.observeMusic(owner, type, first);
+  local.observeMusic(owner, type, { origin_id: randomUUID() });
+  at += 2000;
+  local.observeMusic(owner, type, first);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(seen, [[owner, type, first.origin_id]]);
+  assert.equal(local.musicAutomationOrigin(), false);
+  local.observeMusic(owner, type, { origin_id: randomUUID() });
+  assert.equal(seen.length, 2);
+});

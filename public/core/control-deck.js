@@ -422,7 +422,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
     tile.style.setProperty("--deck-text", a.textColor || "#ffffff");
     tile.style.setProperty("--deck-backlight", (a.backlight ?? 65) / 100);
     const colors = a.cycleColors || [];
-    tile.dataset.cycling = String(colors.length > 1);
+    tile.dataset.cycling = colors.length > 1;
     if (colors.length > 1) tile.style.animationName = colorAnimation(button.id);
     tile.style.setProperty("--deck-cycle-a", colors[0] || a.color || "#e43662");
     tile.style.setProperty("--deck-cycle-b", colors[1] || colors[0] || a.color || "#e43662");
@@ -808,12 +808,21 @@ export function initControlDeck(panel, onOverview = () => {}) {
     },
     offline() {
       statusConnected = false;
-      if (snapshot) display.scheduleFeedback();
+      snapshot && display.scheduleFeedback();
     },
   });
   function refresh(force) {
     return feed.refresh(force);
   }
+  host.addEventListener("music-effect-draft", async ({ detail }) => {
+    if (!/^[a-f0-9]{16}$/.test(detail?.id || "")) return;
+    await refresh(true);
+    if (closed || document.getElementById("deckEditor")?.open) return;
+    const action = catalog.find((row) => row.id === "music.effect:" + detail.id);
+    if (!action || !snapshot?.config.pages.some((page) => page.id === pageId))
+      return note("Choose a deck page and a saved effect before adding a button.", true);
+    editor.button(null, pageId, null, null, action);
+  });
   host.addEventListener("ravelink:counter-button-draft", async ({ detail }) => {
     const { key, operation } = detail || {};
     if (
@@ -883,7 +892,7 @@ export function initControlDeck(panel, onOverview = () => {}) {
       widgets.resume();
       observer.observe(panel);
       bingo.sync();
-      if (snapshot) render();
+      snapshot && render();
       if (isVisible()) void refresh();
     }
   });

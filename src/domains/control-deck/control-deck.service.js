@@ -399,6 +399,17 @@ module.exports = function createControlDeck({ runtimeDir, actions, widgets, now 
     history(id) {
       return structuredClone(history.filter((row) => row.buttonId === id).slice(0, 6));
     },
+    musicEffectUsers(id) {
+      const depends = (value) =>
+        value &&
+        typeof value === "object" &&
+        (value.actionId === "music.effect:" + id ||
+          (value.actionId === "music.check:effect" && value.value === id) ||
+          Object.values(value).some(depends));
+      return config.pages.flatMap((page) =>
+        page.buttons.filter(depends).map((button) => page.name + " / " + button.title),
+      );
+    },
     pageChoices: () => config.pages.map(({ id, name }) => ({ id, name })),
     save,
     recover(input) {

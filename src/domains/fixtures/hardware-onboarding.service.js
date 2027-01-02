@@ -604,7 +604,9 @@ module.exports = function createHardwareOnboardingService(options = {}) {
   async function identify(input = {}) {
     if (input.fixtureId) {
       const row = core.fixtureRegistry.getFixtures().find(({ id }) => id === input.fixtureId);
-      return row ? core.fixtureOutput.identify(row) : { ok: false, error: "fixture_not_found" };
+      return row
+        ? core.fixtureOutput.identify(row, { room: input.mode === "room" })
+        : { ok: false, error: "fixture_not_found" };
     }
     if (input.setupToken) {
       const setup = hueSetups.get(validToken(input.setupToken));

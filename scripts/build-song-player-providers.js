@@ -28,8 +28,20 @@ const scripts = [
   "player-navigation.js",
   "player-combined.js",
   "player-combined-live.js",
+  "queue-reset.js",
   "player-providers.js",
 ];
+syncFile(
+  path.join(root, "request-queue.html"),
+  (content) =>
+    replaceBlock(
+      content,
+      "<!-- QUEUE RESET START -->",
+      "<!-- QUEUE RESET END -->",
+      "\n<script>\n" + read(path.join(root, "queue-reset.js")) + "\n</script>\n",
+    ),
+  { check: process.argv.includes("--check") },
+);
 const styles = ["player-branding.css", "player-providers.css", "player-now-playing.css"];
 const css = styles.map((file) => read(path.join(root, file))).join("\n");
 const script = [liveInput, ...scripts.map((file) => read(path.join(root, file)))].join("\n");

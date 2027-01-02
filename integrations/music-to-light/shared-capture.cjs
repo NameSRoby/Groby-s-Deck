@@ -9,7 +9,7 @@ module.exports = function createSharedCapture(
   { schedule = setTimeout, cancel = clearTimeout } = {},
 ) {
   let current = null;
-  function acquire(id, seconds) {
+  function acquire(id, seconds, pinSource = false) {
     if (seconds !== null && (!Number.isInteger(seconds) || seconds < 1 || seconds > 3600))
       throw Object.assign(Error("invalid_duration"), { code: "invalid_duration" });
     if (current && (current.id !== id || current.closing))
@@ -17,7 +17,7 @@ module.exports = function createSharedCapture(
     if (!current) {
       // Joining continuous consumers must not inherit a timed root's deadline.
       // The last lease closes its private control pipe and awaits confirmed exit.
-      const root = native.capture(id, { seconds: 0 });
+      const root = native.capture(id, { seconds: 0 }, pinSource);
       const entry = { id, root, leases: new Set(), closing: false };
       current = entry;
       const ended = (result, error) => {

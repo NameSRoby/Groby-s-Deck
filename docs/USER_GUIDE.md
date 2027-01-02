@@ -165,6 +165,24 @@ chain and bridge-name verification stay enabled.
 
 ## Music-to-Light
 
+**Try a sample · Compare two looks** lets you experiment before connecting lights.
+Choose virtual lights, play the sample, then pause or step through the same moment
+with two looks. Swap A and B to compare motion and color. The sample sends no
+commands to your lights. Save a look by name to reuse it from a button or song rule.
+
+Under **Audio & lights**, save your main app and any fallback apps. Clear an
+unwanted fallback and save again. You can pin a saved source without rearranging
+the list. Calibrate at your normal listening level. If a passage is uneven, review
+the proposed reference before applying it, or sample again. Undo restores the
+previous reference. Calibration adjusts the light response and leaves player volume alone.
+
+Use **Transfer room roles** to save positions, groups and jobs as a file. On the
+other computer, match each role to a local light and choose **Apply matched roles**.
+This stops active lighting. Device identities, calibration and output limits stay local.
+Check the mapping in Preview before going live. Use the rule test and history to
+check song matches and timed cues. A manual Stop prevents that same playback
+from immediately restarting Auto-Rave.
+
 **Play** holds ten effect profiles, palettes and the preview. **Color-led audio** keeps
 brightness tied to measured energy across the calibrated output range. Impacts
 rise promptly; sustained sound keeps its level. **Audio attacks** advances colors
@@ -538,9 +556,13 @@ Adjust Player volume and choose **Save song volume** while a track is playing. T
 
 A saved level applies once per play. If you move the slider, that change takes priority and carries over to unsaved tracks. Choose **Save song volume** again to replace the remembered level or **Forget** to remove it.
 
-**Auto-level TIDAL songs** is optional and starts off. It appears in TIDAL and Combined playback. With the desktop companion connected, the first eligible song establishes a reference from the Windows TIDAL app meter. On later unsaved songs the player can make one small adjustment within your output range. It skips silence, ambiguous meters and tracks you adjust yourself. It estimates levels from peaks, so songs can still differ in perceived loudness.
+**Normalize songs** starts off. Enable it under Player volume for YouTube, SoundCloud, Spotify, TIDAL or Combined. Start with −14 LUFS and lower the target if louder tracks still stand out. The setting is shared across services. An older TIDAL-only preference does not enable it.
 
-**If the level changes unexpectedly**, check for a saved level on that track and use **Forget** if needed. Turn off **Auto-level TIDAL songs** and compare the Player slider, output range and Windows app mixer separately. If the controls stay steady but the sound changes, check TIDAL’s own normalization setting.
+The desktop helper estimates perceived loudness from about eight seconds of active audio in the local player process. It ignores silence and very quiet passages, then makes one gradual correction within your output range. It can reduce gain by up to 8 dB or increase it by up to 4 dB, allowing headroom for measured peaks. The displayed correction is an estimate. A quiet intro or a later loud chorus can still affect the result. The app remembers recent estimates for this session, without saving audio.
+
+A saved song level takes priority. Move the Player slider to take over for the rest of the play. Use **Save song volume** only when you want to recall it next time. Switch off **Normalize songs** to return to the unadjusted level. Check the service's own normalization settings if levels change unexpectedly.
+
+For embedded playback use the Windows desktop app. A separate browser, remote device, ambiguous source or missing volume control can prevent matching. Other sounds in the same app may affect the reading. The meter never falls back to the microphone or entire system output. Music-to-Light continues using its own calibrated RMS response.
 
 ## Combined playback
 
@@ -550,7 +572,11 @@ With Spotify as main, a song title searches Spotify. Use `sc artist title` or `s
 
 To change services later, open **Combined > Setup > Edit services**, choose the main and additional services, then select **Apply changes**. Setup shows the connection and search settings for your selected services. Finish or remove requests for a service before disabling it. Return to a single player to pin a Now Playing source.
 
-**Up next** lists pending requests in groups of ten. Use **Previous** and **Next** to browse the queue. **Pause intake** blocks new viewer requests while playback continues. **Clear upcoming** keeps the current Combined request. The separate **Request Queue** uses **Clear pending** for the same action. Clearing the Deck queue cannot recall songs already sent to a desktop player.
+**Up next** lists pending requests in groups of ten. Use **Previous** and **Next** to browse the queue. **Pause intake** blocks new viewer requests while playback continues. **Clear upcoming** keeps the current Combined request. The separate **Request Queue** uses **Clear pending** for the same action. Clearing the Deck queue cannot guarantee removal of songs already sent to a desktop player.
+
+**If playback gets stuck**, check Spotify before submitting the song again. Combined waits for a late confirmation without sending another copy. To abandon a stuck request, choose **Force clear** in Player or Request Queue and confirm. In Combined this ends the session and removes the current and waiting requests. You can switch players immediately or press **Start** again. In Spotify mode the reset only clears Spotify requests. The app attempts to remove identified waiting copies where supported. Check the desktop player for music already playing or still queued.
+
+For SoundCloud, use a public track link, an `on.soundcloud.com` share link or `sc artist title`. Combined shows the last rejection near the queue. If search is unavailable, try a public link. A private, restricted, preview-only or over-length track can still be declined.
 
 Requests keep their arrival order even when searches finish out of order. Desktop requests join the native queue, so existing tracks may play first. Resume a paused desktop player to let it advance. Playback confirmation triggers fulfillment for app-managed rewards. Settle linked rewards manually on Twitch. **Stop** ends an embedded track or waits for the current desktop request to finish. Use Skip to advance sooner. Finish or clear remaining requests before changing modes.
 
@@ -670,3 +696,7 @@ Playback happens on the PC hosting Groby's Deck, including when pressed from a p
 The library supports rename and removal. Removing a file stops that sound and leaves its deck buttons available to edit. Audio files are private local data, streamed from disk rather than preloaded. Each file can be up to 32 MiB and 30 minutes; the library holds up to 512 sounds or 1 GiB. Sound files are user assets and are never included in a source or release publication.
 
 Counters, player statistics and saved season leaderboards also use indexed local storage. Commands read the fields they need; previews keep a small private draft and never alter saved records. Existing JSON statistics are imported once, with a private recovery copy retained. Small deck layouts, settings and the sound library index remain bounded JSON configuration. The watchtime history budget does not delete user-authored media, quotes or arena records.
+
+## After an update
+
+Patch notes open once after an upgrade. Close them with Escape or Close. On the Dashboard, choose Review setup to revisit your guide or Dismiss to hide the reminder until the next update. Settings keeps both Patch notes and Review setup available.

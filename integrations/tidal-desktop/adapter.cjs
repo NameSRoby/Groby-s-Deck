@@ -317,6 +317,8 @@ exports.createAdapter = function createAdapter(redux, unloads, options = {}) {
       );
       return { blocked: true, trackId };
     },
+    volumePercent: () =>
+      canSetVolume() ? Math.round(redux.store.getState().playbackControls.volume) : undefined,
     canSetVolume,
     queueSnapshot,
     canRemove: () =>

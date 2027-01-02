@@ -539,6 +539,25 @@ fields.push({
   value: false,
   help: "Use colors matched to this profile. Your custom palette is retained separately; random palettes override profile colors.",
 });
+fields.push({
+  id: "colorBand",
+  label: "Sound driving color flow",
+  stage: "color",
+  type: "number",
+  value: 0,
+  min: 0,
+  max: 5,
+  step: 1,
+  choices: {
+    0: "Full mix",
+    1: "Bass · 20–250 Hz",
+    2: "Mids · 250 Hz–4 kHz",
+    3: "Treble · 4–20 kHz",
+    4: "Bass + mids",
+    5: "Mids + treble",
+  },
+  help: "For energy colors and audio-driven flow. Uses measured frequency bands while brightness follows the full mix.",
+});
 const catalog = Object.freeze(fields.map(Object.freeze));
 function behaviors(input = {}) {
   if (

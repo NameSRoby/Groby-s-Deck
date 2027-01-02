@@ -268,6 +268,7 @@ function createFeaturePlatformExtension(options = {}) {
       provider: twitchProvider,
       registry: () => registry,
     });
+    const songMeter = require("../../capabilities/feature-platform/providers/song-loudness")();
     registry = createFeatureHostRegistry({
       // Older installations retain packages when updating Core. This former
       // facade is now supplied by Lights and must never start a duplicate worker.
@@ -316,6 +317,8 @@ function createFeaturePlatformExtension(options = {}) {
           caller.featureId === "song-request"
             ? playlistExports.action(payload)
             : { ok: false, code: "export_denied" },
+        "song.loudness.host.v1/sample": (payload, caller) =>
+          caller.featureId === "song-request" ? songMeter.sample(payload) : { ok: false },
         "soundcloud.catalog.host.v1/resolve": (payload, caller) =>
           caller.featureId === "song-request"
             ? resolveSongInput("soundcloud", payload, (input) =>
@@ -561,7 +564,10 @@ function createFeaturePlatformExtension(options = {}) {
       if (shutdown.started()) return;
       const songLifecycle = snapshot?.features?.find((row) => row.id === "song-request")?.lifecycle;
       if (!["active", "enabling"].includes(songLifecycle)) mediaObserver.stop().catch(() => {});
-      if (!["active", "enabling"].includes(songLifecycle)) songEvents.reset();
+      if (!["active", "enabling"].includes(songLifecycle)) {
+        songEvents.reset();
+        songMeter.stop();
+      }
       if (songLifecycle === "active" && !songWasActive) mediaObserver.replay();
       songWasActive = songLifecycle === "active";
       const twitchActive = snapshot?.features?.some(
@@ -618,6 +624,9 @@ function createFeaturePlatformExtension(options = {}) {
         automations.localEvents.observeScene(automationOwner(), scene),
       observeAutomationGame: automations.localEvents.emit,
       observeAutomationGoal: automations.localEvents.observeMilestone,
+      observeAutomationMusic: (type, fields) =>
+        automations.localEvents.observeMusic(automationOwner(), type, fields),
+      musicAutomationOrigin: automations.localEvents.musicAutomationOrigin,
       twitchClips,
       twitchFlowActions,
       dashboardRewards,

@@ -238,7 +238,14 @@ test("Player connects TIDAL automatically, signs in, chooses supported countries
   await surface.locator("#clear").click();
   await surface.locator("#queue .empty").waitFor({ timeout: 5000 });
   assert.ok(await pages.isHidden());
-  await live.getByRole("button", { name: "Resume", exact: true }).click();
+  const recovery = surface.locator("#forceClear");
+  await recovery.click();
+  const confirmReset = surface.locator('dialog[aria-labelledby="resetQueueTitle"]');
+  await confirmReset.getByText("Cancel").click();
+  await recovery.click();
+  await confirmReset.getByText("Force clear", { exact: true }).click();
+  await live.getByRole("button", { name: "Start", exact: true }).click();
+  await live.getByText(/Waiting for requests/).waitFor({ timeout: 5000 });
   const skipY = await live.getByText("Skip", { exact: true }).evaluate((el) => el.offsetTop);
   await surface.locator("#videoInput").fill("sc first live song");
   await surface.locator("#addSong").click();

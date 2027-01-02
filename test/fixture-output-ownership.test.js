@@ -61,6 +61,35 @@ function environment(overrides = {}) {
   };
 }
 
+test("room identification uses low output, restores, and defers to other owners", async () => {
+  const e = environment();
+  const fixture = { id: "a", brand: "hue", enabled: true, bridgeIp: "192.0.2.1", lightId: "1" };
+  const identify = require("../src/domains/fixtures/identify-light")({
+    adapters: { hue: { readState: () => assert.fail("room identification must use the broker") } },
+    ownership: e.service,
+    getFixtures: () => [fixture],
+  });
+  const acquireMusic = () => e.service.acquire({ fixtureId: "a", owner: "music", kind: "music" });
+  const existing = await acquireMusic();
+  assert.deepEqual(await identify(fixture, { room: true }), {
+    ok: false,
+    error: "fixture_identify_busy",
+  });
+  assert.equal(e.writes.length, 0);
+  await e.service.release(existing.token);
+  assert.equal((await identify(fixture, { room: true })).ok, true);
+  assert.equal(e.writes.at(-2).state.bri, 25);
+  assert.deepEqual(e.states.get("a"), { on: false, bri: 254, ct: 350 });
+  const identifying = identify(fixture, { room: true });
+  const music = await acquireMusic();
+  await e.service.write(music.token, { on: true, bri: 63, ct: 300 }, { sampledAt: 0 });
+  await identifying;
+  assert.equal(e.states.get("a").bri, 63);
+  await e.service.release(music.token);
+  assert.deepEqual(e.states.get("a"), { on: false, bri: 254, ct: 350 });
+  await e.service.shutdown();
+});
+
 test("held targets renew fresh leases, accumulate small changes and refresh the stream", async () => {
   const e = environment(),
     s = e.service;

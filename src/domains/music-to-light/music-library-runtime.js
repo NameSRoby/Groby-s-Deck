@@ -12,19 +12,23 @@ module.exports = function createMusicLibraryRuntime({
   storePath,
   captureProfile,
   brightnessLimit = () => 100,
+  now = Date.now,
+  setTimer,
+  clearTimer,
+  observeMusicAutomation,
 }) {
   const library = createLibrary({ storePath });
   let lastPlayback = null,
     readTask = null,
     readAt = -Infinity;
-  async function playback() {
-    if (Date.now() - readAt < 1000) return lastPlayback;
+  async function playback(force = false) {
+    if (!force && now() - readAt < 1000) return lastPlayback;
     if (!readTask)
       readTask = Promise.resolve()
         .then(readPlayback)
         .then((value) => {
           lastPlayback = value;
-          readAt = Date.now();
+          readAt = now();
           return value;
         })
         .catch(() => null)
@@ -35,26 +39,51 @@ module.exports = function createMusicLibraryRuntime({
   }
   const automation = createAuto({
     library,
+    now,
+    setTimer,
+    clearTimer,
     readPlayback: playback,
+    onMatch: (rule, song, method) =>
+      observeMusicAutomation?.("local.music.song-rule-matched", {
+        origin_id: require("node:crypto").randomUUID(),
+        rule_id: rule.id,
+        title: song.title,
+        match_method: method,
+      }),
     active: () => !!instance.operator.raveInfo(),
-    ready: () => {
+    owner: () => {
+      const rave = instance.operator.raveInfo();
+      if (rave) return rave.origin;
+      const status = instance.client.status();
+      return status.session?.output === "broker" &&
+        !["idle", "inactive", "stopped", "failed", "closed"].includes(status.state)
+        ? "manual"
+        : null;
+    },
+    ready: (song, rule) => {
       const status = instance.client.status(),
         bindings = instance.operator.bindings();
       if (!status.permissions.capture || !status.permissions.output) return "permissions_required";
       if (!instance.client.exportDesign().raveEnabled) return "rave_disabled";
       if (!bindings.fixtures.length) return "lights_required";
-      if (!bindings.sources.some((source) => timedSong(lastPlayback, source, Date.now())))
-        return "music_source_required";
+      if (rule?.effectId && !savedEffects.snapshot().profiles.some((p) => p.id === rule.effectId))
+        return "music_effect_not_found";
+      const at = now();
+      const clock = {
+        primary: { ...song, artists: song.artist ? [song.artist] : [], observedAt: at },
+      };
+      const sources = bindings.source ? [bindings.source] : bindings.sources;
+      if (!sources.some((source) => timedSong(clock, source, at))) return "music_source_required";
       return null;
     },
-    start: async (rule) => {
-      if (rule.effectId && !savedEffects.snapshot().profiles.some((p) => p.id === rule.effectId))
-        throw fault("music_effect_not_found");
+    start: async (rule, { provider, trackId, artist, title }) => {
       return instance.operator.rave({
         fixtureIds: instance.operator.bindings().fixtures.map((f) => f.id),
         origin: "auto",
         brightnessLimit: brightnessLimit(),
         songOnly: true,
+        songIdentity: { provider, trackId, artist, title },
+        ...(rule.cues?.length ? { songCues: rule.cues } : {}),
         ...(rule.intensity === null ? {} : { intensity: rule.intensity }),
         ...(rule.effectId ? { effectPolicy: { mode: "single", ids: [rule.effectId] } } : {}),
       });
@@ -69,7 +98,8 @@ module.exports = function createMusicLibraryRuntime({
     const value = library.snapshot();
     return {
       ...value,
-      current: createLibrary.currentSong(await playback()),
+      providers: createLibrary.providers,
+      current: createLibrary.currentSong(await playback(), now()),
       automation: automation.snapshot(),
       rave: instance.operator.raveInfo(),
     };
@@ -78,18 +108,85 @@ module.exports = function createMusicLibraryRuntime({
     return kind === "song" ? library.upsert(value) : savedEffects.add(value);
   }
   return {
+    effectUsers: (id) =>
+      library
+        .snapshot()
+        .songs.filter((song) => song.effectId === id || song.cues?.some((c) => c.effectId === id))
+        .map((song) => song.title),
     enabled: library.enabled,
     snapshot,
+    async testRule(input = {}) {
+      let song;
+      if (input.example) {
+        const value = createLibrary.songInput(input.example);
+        if (value.provider === "any") throw fault("music_song_provider_required");
+        song = {
+          ...value,
+          status: "playing",
+          positionMs: 0,
+          durationMs: 180000,
+        };
+      } else {
+        song = createLibrary.currentSong(await playback(), now());
+      }
+      const { matches, ...decision } = automation.test(song, { example: !!input.example });
+      const profiles = savedEffects.snapshot().profiles;
+      return {
+        ...decision,
+        example: !!input.example,
+        song,
+        matches: matches.map(({ rule, method }) => ({
+          id: rule.id,
+          title: rule.title,
+          artist: rule.artist,
+          provider: rule.provider,
+          method,
+          effectId: rule.effectId,
+          effectName: profiles.find((profile) => profile.id === rule.effectId)?.name || null,
+          cues: rule.cues || [],
+        })),
+      };
+    },
+    async retry() {
+      return { started: await automation.retry(), ...(await snapshot()) };
+    },
     async configure(value) {
+      const enabled = library.enabled();
       library.configure(value);
-      if (Object.hasOwn(value, "enabled")) await automation.changed();
+      if (enabled !== library.enabled()) await automation.changed();
       return snapshot();
     },
-    save(value) {
-      if (value.effectId && !savedEffects.snapshot().profiles.some((p) => p.id === value.effectId))
+    async save(value) {
+      const rule = createLibrary.songInput(value);
+      const effectIds = new Set(savedEffects.snapshot().profiles.map((profile) => profile.id));
+      const prior = value.id ? library.snapshot().songs.find((song) => song.id === value.id) : null;
+      if (
+        (rule.effectId && rule.effectId !== prior?.effectId && !effectIds.has(rule.effectId)) ||
+        rule.cues?.some(
+          (cue) =>
+            !effectIds.has(cue.effectId) &&
+            !prior?.cues?.some((old) => old.effectId === cue.effectId),
+        )
+      )
         throw fault("music_effect_not_found");
-      library.upsert(value);
-      return snapshot();
+      const { songs } = library.upsert(value);
+      const saved = value.id ? songs.find((rule) => rule.id === value.id) : songs.at(-1);
+      const matches = saved.enabled
+        ? songs.filter(
+            (other) =>
+              other.enabled &&
+              (saved.provider === "any" ||
+                other.provider === "any" ||
+                saved.provider === other.provider) &&
+              (createLibrary.matches(other, { ...saved, provider: other.provider }) ||
+                createLibrary.matches(saved, { ...other, provider: saved.provider })),
+          )
+        : [];
+      return {
+        ...(await snapshot()),
+        overlap:
+          matches.length > 1 ? matches.map(({ title, provider }) => ({ title, provider })) : [],
+      };
     },
     remove(id) {
       library.remove(id);
@@ -99,7 +196,7 @@ module.exports = function createMusicLibraryRuntime({
       library.review(value, apply);
       return snapshot();
     },
-    suppress: () => automation.suppress(createLibrary.currentSong(lastPlayback)),
+    suppress: () => automation.suppress(createLibrary.currentSong(lastPlayback, now())),
     async viewer(command) {
       try {
         let value, kind;
@@ -109,7 +206,7 @@ module.exports = function createMusicLibraryRuntime({
         } else {
           kind = "song";
           if (!command.value) {
-            const song = createLibrary.currentSong(await playback());
+            const song = createLibrary.currentSong(await playback(), now());
             if (!song) throw fault("music_song_metadata_unavailable");
             value = {
               title: song.title,

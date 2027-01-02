@@ -161,7 +161,7 @@ export function createDeckEditor({
     show();
     name.focus();
   }
-  function button(current, pageId, initialPreset, imported) {
+  function button(current, pageId, initialPreset, imported, initialAction) {
     const sendKey = (shortcut) => request("/api/control-deck/windows/hotkey", "POST", { shortcut });
     const config = clone(getConfig()),
       catalog = getCatalog().filter(
@@ -874,7 +874,7 @@ export function createDeckEditor({
           value.title = value.title.slice(0, 73) + " (copy)";
         } else page.buttons = page.buttons.filter((b) => b.id !== draft.id);
         page.buttons.splice(Number(order.value) + (copy ? 1 : 0), 0, value);
-        if (initialPreset) next.mode = "deck";
+        if (initialPreset || initialAction) next.mode = "deck";
         await save(next);
       }, status);
     }
@@ -907,9 +907,10 @@ export function createDeckEditor({
     redrawPreview();
     show();
     applyInitialPreset?.();
+    if (initialAction) choose(initialAction);
     actionsPanel.scrollTop = 0;
     if (imported) status.textContent = "Imported as a new draft. Review each step before saving.";
-    if (current || initialPreset || imported) {
+    if (current || initialPreset || imported || initialAction) {
       title.focus();
       title.select();
     } else guide.focus();

@@ -224,6 +224,9 @@ module.exports = function createSpotifyProvider(options) {
       deviceId: fresh ? snapshot?.deviceId || "" : "",
       localDevice: fresh && snapshot?.localDevice === true,
       controlsAvailable: Boolean(fresh && snapshot?.localDevice),
+      ...(fresh && Number.isInteger(snapshot?.volumePercent)
+        ? { volumePercent: snapshot.volumePercent }
+        : {}),
       volumeAvailable: Boolean(
         fresh && snapshot?.localDevice && snapshot.volumeAvailable !== false,
       ),

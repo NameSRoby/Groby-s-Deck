@@ -14,6 +14,7 @@ function environment(
     readFailure = false,
     writeFailure = false,
     onFrame,
+    onTransition,
     readBarrier,
     settings,
     sceneRoles,
@@ -78,6 +79,7 @@ function environment(
     },
   };
   const session = createSession({
+    onTransition,
     settings,
     output: preview
       ? null
@@ -172,6 +174,53 @@ function environment(
     now: () => at,
   };
 }
+test("source exit reports one event after restoration, without triggering for a preview", async (t) => {
+  for (const preview of [true, false]) {
+    const events = [];
+    const e = environment(t, { preview, onTransition: (type) => events.push(type) });
+    e.session.start(e.probe);
+    await e.pump(300);
+    e.sample({ type: "ended", reason: "source_exited" });
+    await e.session.done;
+    await flush();
+    assert.deepEqual(events, preview ? [] : ["local.music.source-lost"]);
+    assert.deepEqual(e.states, e.initial);
+  }
+});
+test("switching timed variations keeps the same room ownership and restores its base look", async (t) => {
+  const e = environment(t, {
+    settings: { palette: ["#00ff00"] },
+    sceneRoles: { h: { raveBehavior: "steady", sceneBrightness: 30 } },
+  });
+  e.session.start(e.probe);
+  await e.pump(300);
+  assert.equal(e.session.snapshot().state, "running");
+  const original = e.session.inspect().effective.palette;
+  const jobs = e.session.inspect().assignments;
+  // Lease time counts down while the fake clock advances. Check owner identity and readiness.
+  const ownership = () =>
+    e.broker.snapshot().fixtures.map(({ id, owners }) => ({
+      id,
+      owners: owners.map(({ owner, kind, ready, expiresInMs }) => {
+        assert(expiresInMs > 0);
+        return { owner, kind, ready };
+      }),
+    }));
+  const owners = ownership();
+  const blue = { palette: ["#0000ff", "#000088"] };
+  assert.equal(e.session.setVariation("blue", blue), true);
+  assert.equal(e.session.setVariation("blue", blue), false);
+  assert.deepEqual(e.session.inspect().effective.palette, blue.palette);
+  assert.deepEqual(e.session.inspect().assignments, jobs);
+  await e.pump(200);
+  assert.equal(e.stops, 0);
+  assert.deepEqual(ownership(), owners);
+  assert.equal(e.session.setVariation(null), true);
+  assert.deepEqual(e.session.inspect().effective.palette, original);
+  await e.session.stop();
+  assert.deepEqual(e.states, e.initial);
+});
+
 test("Hue Auto fallback keeps the mixed room running when Entertainment is busy", async (t) => {
   const rig = environment(t, {
     planFixtures: (fixtures) =>
@@ -264,6 +313,27 @@ test("mixed fixture effects keep one capture listener, one writer per route and 
   await e.session.stop();
   assert.deepEqual(e.states, e.initial);
   assert.equal(e.stops, 1);
+});
+
+test("room groups apply the tightest ceiling and motion range across mixed fixture brands", async (t) => {
+  const e = environment(t, {
+    initialOn: true,
+    extraHue: true,
+    settings: { maximumBrightness: 80 },
+    sceneRoles: {
+      h: { raveBehavior: "dim", sceneBrightness: 25, roomGroup: { name: "Walls", ceiling: 25 } },
+      w: { roomGroup: { name: "walls", ceiling: 50, motion: 25 } },
+    },
+  });
+  e.session.start(e.probe);
+  await e.pump(1500);
+  const hue = e.writes.filter(({ id }) => id === "h");
+  const wiz = e.writes.filter(({ id }) => id === "w");
+  assert.ok(hue.length > 0 && hue.every(({ state }) => state.bri <= 63));
+  assert.ok(wiz.length > 0 && wiz.every(({ state }) => state.dimming <= 13));
+  assert.ok(e.writes.some(({ id, state }) => id === "h2" && state.bri > 63));
+  await e.session.stop();
+  assert.deepEqual(e.states, e.initial);
 });
 
 test("faster fixture slots cannot consume a slower fixture's new attack", async (t) => {
@@ -715,11 +785,13 @@ test("unknown timestamps never acquire fixtures and waiting has a finite deadlin
   assert.equal(e.writes.length, 0);
 });
 test("manual takeover pauses only affected fixtures and never silently reacquires them", async (t) => {
-  const e = environment(t);
+  const transitions = [];
+  const e = environment(t, { onTransition: (type) => transitions.push(type) });
   e.session.start(e.probe);
   await e.pump(500);
   const manual = { on: true, bri: 77, ct: 400 };
   await e.broker.manualWrite("h", manual);
+  assert.deepEqual(transitions, ["local.music.takeover"]);
   const before = e.writes.filter((w) => w.id === "h").length;
   await e.pump(1000);
   assert.deepEqual(e.states.get("h"), manual);

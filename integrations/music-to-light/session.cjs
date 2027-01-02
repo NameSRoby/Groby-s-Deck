@@ -9,7 +9,12 @@ const createCadence = require("./output-cadence.cjs");
 const createOutputMotion = require("./output-motion.cjs");
 const { opening, choose: chooseTransitions } = require("./lifecycle-motion.cjs");
 const recipe = require("./recipe.cjs");
-const { validate: validateBehavior, sceneFrame } = require("./fixture-behavior.cjs");
+const {
+  validate: validateBehavior,
+  sceneFrame,
+  groupLimits,
+  fixtureSettings,
+} = require("./fixture-behavior.cjs");
 const { enabled: stripEnabled, displayZones, stripState } = require("./wiz-strip.cjs");
 const { createResponse: createLanResponse } = require("./wiz-response.cjs");
 const { fault, settings: validateSettings } = require("./mapping-settings.cjs");
@@ -72,19 +77,49 @@ module.exports = function createMusicSession({
   output = null,
   previewFixtures = [],
   onFrame = () => {},
+  sourceReference,
+  onReference,
+  onTransition,
   now = () => performance.now(),
   setTimeout: schedule = setTimeout,
   clearTimeout: cancel = clearTimeout,
 } = {}) {
   if (typeof onFrame !== "function") throw fault("invalid_music_preview_callback");
+  function reportTransition(type, fields = {}) {
+    try {
+      Promise.resolve(onTransition?.(type, fields)).catch(() => {});
+    } catch {}
+  }
+  let restorationFailures = 0;
+  const restoreFailed = (count = 1) => {
+    restorationFailures += count;
+    failed += count;
+  };
   // A server-only forecast keeps configured Entertainment rooms from being
   // mistaken for slow REST rooms. Preheat verifies every marker before writes.
   const planned = output?.planFixtures
     ? { ...output, fixtures: output.planFixtures(output.fixtures) }
     : output;
   const routed = targets(planned, previewFixtures);
+  const groups = groupLimits(routed);
+  function makeMapper(design, routes, history) {
+    return createMapper(design, {
+      history,
+      fixtures: routes,
+      sourceReference,
+      onReference,
+    });
+  }
+  function renderMapper(base, fixtures) {
+    const mapper = require("./profile-renderer.cjs")(
+      require("./fixture-renderers.cjs")(base, fixtures),
+      fixtures,
+    );
+    mapper.setPositions(require("./composition.cjs").reactivePositions(fixtures));
+    return mapper;
+  }
   function planComposition(routes) {
-    const base = createMapper(settings, { history: recipeHistory, fixtures: routes });
+    const base = makeMapper(settings, routes, recipeHistory);
     const transitions = chooseTransitions(
       base.settings().behaviors,
       Math.random,
@@ -100,15 +135,10 @@ module.exports = function createMusicSession({
         base.inspect(now()).recipe.palette,
       ),
     );
-    const mapper = require("./profile-renderer.cjs")(
-      require("./fixture-renderers.cjs")(base, fixtures),
-      fixtures,
-    );
-    mapper.setPositions(require("./composition.cjs").reactivePositions(fixtures));
     return {
       selected: fixtures,
       transitionPlan: transitions,
-      mapper,
+      mapper: renderMapper(base, fixtures),
       cadence: createCadence(fixtures),
       wizSlots: new Map(
         fixtures
@@ -119,6 +149,10 @@ module.exports = function createMusicSession({
     };
   }
   let { selected, transitionPlan, mapper, cadence, wizSlots } = planComposition(routed);
+  let baseMapper = mapper,
+    variationId = null,
+    variationArt = null,
+    lastLevel = null;
   const motion = createOutputMotion(),
     lanResponse = createLanResponse(),
     deliveries = new Map(
@@ -235,9 +269,7 @@ module.exports = function createMusicSession({
       const stopTransport = () =>
         (closingTransport ??= Promise.resolve()
           .then(() => output?.stopTransport?.(owner))
-          .catch(() => {
-            failed++;
-          }));
+          .catch(() => restoreFailed()));
       if (output) {
         try {
           const graceful =
@@ -263,9 +295,9 @@ module.exports = function createMusicSession({
             },
             stopTransport,
           );
-          failed += results.filter((r) => r.failed > 0).length;
+          restoreFailed(results.filter((r) => r.failed > 0).length);
         } catch {
-          failed++;
+          restoreFailed();
         }
       }
       await stopTransport();
@@ -289,6 +321,12 @@ module.exports = function createMusicSession({
       state = failure || failed ? "failed" : "stopped";
       const result = snapshot();
       resolveDone(result);
+      if (output)
+        queueMicrotask(() => {
+          if (code === "music_source_lost") reportTransition("local.music.source-lost");
+          if (restorationFailures)
+            reportTransition("local.music.restore-incomplete", { failed: restorationFailures });
+        });
       return result;
     })();
     return stopPromise;
@@ -328,6 +366,7 @@ module.exports = function createMusicSession({
             }));
           if (!remaining.length) throw fault(prepared?.error || "music_transport_changed");
           ({ selected, transitionPlan, mapper, cadence, wizSlots } = planComposition(remaining));
+          baseMapper = mapper;
           paused += unavailable.size;
           if (unavailable.size) reason = "music_partial_transport";
         }
@@ -346,6 +385,9 @@ module.exports = function createMusicSession({
               playbackOrder: output.playbackOrder,
               passive: output.passive,
               ttlMs: 1500,
+              ...(onTransition && {
+                onTakeover: () => reportTransition("local.music.takeover"),
+              }),
             }),
           ),
         );
@@ -412,7 +454,9 @@ module.exports = function createMusicSession({
       if (!Number.isFinite(age) || age < 0 || age > 250 || event.freshness.stale)
         throw fault("music_source_stale");
       sampledAt = now() - age;
+      lastLevel = event;
       mapper.update(event, sampledAt);
+      if (mapper !== baseMapper) baseMapper.update(event, sampledAt);
       if (!output) state = "preview";
       const ready = selected.every((f) => mapper.render(now(), f));
       if (ready) {
@@ -455,8 +499,11 @@ module.exports = function createMusicSession({
       retireFixture(fixture.id);
       return;
     }
-    const config = mapper.settings();
-    const targetBrightness = frame.entranceTargetBrightness ?? frame.brightness;
+    const config = fixtureSettings(mapper.settings(), fixture, groups);
+    const targetBrightness = Math.min(
+      config.maximumBrightness,
+      frame.entranceTargetBrightness ?? frame.brightness,
+    );
     const falling = delivery.lastBrightness !== null && frame.brightness < delivery.lastBrightness;
     const baseline = baselines.get(fixture.id);
     const directSegments =
@@ -508,6 +555,15 @@ module.exports = function createMusicSession({
         native,
         frame.entranceMix,
       );
+    }
+    if (fixture.roomGroup) {
+      const hue = fixture.brand === "hue";
+      const key = hue ? "bri" : "dimming";
+      if (Number.isFinite(native[key]))
+        native[key] = Math.min(
+          native[key],
+          Math.floor(config.maximumBrightness * (hue ? 2.54 : 1)),
+        );
     }
     if (fixture.entertainmentActive) {
       native.__entertainment = true;
@@ -569,8 +625,12 @@ module.exports = function createMusicSession({
         failed++;
         delivery.failed++;
         retireFixture(fixture.id, "music_fixture_output_failed");
-        const result = await output.ownership.release(token);
-        if (result.failed) failed++;
+        try {
+          const result = await output.ownership.release(token);
+          if (result.failed) restoreFailed();
+        } catch {
+          restoreFailed();
+        }
       })
       .catch(() => {
         failed++;
@@ -623,6 +683,7 @@ module.exports = function createMusicSession({
         );
       if (!previewDue && !writeDue) return;
       const rendered = selected.map((f) => {
+        const limits = fixtureSettings(config, f, groups);
         // Each fixture retains a new measured attack until its own output slot.
         // A faster WiZ slot cannot consume a slower Hue fixture's attack. Bound
         // retention so a stalled writer never replays a stale onset backlog.
@@ -647,46 +708,46 @@ module.exports = function createMusicSession({
         });
         if (!frame) return frame;
         if (directLan)
-          frame = lanResponse.render(f.id, frame, config, {
+          frame = lanResponse.render(f.id, frame, limits, {
             at,
             mode,
             maximumBeatAgeMs: Math.min(450, Math.max(220, 1000 / fixtureRate(f) + 65)),
           });
         if (!output)
           return opening(
-            motion.render(f.id || f.position, frame, at, config, directLan),
+            motion.render(f.id || f.position, frame, at, limits, directLan),
             f,
-            config,
+            limits,
             at - startedAt,
             undefined,
             transitionPlan,
           );
         if (f.raveBehavior && f.raveBehavior !== "reactive") {
           if (!baselines.has(f.id)) return frame;
-          frame = sceneFrame(f, frame, config, baselines.get(f.id), at - admittedAt.get(f.id));
+          frame = sceneFrame(f, frame, limits, baselines.get(f.id), at - admittedAt.get(f.id));
           if (frame.sceneNative) return frame;
         }
         if (f.raveBehavior === "reactive")
-          frame = motion.render(f.id, frame, at, config, directLan);
+          frame = motion.render(f.id, frame, at, limits, directLan);
         frame = opening(
           frame,
           f,
-          config,
+          limits,
           at - (admittedAt.get(f.id) ?? startedAt),
           baselines.get(f.id),
           transitionPlan,
         );
         const scale = f.brand === "hue" ? 254 / 100 : 1;
-        const units = Math.max(
-          Math.ceil(
-            (f.raveBehavior === "steady"
-              ? f.brand === "wiz"
-                ? 10
-                : 1
-              : config.minimumBrightness) * scale,
-          ),
-          Math.min(
-            Math.floor(config.maximumBrightness * scale),
+        const units = Math.min(
+          Math.floor(limits.maximumBrightness * scale),
+          Math.max(
+            Math.ceil(
+              (f.raveBehavior === "steady"
+                ? f.brand === "wiz"
+                  ? 10
+                  : 1
+                : limits.minimumBrightness) * scale,
+            ),
             Math.round(frame.brightness * scale),
           ),
         );
@@ -846,6 +907,20 @@ module.exports = function createMusicSession({
         )
           f.outOfSync = percent;
     },
+    setVariation(id, artistic) {
+      if (closed || state !== "running" || id === variationId) return false;
+      if (!id) mapper = baseMapper;
+      else {
+        const config = validateSettings({ ...baseMapper.settings(), ...artistic });
+        outputSettings(config);
+        const nextMapper = renderMapper(makeMapper(config, selected, null), selected);
+        if (lastLevel && now() - sampledAt <= 250) nextMapper.update(lastLevel, sampledAt);
+        mapper = nextMapper;
+      }
+      variationId = id;
+      variationArt = id ? artistic : null;
+      return true;
+    },
     setWizOptions(id, options) {
       if (closed) return;
       const fixture = selected.find((f) => f.brand === "wiz" && f.id === id);
@@ -903,7 +978,7 @@ module.exports = function createMusicSession({
       if (closed) throw fault("music_session_closed");
       const config = validateSettings(input);
       outputSettings(config);
-      const inspection = mapper.inspect(now()),
+      const inspection = baseMapper.inspect(now()),
         scenario = inspection.scenario;
       const choiceBlocked = Object.entries(inspection.recipe || {}).some(
         ([axis, value]) =>
@@ -938,7 +1013,9 @@ module.exports = function createMusicSession({
           inspection.layers.some((layer) => layer.selected && config.behaviors[layer.id] === false))
       )
         void stop("music_scenario_disabled");
-      return mapper.configure(config);
+      const result = baseMapper.configure(config);
+      if (variationArt) mapper.configure(validateSettings({ ...result, ...variationArt }));
+      return result;
     },
   });
 };

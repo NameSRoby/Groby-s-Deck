@@ -24,6 +24,8 @@ current automation or light-session owner, including changes from another device
 Explicit start/stop and enable/disable actions remain available for macros that
 need a fixed outcome.
 
+**Save song volume** remembers the slider for the current service and track, including Combined requests. A saved level overrides automatic loudness matching. To change it, move the slider and save again. To return to the shared setting, choose **Forget** in the [Song Request player](USER_GUIDE.md#save-song-volume).
+
 **Request mode** switches the saved Song Request method between chat (`!sr` / `!songrequest`) and Channel Points. Connect Twitch and grant chat read access to switch to chat. This pauses a managed song reward. With Channel Points selected and no linked reward, chat fallback remains available. Changing modes preserves queue pauses and command permissions.
 
 To create or link a reward, use [Built-in features](SETUP_AND_PRESETS.md#built-in-viewer-controls). Pause external rewards on Twitch before switching. The button cannot manage them.

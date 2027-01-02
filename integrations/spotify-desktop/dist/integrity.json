@@ -3,14 +3,14 @@
   "installable": false,
   "upstream": "8c92e3067de9659caca4c9da7979da3897458e27",
   "files": {
-    "renderer.js": "c06f2fb5efb59a08dc752331611fb8c8e2dd97c7d0c3b9ff95de494a2eb304b7",
+    "renderer.js": "440ee00652ef2ae0968ade29897fa2e0736103d262e800a2511387758aef4321",
     "platform-hook.cjs": "3b5e516920bf74affe0c10c7a95c97fadcfa7149529857cac6850bc3e43ba4d8",
     "LICENSE.Spicetify": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
     "NOTICE.md": "e849e10cb4a39c038092598919caa893daf428fd184cc33bcce6d2239d85929e",
     "catalog.cjs": "4635a27f2dc16ae5225527a8d22ff8205f199f76db37a2e84009f21967878469",
     "playlist-reader.cjs": "91ec54385f7e34183ff900bad84b2ad16545ce63b04e9ba26fd8a46caf9f2e51",
     "desktop-adapter.cjs": "3b3bb9a08d40a242e6595d1ec884ee6836b93a3a4effb504da39e5bd02870154",
-    "native-facade.cjs": "1bb840d3606b225c26740c4283147764258aa1794fea5b10d2e2ec560d5e1b37",
+    "native-facade.cjs": "9d41961d9607bc8e68037c304a62552f073a6804aaecf54859eab56a57fb7ca8",
     "connection-worker.cjs": "c55ef70c62419403f4bb515ff402d5d9f46060f9770dc3011a6953fe6830efa1",
     "renderer-bootstrap.cjs": "f400ac7dd5d1271142cd206c77aba8d4f27a6c69c4d23ad1188c2bd5c1976c28",
     "build-spotify-desktop.js": "f83d01dc9cfb6efa0d02dcf58504f236c9c1fc1cdf892845d2dbc4f9bd4d4e10"

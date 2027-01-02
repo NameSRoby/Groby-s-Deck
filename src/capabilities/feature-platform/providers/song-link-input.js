@@ -60,7 +60,11 @@ function classify(value) {
       : { ok: false, reason: "song_link_track_required" };
   }
   // Preserve the existing direct SoundCloud track resolver.
-  if (["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"].includes(url.hostname))
+  if (
+    ["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com", "on.soundcloud.com"].includes(
+      url.hostname,
+    )
+  )
     return { ok: true, source: "soundcloud", query };
   return { ok: false, reason: "catalog_untrusted_link" };
 }

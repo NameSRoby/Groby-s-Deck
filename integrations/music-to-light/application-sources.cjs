@@ -208,10 +208,15 @@ module.exports = function createApplicationSources({ native, known = [] } = {}) 
     };
     return roots[0].id;
   }
-  async function resolve(id, options = {}) {
+  async function resolve(id, options = {}, pinSource = false) {
     if (!remembered.has(id)) throw fault("music_source_selection_required");
     const data = await enumerate(options);
-    const slots = priorities.find(Boolean) === id ? priorities : [id];
+    const slots =
+      pinSource && priorities.includes(id)
+        ? priorities.map((slot) => (slot === id ? id : null))
+        : priorities.find(Boolean) === id
+          ? priorities
+          : [id];
     for (const [priority, selected] of slots.entries()) {
       if (!selected) continue;
       try {
@@ -235,7 +240,7 @@ module.exports = function createApplicationSources({ native, known = [] } = {}) 
     }
     throw fault("music_selected_app_not_running");
   }
-  function capture(id, options) {
+  function capture(id, options, pinSource = false) {
     if (!remembered.has(id)) throw fault("music_source_selection_required");
     const generation = crypto.randomBytes(16).toString("hex"),
       events = new EventEmitter(),
@@ -245,7 +250,7 @@ module.exports = function createApplicationSources({ native, known = [] } = {}) 
       closed = false;
     const done = (async () => {
       try {
-        const selected = await resolve(id, { signal: abort.signal });
+        const selected = await resolve(id, { signal: abort.signal }, pinSource);
         if (canceled) return { reason: "parent_stop" };
         child = native.capture(selected.root, options);
         current = { generation, label: selected.label, priority: selected.priority };
@@ -264,7 +269,12 @@ module.exports = function createApplicationSources({ native, known = [] } = {}) 
                 .digest("hex"),
             };
           }
-          events.emit("update", { ...e, ...(volume ? { volume } : {}), generation });
+          events.emit("update", {
+            ...e,
+            ...(volume ? { volume } : {}),
+            sourcePriority: selected.priority,
+            generation,
+          });
         });
         return await child.done;
       } finally {

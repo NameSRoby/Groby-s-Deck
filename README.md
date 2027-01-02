@@ -26,7 +26,7 @@ On the PC, open the **network icon → Local network access** and enable **Allow
 | [Mix audio](docs/CONTROL_DECK.md#audio-mixer-and-slider-docks) | **Button deck → Audio mixer** | Keep app volumes within reach. Use [soundboard buttons](docs/USER_GUIDE.md#soundboard) to play a clip through one or more outputs. |
 | [Set up chat](docs/TWITCH_AUTOMATIONS.md) | **Twitch Integration → Rewards & automations** | [Simulate a poll announcement](docs/TWITCH_AUTOMATIONS.md#try-a-poll-announcement), create a command, schedule a message or trigger an action with Channel Points. Add [variables and counters](docs/COMMAND-VARIABLES.md) for dynamic replies. |
 | [Control lighting](docs/USER_GUIDE.md#lighting) | **Lights → Fixtures** | Connect supported Hue, WiZ or Govee lights. Save looks as profiles and choose what viewers can change in **Viewer Controls**. |
-| [Sync lights to music](docs/USER_GUIDE.md#music-to-light) | **Lights → Music-to-Light → Audio & lights** | Pick an audio source, choose the lights that react and tune the effect. |
+| [Sync lights to music](docs/USER_GUIDE.md#music-to-light) | **Lights → Music-to-Light → Audio & lights** | Compare two looks with virtual lights, then choose a source, calibrate and preview your room. |
 | [Design an OBS overlay](docs/OVERLAY-DESIGNER.md) | **Overlay Designer** | Arrange chat, goals and text, preview with sample data and copy the Browser Source URL into OBS. Use **Song Request → Overlay Designer** for a dedicated now-playing card. |
 
 [<img src="assets/screenshots/obs-button-builder.png" alt="Choosing an OBS action for a deck button" width="48%">](assets/screenshots/obs-button-builder.png)
@@ -44,7 +44,8 @@ Choose **Take song requests** in the setup guide, or follow these steps.
 
 [<img src="assets/screenshots/song-request.png" alt="Song Request player with playback, queue and moderation controls" width="920">](assets/screenshots/song-request.png)
 
-- **One queue across players.** Use YouTube, Spotify, SoundCloud or TIDAL. In [Combined](docs/USER_GUIDE.md#combined-playback), choose a main player for plain searches. With Spotify as main and SoundCloud enabled, `!sr artist title` searches Spotify and `!sr sc artist title` searches SoundCloud. Supported track links select the matching player. Requests stay in arrival order.
+- **One queue across players.** Use YouTube, Spotify, SoundCloud or TIDAL. In [Combined](docs/USER_GUIDE.md#combined-playback), choose a main player for plain searches. With Spotify as main and SoundCloud enabled, `!sr artist title` searches Spotify and `!sr sc artist title` searches SoundCloud. Supported track links select the matching player. Requests stay in arrival order. If a stalled handoff prevents switching players, use **Force clear** in Player or Request Queue and check the desktop queue.
+- **Match loudness across songs.** Turn on [Normalize songs](docs/USER_GUIDE.md#save-song-volume) to gradually match local playback. Move the slider to take over for the rest of the song. Saved levels take priority.
 - **Remember a track’s volume.** Adjust the player and choose [Save song volume](docs/USER_GUIDE.md#save-song-volume) from the player or a deck button. The level applies once on the next play. Later adjustments only change the saved level if you save again.
 - **Bring your playlists.** In [Playlists & Transfers](docs/USER_GUIDE.md#playlists-and-transfers), select playlists alongside Spotify **Liked Songs** or TIDAL **My Tracks**. Review matches before keeping lists separate, merging them or adding tracks to favorites. Mixed local playlists store track references.
 

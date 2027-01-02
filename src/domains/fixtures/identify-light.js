@@ -4,7 +4,7 @@ const { createHueStateFromRgb, createWizStateFromRgb } = require("../colors/colo
 const fail = (error) => ({ ok: false, error });
 module.exports = ({ adapters, ownership, getFixtures }) => {
   const active = new Set();
-  return async function identify(fixture, { discovered = false } = {}) {
+  return async function identify(fixture, { discovered = false, room = false } = {}) {
     const adapter = adapters[fixture?.brand];
     if (!adapter?.readState) return fail("fixture_identify_unavailable");
     const hue = fixture.brand === "hue";
@@ -16,20 +16,22 @@ module.exports = ({ adapters, ownership, getFixtures }) => {
     try {
       const peer = getFixtures().find(
         (row) =>
+          (!room || row.id === fixture.id) &&
           row.brand === fixture.brand &&
           (hue
             ? row.bridgeIp === fixture.bridgeIp && row.lightId === fixture.lightId
             : row.ip === fixture.ip),
       );
       const rgb = discovered ? { r: 0, g: 225, b: 255 } : { r: 215, g: 0, b: 255 };
+      if (room && !peer?.enabled) return fail("fixture_identify_unavailable");
       const state = hue
-        ? createHueStateFromRgb(rgb, { brightness: 142, transitiontime: 0 })
-        : createWizStateFromRgb(rgb, { dimming: 56 });
+        ? createHueStateFromRgb(rgb, { brightness: room ? 25 : 142, transitiontime: 0 })
+        : createWizStateFromRgb(rgb, { dimming: room ? 10 : 56 });
       if (peer) {
         const lease = await ownership.acquire({
           fixtureId: peer.id,
           owner: "fixture-identify",
-          kind: "effect",
+          kind: room ? "identify" : "effect",
           ttlMs: 2600,
         });
         let receipt, restored;

@@ -1,5 +1,13 @@
 # Repository health and security review
 
+## 0.8.52
+
+Core is paired with Song Request 0.45.70 and Twitch Integration 0.12.85.
+The audio helper passed 22 Rust tests. The playback and lighting run passed 669
+checks, including Windows process loopback. The optional fullscreen focus test
+was skipped. Provider handoffs and late volume writes used simulated services.
+Live paid accounts, physical lighting and a second PC remain unverified.
+
 ## 0.8.51
 
 This release follows 0.8.5 and pairs Core with Song Request 0.45.69 and Twitch Integration 0.12.84. Regression coverage includes isolated button and automation simulations, recipe remapping, duplicate poll notifications, fixture colors, keyboard moves and overlay test isolation.

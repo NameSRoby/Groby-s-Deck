@@ -1,0 +1,39 @@
+{
+  "version": "0.8.52",
+  "sections": [
+    {
+      "title": "Recover a stuck song queue",
+      "items": [
+        "In Song Request → Player or Request Queue, use Force clear if Combined or Spotify prevents you from switching players. Confirm to remove stuck requests. Combined ends its session, so press Start when you want to take requests again. Check the desktop player for songs already delivered.",
+        "For everyday cleanup, Clear upcoming keeps the current Combined request. Late Spotify confirmations have time to arrive without sending a second copy.",
+        "With Spotify as main and SoundCloud enabled, try sc artist title, a public SoundCloud track URL or a share link. Combined shows why a request was declined. Change the lineup in Setup → Edit services."
+      ]
+    },
+    {
+      "title": "Keep songs closer in volume",
+      "items": [
+        "Normalize songs is optional for YouTube, SoundCloud, Spotify, TIDAL and Combined. Start at −14 LUFS. The Windows desktop app samples local player audio, then makes a gradual adjustment inside your output range. Move the slider to take over or use Save song volume for a permanent exception. The earlier TIDAL peak setting does not turn this on.",
+        "Per-app capture requires Windows build 20348 or later. Remote players, protected audio and ambiguous sources can prevent matching. Audio from the same app may affect the estimate. Music-to-Light keeps its calibrated RMS response."
+      ]
+    },
+    {
+      "title": "Try a lighting setup before going live",
+      "items": [
+        "Compare two looks with virtual lights, map room roles to your own fixtures and review calibration before applying it. Reuse saved effects in buttons and song rules. A manual Stop prevents Auto-Rave from immediately restarting on the same play."
+      ]
+    },
+    {
+      "title": "After an update",
+      "items": [
+        "Patch notes open once after an upgrade. Close them with Escape or Close. On the Dashboard, choose Review setup to revisit your guide or Dismiss to hide the reminder until the next update. Settings keeps both Patch notes and Review setup available."
+      ]
+    },
+    {
+      "title": "Install or update",
+      "items": [
+        "Use the in-app updater or run Setup in the existing installation folder. For a first install on Windows x64, choose the setup installer. For a portable copy, extract the full self-contained ZIP and open Groby's Deck.exe. Both Windows ZIPs contain identical files for updater compatibility. Check downloads against SHA256SUMS.txt.",
+        "Includes Song Request 0.45.70 and Twitch Integration 0.12.85."
+      ]
+    }
+  ]
+}

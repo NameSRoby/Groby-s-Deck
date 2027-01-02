@@ -19,14 +19,33 @@ const text = (value, max = 200) =>
 function publicTrackLink(value) {
   try {
     const url = new URL(value);
+    const segments = url.pathname.split("/").filter(Boolean);
+    // SoundCloud slugs may contain dots and percent-encoded Unicode. Keep the
+    // public URL shape to exactly /user/track and reject encoded path separators.
+    const validSegment = (part) => {
+      let decoded;
+      try {
+        decoded = decodeURIComponent(part);
+      } catch {
+        return false;
+      }
+      return (
+        !!decoded &&
+        decoded !== "." &&
+        decoded !== ".." &&
+        !/[\/\\\u0000-\u001f\u007f]/.test(decoded)
+      );
+    };
     return url.protocol === "https:" &&
       ["soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"].includes(url.hostname) &&
       !url.username &&
       !url.password &&
       !url.port &&
-      /^\/[\w-]+\/[\w-]+\/?$/.test(url.pathname) &&
+      /^\/[^/]+\/[^/]+\/?$/.test(url.pathname) &&
+      segments.length === 2 &&
+      segments.every(validSegment) &&
       !/\/(sets|likes|tracks|albums)\/?$/.test(url.pathname)
-      ? "https://soundcloud.com" + url.pathname.replace(/\/$/, "")
+      ? "https://soundcloud.com/" + segments.join("/")
       : "";
   } catch {
     return "";
@@ -34,7 +53,58 @@ function publicTrackLink(value) {
 }
 function readPage(html, query, direct) {
   const match = /<script\b[^>]*\bid="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html);
-  if (!match) throw new Error("soundcloud_search_page_changed");
+  if (!match) {
+    const start = /window\.__sc_hydration\s*=\s*/.exec(html);
+    if (!start) throw new Error("soundcloud_search_page_changed");
+    const open = html.indexOf("[", start.index + start[0].length);
+    if (open < 0) throw new Error("soundcloud_search_page_changed");
+    let depth = 0,
+      quoted = false,
+      escaped = false,
+      end = -1;
+    for (let i = open; i < html.length; i++) {
+      const ch = html[i];
+      if (quoted) {
+        if (escaped) escaped = false;
+        else if (ch === "\\") escaped = true;
+        else if (ch === '"') quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === "[") depth++;
+      else if (ch === "]" && --depth === 0) {
+        end = i + 1;
+        break;
+      }
+    }
+    if (end < 0) throw new Error("soundcloud_search_page_changed");
+    let payload;
+    try {
+      payload = JSON.parse(html.slice(open, end));
+    } catch {
+      throw new Error("soundcloud_search_page_changed");
+    }
+    const tracks = [],
+      users = {};
+    const seen = new Set();
+    const visit = (value) => {
+      if (!value || typeof value !== "object") return;
+      if (Array.isArray(value)) {
+        value.forEach(visit);
+        return;
+      }
+      const data = value.data && typeof value.data === "object" ? value.data : value;
+      if (data.kind === "track" && data.id && !seen.has(String(data.id))) {
+        seen.add(String(data.id));
+        tracks.push({ track: data, users });
+        if (data.user?.id != null) users["soundcloud:users:" + data.user.id] = { data: data.user };
+      }
+      Object.values(value).forEach(visit);
+    };
+    visit(payload);
+    if (!tracks.length) throw new Error("soundcloud_search_page_changed");
+    return direct
+      ? tracks.filter(({ track }) => publicTrackLink(track.permalink_url) === direct).slice(0, 1)
+      : tracks.slice(0, 10);
+  }
   let page;
   try {
     page = JSON.parse(match[1]).props?.pageProps;
@@ -220,21 +290,65 @@ module.exports = function createSoundCloudCatalog(options = {}) {
       }
     return Buffer.concat(chunks).toString("utf8");
   }
+  async function resolveShortLink(value) {
+    let current = value;
+    const signal = AbortSignal.timeout(5000);
+    for (let hop = 0; hop < 3; hop++) {
+      const parsed = new URL(current);
+      if (
+        parsed.protocol !== "https:" ||
+        parsed.hostname !== "on.soundcloud.com" ||
+        parsed.username ||
+        parsed.password ||
+        parsed.port ||
+        !/^\/[A-Za-z0-9_-]{4,80}\/?$/.test(parsed.pathname)
+      )
+        return "";
+      const response = await fetchImpl(parsed, {
+        redirect: "manual",
+        signal,
+        headers: { accept: "text/html" },
+      });
+      await response.body?.cancel?.();
+      if (response.status < 300 || response.status > 399) return "";
+      const location = response.headers?.get("location");
+      if (!location) return "";
+      let next;
+      try {
+        next = new URL(location, parsed);
+      } catch {
+        return "";
+      }
+      const direct = publicTrackLink(next.href);
+      if (direct) return direct;
+      if (
+        next.protocol !== "https:" ||
+        next.hostname !== "on.soundcloud.com" ||
+        next.username ||
+        next.password ||
+        next.port
+      )
+        return "";
+      current = next.href;
+    }
+    return "";
+  }
   async function resolve(input = {}) {
     if (
       typeof input.query !== "string" ||
-      input.query.length > 256 ||
+      input.query.length > 500 ||
       input.query.trim().length < 2 ||
       /[\u0000-\u001f\u007f]/.test(input.query)
     )
       return { ok: false, reason: "soundcloud_query_invalid" };
-    const query = text(input.query, 256),
+    const query = text(input.query, 500),
       direct = publicTrackLink(query),
+      short = /^https:\/\/on\.soundcloud\.com\//i.test(query),
       policy = normalizePolicy({
         ...input.policy,
         maxDurationMs: input.maxDurationMs || input.policy?.maxDurationMs,
       });
-    if (!direct && /(?:https?:\/\/|www\.|soundcloud\.com\/)/i.test(query))
+    if (!direct && !short && /(?:https?:\/\/|www\.|soundcloud\.com\/)/i.test(query))
       return { ok: false, reason: "soundcloud_link_invalid" };
     const comparison =
       input.transfer === true && typeof input.matchQuery === "string"
@@ -243,7 +357,7 @@ module.exports = function createSoundCloudCatalog(options = {}) {
     const key = direct || query;
     const cached = cache.get(key);
     if (cached && now() - cached.at < 300000)
-      return select(cached.rows, comparison, policy, direct, input.transfer === true);
+      return select(cached.rows, comparison, policy, direct || short, input.transfer === true);
     let operation = pending.get(key);
     if (!operation) {
       if (upstreamRetryAt > now())
@@ -269,12 +383,14 @@ module.exports = function createSoundCloudCatalog(options = {}) {
           retryAfterMs: 1000,
         };
       recent.push(now());
-      const url = new URL(
-        "https://m.soundcloud.com" + (direct ? new URL(direct).pathname : "/search/sounds"),
-      );
-      if (!direct) url.searchParams.set("q", query);
       const run = async () => {
-        const rows = readPage(await page(url), query, direct);
+        const canonical = short ? await resolveShortLink(query) : direct;
+        if (short && !canonical) throw new Error("soundcloud_link_invalid");
+        const url = new URL(
+          "https://m.soundcloud.com" + (canonical ? new URL(canonical).pathname : "/search/sounds"),
+        );
+        if (!canonical) url.searchParams.set("q", query);
+        const rows = readPage(await page(url), query, canonical);
         // Retain only matching metadata in memory: never cache web authentication or stream URLs.
         const compact = rows.map(({ track, users }) => {
           const id = String(track.id || "").slice(0, 20),
@@ -328,7 +444,7 @@ module.exports = function createSoundCloudCatalog(options = {}) {
       operation.finally(() => pending.delete(key)).catch(() => {});
     }
     try {
-      return select(await operation, comparison, policy, direct, input.transfer === true);
+      return select(await operation, comparison, policy, direct || short, input.transfer === true);
     } catch (error) {
       return {
         ok: false,

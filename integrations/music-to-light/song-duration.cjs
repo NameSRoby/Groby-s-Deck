@@ -7,6 +7,7 @@
  */
 const MAX_SECONDS = 1800;
 const FRESH_MS = 10000;
+const isReplay = require("./playback-replay.cjs");
 function song(playback, source, wallNow) {
   const p = playback?.primary;
   const provider = p?.provider || p?.candidate?.provider;
@@ -55,6 +56,9 @@ function song(playback, source, wallNow) {
     title: title.slice(0, 200),
     status: p.status,
     duration: p.durationMs,
+    durationMs: p.durationMs,
+    positionMs: p.positionMs,
+    observedAt: p.observedAt,
     position: Math.min(
       p.durationMs,
       p.positionMs + (p.status === "playing" ? Math.max(0, age) : 0),
@@ -115,10 +119,7 @@ function createLifetime({ design, request, source, playback, now, wallNow }) {
     }
     if (incoming.provider !== startProvider) return "music_song_source_changed";
     lastGood = at;
-    const replay =
-      incoming.identity === current.identity &&
-      current.position >= current.duration - 2500 &&
-      incoming.position < 5000;
+    const replay = incoming.identity === current.identity && isReplay(current, incoming);
     const enrichment =
       !incoming.trackId &&
       !current.trackId &&

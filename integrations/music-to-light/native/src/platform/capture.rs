@@ -106,6 +106,9 @@ pub fn run(source: Source, seconds: u32, generation: String) -> Result<(), Failu
     let mut volume_at = Instant::now();
     let mut volume = super::volume::read(&source).ok();
     let mut analyzer = Levels::new();
+    if std::env::var("GROBY_SONG_LUFS").as_deref() == Ok("1") {
+        analyzer.enable_song_meter();
+    }
     let mut clock = SampleClock::new();
     let mut levels = Vec::with_capacity(8);
     let mut packets = 0_u64;

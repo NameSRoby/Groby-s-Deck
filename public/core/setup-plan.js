@@ -20,7 +20,7 @@ const steps = {
   music: [
     "Choose a player",
     "songs",
-    "Choose a service and follow its Setup prompts. For Combined, choose a main player and at least one other service. Return to Setup → Edit services to change them. Check volume on Playback before testing.",
+    "Choose a service and follow its Setup prompts. For Combined, choose a main player and at least one other service. Return to Setup → Edit services to change them. On Playback, use Add song to check local audio before spending points. Normalize songs is optional. Moving the slider takes over for this play.",
   ],
   method: [
     "Choose a request method",
@@ -176,6 +176,6 @@ export function describeStep(step, state) {
       (state.requestMode === "points"
         ? "Redeem your Song Request reward with an artist and title. This uses real points."
         : "Send !sr followed by an artist and title in your Twitch chat.") +
-      " Check that it appears in the queue and plays. Only confirm after you hear it.";
+      " Check that it appears in the queue and plays. Only confirm after you hear it. If Combined or Spotify gets stuck, check the desktop queue before using Force clear.";
   return info;
 }

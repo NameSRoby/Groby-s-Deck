@@ -457,6 +457,8 @@ function createAdapter(redux, unloads, options = {}) {
       );
       return { blocked: true, trackId };
     },
+    volumePercent: () =>
+      canSetVolume() ? Math.round(redux.store.getState().playbackControls.volume) : undefined,
     canSetVolume,
     queueSnapshot,
     canRemove: () =>
@@ -502,6 +504,7 @@ function createAdapter(redux, unloads, options = {}) {
         queueStatus: adapter.queueStatus(),
         moderationReady: adapter.canRemove(),
         volumeReady: adapter.canSetVolume(),
+        volumePercent: adapter.volumePercent?.(),
         queue: adapter.queueSnapshot(),
       });
       delay = reply.waitSupported ? 0 : 250;

@@ -107,7 +107,7 @@ test("unsaved tracks never write gain, including a manual adjustment during a de
   assert.deepEqual(outputs, []);
   assert.equal(queue.status().volume.control, 28);
 });
-test("TIDAL leveling is opt-in, bounded and yields to the slider", async (t) => {
+test("TIDAL LUFS matching is opt-in, bounded and yields to the slider", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
   const queue = createSongQueue();
   queue.moderate({ action: "volume", value: 60 });
@@ -123,9 +123,10 @@ test("TIDAL leveling is opt-in, bounded and yields to the slider", async (t) => 
       callCapability: async (cap, method, payload) => {
         if (method === "get") return { ok: true };
         if (method === "status") return status();
-        if (method === "peak") {
+        if (method === "sample") {
+          if (payload.stop) return { ok: true };
           reads++;
-          return { ok: true, peak };
+          return { ok: true, peak, lufs: peak === 0.25 ? -14 : -12 };
         }
         outputs.push(payload.percent);
         return { ok: true };
@@ -146,18 +147,18 @@ test("TIDAL leveling is opt-in, bounded and yields to the slider", async (t) => 
   await play("2");
   assert.equal(reads, 0);
   assert.deepEqual(outputs, []);
-  queue.configure({ autoLevelTidal: true });
+  queue.configure({ normalization: { enabled: true, target: -14 } });
   await play("3");
   peak = 0.8;
   await play("4");
-  assert.deepEqual(outputs, [19]);
+  assert.deepEqual(outputs, [20]);
   queue.moderate({ action: "volume", value: 40 });
   await play("4");
   assert.equal(queue.status().volume.control, 40);
-  queue.configure({ autoLevelTidal: false });
+  queue.configure({ normalization: { enabled: false, target: -14 } });
   await play("5");
   assert.equal(queue.status().volume.control, 40);
-  assert.deepEqual(outputs, [19]);
+  assert.deepEqual(outputs, [20]);
 });
 test("only a unique active TIDAL meter can supply a peak", async () => {
   const sources = [{ kind: "application", active: true, label: "TIDALPlayer.exe", peak: 0.4 }];

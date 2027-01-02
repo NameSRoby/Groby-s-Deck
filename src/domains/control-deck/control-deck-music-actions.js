@@ -83,6 +83,7 @@ module.exports = function musicActions({ music }) {
   }
   function catalog() {
     const current = inspect();
+    const effects = music.effects?.().profiles || [];
     const row = (id, label, symbol, available, extra = {}) => ({
       id,
       label,
@@ -141,8 +142,24 @@ module.exports = function musicActions({ music }) {
       row("music.start", "Start music lights", "\u25b6", current.ready && !current.busy, {
         state: current.session,
       }),
-      ...(music.effects?.().profiles || []).map(({ id, name }) =>
-        row(profilePrefix + id, name, "\u266b", current.ready && !current.on && !current.busy),
+      ...require("./music-conditions")(current, effects),
+      ...effects.map(({ id, name }) =>
+        row(profilePrefix + id, name, "\u266b", current.ready && !current.on && !current.busy, {
+          description:
+            "Start this saved effect. Set seconds to 0 for continuous lighting, or 1–120 for a temporary look that restores owned lights.",
+          parameters: {
+            ...empty,
+            properties: {
+              seconds: {
+                type: "integer",
+                title: "Duration in seconds (0 = until stopped)",
+                minimum: 0,
+                maximum: 120,
+              },
+            },
+          },
+          defaults: { seconds: 0 },
+        }),
       ),
       ...stripLooks.map(([id, name]) =>
         row(
@@ -213,7 +230,10 @@ module.exports = function musicActions({ music }) {
         }
         if (id === "music.start") return call("start", { mode: "live" });
         if (id.startsWith(profilePrefix))
-          return music.startLook({ profileId: id.slice(profilePrefix.length) });
+          return music.startLook({
+            profileId: id.slice(profilePrefix.length),
+            ...(params?.seconds && { seconds: params.seconds }),
+          });
         if (id.startsWith(stripPrefix))
           return music.startLook({ stripEffect: id.slice(stripPrefix.length) });
         if (id === "music.stop") return stop();

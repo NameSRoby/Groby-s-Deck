@@ -19,9 +19,12 @@ module.exports = function createMusicToLightService({
   core,
   installed = true,
   controllerOptions = {},
+  deckEffectUsers = () => [],
   designPath,
   operatorPath,
   readPlayback,
+  observeMusicAutomation,
+  musicAutomationOrigin,
 } = {}) {
   let saved,
     designRecovered = false;
@@ -72,7 +75,13 @@ module.exports = function createMusicToLightService({
   });
   const instance = createController({
     savedEffects,
+    referencePath: designPath
+      ? path.join(path.dirname(designPath), "music-references.json")
+      : undefined,
     ...controllerOptions,
+    observeMusicAutomation,
+    musicAutomationOrigin,
+    persistCalibrationDesign: designPath ? writeDesign : controllerOptions.persistCalibrationDesign,
     designPolicy: require("../../../integrations/music-to-light/direct-brightness-settings.cjs"),
     probeApi: appSources,
     readPlayback: readPlayback || controllerOptions.readPlayback,
@@ -324,9 +333,33 @@ module.exports = function createMusicToLightService({
     readPlayback: readPlayback || controllerOptions.readPlayback || (async () => null),
     storePath: designPath ? path.join(path.dirname(designPath), "songs.json") : undefined,
     captureProfile,
+    observeMusicAutomation,
     brightnessLimit: () => core?.lightingLab?.settings?.().brightnessLimit ?? 100,
   });
+  function writeDesign(result) {
+    try {
+      fs.mkdirSync(path.dirname(designPath), { recursive: true });
+      fs.writeFileSync(designPath + ".tmp", JSON.stringify(settings(result)) + "\n", {
+        mode: 0o600,
+      });
+      fs.renameSync(designPath + ".tmp", designPath);
+      designRecovered = false;
+    } catch {
+      throw fault("music_design_save_failed");
+    }
+  }
+  const audition = require("../../../integrations/music-to-light/audition-worker.cjs")();
+  function effectUsers(id) {
+    if (!/^[a-f0-9]{16}$/.test(id)) throw fault("music_effect_not_found");
+    return { songs: library.effectUsers(id), buttons: deckEffectUsers(id) };
+  }
   const service = {
+    effectUsers: (value) => effectUsers(value.id),
+    audition: (input) => audition(input, instance.client.exportDesign()),
+    recoverSource: instance.operator.recoverSource,
+    testSong: library.testRule,
+    retrySong: library.retry,
+    calibration: (value) => instance.operator.calibration(value),
     library: library.snapshot,
     songPolicy: library.configure,
     saveSong: library.save,
@@ -338,7 +371,11 @@ module.exports = function createMusicToLightService({
     saveEffect: (value) => savedEffects.add(captureProfile(value)),
     renameEffect: (value) => savedEffects.rename(value),
     effectPolicy: (value) => savedEffects.policy(value),
-    deleteEffect: (id) => savedEffects.remove(id),
+    deleteEffect(id) {
+      const users = effectUsers(id);
+      if (users.songs.length || users.buttons.length) throw fault("music_effect_referenced");
+      return savedEffects.remove(id);
+    },
     async call(payload) {
       const styles = payload?.capability === "music.styles.v1";
       const conditional = styles && payload?.method === "configure";
@@ -359,30 +396,17 @@ module.exports = function createMusicToLightService({
         payload.ifDesignRevision !== instance.operator.designRevision()
       )
         throw fault("music_design_conflict");
-      const previous =
-        designPath && styles && ["configure", "calibrate"].includes(payload.method)
-          ? instance.client.exportDesign()
-          : null;
+      const previous = designPath && conditional ? instance.client.exportDesign() : null;
       // configure mutates synchronously. A later write owns persistence and rollback.
       const operation = instance.client.call(payload.capability, payload.method, payload.payload);
       const revision = instance.operator.designRevision();
       const result = await operation;
-      if (
-        previous &&
-        (conditional
-          ? revision === instance.operator.designRevision()
-          : require("node:util").isDeepStrictEqual(result, instance.client.exportDesign()))
-      ) {
+      if (previous && revision === instance.operator.designRevision()) {
         try {
-          fs.mkdirSync(path.dirname(designPath), { recursive: true });
-          fs.writeFileSync(designPath + ".tmp", JSON.stringify(settings(result)) + "\n", {
-            mode: 0o600,
-          });
-          fs.renameSync(designPath + ".tmp", designPath);
-          designRecovered = false;
-        } catch {
+          writeDesign(result);
+        } catch (error) {
           instance.client.configure(previous);
-          throw fault("music_design_save_failed");
+          throw error;
         }
       }
       // Native enumeration has a larger bound. Reject before broker framing,
@@ -396,8 +420,10 @@ module.exports = function createMusicToLightService({
         installed,
         playbackPriority: core?.lightingLab?.playbackPriority?.(),
         autoRaveEnabled: library.enabled(),
+        calibration: instance.operator.referenceStatus?.(),
         status: instance.client.status(),
         rave: instance.operator.raveInfo(),
+        activeEffect: instance.operator.activeEffect(),
         design: instance.client.exportDesign(),
         designRevision: instance.operator.designRevision(),
         bindings: instance.operator.bindings(),

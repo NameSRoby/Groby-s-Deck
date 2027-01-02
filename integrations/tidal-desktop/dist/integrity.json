@@ -9,7 +9,7 @@
     "NOTICE.md": "cb88b91d1b63338a4cddd4715a42ccb46aede7374cde53d409ce52d7c5d879cb",
     "package.json": "b66f017b0e7e3ec14e8400396d7e413885fdd43ebffffd2562f588c911c982c3",
     "preload.cjs": "d03e3c36e57f4edd77b2d804fc1f00ee470c045046a42a13dc3c4aad742bea47",
-    "renderer.js": "bf067ce304eba04bc43219ea0850653b0ee49143a931cc8727f2698253b65a78",
+    "renderer.js": "89c40713f4925827f6aed2ba499cd8335d79448d87a90703f349419373c2608f",
     "transform.cjs": "913206712b293ead3707b9f927e1724e3b3bc25f85db932ebc89fddd53dc9edf"
   }
 }

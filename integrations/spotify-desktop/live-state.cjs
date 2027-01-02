@@ -38,6 +38,11 @@ module.exports = function liveState(input) {
     ok: true,
     complete: input.complete !== false,
     localDevice: input.localDevice === true,
+    ...(Number.isInteger(input.volumePercent) &&
+    input.volumePercent >= 0 &&
+    input.volumePercent <= 100
+      ? { volumePercent: input.volumePercent }
+      : {}),
     ...(typeof input.volumeAvailable === "boolean"
       ? { volumeAvailable: input.volumeAvailable }
       : {}),

@@ -25,6 +25,7 @@ const GENERATED_PAGES = new Set([
   "features/twitch-integration/dist/syntax-migration.js",
   "features/twitch-integration/dist/arena-language.json",
   "features/song-request/ui/player.html",
+  "features/song-request/ui/request-queue.html",
   "features/song-request/ui/server-playlist.html",
   "features/song-request/ui/overlay-editor.html",
   "features/song-request/ui/obs-overlay.html",

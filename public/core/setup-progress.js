@@ -1,4 +1,5 @@
 /** First-run and manual setup share the same milestones and navigation. */
+import { showUpdateNotices } from "./update-notices.js";
 import { goals, planSteps, describeStep } from "./setup-plan.js";
 import { suggestions } from "./setup-suggestions.js";
 import { setupFocus } from "./setup-focus.js";
@@ -141,6 +142,7 @@ export function createSetupGuide() {
         state = data;
         if (initial && state.welcome) intro();
         else if (initial && state.resume) resume();
+        if (initial) showUpdateNotices(data.notices, review, !state.welcome && !state.resume);
         initial = false;
         if (active && !walk.hidden) render();
       })

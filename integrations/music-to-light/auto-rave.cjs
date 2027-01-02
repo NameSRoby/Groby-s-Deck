@@ -1,13 +1,16 @@
-/** One bounded owner for song triggers. No foreground/game inference and no
- * capture on import. Manual Stop suppresses the current playback instance. */
-const { currentSong, matches } = require("./song-library.cjs");
+/** Song admission consumes playback metadata and leaves capture and output with the operator. */
+const { currentSong, matchMethod, sameSong } = require("./song-library.cjs");
+const isReplay = require("./playback-replay.cjs");
+
 module.exports = function createAutoRave({
   library,
   readPlayback,
   start,
   stop,
   active,
+  owner = () => (active() ? "manual" : null),
   ready,
+  onMatch,
   now = Date.now,
   setTimer = setTimeout,
   clearTimer = clearTimeout,
@@ -17,116 +20,194 @@ module.exports = function createAutoRave({
     polling = false,
     generation = 0,
     observed = null,
-    handled = false,
     previous = null,
+    disposition = null,
+    failedRule = null,
     automatic = false,
-    activeRule = null,
-    suppressNext = false;
+    activeRule = null;
   let state = { reason: "off", song: null };
+  const history = [];
+  let lastDecision = "";
+  let emittedMatch = false;
+
+  function report(reason, ruleId = null, error = null) {
+    state = { ...state, reason, ruleId, error };
+    const signature = JSON.stringify([reason, state.song?.key, ruleId, error]);
+    if (signature === lastDecision) return;
+    lastDecision = signature;
+    history.unshift({
+      at: now(),
+      reason,
+      title: state.song?.title || "",
+      ruleId,
+      error,
+    });
+    if (history.length > 40) history.pop();
+  }
+
   function schedule() {
     clearTimer(timer);
-    if (!closed && library.snapshot().enabled) {
+    if (!closed && library.enabled()) {
       timer = setTimer(() => void tick(), 1000);
       timer?.unref?.();
     }
   }
-  async function tick() {
-    if (closed || polling || !library.snapshot().enabled) return;
+
+  function evaluate(song, settings, retry = false, existingHold = false) {
+    const matches = settings.songs.flatMap((rule) => {
+      const method = matchMethod(rule, song);
+      return rule.enabled && method ? [{ rule, method }] : [];
+    });
+    const winning = matches[0];
+    const actualOwner = owner();
+    const blocker = song ? ready(song, winning?.rule) : null;
+    let reason = "eligible";
+    if (!settings.enabled) reason = "off";
+    else if (!song) reason = "waiting_metadata";
+    else if (existingHold && disposition === "suppressed") reason = "stopped_for_this_playback";
+    else if (song.status !== "playing") reason = song.status;
+    else if (!winning) reason = "not_saved";
+    else if (existingHold && disposition === "started")
+      reason =
+        actualOwner === "auto" || (automatic && active())
+          ? "playing_saved_song"
+          : "waiting_next_song";
+    else if (actualOwner || (existingHold && disposition === "manual")) reason = "manual_priority";
+    else if (blocker) reason = blocker;
+    else if (existingHold && disposition === "failed" && !retry) reason = "start_failed";
+    return { reason, matches, owner: actualOwner, readiness: blocker, endRule: "track_ends" };
+  }
+
+  async function tick(retry = false) {
+    if (closed || polling || !library.enabled()) return false;
     polling = true;
     const revision = generation;
     try {
-      const song = currentSong(await readPlayback(), now());
-      if (closed || revision !== generation || !library.snapshot().enabled) return;
-      state.song = song;
-      if (automatic && !library.snapshot().songs.some((r) => r.id === activeRule && r.enabled)) {
+      const song = currentSong(await readPlayback(retry), now());
+      if (closed || revision !== generation || !library.enabled()) return false;
+      const settings = library.snapshot();
+      if (
+        retry &&
+        (!song || !sameSong(song, observed) || isReplay(previous, song) || disposition !== "failed")
+      )
+        return false;
+      if (song) state.song = song;
+      if (automatic && !settings.songs.some((rule) => rule.id === activeRule && rule.enabled)) {
         await stop();
+        if (closed || revision !== generation) return false;
         automatic = false;
-        handled = true;
-        state.reason = "song_disabled";
+        report("song_disabled", activeRule);
+        return false;
       }
       if (!song) {
-        state.reason = "waiting_metadata";
-        return;
+        previous = null;
+        if (disposition !== "suppressed") report("waiting_metadata");
+        return false;
       }
-      const replay =
-        song.key === observed &&
-        previous?.positionMs >= previous?.durationMs - 2500 &&
-        song.positionMs !== null &&
-        song.positionMs < 3000;
-      if (song.key !== observed || replay) {
-        observed = song.key;
-        handled = suppressNext;
-        suppressNext = false;
+      if (!sameSong(observed, song) || isReplay(previous, song)) {
+        const suppressUnidentified = !observed && disposition === "suppressed";
+        observed = song;
+        disposition = suppressUnidentified ? "suppressed" : null;
+        failedRule = null;
+        emittedMatch = false;
         if (automatic) {
           await stop();
+          if (closed || revision !== generation) return false;
           automatic = false;
         }
-      }
+      } else if (song.trackId || (!observed.trackId && song.artist)) observed = song;
       previous = song;
-      if (song.status !== "playing") {
-        state.reason = song.status;
-        return;
+      const decision = evaluate(song, settings, retry, true);
+      const rule = decision.matches[0]?.rule;
+      if (decision.reason !== "eligible") {
+        if (decision.reason === "manual_priority" && !disposition) disposition = "manual";
+        report(
+          decision.reason,
+          rule?.id,
+          decision.reason === "start_failed" ? failedRule?.error : null,
+        );
+        return false;
       }
-      if (handled) {
-        if (automatic) state.reason = active() ? "playing_saved_song" : "waiting_next_song";
-        return;
+      if (retry && failedRule?.id !== rule.id) return false;
+      report(retry ? "retrying_song" : "starting_song", rule.id);
+      try {
+        await start(rule, song);
+      } catch (error) {
+        if (closed || revision !== generation) return false;
+        const code = /^[a-z_]{1,80}$/.test(error?.code || "") ? error.code : "music_auto_failed";
+        disposition = "failed";
+        failedRule = { id: rule.id, error: code };
+        report("start_failed", rule.id, code);
+        return false;
       }
-      const rule = library.snapshot().songs.find((r) => r.enabled && matches(r, song));
-      if (!rule) {
-        state.reason = "not_saved";
-        return;
-      }
-      if (active()) {
-        handled = true;
-        state.reason = "manual_priority";
-        return;
-      }
-      const unavailable = ready(song);
-      if (unavailable) {
-        state.reason = unavailable;
-        return;
-      }
-      handled = true;
-      await start(rule, song);
       if (closed || revision !== generation) {
         await stop();
-        return;
+        return false;
       }
+      disposition = "started";
+      failedRule = null;
       automatic = true;
       activeRule = rule.id;
-      state.reason = "playing_saved_song";
+      report("playing_saved_song", rule.id);
+      if (!emittedMatch) {
+        emittedMatch = true;
+        try {
+          Promise.resolve(onMatch?.(rule, song, decision.matches[0].method)).catch(() => {});
+        } catch {}
+      }
+      return true;
     } catch (error) {
-      state.reason = /^[a-z_]{1,80}$/.test(error.code || "") ? error.code : "music_auto_failed";
+      if (!closed && revision === generation)
+        report(/^[a-z_]{1,80}$/.test(error?.code || "") ? error.code : "music_auto_failed");
+      return false;
     } finally {
       polling = false;
       schedule();
     }
   }
+
   return {
-    tick,
-    snapshot: () => ({ ...structuredClone(state), automatic: automatic && active() }),
+    tick: () => tick(),
+    retry: () => tick(true),
+    test: (song, { example = false } = {}) =>
+      evaluate(
+        song,
+        library.snapshot(),
+        false,
+        !example && sameSong(song, observed) && !isReplay(previous, song),
+      ),
+    snapshot: () => ({
+      ...structuredClone(state),
+      automatic: automatic && active(),
+      canRetry:
+        library.enabled() &&
+        disposition === "failed" &&
+        state.reason === "start_failed" &&
+        state.ruleId === failedRule?.id,
+      history: structuredClone(history),
+    }),
     suppress(song) {
       if (song) {
-        observed = song.key;
+        observed = song;
         previous = song;
+        state.song = song;
       }
-      suppressNext = !observed;
-      handled = true;
+      disposition = "suppressed";
+      failedRule = null;
       automatic = false;
-      state.reason = "stopped_for_this_playback";
+      report("stopped_for_this_playback");
       generation++;
     },
     async changed() {
       generation++;
       clearTimer(timer);
-      if (!library.snapshot().enabled) {
-        state.reason = "off";
+      if (!library.enabled()) {
+        report("off");
         if (automatic) await stop();
         automatic = false;
       } else {
-        handled = false;
-        suppressNext = false;
-        state.reason = "armed";
+        if (disposition !== "suppressed") disposition = null;
+        report(disposition === "suppressed" ? "stopped_for_this_playback" : "armed");
         schedule();
       }
     },

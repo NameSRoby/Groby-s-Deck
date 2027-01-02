@@ -8,7 +8,7 @@ const sameTarget = require("./fixture-output-target");
 const createQueue = require("./fixture-output-queue");
 const normalizeState = require("./fixture-output-state");
 const fault = (code) => Object.assign(new Error(code), { code });
-const outputPriority = Object.freeze({ ambient: 0, music: 10, effect: 20 });
+const outputPriority = Object.freeze({ identify: -10, ambient: 0, music: 10, effect: 20 });
 const pendingTakeover = Symbol("pendingTakeover");
 
 module.exports = function createFixtureOutputOwnership({
@@ -76,8 +76,22 @@ module.exports = function createFixtureOutputOwnership({
     return slot;
   }
   function drop(slot, lease) {
-    if (slot.layers.get(lease.key) === lease) slot.layers.delete(lease.key);
+    slot.layers.get(lease.key) === lease && slot.layers.delete(lease.key);
     tokens.delete(lease.token);
+  }
+  function recordTakeover(slot) {
+    const callbacks = [...slot.layers.values()]
+      .filter((lease) => lease.ready && lease.expiresAt > now() && lease.onTakeover)
+      .map((lease) => lease.onTakeover);
+    return () => {
+      for (const callback of callbacks) {
+        queueMicrotask(() => {
+          try {
+            Promise.resolve(callback()).catch(() => {});
+          } catch {}
+        });
+      }
+    };
   }
   function cleanup(slot, generation) {
     if (!slot.layers.size && slot.generation === generation && slots.get(slot.id) === slot)
@@ -164,6 +178,7 @@ module.exports = function createFixtureOutputOwnership({
     playbackOrder,
     passive,
     confirmTakeover,
+    onTakeover,
   } = {}) {
     if (closed) throw fault("fixture_output_closed");
     fixtureId(id);
@@ -174,7 +189,9 @@ module.exports = function createFixtureOutputOwnership({
       !Object.hasOwn(outputPriority, kind)
     )
       throw fault("invalid_fixture_owner");
-    const takesOver = playback.claim(id, playbackOrder, passive, slots.get(id)?.layers.size);
+    const occupied = slots.get(id)?.layers.size;
+    if (kind === "identify" && occupied) throw fault("fixture_already_owned");
+    const takesOver = playback.claim(id, playbackOrder, passive, occupied);
     const slot = slotFor(id),
       previous = slot.layers.get(kind);
     const startingState = current(slot)?.latest?.state;
@@ -188,6 +205,7 @@ module.exports = function createFixtureOutputOwnership({
     )
       throw fault("fixture_already_owned");
     const trial = confirmTakeover === true && takesOver && slot.layers.size > 0;
+    const displaced = takesOver && !trial ? recordTakeover(slot) : null;
     if (takesOver && !trial) {
       for (const layer of slot.layers.values()) drop(slot, layer);
     } else {
@@ -204,6 +222,7 @@ module.exports = function createFixtureOutputOwnership({
       expiresAt: Infinity,
       ready: false,
       latest: null,
+      onTakeover: typeof onTakeover === "function" ? onTakeover : null,
     };
     slot.layers.set(lease.key, lease);
     tokens.set(lease.token, lease);
@@ -215,6 +234,7 @@ module.exports = function createFixtureOutputOwnership({
       lease.ready = true;
       lease.expiresAt = now() + ttlMs;
       schedule();
+      displaced?.();
       return {
         token: lease.token,
         baseline: structuredClone(baseline),
@@ -325,12 +345,14 @@ module.exports = function createFixtureOutputOwnership({
   }
   function commitTakeover(slot, lease) {
     slot.layers.delete(pendingTakeover);
+    const displaced = recordTakeover(slot);
     for (const layer of slot.layers.values()) drop(slot, layer);
     lease.key = lease.kind;
     lease.activating = false;
     slot.layers.set(lease.key, lease);
     slot.generation++;
     schedule();
+    displaced();
   }
   async function settle(slot, generation) {
     if (slot.layers.get(pendingTakeover)?.activating)
@@ -473,12 +495,13 @@ module.exports = function createFixtureOutputOwnership({
   }
   async function expire() {
     const affected = new Set();
-    for (const lease of [...tokens.values()])
-      if (lease.ready && lease.expiresAt <= now()) {
-        drop(lease.slot, lease);
-        lease.slot.generation++;
-        affected.add(lease.slot);
-      }
+    for (const lease of [...tokens.values()].filter(
+      (item) => item.ready && item.expiresAt <= now(),
+    )) {
+      drop(lease.slot, lease);
+      lease.slot.generation++;
+      affected.add(lease.slot);
+    }
     schedule();
     return Promise.all([...affected].map((slot) => settle(slot, slot.generation)));
   }
@@ -491,6 +514,7 @@ module.exports = function createFixtureOutputOwnership({
     fixtureId(id);
     playback.fence(id);
     const slot = slotFor(id);
+    const displaced = recordTakeover(slot);
     for (const lease of slot.layers.values()) tokens.delete(lease.token);
     slot.layers.clear();
     slot.manualFallback ??= slot.baseline;
@@ -513,6 +537,7 @@ module.exports = function createFixtureOutputOwnership({
           try {
             const result = receipt(await execute(slot));
             slot.manualFallback = null;
+            if (result.sent > 0 && result.failed === 0) displaced();
             return result;
           } catch (error) {
             if (isCurrent() && slot.manualFallback) {

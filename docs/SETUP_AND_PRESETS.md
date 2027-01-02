@@ -4,6 +4,8 @@ On first launch after installation, choose **Continue** and select your goals, t
 
 For **Take song requests**, install or enable any missing packages when prompted. Review Twitch permissions and sign in as the broadcaster. Choose a player and finish setup. Under **Choose a request method**, enable Song Request and pick one of the methods below. Save a new reward or finish linking an existing one. Review moderation permissions and choose **Reviewed**.
 
+First try **Player → Playback → Add song** at a comfortable volume. For Combined, press **Start**, then use a service prefix such as `sc` for SoundCloud. Adjust the services in **Setup → Edit services**. Use **Normalize songs** for optional loudness matching, or **Save song volume** for a track-specific setting. See [volume controls](USER_GUIDE.md#save-song-volume) and [queue recovery](USER_GUIDE.md#combined-playback).
+
 Test with an artist and title in chat or in a real redemption (this spends points). Check **Request Queue** and choose **Song played** only after you hear it. If nothing arrives, check the feature switch, Dashboard pause, queue intake and Twitch permissions. If a request arrives but stays silent, check the selected player and its output.
 
 Use **Steps** to revisit a task. **Skip step** and **Restore step** affect guidance only. **Reopen step** retries navigation. To leave, confirm **Skip setup**. Reopen your plan from the cogwheel under **Review setup**.
@@ -48,3 +50,7 @@ If a package fails to start, Packages and the retained workspace show a classifi
 ## Next steps
 
 Try a [starter recipe](TWITCH-AUTOMATION-PRESETS.md), [build a button](CONTROL_DECK.md) or [design an overlay](OVERLAY-DESIGNER.md).
+
+## After an update
+
+Patch notes open once after an upgrade. Close them with Escape or Close. On the Dashboard, choose Review setup to revisit your guide or Dismiss to hide the reminder until the next update. Settings keeps both Patch notes and Review setup available.

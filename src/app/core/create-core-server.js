@@ -97,11 +97,19 @@ module.exports = function createCoreServer(options = {}) {
       ...options.controlDeckDesktopOptions,
     });
   const musicToLight = createMusicToLightService({
+    deckEffectUsers: (id) => controlDeck.musicEffectUsers(id),
     installed: !require("node:fs").existsSync(
       path.join(rootDir, "config", "music-to-light.disabled"),
     ),
     core,
     controllerOptions: options.musicControllerOptions,
+    observeMusicAutomation: (type, fields) =>
+      (extension?.observeAutomationMusic || extension?.features?.observeAutomationMusic)?.(
+        type,
+        fields,
+      ),
+    musicAutomationOrigin: () =>
+      (extension?.musicAutomationOrigin || extension?.features?.musicAutomationOrigin)?.(),
     designPath: path.join(runtimeDir, "music-to-light", "design.json"),
     operatorPath: path.join(runtimeDir, "music-to-light", "operator.json"),
     readPlayback: async () => {

@@ -19,13 +19,14 @@ const HELPER = path.resolve(
   "../../runtime/music-to-light/cargo/release/groby-audio-probe.exe",
 );
 const fault = (code) => Object.assign(new Error(code), { code });
-let captureActive = false;
+const activeCaptures = new Set();
 
 function launch(args, options = {}) {
   if (!options.spawn && !fs.existsSync(HELPER)) throw fault("audio_probe_not_built");
   return (options.spawn || spawn)(HELPER, args, {
     shell: false,
     windowsHide: true,
+    ...(options.songMeter ? { env: { ...process.env, GROBY_SONG_LUFS: "1" } } : {}),
     stdio: ["pipe", "pipe", "pipe"],
   });
 }
@@ -112,17 +113,19 @@ function query(args, options = {}) {
 
 function capture(
   source,
-  { seconds = 15, spawn: spawnOverride, now = () => performance.now() } = {},
+  { seconds = 15, spawn: spawnOverride, now = () => performance.now(), songMeter = false } = {},
 ) {
   const scope = validateSelection(source);
   if (!Number.isInteger(seconds) || seconds < 0 || seconds > 3600) throw fault("invalid_duration");
-  if (captureActive) throw fault("audio_probe_already_running");
+  const lane = songMeter ? "song" : "lighting";
+  if (songMeter && !source.startsWith("process:")) throw fault("invalid_song_source");
+  if (activeCaptures.has(lane)) throw fault("audio_probe_already_running");
   const generation = crypto.randomBytes(16).toString("hex");
   const child = launch(
     ["capture", "--source", source, "--seconds", String(seconds), "--generation", generation],
-    { spawn: spawnOverride },
+    { spawn: spawnOverride, songMeter },
   );
-  captureActive = true;
+  activeCaptures.add(lane);
   const events = new EventEmitter();
   const validate = createProtocol({ generation, scope, seconds });
   const clock = createClock({ generation, now });
@@ -205,7 +208,7 @@ function capture(
     child.on("close", (code) => {
       if (closed) return;
       closed = true;
-      captureActive = false;
+      activeCaptures.delete(lane);
       [timeout, readyTimer, clockTimer, stopTimer].forEach(clearTimeout);
       try {
         lines.finish();

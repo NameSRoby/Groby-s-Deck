@@ -14,10 +14,29 @@
     closed = false,
     polling = false,
     visible = false,
-    initialized = false,
-    lastSequence = null;
+    initialized = false;
   let behaviorCatalog = null;
-  let sourceChoices = [];
+  let sourceChoices = [],
+    sourceDraft = false,
+    sourceConflict = false;
+  const sourceSlots = ["source", "sourceFallback1", "sourceFallback2"];
+  function syncSourceDraft() {
+    if (!view) return;
+    const saved = view.bindings.sources || [view.bindings.source, null, null];
+    sourceDraft = sourceSlots.some((id, i) => $(id).value !== (saved[i]?.id || ""));
+    if (!sourceDraft) sourceConflict = false;
+    $("discardSources").hidden = !sourceDraft;
+    if (sourceDraft)
+      $("sourceStatus").textContent = sourceConflict
+        ? "Sources changed in another window. Save to replace them or discard edits to reload."
+        : "Unsaved sources · Save for the next start. Running sessions keep their player.";
+    else workspaceUI.sourceStatus(view);
+  }
+  $("discardSources").onclick = () => {
+    renderSourceChoices(undefined, true);
+    syncSourceDraft();
+    $("source").focus();
+  };
   function renderSourceChoices(preferred, reset = false) {
     workspaceUI.sources(
       sourceChoices,
@@ -60,6 +79,24 @@
     isVisible: () => visible && !document.hidden,
   });
   const { errors, notice } = workspaceUI;
+  const calibrationUI = globalThis.RaveLinkMusicCalibration.create({
+    $,
+    request,
+    notice,
+    action,
+    renderView: (...args) => renderView(...args),
+  });
+  const {
+    calibrationReference,
+    calibrationReview,
+    retryCalibration,
+    applyCalibration,
+    discardCalibration,
+    undoCalibration,
+    resetCalibration,
+    inputGuidance,
+    measureCalibration,
+  } = calibrationUI;
   async function request(url, method = "GET", body) {
     const response = await fetch(url, {
       method,
@@ -104,7 +141,26 @@
     savedEffectsUI,
     liveDesign,
   });
-  async function action(fn, immediate = false) {
+  $("addEffectSong").onclick = () =>
+    void action(async () => {
+      const id = $("savedEffectSingle").value;
+      await libraryUI.refresh(true);
+      if (!Array.from($("songEffect").options).some((o) => o.value === id))
+        throw Error("Refresh saved effects and try again.");
+      workspaceUI.show("library");
+      $("songEffect").value = id;
+      $("songEffect").dispatchEvent(new Event("change", { bubbles: true }));
+      $("songTitle").focus();
+      $("songForm").scrollIntoView({ block: "center" });
+    });
+  let focusedRoom = null;
+  workspace.addEventListener("music-room-focus", ({ detail }) => {
+    focusedRoom = detail;
+    Array.from($("mappedPreview").children).forEach((card, i) =>
+      card.toggleAttribute("data-music-room-highlight", i === detail.index),
+    );
+  });
+  async function action(fn, immediate = false, success) {
     if (busy) return;
     busy = true;
     editGeneration++;
@@ -112,9 +168,10 @@
     try {
       await fn();
       notice(
-        !immediate && view?.pipeline?.recipeLocked
-          ? "Saved for the next activation. Current recipe stays locked."
-          : "Changes applied.",
+        success ??
+          (!immediate && view?.pipeline?.recipeLocked
+            ? "Saved for the next activation. Current recipe stays locked."
+            : "Changes applied."),
       );
     } catch (error) {
       notice(error.message, true);
@@ -127,6 +184,10 @@
   function controls() {
     const waiting = busy || !initialized || view?.installed === false;
     libraryUI.controls(waiting, !!behaviorCatalog);
+    fixturesUI.roomControls?.($, waiting || !behaviorCatalog);
+    $("discardSources").disabled = waiting;
+    for (const id of ["retryRoom", "applyRoomMap", "roomFile", "exportRoom"])
+      $(id).disabled = waiting;
     workspaceUI.controls(waiting, !!view && !!behaviorCatalog);
     $("catalogPanel")
       .querySelectorAll("input,select,button")
@@ -138,6 +199,13 @@
     const ready = status?.permissions.capture && status?.sourceSelected && view?.captureAvailable;
     $("preview").disabled = waiting || !ready || running || !behaviorCatalog;
     $("calibrate").disabled = waiting || !ready || running || !behaviorCatalog;
+    const calibrationDisabled = waiting || running || !behaviorCatalog;
+    retryCalibration.disabled = $("calibrate").disabled;
+    applyCalibration.disabled = discardCalibration.disabled = calibrationDisabled;
+    undoCalibration.hidden = !view?.calibration?.canUndo;
+    undoCalibration.disabled = calibrationDisabled;
+    resetCalibration.hidden = !view?.calibration?.canReset;
+    resetCalibration.disabled = calibrationDisabled;
     $("autoAudioFollow").disabled = waiting || !behaviorCatalog;
     for (const id of ["calibrationSeconds", "calibrationHeadroom"])
       $(id).disabled = waiting || running || !behaviorCatalog;
@@ -149,6 +217,8 @@
       !status?.permissions.output ||
       !status?.musicFixtureCount;
     $("stop").disabled = !running;
+    $("recoverLive").disabled = $("live").disabled;
+    $("recoverPreview").disabled = $("preview").disabled;
     $("refreshSources").disabled =
       waiting || !status?.permissions.capture || !view?.captureAvailable;
     $("selectSource").disabled = waiting || !status?.permissions.capture;
@@ -202,104 +272,32 @@
     globalThis.RaveLinkMusicChoices.sync();
     workspaceUI.responseControls(view?.design, waiting, !!behaviorCatalog);
   }
-  function renderStatus(status) {
-    if (!view) return;
-    view.status = status;
-    workspaceUI.status(view.bindings?.source, status);
-    const session = status.session;
-    const inputDb = session?.inputDb;
-    $("inputLevel").value = Number.isFinite(inputDb) ? inputDb : -80;
-    $("inputDb").textContent = Number.isFinite(inputDb)
-      ? inputDb.toFixed(1) + " dBFS"
-      : session && !["idle", "stopped", "failed"].includes(session.state)
-        ? "Waiting / silent"
-        : "No capture";
-    $("sessionStatus").textContent =
-      `${workspaceUI.sessionStates[session?.state === "failed" ? "failed" : status.state] || status.state}${session?.reason ? " · " + (errors[session.reason] || session.reason.replaceAll("_", " ")) : ""}${session?.pausedFixtures ? " · " + session.pausedFixtures + " paused or unavailable" : ""}${session?.failedOperations ? " · " + session.failedOperations + " output/restoration failures" : ""}`;
-    const frame = session?.lastPreview;
-    $("responseSummary").textContent = !frame
-      ? "Waiting for verified audio"
-      : `${session.frames} mapped frames · ${session.output === "broker" ? session.ownedFixtures + " lights" : "Preview only"}`;
-    if (frame && lastSequence !== frame.sequence) {
-      if (lastSequence !== null && frame.sequence < lastSequence) histories.clear();
-      // Four explicitly virtual routes make spatial interaction visible during
-      // Preview. They acquire no fixture leases and are not physical feedback.
-      const frames = frame.frames;
-      $("mappedPreview").style.gridTemplateColumns =
-        `repeat(${Math.min(frames.length, 4)}, minmax(0, 1fr))`;
-      $("mappedPreview").replaceChildren(
-        ...frames.map((light, index) => {
-          const card = document.createElement("div");
-          card.className = "musicSwatch";
-          const name = document.createElement("strong");
-          const route = view.pipeline?.routing?.[index];
-          const binding = route?.id
-            ? view.bindings.fixtures.find((f) => f.id === route.id)
-            : view.bindings.fixtures[index];
-          name.textContent =
-            session.output === "broker" && binding
-              ? view.fixtures.find((f) => f.id === binding.id)?.name || labels[light.role]
-              : `Virtual ${index + 1} · ${labels[light.role] || light.role}`;
-          const color = document.createElement("div");
-          color.className = "musicSwatchColor";
-          color.style.backgroundColor = `rgb(${light.rgb.r},${light.rgb.g},${light.rgb.b})`;
-          color.style.opacity = String(Math.max(0.12, light.brightness / 100));
-          color.title = "Palette color; visual opacity approximates brightness, not measured nits";
-          if (route?.behavior === "dim") {
-            color.style.background =
-              "repeating-linear-gradient(45deg,#283044,#283044 8px,#171d2b 8px,#171d2b 16px)";
-            color.title = "Existing fixture color is preserved; brightness dims independently.";
-          }
-          if (route?.behavior === "off") color.style.opacity = "0";
-          const value = document.createElement("p");
-          value.textContent = `${Math.round(light.brightness * 10) / 10}%${light.quiet ? " · quiet" : ""}`;
-          if (route?.behavior && route.behavior !== "reactive")
-            value.textContent +=
-              " · " + { dim: "Theatre dim", steady: "Steady palette", off: "Off" }[route.behavior];
-          const meter = document.createElement("meter");
-          meter.min = 0;
-          meter.max = 100;
-          meter.value = light.brightness;
-          meter.setAttribute("aria-label", `${name.textContent} brightness`);
-          const key = session.output + ":" + index + ":" + light.role;
-          const history = [
-            ...(histories.get(key) || []),
-            { sequence: frame.sequence, brightness: light.brightness },
-          ]
-            .filter((sample) => sample.sequence >= frame.sequence - 48)
-            .slice(-49);
-          histories.set(key, history);
-          const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-          chart.setAttribute("viewBox", "0 0 320 56");
-          chart.setAttribute("role", "img");
-          chart.setAttribute(
-            "aria-label",
-            `Recent mapped brightness, ${view.design.minimumBrightness} to ${view.design.maximumBrightness} percent`,
-          );
-          chart.classList.add("musicResponseTrace");
-          const line = document.createElementNS(chart.namespaceURI, "polyline");
-          const span = Math.max(1, view.design.maximumBrightness - view.design.minimumBrightness);
-          line.setAttribute(
-            "points",
-            history
-              .map(
-                (sample) =>
-                  `${(320 * (sample.sequence - (frame.sequence - 48))) / 48},${52 - (48 * (sample.brightness - view.design.minimumBrightness)) / span}`,
-              )
-              .join(" "),
-          );
-          chart.append(line);
-          const scale = document.createElement("small");
-          scale.className = "muted";
-          scale.textContent = `${view.design.minimumBrightness}-${view.design.maximumBrightness}% range · last 12 seconds`;
-          card.append(name, color, value, meter, chart, scale);
-          return card;
-        }),
-      );
-      lastSequence = frame.sequence;
-    }
-    controls();
+  for (const [id, mode] of [
+    ["recoverLive", "live"],
+    ["recoverPreview", "preview"],
+  ]) {
+    $(id).onclick = () =>
+      void action(async () => {
+        renderStatus(
+          await request("/api/music-to-light/source/retry", "POST", {
+            mode,
+            id: $("recoverSource").value,
+          }),
+        );
+      });
   }
+  const renderStatus = globalThis.RaveLinkMusicStatus.create({
+    workspaceUI,
+    errors,
+    histories,
+    labels,
+    getView: () => view,
+    getFocusedRoom: () => focusedRoom,
+    calibrationReference,
+    inputGuidance,
+    controls,
+    $,
+  });
   function renderPalette(colors) {
     workspaceUI.palette(colors, () => void action(saveDesign));
   }
@@ -318,11 +316,27 @@
     view = next;
     if (previousPipeline && !["idle", "inactive", "closed"].includes(next.status.state))
       view.pipeline = previousPipeline;
-    if (sourceChanged) renderSourceChoices(undefined, true);
+    if (sourceChanged && sourceDraft) sourceConflict = true;
+    if (sourceChanged && !sourceDraft) renderSourceChoices(undefined, true);
+    if (sourceChanged) {
+      $("recoverSource").replaceChildren(
+        ...(view.bindings.sources || [view.bindings.source])
+          .filter(Boolean)
+          .map(
+            (row) =>
+              new Option(
+                row.label + (row.scope === "entire_endpoint" ? " · All output audio" : ""),
+                row.id,
+              ),
+          ),
+      );
+      calibrationCandidate = null;
+      calibrationReview.hidden = true;
+    }
     $("capturePermission").checked = next.status.permissions.capture;
     $("outputPermission").checked = next.status.permissions.output;
     $("autoAudioFollow").checked = next.design.autoAudioFollow;
-    workspaceUI.sourceStatus(next);
+    syncSourceDraft();
     $("helperStatus").textContent = next.captureAvailable
       ? "Audio helper ready."
       : "Audio helper unavailable. In the developer checkout, run: node scripts/build-music-to-light-probe.js";
@@ -592,11 +606,20 @@
       const preferred = $("source").value;
       sourceChoices = await call("music.sources.v1", "list");
       renderSourceChoices(preferred);
+      syncSourceDraft();
     });
-  $("source").onchange = controls;
+  for (const id of sourceSlots)
+    $(id).onchange = () => {
+      syncSourceDraft();
+      controls();
+    };
   $("forgetSource").onclick = () =>
     void action(async () => {
-      renderView(await request("/api/music-to-light/source", "PUT", { value: null }));
+      const cleared = await request("/api/music-to-light/source", "PUT", { value: null });
+      sourceDraft = false;
+      renderView(cleared);
+      renderSourceChoices(undefined, true);
+      syncSourceDraft();
     });
   $("selectSource").onclick = () =>
     void action(async () => {
@@ -616,7 +639,9 @@
         }
         // Refresh the expiring discovery grant only for a different selection.
         await call("music.sources.v1", "list");
-        renderView(await request("/api/music-to-light/sources", "PUT", { value: ids }));
+        const saved = await request("/api/music-to-light/sources", "PUT", { value: ids });
+        sourceDraft = false;
+        renderView(saved);
       } catch (error) {
         $("sourceStatus").textContent = error.message;
         throw error;
@@ -628,24 +653,39 @@
       stripActions.save(target.closest(".musicFixture"));
       return;
     }
-    void action(async () => {
-      const selected = fixturesUI.read($);
-      renderView(await request("/api/music-to-light/fixtures", "PUT", { value: selected }));
-    });
+    void action(() => saveRoom(fixturesUI.read($)));
   };
+  let pendingRoom;
+  async function saveRoom(selected) {
+    $("retryRoom").hidden = true;
+    $("roomSave").textContent = "Saving lights…";
+    try {
+      renderView(await request("/api/music-to-light/fixtures", "PUT", { value: selected }));
+      pendingRoom = null;
+      $("roomSave").textContent = "Lights saved";
+    } catch (error) {
+      pendingRoom = { selected, before: JSON.stringify(view.bindings.fixtures) };
+      $("retryRoom").hidden = false;
+      $("roomSave").textContent = "Couldn’t save lights. Check the selection or retry.";
+      throw error;
+    }
+  }
+  $("retryRoom").onclick = () =>
+    void action(async () => {
+      if (!pendingRoom || pendingRoom.before !== JSON.stringify(view.bindings.fixtures)) {
+        $("retryRoom").hidden = true;
+        $("roomSave").textContent =
+          "Lights changed since the failed save. Review the current selection.";
+        return;
+      }
+      await saveRoom(pendingRoom.selected);
+    });
+  globalThis.GrobyRoomTransfer({ $, getView: () => view, action, save: saveRoom, labels });
   $("outputCeiling").addEventListener("input", () => {
     liveDesign.push({ maximumBrightness: $("outputCeiling").valueAsNumber });
   });
   $("calibrate").onclick = () =>
-    void action(async () => {
-      const seconds = Number($("calibrationSeconds").value),
-        headroomDb = Number($("calibrationHeadroom").value);
-      notice(
-        `Measuring the selected source for ${seconds} seconds with ${headroomDb} dB headroom. Playback volume stays unchanged.`,
-      );
-      await call("music.styles.v1", "calibrate", { seconds, headroomDb });
-      renderView(await request("/api/music-to-light/operator"), true);
-    });
+    void action(measureCalibration, false, "Review the measured passage.");
   $("autoAudioFollow").onchange = () => void action(saveDesign);
   $("fixtureRandomization").onchange = () => {
     globalThis.RaveLinkMusicRecipe.quickAssignments($("fixtureRandomization").value);
@@ -752,6 +792,15 @@
                 renderView(await request("/api/music-to-light/operator"), true);
               });
             buildBehaviorControls(catalog);
+            globalThis.GrobyAudition({
+              $,
+              request,
+              catalog,
+              action,
+              call,
+              renderView,
+              getView: () => view,
+            });
           }
           await savedEffectsUI.refresh();
           initialized = true;
