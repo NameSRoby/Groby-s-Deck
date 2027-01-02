@@ -42,6 +42,11 @@ const ACTION_KINDS = Object.freeze({
 });
 
 const REASONS = Object.freeze({
+  combined_start_player: "open Combined and press Start before taking requests",
+  track_unavailable: "the selected service could not verify this track",
+  soundcloud_search_busy: "SoundCloud is busy. Wait a moment and try again",
+  soundcloud_search_response_too_large:
+    "SoundCloud returned too much data. Try a direct track link",
   tidal_search_unavailable: "TIDAL search is unavailable",
   spotify_search_unavailable: "Spotify search is unavailable",
   tidal_experiment_disabled: "the TIDAL desktop connection is unavailable",
@@ -266,4 +271,4 @@ function composeChatResponse(request, result, state) {
 const responseDefaults = (enabled = true) =>
   Object.fromEntries(RESPONSE_KINDS.map((kind) => [kind, enabled && kind !== "now_playing"]));
 
-module.exports = { RESPONSE_KINDS, composeChatResponse, responseKind, responseDefaults };
+module.exports = { REASONS, RESPONSE_KINDS, composeChatResponse, responseKind, responseDefaults };

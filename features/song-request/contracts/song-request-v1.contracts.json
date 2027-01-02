@@ -440,6 +440,7 @@
                 "maxLength": 500
               },
               "upcomingOnly": { "type": "boolean" },
+              "force": { "type": "boolean" },
               "operatorPlayback": {
                 "type": "boolean"
               }
@@ -473,7 +474,15 @@
               "catalogPolicy": {
                 "type": "object"
               },
-              "autoLevelTidal": { "type": "boolean" },
+              "normalization": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["enabled", "target"],
+                "properties": {
+                  "enabled": { "type": "boolean" },
+                  "target": { "type": "integer", "minimum": -24, "maximum": -10 }
+                }
+              },
               "volumeFloorPercent": {
                 "type": "integer",
                 "minimum": 0,

@@ -391,6 +391,14 @@
   }
   const soundcloud = installSoundCloudPlayer();
   const combinedPlayer = window.installCombinedPlayer({ soundcloud, selected, showView });
+  const updateQueueReset = window.installQueueReset({
+    call: (...args) => call(...args),
+    refresh: () => refreshState(),
+    notice: setNotice,
+    released: () => {
+      if (selected() === "combined") combinedPlayer.select();
+    },
+  });
   const volumeControls = installPlayerVolumeControls(soundcloud);
   window.grobySoundCloud = soundcloud;
   let soundcloudQueue = null;
@@ -441,7 +449,7 @@
     tidal: () => renderTidalQueue(),
   };
   renderQueue = function (state) {
-    volumeControls.track(state.trackVolume, state.autoLevelTidal);
+    volumeControls.track(state.trackVolume, state.normalization);
     return queueRenderers[selected()](state);
   };
   let recentRequesters = new Map();
@@ -853,6 +861,7 @@
     void soundcloud.select();
     void volumeControls.select();
     spotify.select();
+    updateQueueReset(selected());
     combinedPlayer.select();
     configureCombinedSetup();
     if (selected() === "combined" && view === "setup") showView(view);
@@ -917,22 +926,16 @@
       $("monitorTidal").disabled = false;
     }
   };
-  async function refreshDelivery() {
-    companionCheckedAt = 0;
-    await refreshTidal();
-    if (selected() === "tidal") {
-      await call("song.tidal.experimental.v1", "flush", {});
-      await refreshTidal();
-    }
-  }
-  $("refreshTidal").onclick = () =>
-    void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
-  const refreshPlayer = $("refresh").onclick;
-  $("refresh").onclick = () => {
-    refreshPlayer();
-    if (selected() === "tidal")
-      void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
-  };
+  window.installTidalRefresh({
+    selected,
+    refreshTidal,
+    invalidate: () => {
+      companionCheckedAt = 0;
+    },
+    call,
+    setNotice,
+    tidalErrorMessage,
+  });
   $("installTidalCompanion").onclick = () => manageCompanion("install");
   $("updateTidalCompanion").onclick = () => manageCompanion("update");
   $("uninstallTidalCompanion").onclick = () => manageCompanion("uninstall");

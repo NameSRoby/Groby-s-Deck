@@ -47,9 +47,22 @@ function trackLink(url, id) {
         : /^\/(?:shorts|embed)\/[\w-]{11}\/?$/.test(path);
   return url.hostname === "on.soundcloud.com"
     ? /^\/[\w-]+\/?$/.test(path)
-    : /^\/(?!discover\/|search\/|you\/)[\w-]+\/(?!sets\/?$|likes\/?$|tracks\/?$)[\w-]+\/?$/.test(
+    : publicSoundCloudPath(path);
+}
+function publicSoundCloudPath(path) {
+  try {
+    return (
+      /^\/(?!discover\/|search\/|you\/)[^/]+\/(?!(?:sets|likes|tracks|albums)\/?$)[^/]+\/?$/.test(
         path,
-      );
+      ) &&
+      path
+        .split("/")
+        .slice(1, 3)
+        .every((part) => !/[\/\\\u0000-\u001f\u007f]/.test(decodeURIComponent(part)))
+    );
+  } catch {
+    return false;
+  }
 }
 function route(profile, input) {
   if (!validProfile(profile))

@@ -36,7 +36,9 @@ module.exports = function createSpotifyPlayer({
           ? 30000
           : 10000,
     });
-  let work = null,
+  let resetVersion = 0,
+    nativeWaiting = [],
+    work = null,
     stopped = false,
     lastError = "",
     moderating = false;
@@ -54,11 +56,12 @@ module.exports = function createSpotifyPlayer({
     return rows.filter((row) => !row.combined && row.candidate.provider === "spotify");
   };
   async function run() {
+    const version = resetVersion;
     try {
       for (let index = 0; index < 10 && !stopped && !moderating && !admission.busy(); index++) {
         if (!(await isSelected()) || stopped || moderating || admission.busy()) return;
         const status = await provider("status", null);
-        if (stopped || moderating || admission.busy()) return;
+        if (version !== resetVersion || stopped || moderating || admission.busy()) return;
         const receipts = new Map(
           (status.handoffs || []).map((receipt) => [receipt.entryId, receipt]),
         );
@@ -77,6 +80,7 @@ module.exports = function createSpotifyPlayer({
         );
         if (!row) return;
         if (!(await isSelected()) || stopped || moderating || admission.busy()) return;
+        if (version !== resetVersion) return;
         const result = await provider("enqueue", {
           entryId: row.id,
           candidate: row.candidate,
@@ -84,6 +88,7 @@ module.exports = function createSpotifyPlayer({
           requesterLabel: row.requesterLabel,
           requesterRole: row.requesterRole,
         });
+        if (version !== resetVersion) return;
         if (!result.ok || !result.appended) {
           lastError = result.error || "spotify_delivery_unconfirmed";
           return;
@@ -96,7 +101,7 @@ module.exports = function createSpotifyPlayer({
         if (settled.ok) changed(settled);
       }
     } catch {
-      lastError = "spotify_companion_unavailable";
+      if (version === resetVersion) lastError = "spotify_companion_unavailable";
     }
   }
   function trigger() {
@@ -116,10 +121,23 @@ module.exports = function createSpotifyPlayer({
     providerName: "spotify",
     waitForDelivery: () => work || Promise.resolve(),
   });
+  const clearSpotify = require("./spotify-clear")({
+    queue,
+    provider,
+    changed,
+    entries,
+    waitForDelivery: () => work || Promise.resolve(),
+    holdAdmissions: () => admission.hold(),
+  });
   async function handle(method, payload = {}) {
     if (method === "flush") return trigger();
     if (method === "status") {
+      const version = resetVersion;
       const status = await provider("status", null);
+      if (version === resetVersion)
+        nativeWaiting = (status.handoffs || [])
+          .filter((row) => row.phase === "appended" && row.entryId)
+          .map((row) => row.entryId);
       const queueRows = entries();
       const localIds = new Set(queueRows.map((row) => row.id));
       return {
@@ -159,6 +177,15 @@ module.exports = function createSpotifyPlayer({
       if (moderating) return { ok: false, code: "rejected", reason: "player_control_busy" };
       moderating = true;
       try {
+        // The app's clear action is scoped to its own Spotify requests. Native
+        // receipts are advisory and cannot be required for clearing local work.
+        if (payload.action === "clear" && payload.force === true) {
+          resetVersion++;
+          lastError = "";
+          const waiting = nativeWaiting;
+          nativeWaiting = [];
+          return clearSpotify(waiting);
+        }
         return await moderate(payload);
       } finally {
         moderating = false;
@@ -188,6 +215,7 @@ module.exports = function createSpotifyPlayer({
     return { ok: false, error: "spotify_method_invalid" };
   }
   async function submit(payload) {
+    const version = resetVersion;
     if (!(await isSelected())) return { ok: false, code: "rejected", reason: "player_inactive" };
     const state = queue.status();
     let result;
@@ -208,6 +236,8 @@ module.exports = function createSpotifyPlayer({
     }
     if (!result.ok) return { ok: false, code: "rejected", reason: result.error };
     if (!(await isSelected())) return { ok: false, code: "rejected", reason: "player_inactive" };
+    if (version !== resetVersion)
+      return { ok: false, code: "rejected", reason: "player_control_busy" };
     let submitted = await admission.submit({ ...payload, candidate: result.candidate });
     if (submitted.ok) {
       submitted = await require("./desktop-queue-position")(queue, "spotify", submitted, () =>

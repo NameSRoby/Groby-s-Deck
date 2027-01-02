@@ -432,3 +432,29 @@ function renderTidalRequests({ state, requesters, refresh, refreshState, moderat
     cell.textContent = "NO TIDAL REQUESTS";
   }
 }
+
+window.installTidalRefresh = function ({
+  selected,
+  refreshTidal,
+  invalidate,
+  call,
+  setNotice,
+  tidalErrorMessage,
+}) {
+  async function refreshDelivery() {
+    invalidate();
+    await refreshTidal();
+    if (selected() === "tidal") {
+      await call("song.tidal.experimental.v1", "flush", {});
+      await refreshTidal();
+    }
+  }
+  $("refreshTidal").onclick = () =>
+    void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
+  const refreshPlayer = $("refresh").onclick;
+  $("refresh").onclick = () => {
+    refreshPlayer();
+    if (selected() === "tidal")
+      void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
+  };
+};

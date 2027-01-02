@@ -21,7 +21,7 @@ const OPTIONAL = Object.freeze({
 let context;
 let queue;
 let experimentalTidal, spotify, playerRouting, community, desktopChat, rewardOutcomes;
-let nowPlayingChat;
+let nowPlayingChat, combined;
 let trackVolume, playlists, profileStorage, flushing, playerPreferences, soundcloud;
 let persistTimer;
 let dirty = false;
@@ -329,16 +329,20 @@ async function activate(nextContext) {
       publishPlayback(result);
     },
   });
-  const combined = require("./combined-live")({
+  combined = require("./combined-live")({
     queue,
     context,
     preferences: playerPreferences,
     library: () => playlists.combinedLibrary(),
+    rejectedRequest: (result) => publishChange(result),
     ack: (payload) =>
       handleRequest({ capability: "song.playback.driver.v1", method: "acknowledge", payload }),
     changed: (result, payload) => {
       schedulePersistence();
-      publishChange(result, { method: "submit", payload });
+      publishChange(result, {
+        method: payload.action === "clear" ? "moderate" : "submit",
+        payload,
+      });
       publishPlayback(result);
     },
   });
@@ -366,6 +370,7 @@ function sendResponse(request, result) {
     });
 }
 async function handleRequest(request) {
+  await trackVolume.before(request);
   const previous = rewardOutcomes.before(request, queue);
   const result = await handleOperation(request);
   await trackVolume.observe(request, result);
@@ -487,6 +492,8 @@ async function handleOperation(request) {
   if (request.capability === "song.queue.read.v1") {
     return {
       ...queue.status(request.payload || {}),
+      activePlayer: (await playerPreferences("status", null)).player,
+      combinedIssue: combined.issue(),
       trackVolume: trackVolume.status(),
       integrations: Object.fromEntries(
         Object.entries(optionalStatus).map(([name, value]) => [name, { ...value }]),
@@ -798,6 +805,7 @@ async function handleOperation(request) {
 
 async function deactivate() {
   shuttingDown = true;
+  trackVolume?.close();
   await rewardOutcomes?.stop();
   await community?.stop();
   spotify?.stop();

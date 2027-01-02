@@ -18,7 +18,10 @@ module.exports = function playerRouting({
       (request.capability === "song.queue.submit.v1" && request.method === "submit") ||
       (request.capability === "song.playback.driver.v1" && request.method === "pull") ||
       (request.capability === "song.queue.admin.v1" &&
-        request.payload?.action === "playback_start") ||
+        (request.payload?.action === "playback_start" ||
+          (request.method === "moderate" &&
+            request.payload?.action === "clear" &&
+            request.payload.force === true))) ||
       [
         "song.spotify.player.v1",
         "song.tidal.experimental.v1",
@@ -28,6 +31,19 @@ module.exports = function playerRouting({
     const selected = await preferences("status", null);
     if (!selected.ok) return { value: { ok: false, code: "player_preferences_unavailable" } };
     const payload = request.payload || {};
+    if (
+      request.capability === "song.queue.admin.v1" &&
+      request.method === "moderate" &&
+      payload.action === "clear" &&
+      payload.force === true
+    ) {
+      if (selected.player === "spotify") {
+        request.payload = { action: "clear", force: true, provider: "spotify" };
+        return null;
+      }
+      if (selected.player !== "combined") return { value: { ok: false, code: "player_inactive" } };
+      return { value: combined.forceClear() };
+    }
     if (
       (request.capability === "song.queue.submit.v1" && request.method === "submit") ||
       request.capability === "song.playlist.admin.v1"
@@ -56,7 +72,7 @@ module.exports = function playerRouting({
         return {
           value: {
             ok: false,
-            code: "Finish or clear the current queue before changing Combined playback.",
+            code: "Finish or clear the current queue before changing Combined playback. Use Force clear if a request is stuck.",
           },
         };
       const result = await preferences("select", payload);

@@ -111,6 +111,16 @@ function createNative({ queue, context }) {
     }
     if (receipt?.phase === "finished" || receipt?.phase === "removed")
       return { state: entry.started ? "ended" : "failed" };
+    if (
+      id === "spotify" &&
+      entry.uncertainAt &&
+      Date.now() - entry.uncertainAt < 20000 &&
+      (!receipt || receipt.phase === "unknown" || receipt.reviewOnly)
+    )
+      return {
+        state: "waiting",
+        message: "Checking Spotify for the request. Use Force clear if it stays stuck.",
+      };
     if (receipt?.phase === "unknown" || receipt?.reviewOnly)
       throw Error("Check the native queue before continuing.");
     if (receipt?.phase === "failed") return { state: "failed" };
@@ -133,12 +143,18 @@ function createNative({ queue, context }) {
         requesterLabel: entry.requesterLabel || "",
         requesterKey: entry.requesterKey || "",
       });
+      if (id === "spotify" && result?.error === "spotify_delivery_unconfirmed") {
+        entry.uncertainAt = Date.now();
+        return { state: "waiting", message: "Waiting for Spotify to confirm the request…" };
+      }
       if (!result?.ok || !result.appended)
         throw Error(result?.error || "Check delivery in " + id + ".");
       entry.sent = true;
     }
     if (!receipt && entry.sent && Date.now() - entry.created > 20000)
-      throw Error("Check the native queue. Delivery is unconfirmed.");
+      throw Error(
+        "Delivery is unconfirmed. Check the native queue, then press Start to recheck or Force clear to release the request.",
+      );
     if (command === "pause" && !paused) {
       await control(id, "pause");
       return { state: "waiting", paused: true, message: "Pausing " + id + "…" };

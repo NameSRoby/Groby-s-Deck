@@ -1005,20 +1005,31 @@ body[data-player-provider="combined"] #queue .empty {
 
 .volumeControl .autoTrackLevel:not([hidden]) {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
   font-size: 13px;
-  margin: 10px 0;
+  margin: 8px 0;
 }
-.volumeControl .autoTrackLevel input {
+.volumeControl .autoTrackLevel label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.volumeControl .autoTrackLevel input[type="checkbox"] {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
   margin: 0;
 }
+.volumeControl .autoTrackLevel input[type="number"] {
+  width: 62px;
+  padding: 4px;
+}
 .autoTrackLevel small {
   display: block;
+  flex-basis: 100%;
   font-weight: 400;
-  margin-top: 3px;
+  margin-top: 0;
   line-height: 1.45;
 }

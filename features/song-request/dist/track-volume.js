@@ -28,72 +28,26 @@ module.exports = function trackVolume({ context, queue, preferences }) {
     );
     if (!reply?.ok) throw Error("Check volume control on the playback device.");
   }
-  // Compare robust peak estimates between songs. No audio stream or samples leave Windows.
-  let reference;
-  async function measure(row) {
-    if (
-      row.provider !== "tidal" ||
-      row.saved !== null ||
-      row.done ||
-      row.revision !== queue.volumeRevision() ||
-      !queue.status().autoLevelTidal
-    )
-      return;
-    const now = Date.now();
-    if (now < row.nextSample) return;
-    row.nextSample = now + 1500;
-    if (++row.attempts >= 12) row.done = true;
-    const sample = await context.callCapability(
-      nativeHosts.tidal,
-      "peak",
-      { trackId: row.id },
-      { timeoutMs: 2000 },
-    );
-    const { autoLevelTidal, volume } = queue.status();
-    if (
-      !autoLevelTidal ||
-      row.revision !== queue.volumeRevision() ||
-      !sample?.ok ||
-      !Number.isFinite(sample.peak) ||
-      sample.peak < 0.015 ||
-      sample.peak > 1
-    )
-      return;
-    row.peaks.push(sample.peak);
-    if (row.peaks.length < 6) return;
-    row.done = true;
-    const peak = row.peaks.sort((a, b) => a - b)[4];
-    const previous = reference;
-    reference = previous ? previous * 0.8 + peak * 0.2 : peak;
-    if (!previous || !volume.control || !volume.outputPercent) return;
-    const ratio = previous / peak;
-    if (Math.abs(ratio - 1) < 0.15) return;
-    const level = Math.min(
-      100,
-      Math.max(1, Math.round(volume.control * Math.min(1.12, Math.max(0.8, Math.sqrt(ratio))))),
-    );
-    if (level === volume.control) return;
-    const status = await context.callCapability(nativeHosts.tidal, "status", null, {
-      timeoutMs: 2000,
-    });
-    if (
-      !status?.connected ||
-      !status.volumeAvailable ||
-      String(status.current?.trackId) !== String(row.id) ||
-      row.revision !== queue.volumeRevision() ||
-      !queue.status().autoLevelTidal
-    )
-      return;
-    queue.volumeOverride(level);
-    try {
-      await output(row.provider);
-      row.adjusted = level;
-    } catch (error) {
-      if (row.revision === queue.volumeRevision()) queue.volumeOverride(null);
-      row.error = error.message;
+  const meter = require("./loudness")({ queue, context, output, nativeHosts, identity });
+  const measure = meter.measure;
+  async function restore(row) {
+    if (!queue.volumeOverride(null) || !row || !nativeHosts[row.provider]) return;
+    if (row.adjusted !== undefined) {
+      // If the device changed after our last correction, leave its new setting alone.
+      const state = await context.callCapability(nativeHosts[row.provider], "status", null, {
+        timeoutMs: 2500,
+      });
+      if (
+        !state?.connected ||
+        !state.volumeAvailable ||
+        row.revision !== queue.volumeRevision() ||
+        (Number.isInteger(state.volumePercent) && state.volumePercent !== row.expected)
+      )
+        return;
     }
+    await output(row.provider);
   }
-  async function follow(provider, id, occurrence) {
+  async function follow(provider, id, occurrence, nativeUid) {
     const track = identity(provider, id);
     if (!track || !occurrence) return;
     const token = createHash("sha256")
@@ -108,9 +62,8 @@ module.exports = function trackVolume({ context, queue, preferences }) {
     const row = {
       id,
       revision: queue.volumeRevision(),
-      peaks: [],
+      nativeUid,
       nextSample: 0,
-      attempts: 0,
       provider,
       key,
       token,
@@ -120,8 +73,11 @@ module.exports = function trackVolume({ context, queue, preferences }) {
       saved: null,
     };
     const previous = current;
+    meter.stop(previous);
     current = row;
-    const change = queue.volumeOverride(null);
+    const corrected = previous?.adjusted !== undefined;
+    if (corrected) await restore(previous).catch(() => {});
+    const change = !corrected && queue.volumeOverride(null);
     row.baseline = queue.status().volume.control;
     try {
       const reply = await storage("get", key);
@@ -130,9 +86,10 @@ module.exports = function trackVolume({ context, queue, preferences }) {
       if (Number.isInteger(level) && level >= 0 && level <= 100) {
         row.recalled = true;
         row.saved = level;
-        if (row.revision === queue.volumeRevision()) queue.volumeOverride(level);
+        if (!row.manual && row.revision === queue.volumeRevision()) queue.volumeOverride(level);
       }
       if (
+        !row.manual &&
         row.revision === queue.volumeRevision() &&
         (row.saved !== null || (change && previous?.provider === provider))
       )
@@ -144,8 +101,9 @@ module.exports = function trackVolume({ context, queue, preferences }) {
   }
   async function finish() {
     const previous = current;
+    meter.stop(previous);
     current = null;
-    if (queue.volumeOverride(null) && previous) await output(previous.provider);
+    await restore(previous);
   }
   async function observe(request, result) {
     const { capability, method } = request;
@@ -176,9 +134,33 @@ module.exports = function trackVolume({ context, queue, preferences }) {
       method === "moderate" &&
       request.payload?.action !== "volume" &&
       !queue.playbackStatus().managed &&
-      !nativeHosts[current.provider]
+      (!nativeHosts[current.provider] || request.payload?.force === true)
     )
       await finish();
+    if (
+      capability === "song.queue.admin.v1" &&
+      method === "configure" &&
+      request.payload?.normalization &&
+      current
+    ) {
+      meter.stop(current);
+      if (
+        !current.manual &&
+        current.revision === queue.volumeRevision() &&
+        current.saved === null
+      ) {
+        if (current.adjusted !== undefined) await restore(current);
+        Object.assign(current, {
+          done: false,
+          adjusted: undefined,
+          expected: undefined,
+          reading: null,
+          correctionDb: undefined,
+          message: "",
+          nextSample: 0,
+        });
+      }
+    }
     if (method !== "status") return;
     const provider = { "song.spotify.player.v1": "spotify", "song.tidal.experimental.v1": "tidal" }[
       capability
@@ -195,7 +177,7 @@ module.exports = function trackVolume({ context, queue, preferences }) {
       // A transient status gap is not a new play. Keep the token to prevent replaying a saved gain.
       return;
     }
-    await follow(provider, song.uri || song.trackId, song.uid);
+    if (!song.paused) await follow(provider, song.uri || song.trackId, song.uid, song.uid);
   }
   function ordered(task) {
     const work = serial.then(task);
@@ -203,24 +185,58 @@ module.exports = function trackVolume({ context, queue, preferences }) {
     return work;
   }
   return {
-    observe(request, result) {
-      // The desktop mixer writes an absolute TIDAL percentage outside the slider route.
-      // Invalidate a pending recall immediately, even while the storage lookup is running.
+    before(request) {
+      const { capability, method, payload } = request;
       if (
-        result?.ok &&
-        request.capability === "song.tidal.experimental.v1" &&
-        request.method === "volume" &&
-        current?.provider === "tidal" &&
-        Number.isInteger(request.payload?.percent)
+        (capability === "song.queue.admin.v1" &&
+          ((method === "moderate" && payload?.action === "volume") ||
+            (method === "configure" &&
+              (payload?.volumeFloorPercent !== undefined ||
+                payload?.volumeCeilingPercent !== undefined)))) ||
+        (capability === "song.tidal.experimental.v1" && method === "volume") ||
+        (capability === "song.spotify.player.v1" &&
+          method === "control" &&
+          payload?.action === "volume")
       ) {
+        meter.manual(current);
+        // Any in-flight automatic device command must settle before the manual one.
+        return serial;
+      }
+      if (
+        current &&
+        capability === "song.playback.driver.v1" &&
+        method === "acknowledge" &&
+        payload?.leaseId === current.occurrence &&
+        ["ended", "skipped", "failed"].includes(payload.state)
+      )
+        meter.manual(current);
+    },
+    close() {
+      meter.stop(current);
+    },
+    observe(request, result) {
+      // Desktop actions can write an absolute percentage outside the slider route.
+      // Invalidate a pending recall immediately, even while the storage lookup is running.
+      const directPercent =
+        current?.provider === "tidal" &&
+        request.capability === "song.tidal.experimental.v1" &&
+        request.method === "volume"
+          ? request.payload?.percent
+          : current?.provider === "spotify" &&
+              request.capability === "song.spotify.player.v1" &&
+              request.method === "control" &&
+              request.payload?.action === "volume"
+            ? request.payload.value
+            : null;
+      if (result?.ok && Number.isInteger(directPercent)) {
         const { floorPercent: low, ceilingPercent: high, control } = queue.status().volume;
         const level =
-          high > low ? Math.round(((request.payload.percent - low) * 100) / (high - low)) : control;
+          high > low ? Math.round(((directPercent - low) * 100) / (high - low)) : control;
         queue.moderate({ action: "volume", value: Math.max(0, Math.min(100, level)) });
         return;
       }
       if (
-        !["acknowledge", "select", "moderate"].includes(request.method) &&
+        !["acknowledge", "select", "moderate", "configure"].includes(request.method) &&
         !(
           request.method === "status" &&
           ["song.spotify.player.v1", "song.tidal.experimental.v1"].includes(request.capability)
@@ -235,11 +251,13 @@ module.exports = function trackVolume({ context, queue, preferences }) {
             adjusted: current.revision === queue.volumeRevision() ? current.adjusted : undefined,
             token: current.token,
             saved: current.saved,
+            normalization: meter.status(current),
             error: current.error,
           }
         : null;
     },
     save(input) {
+      if (current && input.token === current.token) meter.manual(current);
       return ordered(async () => {
         if (!current || current.token !== input.token)
           return { ok: false, code: "The track changed. Check the current song." };

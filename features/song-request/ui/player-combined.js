@@ -242,6 +242,7 @@ window.installCombinedWorkspace = function ({ selected, setupPage, intakePanel, 
     combinedSetup.hidden = !combined;
     $("monitorTidal").hidden = combined;
     if (!combined) {
+      issue.hidden = true;
       pages.hidden = true;
       offset = 0;
       $("clear").disabled = false;
@@ -281,7 +282,15 @@ window.installCombinedWorkspace = function ({ selected, setupPage, intakePanel, 
     const current = displayedRequest(state);
     return current ? { ...state, primary: current } : state;
   }
+  const issue = document.createElement("p");
+  issue.setAttribute("role", "status");
+  issue.className = "notice bad";
+  issue.hidden = true;
+  $("queueHeading").before(issue);
   function renderCombinedQueue(state, originalRenderQueue) {
+    issue.hidden = !state.combinedIssue;
+    if (issue.textContent !== (state.combinedIssue || ""))
+      issue.textContent = state.combinedIssue || "";
     const upcoming = state.queue;
     const queued = state.counts.queued;
     const start = state.page.offset;

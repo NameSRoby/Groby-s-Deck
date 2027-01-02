@@ -8,9 +8,39 @@ const hosts = {
   youtube: "youtube.catalog.host.v1",
   soundcloud: "soundcloud.catalog.host.v1",
 };
-module.exports = function combinedLive({ context, queue, library, preferences, ack, changed }) {
-  const transport = createNative({ queue, context });
-  let stopping = false,
+module.exports = function combinedLive({
+  context,
+  queue,
+  library,
+  preferences,
+  ack,
+  changed,
+  rejectedRequest,
+}) {
+  // Each reset detaches the old transport. A late host reply must not send
+  // a follow-up command, renew a lease or acknowledge a newer request.
+  let session = 0;
+  const cancellations = new Set();
+  function freshTransport() {
+    const owner = session;
+    return createNative({
+      queue,
+      context: {
+        async callCapability(...args) {
+          check(owner);
+          const result = await context.callCapability(...args);
+          check(owner);
+          return result;
+        },
+      },
+    });
+  }
+  function check(owner) {
+    if (owner !== session) throw Error("Queue cleared. Press Start to take requests.");
+  }
+  let transport = freshTransport();
+  let lastIssue = "",
+    stopping = false,
     secondary = "";
   let driver = "",
     lastSeen = 0,
@@ -27,10 +57,16 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
     const intent = route(profile, payload.query);
     if (intent.error) return rejected(intent.error);
     const state = queue.status(),
-      version = generation;
+      version = generation,
+      owner = session;
     if (state.paused) return rejected("intake_paused");
     if (pending + state.counts.queued >= state.limits.maxQueue) return rejected("queue_full");
     pending++;
+    let cancel;
+    const cancellation = new Promise((resolve) => {
+      cancel = resolve;
+      cancellations.add(cancel);
+    });
     const policy = { ...state.catalogPolicy, maxDurationMs: state.limits.maxDurationMs };
     const lookup = Promise.resolve()
       .then(() =>
@@ -40,15 +76,20 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
           {
             query: intent.query,
             policy,
-            ...(intent.provider === "youtube" ? { maxDurationMs: policy.maxDurationMs } : {}),
+            ...(["youtube", "soundcloud"].includes(intent.provider)
+              ? { maxDurationMs: policy.maxDurationMs }
+              : {}),
           },
           { timeoutMs: 20000 },
         ),
       )
-      .catch(() => null);
+      .catch(() => ({
+        reason:
+          intent.provider === "soundcloud" ? "soundcloud_search_unavailable" : "track_unavailable",
+      }));
     const ordered = admissions
       .then(async () => {
-        const result = await lookup;
+        const result = await Promise.race([lookup, cancellation]);
         if (stopping || !connected() || version !== generation) return rejected("player_inactive");
         if (!result?.ok || result.candidate?.provider !== intent.provider)
           return rejected(result?.reason || result?.error || "track_unavailable");
@@ -56,7 +97,10 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
         if (reply.ok) changed(reply, payload);
         return reply;
       })
-      .finally(() => pending--);
+      .finally(() => {
+        cancellations.delete(cancel);
+        if (owner === session) pending--;
+      });
     admissions = ordered.catch(() => {});
     return ordered;
   }
@@ -72,18 +116,21 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
     return null;
   }
   async function report(state, position = 0) {
+    const owner = session;
     const reply = await ack({
       state,
       driverId: driver,
       leaseId: active.leaseId,
       positionMs: Math.round(Math.max(0, Number(position) || 0)),
     });
+    check(owner);
     if (!reply.ok) throw Error(reply.code);
     if (state === "started") active.announced = true;
     if (["failed", "skipped", "ended"].includes(state)) active = null;
   }
-  async function tick(input) {
+  async function tick(input, owner) {
     const selection = await preferences("status", null);
+    check(owner);
     if (selection.player !== "combined") throw Error("Combined is no longer selected.");
     const profile = selection.profile;
     if (driver !== input.driverId) {
@@ -95,6 +142,7 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
     }
     lastSeen = Date.now();
     if (input.action === "connect") {
+      lastIssue = "";
       queue.moderate({ action: "playback_start" });
       queue.controlPlayback({ action: "resume" });
       return { ok: true, state: "ready" };
@@ -189,6 +237,7 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
       try {
         result = await transport.step(active, control);
       } catch (error) {
+        check(owner);
         if (!error.awaitingMedia) active.skipRequested = false;
         throw error;
       }
@@ -223,7 +272,54 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
     };
   }
   return {
-    submit,
+    issue: () => lastIssue,
+    async submit(payload, profile) {
+      const owner = session;
+      const reply = await submit(payload, profile);
+      if (owner === session) {
+        if (reply.ok) lastIssue = "";
+        else {
+          const { REASONS } = require("./chat-responses");
+          const detail = Object.hasOwn(REASONS, reply.reason)
+            ? REASONS[reply.reason]
+            : "check the link and enabled services in Setup";
+          lastIssue = "Last request declined · " + detail;
+          rejectedRequest?.(reply);
+        }
+      }
+      return reply;
+    },
+    forceClear() {
+      lastIssue = "";
+      const previous = active;
+      session++;
+      generation++;
+      for (const cancel of cancellations) cancel(null);
+      cancellations.clear();
+      transport = freshTransport();
+      pending = cursor = 0;
+      admissions = serial = Promise.resolve();
+      active = null;
+      driver = secondary = "";
+      stopping = false;
+      const payload = { action: "clear", force: true };
+      const result = queue.moderate(payload);
+      changed(result, payload);
+      if (previous?.sent && previous.candidate.provider === "spotify") {
+        // Only ask to remove our waiting occurrence. Never skip the current song.
+        void Promise.resolve()
+          .then(() =>
+            context.callCapability(
+              hosts.spotify,
+              "remove",
+              { entryId: previous.nativeId, queuedOnly: true },
+              { timeoutMs: 8000 },
+            ),
+          )
+          .catch(() => {});
+      }
+      return result;
+    },
     busy: () => Boolean(active || pending || secondary),
     update(input) {
       // Serialize lineup edits with transport ticks, without releasing the active lease.
@@ -258,6 +354,7 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
       return operation;
     },
     reset() {
+      lastIssue = "";
       stopping = false;
       secondary = "";
       transport.reset();
@@ -266,8 +363,9 @@ module.exports = function combinedLive({ context, queue, library, preferences, a
       cursor = 0;
     },
     run(input) {
+      const owner = session;
       const operation = serial
-        .then(() => tick(input))
+        .then(() => tick(input, owner))
         .catch((error) =>
           error.awaitingMedia
             ? {

@@ -64,7 +64,7 @@ function createSongQueue(options = {}) {
   let restrictedRequesterLabels = {};
   let limits = { ...DEFAULTS };
   let gainRev = 0,
-    autoLevelTidal = false;
+    normalization = { enabled: false, target: -14 };
   let volume = 100,
     baseVolume = null;
   let volumeFloorPercent = 0;
@@ -365,44 +365,8 @@ function createSongQueue(options = {}) {
     };
   }
 
-  function observe(payload = {}) {
-    const provider = text(payload.provider, 40).toLowerCase();
-    const sourceId = text(payload.sourceId, 120);
-    if (!PROVIDER_RE.test(provider) || !sourceId) return { ok: false, code: "observation_invalid" };
-    const key = `${provider}:${sourceId}`;
-    if (payload.available === false) observations.delete(key);
-    else {
-      const title = text(payload.title, 200);
-      if (!title) return { ok: false, code: "observation_invalid" };
-      observations.set(key, {
-        source: "observed",
-        provider,
-        sourceId,
-        available: true,
-        title,
-        artists: Array.isArray(payload.artists)
-          ? payload.artists
-              .slice(0, 8)
-              .map((value) => text(value, 100))
-              .filter(Boolean)
-          : [],
-        artworkUrl:
-          require("./player-artwork").observed(payload.artworkUrl) ||
-          (provider === "spotify" ? require("./player-artwork").spotify(payload.artworkUrl) : ""),
-        album: text(payload.album, 200),
-        status: ["playing", "paused", "stopped"].includes(payload.status)
-          ? payload.status
-          : "stopped",
-        positionMs: integer(payload.positionMs, 0, 86400000, 0),
-        durationMs: integer(payload.durationMs, 0, 86400000, 0),
-        observedAt: integer(payload.observedAt, 0, Number.MAX_SAFE_INTEGER, Number(now())),
-      });
-      while (observations.size > 4) observations.delete(observations.keys().next().value);
-    }
-    playbackRevision += 1;
-    return { ok: true, code: "observed", revision: playbackRevision };
-  }
-
+  const observe = (payload) =>
+    require("./observe-playback")(observations, now, () => ++playbackRevision, payload);
   function trimState() {
     recent = recent.slice(-limits.maxRecent);
     seenRequests = seenRequests.slice(-limits.maxRecent);
@@ -488,7 +452,7 @@ function createSongQueue(options = {}) {
           })),
         blockedSongs: songRestrictions.count(),
       },
-      autoLevelTidal,
+      normalization: { ...normalization },
       volume: volumeState(),
       counts: {
         queued: visibleQueue.length,
@@ -743,6 +707,12 @@ function createSongQueue(options = {}) {
       case "clear": {
         const before = queue.length;
         managedPlayback = payload.upcomingOnly ? combinedCurrent() : null;
+        if (payload.force) {
+          playbackEnabled = false;
+          if (baseVolume !== null) volume = baseVolume;
+          baseVolume = null;
+          gainRev++;
+        }
         queue = queue.filter((row) => row.id === managedPlayback?.entryId);
         const removed = before - queue.length;
         playbackRevision += 1;
@@ -950,16 +920,14 @@ function createSongQueue(options = {}) {
   }
 
   function configure(payload = {}) {
-    const nextFloor = integer(payload.volumeFloorPercent, 0, 100, volumeFloorPercent);
-    const nextCeiling = integer(payload.volumeCeilingPercent, 0, 100, volumeCeilingPercent);
-    if (nextFloor > nextCeiling)
-      return {
-        ...publicState(),
-        ok: false,
-        code: "volume_range_invalid",
-        error: "volume_floor_above_ceiling",
-      };
-    autoLevelTidal = payload.autoLevelTidal ?? autoLevelTidal;
+    const settings = require("./output-settings")(payload, volumeState(), normalization);
+    if (!settings.ok) return { ...publicState(), ...settings };
+    const { nextFloor, nextCeiling } = settings;
+    normalization = settings.normalization;
+    if (nextFloor !== volumeFloorPercent || nextCeiling !== volumeCeilingPercent) {
+      gainRev++;
+      baseVolume = null;
+    }
     volumeFloorPercent = nextFloor;
     volumeCeilingPercent = nextCeiling;
     if (payload.limits && typeof payload.limits === "object") {
@@ -1007,7 +975,7 @@ function createSongQueue(options = {}) {
           .filter((key) => restrictedRequesterLabels[key])
           .map((key) => [key, { ...restrictedRequesterLabels[key] }]),
       ),
-      autoLevelTidal,
+      normalization: { ...normalization },
       volume: baseVolume ?? volume,
       volumeFloorPercent,
       volumeCeilingPercent,
@@ -1106,7 +1074,11 @@ function createSongQueue(options = {}) {
       recent: recentRequesters,
       text,
     });
-    autoLevelTidal = snapshot.autoLevelTidal === true;
+    // An old TIDAL peak preference never grants cross-service capture.
+    normalization = {
+      enabled: snapshot.normalization?.enabled === true,
+      target: integer(snapshot.normalization?.target, -24, -10, -14),
+    };
     baseVolume = null;
     gainRev++;
     volume = integer(snapshot.volume, 0, 100, 100);

@@ -2675,21 +2675,32 @@ body[data-player-provider="combined"] #queue .empty {
 
 .volumeControl .autoTrackLevel:not([hidden]) {
   display: flex;
-  align-items: flex-start;
-  gap: 8px;
+  align-items: center;
+  gap: 8px 14px;
+  flex-wrap: wrap;
   font-size: 13px;
-  margin: 10px 0;
+  margin: 8px 0;
 }
-.volumeControl .autoTrackLevel input {
+.volumeControl .autoTrackLevel label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.volumeControl .autoTrackLevel input[type="checkbox"] {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
   margin: 0;
 }
+.volumeControl .autoTrackLevel input[type="number"] {
+  width: 62px;
+  padding: 4px;
+}
 .autoTrackLevel small {
   display: block;
+  flex-basis: 100%;
   font-weight: 400;
-  margin-top: 3px;
+  margin-top: 0;
   line-height: 1.45;
 }
 
@@ -3917,6 +3928,32 @@ function renderTidalRequests({ state, requesters, refresh, refreshState, moderat
   }
 }
 
+window.installTidalRefresh = function ({
+  selected,
+  refreshTidal,
+  invalidate,
+  call,
+  setNotice,
+  tidalErrorMessage,
+}) {
+  async function refreshDelivery() {
+    invalidate();
+    await refreshTidal();
+    if (selected() === "tidal") {
+      await call("song.tidal.experimental.v1", "flush", {});
+      await refreshTidal();
+    }
+  }
+  $("refreshTidal").onclick = () =>
+    void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
+  const refreshPlayer = $("refresh").onclick;
+  $("refresh").onclick = () => {
+    refreshPlayer();
+    if (selected() === "tidal")
+      void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
+  };
+};
+
 /**
  * Player moderation.
  * Developer context and change constraints:
@@ -4936,28 +4973,34 @@ function installPlayerVolumeControls(soundcloud) {
   note.id = "volumeNotice";
   note.setAttribute("role", "status");
   group.append(note);
-  const automatic = document.createElement("label");
+  const automatic = document.createElement("section");
   automatic.className = "autoTrackLevel";
   automatic.innerHTML =
-    '<input id="autoLevelTidal" type="checkbox"><span>Auto-level TIDAL songs<small>Uses the Windows app meter for unsaved songs. Manual changes take priority. For a fixed output, also turn off volume normalization in TIDAL.</small></span>';
+    '<label><input id="autoLevelEnabled" type="checkbox"><span>Normalize songs</span></label><label>Target <input id="normalizationTarget" type="number" min="-24" max="-10" step="1" value="-14"> LUFS</label><small>Uses the optional local app meter when available. Manual changes take priority. Measures the local player app only. Other sounds in the same app may affect the reading.</small>';
   group.append(automatic);
-  const enabled = automatic.querySelector("input");
-  enabled.onchange = async () => {
-    const value = enabled.checked;
-    enabled.disabled = true;
+  const enabled = automatic.querySelector("#autoLevelEnabled"),
+    target = automatic.querySelector("#normalizationTarget");
+  async function saveNormalization() {
+    const value = {
+      enabled: enabled.checked,
+      target: Math.max(-24, Math.min(-10, Math.round(Number(target.value) || -14))),
+    };
+    enabled.disabled = target.disabled = true;
     try {
-      const reply = await call("song.queue.admin.v1", "configure", { autoLevelTidal: value });
+      target.value = value.target;
+      const reply = await call("song.queue.admin.v1", "configure", { normalization: value });
       if (!reply.ok) throw Error(reply.code);
-      note.textContent = value
-        ? "Auto-level on. The first song sets a reference."
-        : "Auto-level off.";
+      note.textContent = value.enabled
+        ? `Normalization on · target ${value.target} LUFS.`
+        : "Normalization off.";
     } catch (error) {
-      enabled.checked = !value;
       note.textContent = error.message;
     } finally {
-      enabled.disabled = false;
+      enabled.disabled = target.disabled = false;
     }
-  };
+  }
+  enabled.onchange = () => void saveNormalization();
+  target.onchange = () => void saveNormalization();
   const song = document.createElement("div");
   song.className = "trackLevel";
   song.hidden = true;
@@ -4976,6 +5019,17 @@ function installPlayerVolumeControls(soundcloud) {
     label.textContent = writing
       ? "Saving..."
       : track.error ||
+        [
+          track.normalization?.message,
+          Number.isFinite(track.normalization?.lufs)
+            ? `${track.normalization.lufs.toFixed(1)} LUFS`
+            : "",
+          Number.isFinite(track.normalization?.correctionDb)
+            ? `${track.normalization.correctionDb > 0 ? "+" : ""}${track.normalization.correctionDb.toFixed(1)} dB`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") ||
         (track.saved == null
           ? track.adjusted != null
             ? "Auto-leveled to " + track.adjusted + "%"
@@ -5157,7 +5211,7 @@ function installPlayerVolumeControls(soundcloud) {
     }
     lastOutput = undefined;
     const current = ++generation;
-    automatic.hidden = !["tidal", "combined"].includes(selected());
+    automatic.hidden = false;
     group.hidden = false;
     floor.parentElement.hidden = false;
     ceiling.parentElement.hidden = false;
@@ -5184,8 +5238,12 @@ function installPlayerVolumeControls(soundcloud) {
   return {
     select,
     track(state, auto) {
-      automatic.hidden = !["tidal", "combined"].includes(selected());
-      if (!enabled.disabled) enabled.checked = auto === true;
+      automatic.hidden = false;
+      if (!enabled.disabled && auto && typeof auto === "object") {
+        enabled.checked = auto.enabled === true;
+        if (document.activeElement !== target && Number.isFinite(auto.target))
+          target.value = Math.max(-24, Math.min(-10, auto.target));
+      }
       if (!writing || state?.token !== track?.token) {
         track = state;
         describe();
@@ -6257,6 +6315,7 @@ window.installCombinedWorkspace = function ({ selected, setupPage, intakePanel, 
     combinedSetup.hidden = !combined;
     $("monitorTidal").hidden = combined;
     if (!combined) {
+      issue.hidden = true;
       pages.hidden = true;
       offset = 0;
       $("clear").disabled = false;
@@ -6296,7 +6355,15 @@ window.installCombinedWorkspace = function ({ selected, setupPage, intakePanel, 
     const current = displayedRequest(state);
     return current ? { ...state, primary: current } : state;
   }
+  const issue = document.createElement("p");
+  issue.setAttribute("role", "status");
+  issue.className = "notice bad";
+  issue.hidden = true;
+  $("queueHeading").before(issue);
   function renderCombinedQueue(state, originalRenderQueue) {
+    issue.hidden = !state.combinedIssue;
+    if (issue.textContent !== (state.combinedIssue || ""))
+      issue.textContent = state.combinedIssue || "";
     const upcoming = state.queue;
     const queued = state.counts.queued;
     const start = state.page.offset;
@@ -6630,6 +6697,57 @@ window.installCombinedPlayer = function ({ soundcloud, selected, showView }) {
         $("addSong").disabled = false;
       }
     },
+  };
+};
+
+/** Shared recovery control for the Player and Request Queue panels. */
+window.installQueueReset = function ({ call, refresh, notice, released }) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "danger";
+  button.textContent = "Force clear";
+  button.hidden = true;
+  button.id = "forceClear";
+  document.getElementById("clear").after(button);
+  const dialog = document.createElement("dialog");
+  dialog.setAttribute("aria-labelledby", "resetQueueTitle");
+  dialog.style.cssText =
+    "background:var(--panel,#192438);color:inherit;border:1px solid currentColor;border-radius:10px;max-width:min(26rem,85vw);padding:20px";
+  dialog.innerHTML =
+    '<strong id="resetQueueTitle">Force clear requests?</strong><p></p><p>Music already sent to a desktop player may still play. Check its queue before restarting.</p><div class="actions"><button type="button" autofocus>Cancel</button> <button type="button" class="danger">Force clear</button></div>';
+  document.body.append(dialog);
+  const [cancel, confirm] = dialog.querySelectorAll("button");
+  let player;
+  button.onclick = () => dialog.showModal();
+  cancel.onclick = () => dialog.close();
+  confirm.onclick = async () => {
+    dialog.close();
+    button.disabled = true;
+    try {
+      const result = await call("song.queue.admin.v1", "moderate", {
+        action: "clear",
+        force: true,
+      });
+      if (!result.ok) throw Error(result.reason || result.code);
+      released?.();
+      await refresh();
+      notice(
+        "App queue cleared. You can switch players now. Check the desktop queue for previously sent requests.",
+      );
+    } catch (error) {
+      notice(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  };
+  return (next) => {
+    if (player !== next && dialog.open) dialog.close();
+    player = next;
+    button.hidden = !["combined", "spotify"].includes(player);
+    dialog.querySelector("p").textContent =
+      player === "combined"
+        ? "End this Combined session and remove current and waiting requests. Press Start to accept new requests."
+        : "Remove all Spotify requests from the app, including stuck deliveries.";
   };
 };
 
@@ -7026,6 +7144,14 @@ window.installCombinedPlayer = function ({ soundcloud, selected, showView }) {
   }
   const soundcloud = installSoundCloudPlayer();
   const combinedPlayer = window.installCombinedPlayer({ soundcloud, selected, showView });
+  const updateQueueReset = window.installQueueReset({
+    call: (...args) => call(...args),
+    refresh: () => refreshState(),
+    notice: setNotice,
+    released: () => {
+      if (selected() === "combined") combinedPlayer.select();
+    },
+  });
   const volumeControls = installPlayerVolumeControls(soundcloud);
   window.grobySoundCloud = soundcloud;
   let soundcloudQueue = null;
@@ -7076,7 +7202,7 @@ window.installCombinedPlayer = function ({ soundcloud, selected, showView }) {
     tidal: () => renderTidalQueue(),
   };
   renderQueue = function (state) {
-    volumeControls.track(state.trackVolume, state.autoLevelTidal);
+    volumeControls.track(state.trackVolume, state.normalization);
     return queueRenderers[selected()](state);
   };
   let recentRequesters = new Map();
@@ -7488,6 +7614,7 @@ window.installCombinedPlayer = function ({ soundcloud, selected, showView }) {
     void soundcloud.select();
     void volumeControls.select();
     spotify.select();
+    updateQueueReset(selected());
     combinedPlayer.select();
     configureCombinedSetup();
     if (selected() === "combined" && view === "setup") showView(view);
@@ -7552,22 +7679,16 @@ window.installCombinedPlayer = function ({ soundcloud, selected, showView }) {
       $("monitorTidal").disabled = false;
     }
   };
-  async function refreshDelivery() {
-    companionCheckedAt = 0;
-    await refreshTidal();
-    if (selected() === "tidal") {
-      await call("song.tidal.experimental.v1", "flush", {});
-      await refreshTidal();
-    }
-  }
-  $("refreshTidal").onclick = () =>
-    void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
-  const refreshPlayer = $("refresh").onclick;
-  $("refresh").onclick = () => {
-    refreshPlayer();
-    if (selected() === "tidal")
-      void refreshDelivery().catch((error) => setNotice(tidalErrorMessage(error), true));
-  };
+  window.installTidalRefresh({
+    selected,
+    refreshTidal,
+    invalidate: () => {
+      companionCheckedAt = 0;
+    },
+    call,
+    setNotice,
+    tidalErrorMessage,
+  });
   $("installTidalCompanion").onclick = () => manageCompanion("install");
   $("updateTidalCompanion").onclick = () => manageCompanion("update");
   $("uninstallTidalCompanion").onclick = () => manageCompanion("uninstall");

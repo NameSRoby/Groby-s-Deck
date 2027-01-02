@@ -3,10 +3,21 @@
  * between the native snapshot and the local count. Never count personal tracks.
  */
 module.exports = function nativeAdmission({ queue, provider, waitForDelivery, isSelected }) {
-  let checking = 0;
+  let checking = 0,
+    holds = 0,
+    generation = 0;
   return {
     busy: () => checking > 0,
+    hold() {
+      holds++;
+      generation++;
+      return () => {
+        holds = Math.max(0, holds - 1);
+      };
+    },
     async submit(payload) {
+      if (holds) return { ok: false, code: "rejected", reason: "player_control_busy" };
+      const admissionGeneration = generation;
       checking++;
       try {
         await waitForDelivery();
@@ -15,6 +26,8 @@ module.exports = function nativeAdmission({ queue, provider, waitForDelivery, is
           return { ok: false, code: "rejected", reason: "request_limits_unavailable" };
         if (!(await isSelected()))
           return { ok: false, code: "rejected", reason: "player_inactive" };
+        if (holds || admissionGeneration !== generation)
+          return { ok: false, code: "rejected", reason: "player_control_busy" };
         const pending = status.handoffs.filter(
           (row) => !row.reviewOnly && ["appended", "pending", "unknown"].includes(row.phase),
         );

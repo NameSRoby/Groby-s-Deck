@@ -31,28 +31,34 @@ function installPlayerVolumeControls(soundcloud) {
   note.id = "volumeNotice";
   note.setAttribute("role", "status");
   group.append(note);
-  const automatic = document.createElement("label");
+  const automatic = document.createElement("section");
   automatic.className = "autoTrackLevel";
   automatic.innerHTML =
-    '<input id="autoLevelTidal" type="checkbox"><span>Auto-level TIDAL songs<small>Uses the Windows app meter for unsaved songs. Manual changes take priority. For a fixed output, also turn off volume normalization in TIDAL.</small></span>';
+    '<label><input id="autoLevelEnabled" type="checkbox"><span>Normalize songs</span></label><label>Target <input id="normalizationTarget" type="number" min="-24" max="-10" step="1" value="-14"> LUFS</label><small>Uses the optional local app meter when available. Manual changes take priority. Measures the local player app only. Other sounds in the same app may affect the reading.</small>';
   group.append(automatic);
-  const enabled = automatic.querySelector("input");
-  enabled.onchange = async () => {
-    const value = enabled.checked;
-    enabled.disabled = true;
+  const enabled = automatic.querySelector("#autoLevelEnabled"),
+    target = automatic.querySelector("#normalizationTarget");
+  async function saveNormalization() {
+    const value = {
+      enabled: enabled.checked,
+      target: Math.max(-24, Math.min(-10, Math.round(Number(target.value) || -14))),
+    };
+    enabled.disabled = target.disabled = true;
     try {
-      const reply = await call("song.queue.admin.v1", "configure", { autoLevelTidal: value });
+      target.value = value.target;
+      const reply = await call("song.queue.admin.v1", "configure", { normalization: value });
       if (!reply.ok) throw Error(reply.code);
-      note.textContent = value
-        ? "Auto-level on. The first song sets a reference."
-        : "Auto-level off.";
+      note.textContent = value.enabled
+        ? `Normalization on · target ${value.target} LUFS.`
+        : "Normalization off.";
     } catch (error) {
-      enabled.checked = !value;
       note.textContent = error.message;
     } finally {
-      enabled.disabled = false;
+      enabled.disabled = target.disabled = false;
     }
-  };
+  }
+  enabled.onchange = () => void saveNormalization();
+  target.onchange = () => void saveNormalization();
   const song = document.createElement("div");
   song.className = "trackLevel";
   song.hidden = true;
@@ -71,6 +77,17 @@ function installPlayerVolumeControls(soundcloud) {
     label.textContent = writing
       ? "Saving..."
       : track.error ||
+        [
+          track.normalization?.message,
+          Number.isFinite(track.normalization?.lufs)
+            ? `${track.normalization.lufs.toFixed(1)} LUFS`
+            : "",
+          Number.isFinite(track.normalization?.correctionDb)
+            ? `${track.normalization.correctionDb > 0 ? "+" : ""}${track.normalization.correctionDb.toFixed(1)} dB`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") ||
         (track.saved == null
           ? track.adjusted != null
             ? "Auto-leveled to " + track.adjusted + "%"
@@ -252,7 +269,7 @@ function installPlayerVolumeControls(soundcloud) {
     }
     lastOutput = undefined;
     const current = ++generation;
-    automatic.hidden = !["tidal", "combined"].includes(selected());
+    automatic.hidden = false;
     group.hidden = false;
     floor.parentElement.hidden = false;
     ceiling.parentElement.hidden = false;
@@ -279,8 +296,12 @@ function installPlayerVolumeControls(soundcloud) {
   return {
     select,
     track(state, auto) {
-      automatic.hidden = !["tidal", "combined"].includes(selected());
-      if (!enabled.disabled) enabled.checked = auto === true;
+      automatic.hidden = false;
+      if (!enabled.disabled && auto && typeof auto === "object") {
+        enabled.checked = auto.enabled === true;
+        if (document.activeElement !== target && Number.isFinite(auto.target))
+          target.value = Math.max(-24, Math.min(-10, auto.target));
+      }
       if (!writing || state?.token !== track?.token) {
         track = state;
         describe();
