@@ -317,6 +317,8 @@ function createFeaturePlatformExtension(options = {}) {
           caller.featureId === "song-request"
             ? playlistExports.action(payload)
             : { ok: false, code: "export_denied" },
+        "song.loudness.host.v1/setup": (payload, caller) =>
+          caller.featureId === "song-request" ? songMeter.setup(payload) : { ok: false },
         "song.loudness.host.v1/sample": (payload, caller) =>
           caller.featureId === "song-request" ? songMeter.sample(payload) : { ok: false },
         "soundcloud.catalog.host.v1/resolve": (payload, caller) =>

@@ -2,11 +2,11 @@
 
 ## 0.8.52
 
-Core is paired with Song Request 0.45.70 and Twitch Integration 0.12.85.
+Core is paired with Song Request 0.45.71 and Twitch Integration 0.12.85.
 The audio helper passed 22 Rust tests. The playback and lighting run passed 669
 checks, including Windows process loopback. The optional fullscreen focus test
 was skipped. Provider handoffs and late volume writes used simulated services.
-Live paid accounts, physical lighting and a second PC remain unverified.
+A live TIDAL helper produced verified local LUFS estimates. Physical lighting, other live services and a second PC remain unverified.
 
 ## 0.8.51
 

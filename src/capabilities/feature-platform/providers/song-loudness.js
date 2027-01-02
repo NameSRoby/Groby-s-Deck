@@ -1,31 +1,9 @@
 /** Private, short-lived playback meter. No microphone, endpoint, or browser-wide fallback. */
-const path = require("node:path");
+const { catalogRows, resolve } = require("./song-meter-sources");
 const probe = require("../../../../integrations/music-to-light/probe.cjs");
-
 function selectSource(catalog, provider, hostPid) {
-  const processes = new Map(catalog.processes.map((p) => [p.pid, p]));
-  const embedded = ["youtube", "soundcloud"].includes(provider);
-  const candidates = catalog.sources.filter((source) => {
-    if (!source.active || source.kind !== "application") return false;
-    let node = processes.get(source.pid);
-    if (!node || source.id !== "process:" + node.pid + ":" + node.created) return false;
-    const name = path.win32
-      .basename(node.image)
-      .toLowerCase()
-      .replace(/\.exe$/, "");
-    if (!embedded) return name === provider;
-    if (!hostPid || name !== "msedgewebview2") return false;
-    for (let i = 0; i < 32 && node; i++) {
-      if (node.parent === hostPid) return true;
-      const parent = processes.get(node.parent);
-      if (!parent || BigInt(parent.created) > BigInt(node.created)) return false;
-      node = parent;
-    }
-    return false;
-  });
-  return candidates.length === 1 ? candidates[0].id : null;
+  return resolve(catalogRows(catalog, provider, hostPid))?.id ?? null;
 }
-
 // BS.1770 block energies, absolute gate then relative gate 10 LU below the mean.
 function integrated(blocks) {
   const energies = blocks.filter((v) => Number.isFinite(v) && v >= -70).map((v) => 10 ** (v / 10));
@@ -39,6 +17,9 @@ module.exports = function createMeter({
   native = probe,
   hostPid = Number(process.env.RAVELINK_HOST_PID),
 } = {}) {
+  const choices = new Map();
+  const providers = ["spotify", "tidal", "youtube", "soundcloud"];
+  let diagnostic;
   let current;
   function stop() {
     const row = current;
@@ -46,10 +27,26 @@ module.exports = function createMeter({
     row?.capture?.stop();
   }
   async function start(row) {
-    const source = selectSource(await native.applicationCatalog(), row.provider, hostPid);
+    const rows = catalogRows(await native.applicationCatalog(), row.provider, hostPid);
+    const choice = row.choice;
+    const source = resolve(rows, choice)?.id;
     if (current !== row) return;
     if (!source) {
-      row.result = { ok: false, reason: "source" };
+      // Playback metadata can arrive before Windows opens the audio session.
+      if (!choice && !rows.some((r) => r.automatic) && row.retries < 3) {
+        row.retries++;
+        await new Promise((resolve) => setTimeout(resolve, 900));
+        if (current === row) return start(row);
+        return;
+      }
+      row.result = {
+        ok: false,
+        reason: choice
+          ? "expired"
+          : rows.filter((r) => r.automatic).length > 1
+            ? "ambiguous"
+            : "source",
+      };
       return;
     }
     const capture = (row.capture = native.capture(source, { seconds: 18, songMeter: true }));
@@ -85,12 +82,46 @@ module.exports = function createMeter({
     row.result ||= { ok: false, reason: "quiet" };
   }
   return {
-    stop,
+    stop() {
+      stop();
+      diagnostic?.stop();
+    },
+    async setup(input) {
+      const { provider, action, choice = "", token } = input;
+      if (!providers.includes(provider)) return { ok: false, reason: "provider" };
+      if (action === "test") {
+        diagnostic ||= createMeter({ native, hostPid });
+        return diagnostic.sample({ provider, token, choice });
+      }
+      if (action === "cancel") {
+        diagnostic?.sample({ provider, token, stop: true });
+        return { ok: true };
+      }
+      const rows = catalogRows(await native.applicationCatalog(), provider, hostPid);
+      if (action === "select") {
+        if (choice && !resolve(rows, choice)) return { ok: false, reason: "expired" };
+        if (choice) choices.set(provider, choice);
+        else choices.delete(provider);
+        if (current?.provider === provider) stop();
+      }
+      const saved = choices.get(provider) || "";
+      const match = resolve(rows, saved);
+      return {
+        ok: true,
+        choice: saved,
+        apps: rows.map(({ key, label }) => ({ key, label })),
+        detected: match?.label || "",
+        reason: match
+          ? ""
+          : saved
+            ? "expired"
+            : rows.filter((r) => r.automatic).length > 1
+              ? "ambiguous"
+              : "source",
+      };
+    },
     sample(input = {}) {
-      if (
-        !/^[a-f0-9]{64}$/.test(input.token) ||
-        !["spotify", "tidal", "youtube", "soundcloud"].includes(input.provider)
-      )
+      if (!/^[a-f0-9]{64}$/.test(input.token) || !providers.includes(input.provider))
         return { ok: false };
       if (input.stop === true) {
         if (current?.token === input.token) stop();
@@ -98,7 +129,12 @@ module.exports = function createMeter({
       }
       if (current?.token !== input.token || current.provider !== input.provider) {
         stop();
-        const row = (current = { token: input.token, provider: input.provider });
+        const row = (current = {
+          retries: 0,
+          token: input.token,
+          provider: input.provider,
+          choice: input.choice ?? choices.get(input.provider),
+        });
         start(row).catch(() => {
           row.result = { ok: false, reason: "unavailable" };
         });

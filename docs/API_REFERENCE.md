@@ -284,7 +284,7 @@ cover these capabilities:
 | `song.spotify.player.v1`                               | `status`, `flush`, `monitor`, `submit`, `setup`, `control`, `lookup`, `review`                          |
 | `song.chat.commands.v1`                                | `status`, `configure`, `query`                                                                          |
 
-For Song Request, `song.queue.admin.v1/configure` accepts `normalization: { enabled: true, target: -14 }` with an integer target from −24 to −10 LUFS. The default is off. Queue status includes the setting and, when available, `trackVolume.normalization` with measurement and adjustment information. Use `song.player.preferences.v1/track-volume` with the current token to save or forget a level.
+For Song Request, `song.queue.admin.v1/configure` accepts `normalization: { enabled: true, target: -14 }` with an integer target from −40 to −5 LUFS. The default is off. Queue status includes the setting and, when available, `trackVolume.normalization` with measurement and adjustment information. Use `song.player.preferences.v1/meter` to list active audio apps, test or cancel a measurement, or select a temporary per-service source. Use `song.player.preferences.v1/track-volume` with the current token to save or forget a level.
 
 In Combined and Spotify, `moderate` with `{ action: "clear", force: true }` releases stuck app requests. Confirm the destructive action first. Combined ends its driver session. Native players may retain previously delivered songs. For ordinary Combined cleanup use `{ action: "clear", upcomingOnly: true }`.
 

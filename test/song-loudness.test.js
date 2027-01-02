@@ -27,6 +27,22 @@ test("isolated app selection excludes other WebViews, shared browsers and ambigu
   assert.equal(meter.selectSource(catalog, "spotify", 99), null);
   assert.equal(meter.selectSource(catalog, "tidal", 99), null);
 });
+test("TIDAL desktop may render through its separate player, never guess between sessions", () => {
+  const catalog = {
+    sources: [source(8), source(9)],
+    processes: [
+      processRow(7, "D:/Apps/Music/TIDAL"),
+      processRow(8, "D:/Apps/Music/lib/Renderer", 7),
+      processRow(9, "D:/Other/Renderer", 7),
+    ],
+  };
+  assert.equal(meter.selectSource(catalog, "tidal"), source(8).id);
+  assert.equal(meter.selectSource(catalog, "spotify"), null);
+  catalog.sources.push(source(7));
+  assert.equal(meter.selectSource(catalog, "tidal"), null);
+  catalog.sources[0].active = false;
+  assert.equal(meter.selectSource(catalog, "tidal"), source(7).id);
+});
 test("gated estimate ignores silence and very quiet passages, averages energy", () => {
   assert.equal(meter.integrated([-80, null]), null);
   assert.equal(meter.integrated([-20, -60, -85]), -20);
@@ -152,3 +168,52 @@ for (const provider of ["spotify", "tidal", "youtube", "soundcloud"]) {
     },
   );
 }
+
+test("source choice is scoped to the provider and cannot follow a recycled PID", async () => {
+  const catalog = { sources: [source(2)], processes: [processRow(2, "C:/Private/Audio")] };
+  const api = meter({ native: { applicationCatalog: async () => catalog } });
+  const ask = (provider, action, choice) => api.setup({ provider, action, choice });
+  const list = await ask("spotify", "list");
+  assert.equal(list.reason, "source");
+  assert.ok(!JSON.stringify(list).includes("Private"));
+  const key = list.apps[0].key;
+  assert.equal((await ask("spotify", "select", key)).detected, list.apps[0].label);
+  assert.equal((await ask("tidal", "list")).choice, "");
+  catalog.processes[0].created = "4";
+  catalog.sources[0].id = "process:2:4";
+  assert.equal((await ask("spotify", "list")).reason, "expired");
+  assert.equal((await ask("spotify", "select", key)).ok, false);
+  assert.equal((await ask("spotify", "select", "")).choice, "");
+});
+test("target range survives restore and rejects values outside the controls", () => {
+  const queue = createSongQueue();
+  for (const target of [-40, -5]) {
+    queue.configure({ normalization: { enabled: true, target } });
+    const restored = createSongQueue();
+    restored.importSnapshot(queue.exportSnapshot());
+    assert.equal(restored.status().normalization.target, target);
+  }
+  for (const target of [-41, -4])
+    assert.equal(queue.configure({ normalization: { enabled: true, target } }).ok, false);
+});
+
+test("low integer output advances one tick only within boost and peak limits", async () => {
+  for (const [peak, expected] of [
+    [0.04, 3],
+    [0.8, 2],
+  ]) {
+    const queue = createSongQueue();
+    queue.configure({ normalization: { enabled: true, target: -14 } });
+    queue.moderate({ action: "volume", value: 5 });
+    assert.equal(queue.status().volume.outputPercent, 2);
+    const match = require("../features/song-request/dist/loudness")({
+      queue,
+      nativeHosts: {},
+      context: { callCapability: async () => ({ ok: true, lufs: -35, peak }) },
+      output: async () => {},
+    });
+    const row = { provider: "soundcloud", revision: queue.volumeRevision(), saved: null };
+    await match.measure(row);
+    assert.equal(queue.status().volume.outputPercent, expected);
+  }
+});

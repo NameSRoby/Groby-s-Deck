@@ -22,6 +22,7 @@ const scripts = [
   "player-soundcloud.js",
   "player-now-playing.js",
   "player-volume.js",
+  "player-meter.js",
   "player-spotify-account.js",
   "player-spotify.js",
   "player-favorites.js",

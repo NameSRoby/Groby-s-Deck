@@ -12,7 +12,7 @@
     {
       "title": "Keep songs closer in volume",
       "items": [
-        "Normalize songs is optional for YouTube, SoundCloud, Spotify, TIDAL and Combined. Start at −14 LUFS. The Windows desktop app samples local player audio, then makes a gradual adjustment inside your output range. Move the slider to take over or use Save song volume for a permanent exception. The earlier TIDAL peak setting does not turn this on.",
+        "Normalize songs is optional for YouTube, SoundCloud, Spotify, TIDAL and Combined. Start at −14 LUFS. The Windows desktop app samples local player audio, then makes a gradual adjustment inside your output range. Move the slider to take over or use Save song volume for a permanent exception. Targets span −40 to −5 LUFS. In Player → Setup → Song loudness, test local audio or choose an app for each service. The meter now follows desktop player helpers. Output limits and peak protection still apply. The earlier TIDAL peak setting does not turn this on.",
         "Per-app capture requires Windows build 20348 or later. Remote players, protected audio and ambiguous sources can prevent matching. Audio from the same app may affect the estimate. Music-to-Light keeps its calibrated RMS response."
       ]
     },
@@ -32,7 +32,7 @@
       "title": "Install or update",
       "items": [
         "Use the in-app updater or run Setup in the existing installation folder. For a first install on Windows x64, choose the setup installer. For a portable copy, extract the full self-contained ZIP and open Groby's Deck.exe. Both Windows ZIPs contain identical files for updater compatibility. Check downloads against SHA256SUMS.txt.",
-        "Includes Song Request 0.45.70 and Twitch Integration 0.12.85."
+        "Includes Song Request 0.45.71 and Twitch Integration 0.12.85."
       ]
     }
   ]

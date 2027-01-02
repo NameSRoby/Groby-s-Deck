@@ -556,7 +556,9 @@ Adjust Player volume and choose **Save song volume** while a track is playing. T
 
 A saved level applies once per play. If you move the slider, that change takes priority and carries over to unsaved tracks. Choose **Save song volume** again to replace the remembered level or **Forget** to remove it.
 
-**Normalize songs** starts off. Enable it under Player volume for YouTube, SoundCloud, Spotify, TIDAL or Combined. Start with −14 LUFS and lower the target if louder tracks still stand out. The setting is shared across services. An older TIDAL-only preference does not enable it.
+**Normalize songs** starts off. Enable it under Player volume for YouTube, SoundCloud, Spotify, TIDAL or Combined. Start with −14 LUFS and lower the target if louder tracks still stand out. The setting is shared across services. An older TIDAL-only preference does not enable it. Targets range from −40 to −5 LUFS. Peak protection, the boost limit and your output range can prevent a full match.
+
+If a song has no reading, start local playback and open **Player → Setup → Song loudness**. In Combined, choose the service. **Refresh apps** lists active audio sessions. Use **Test meter** to measure about nine seconds without changing volume. If automatic detection misses the player, select the app, test it and choose **Use source** for subsequent songs. Other sounds in that app count too. After restarting the player, select it again or choose **Automatic** and **Use source**. Restarting Core resets manual choices.
 
 The desktop helper estimates perceived loudness from about eight seconds of active audio in the local player process. It ignores silence and very quiet passages, then makes one gradual correction within your output range. It can reduce gain by up to 8 dB or increase it by up to 4 dB, allowing headroom for measured peaks. The displayed correction is an estimate. A quiet intro or a later loud chorus can still affect the result. The app remembers recent estimates for this session, without saving audio.
 
